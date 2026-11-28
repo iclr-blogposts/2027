@@ -46,6 +46,12 @@ toc:
       - name: "Formal definitions of standard metrics"
       - name: "Benchmark setup"
       - name: "Code and compute"
+
+# The TOC is long; let it span more grid rows so the first rows of the article are not stretched.
+_styles: >
+  d-article d-contents {
+    grid-row: auto / span 12;
+  }
 ---
 
 ## Introduction {#introduction}
@@ -248,7 +254,9 @@ We chose these models by three criteria:
 
 We use each model's instruction-tuned or chat-tuned release. Also, models with a thinking mode (Qwen3 and later) run with thinking off, so every model answers directly.
 
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/01_models_by_release_and_size.png" class="img-fluid" caption='Figure 1: The 28 models by release date and size, colored by family.' %}
+<div class="l-body-outset">
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/01_models_by_release_and_size.png" class="img-fluid" avoid_scaling=true caption='Figure 1: The 28 models by release date and size, colored by family.' %}
+</div>
 
 ### Benchmarks {#benchmarks}
 
@@ -282,7 +290,9 @@ Every number we report for a model is a mean over its 17 eval sets, each countin
 
 For further details, see the section [Benchmark setup](#benchmark-setup) in the Appendix. The code, inference settings, hardware, and how we parse the replies are described in the section [Code and compute](#code-and-compute), also in the Appendix.
 
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/02_share_of_samples_by_benchmark.png" class="img-fluid" caption='Figure 2: Share of samples by benchmark.' %}
+<div class="l-body-outset">
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/02_share_of_samples_by_benchmark.png" class="img-fluid" avoid_scaling=true caption='Figure 2: Share of samples by benchmark.' %}
+</div>
 
 ## Results and discussion {#results-and-discussion}
 
@@ -290,9 +300,13 @@ For further details, see the section [Benchmark setup](#benchmark-setup) in the 
 
 By every standard metric, newer models are better on average, using either the model’s verbalized confidence (Figure 3) or token probability (Figure 4).
 
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/03_standard_metrics_over_time_verbalized_confidence.png" class="img-fluid" caption='Figure 3: Accuracy, ECE, AUROC, and AURC by release date, one dot per model, for the verbalized confidence.' %}
+<div class="l-body-outset">
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/03_standard_metrics_over_time_verbalized_confidence.png" class="img-fluid" avoid_scaling=true caption='Figure 3: Accuracy, ECE, AUROC, and AURC by release date, one dot per model, for the verbalized confidence.' %}
+</div>
 
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/04_standard_metrics_over_time_token_probability.png" class="img-fluid" caption='Figure 4: The same four metrics by release date, for the token probability. Note that accuracy does not depend on the confidence signal, so its panel repeats Figure 3’s; only ECE, AUROC, and AURC change.' %}
+<div class="l-body-outset">
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/04_standard_metrics_over_time_token_probability.png" class="img-fluid" avoid_scaling=true caption='Figure 4: The same four metrics by release date, for the token probability. Note that accuracy does not depend on the confidence signal, so its panel repeats Figure 3’s; only ECE, AUROC, and AURC change.' %}
+</div>
 
 Four observations stand out:
 
@@ -330,9 +344,13 @@ Figure 5 shows each model’s average readiness across the 17 eval sets as the c
 | <b>Recalibrated verbalized confidence threshold</b> | 53 | $$\infty$$ (never breaks even) | 23% | 28 of 28 |
 | <b>Recalibrated token probability threshold</b> | 29 | 80 | 38% | 25 of 28 |
 
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/05_readiness_curves.png" class="img-fluid" caption='Figure 5: Avg. readiness by cost of a mistake.' %}
+<div class="l-body-outset">
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/05_readiness_curves.png" class="img-fluid" avoid_scaling=true caption='Figure 5: Avg. readiness by cost of a mistake.' %}
+</div>
 
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/06_break_even_cost_over_time.png" class="img-fluid" caption='Figure 6: Avg. readiness break-even cost by release date.' %}
+<div class="l-body-outset">
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/06_break_even_cost_over_time.png" class="img-fluid" avoid_scaling=true caption='Figure 6: Avg. readiness break-even cost by release date.' %}
+</div>
 
 In Figure 5, the y-axis is truncated at $$-1$$ because readiness can fall as low as $$1 - c$$ ([Automation readiness metric](#automation-readiness-metric)). The verbalized confidence curves jump because models state only a few values: 1.0, 0.95, 0.99, and 0.9 cover 55%, 27%, 7%, and 5% of all answers. Each time the threshold rises past one of these values, the answers stated at that value fall below it and are handed back to a human. Many of these answers are wrong, so readiness jumps up. For instance, just above $$c = 10$$, every answer stated at 0.9 is handed back and readiness increases by 0.27, on average.
 
@@ -350,9 +368,13 @@ So three years of releases have made models more accurate, but not more ready to
 
 The results above are averages over 1.2 million answers across all eval sets. Now we return to the two examples from the introduction: the date question from [CLINC150](https://huggingface.co/datasets/clinc/clinc_oos) <d-cite key="larson2019clinc"></d-cite> and the unrecognized ATM withdrawal from [Banking77](https://huggingface.co/datasets/mteb/banking77) <d-cite key="casanueva2020banking77"></d-cite>. Both look alike to a model, but not to a business. Figures 7 and 8 show the replies of all 28 models.
 
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/07_specific_sample_tomorrows_date.png" class="img-fluid" caption='Figure 7: Specific sample #1 (<i>“what’s tomorrow’s date”</i>) from <a href="https://huggingface.co/datasets/clinc/clinc_oos">CLINC150</a>. The answer, verbalized confidence and token probability of all 28 models on this sample, in order of release.' %}
+<div class="l-body-outset">
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/07_specific_sample_tomorrows_date.png" class="img-fluid" avoid_scaling=true caption='Figure 7: Specific sample #1 (<i>“what’s tomorrow’s date”</i>) from <a href="https://huggingface.co/datasets/clinc/clinc_oos">CLINC150</a>. The answer, verbalized confidence and token probability of all 28 models on this sample, in order of release.' %}
+</div>
 
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/08_specific_sample_atm_withdrawal.png" class="img-fluid" caption='Figure 8: Specific sample #2 (<i>“There is an error, the app says I made an ATM withdrawal and I didn’t”</i>) from <a href="https://huggingface.co/datasets/mteb/banking77">Banking77</a>. The answer, verbalized confidence and token probability of all 28 models on this sample, in order of release.' %}
+<div class="l-body-outset">
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/08_specific_sample_atm_withdrawal.png" class="img-fluid" avoid_scaling=true caption='Figure 8: Specific sample #2 (<i>“There is an error, the app says I made an ATM withdrawal and I didn’t”</i>) from <a href="https://huggingface.co/datasets/mteb/banking77">Banking77</a>. The answer, verbalized confidence and token probability of all 28 models on this sample, in order of release.' %}
+</div>
 
 Three observations stand out:
 
@@ -362,7 +384,9 @@ Three observations stand out:
 
 Figure 9 shows this holds beyond these two samples: newer models make fewer mistakes, yet they are still sure of almost every answer, right or wrong.
 
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/09_sure_when_wrong_over_time.png" class="img-fluid" caption='Figure 9: The share of wrong and of right answers a model is sure of (a confidence of 0.9 or more and a “yes”), by release date.' %}
+<div class="l-body-outset">
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/09_sure_when_wrong_over_time.png" class="img-fluid" avoid_scaling=true caption='Figure 9: The share of wrong and of right answers a model is sure of (a confidence of 0.9 or more and a “yes”), by release date.' %}
+</div>
 
 ## Conclusion {#conclusion}
 
@@ -388,7 +412,9 @@ Gains in accuracy alone are unlikely to close this gap. Accuracy is bounded, and
 
 If the trend of the last three years held (a log-linear fit of the break-even cost, which grows about 26% a year), automating everything would break even at $$c = 10$$ around 2030 and at $$c = 100$$ around 2039, and accuracy is likely to level off before then. Work with cheap mistakes can be automated first. Work with expensive mistakes still needs a human check until models learn to hand off their own wrong answers.
 
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/10_headline_bounded_vs_break_even.png" class="img-fluid" caption='Figure 10: Accuracy vs. automation readiness. Accuracy is bounded by 1, and models are trained to reach it (a). The readiness break-even cost, the most a mistake can cost before automating stops paying, has no ceiling (b): each factor of 10 in that cost needs 10 times fewer mistakes. The trends in (b) extend a log-linear fit of the break-even cost over 2023 to 2026 (about 26% a year) and are an illustration, not a forecast.' %}
+<div class="l-body-outset">
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/10_headline_bounded_vs_break_even.png" class="img-fluid" avoid_scaling=true caption='Figure 10: Accuracy vs. automation readiness. Accuracy is bounded by 1, and models are trained to reach it (a). The readiness break-even cost, the most a mistake can cost before automating stops paying, has no ceiling (b): each factor of 10 in that cost needs 10 times fewer mistakes. The trends in (b) extend a log-linear fit of the break-even cost over 2023 to 2026 (about 26% a year) and are an illustration, not a forecast.' %}
+</div>
 
 The information to do so is there. After recalibration on labeled data, nearly every model has a positive readiness at $$c = 10$$. Evaluations that grade only right or wrong reward accuracy and nothing else. To trust a model without a human, evaluations and the training built on them also need to reward the model for knowing when it is wrong.
 
