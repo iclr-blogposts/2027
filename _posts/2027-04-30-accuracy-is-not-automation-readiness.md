@@ -47,10 +47,14 @@ toc:
       - name: "Benchmark setup"
       - name: "Code and compute"
 
-# The TOC is long; let it span more grid rows so the first rows of the article are not stretched.
+# Post styles: the TOC is long, so let it span more grid rows (keeps the first rows unstretched);
+# figure captions follow the theme's light/dark grey.
 _styles: >
   d-article d-contents {
     grid-row: auto / span 12;
+  }
+  d-article figcaption.caption {
+    color: var(--global-distill-app-color) !important;
   }
 ---
 
