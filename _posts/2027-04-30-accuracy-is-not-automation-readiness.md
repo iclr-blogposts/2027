@@ -484,7 +484,7 @@ Also, every task prompt is zero-shot and asks for the same output format. The mo
 
 ### Code and compute {#code-and-compute}
 
-All code is in our GitHub repo (will be fully released after the review period): the eval sets and prompts, the runner, the metrics, and the notebooks that produce every figure in this post. The repo also has a script that downloads our results, with every model’s raw reply and token probabilities for all 28 × 43,403 = 1,215,284 answers.
+All code is in our GitHub repo (<i>to be fully released after the review period</i>): the eval sets and prompts, the runner, the metrics, and the notebooks that produce every figure in this post. The repo also has a script that downloads our results, with every model’s raw reply and token probabilities for all 28 × 43,403 = 1,215,284 answers.
 
 <b>Serving.</b> Every model runs under the same settings. We serve it with [vLLM](https://github.com/vllm-project/vllm) 0.23.0 on a single GPU, with its weights in 16-bit floating point (bfloat16) and no quantization. We sample at temperature 0, accept requests of up to 8,192 tokens, which is the most the oldest models can take, and allow replies of up to 1,024 tokens. For the models with a thinking mode, we turn it off.
 
