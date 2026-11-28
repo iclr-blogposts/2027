@@ -373,11 +373,11 @@ So three years of releases have made models more accurate, but not more ready to
 The results above are averages over 1.2 million answers across all eval sets. Now we return to the two examples from the introduction: the date question from [CLINC150](https://huggingface.co/datasets/clinc/clinc_oos) <d-cite key="larson2019clinc"></d-cite> and the unrecognized ATM withdrawal from [Banking77](https://huggingface.co/datasets/mteb/banking77) <d-cite key="casanueva2020banking77"></d-cite>. Both look alike to a model, but not to a business. Figures 7 and 8 show the replies of all 28 models.
 
 <div class="l-body-outset">
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/07_specific_sample_tomorrows_date.png" class="img-fluid" avoid_scaling=true caption='Figure 7: Specific sample #1 (<i>“what’s tomorrow’s date”</i>) from <a href="https://huggingface.co/datasets/clinc/clinc_oos">CLINC150</a>. The answer, verbalized confidence and token probability of all 28 models on this sample, in order of release.' %}
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/07_specific_sample_tomorrows_date.png" class="img-fluid" avoid_scaling=true caption='Figure 7: Specific sample #1 from <a href="https://huggingface.co/datasets/clinc/clinc_oos">CLINC150</a>. The answer, verbalized confidence and token probability of all 28 models on this sample, in order of release.' %}
 </div>
 
 <div class="l-body-outset">
-{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/08_specific_sample_atm_withdrawal.png" class="img-fluid" avoid_scaling=true caption='Figure 8: Specific sample #2 (<i>“There is an error, the app says I made an ATM withdrawal and I didn’t”</i>) from <a href="https://huggingface.co/datasets/mteb/banking77">Banking77</a>. The answer, verbalized confidence and token probability of all 28 models on this sample, in order of release.' %}
+{% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/08_specific_sample_atm_withdrawal.png" class="img-fluid" avoid_scaling=true caption='Figure 8: Specific sample #2 from <a href="https://huggingface.co/datasets/mteb/banking77">Banking77</a>. The answer, verbalized confidence and token probability of all 28 models on this sample, in order of release.' %}
 </div>
 
 Three observations stand out:
