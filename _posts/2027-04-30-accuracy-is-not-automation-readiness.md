@@ -48,13 +48,20 @@ toc:
       - name: "Code and compute"
 
 # Post styles: the TOC is long, so let it span more grid rows (keeps the first rows unstretched);
-# figure captions follow the theme's light/dark grey.
+# figure captions follow the theme's light/dark grey; block equations get no vertical scrollbar
+# (the theme's overflow-x: auto implies overflow-y: auto, and tall glyphs overflow by a few px),
+# with padding traded against margin so spacing is unchanged and nothing is clipped.
 _styles: >
   d-article d-contents {
     grid-row: auto / span 12;
   }
   d-article figcaption.caption {
     color: var(--global-distill-app-color) !important;
+  }
+  d-article mjx-container[jax="CHTML"][display="true"] {
+    overflow-y: hidden;
+    padding: 8px 0;
+    margin: calc(1em - 8px) 0;
   }
 ---
 
