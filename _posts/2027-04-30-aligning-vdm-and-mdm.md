@@ -5,7 +5,7 @@ title: "Aligning VDMs and MDMs through Maths and Code"
 description: Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.
 tags: diffusion generative-models
 giscus_comments: false
-bibliography: 2027-04-30-vdm2mdm.bib
+bibliography: 2027-04-30-aligning-vdm-and-mdm.bib
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -90,7 +90,7 @@ toc:
 
 <figure>
   <img
-    src="{{ '/assets/img/2027-04-30-vdm2mdm/banner_kitten.png' | relative_url }}"
+    src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/banner_kitten.png' | relative_url }}"
     alt="Colour Kitten portrait"
     loading="eager"
     style="width: 100%; max-width: auto; height: auto; margin: auto;"
@@ -193,8 +193,8 @@ The forward marginal lets us sample $$\mathbf{z}_t$$ directly from $$\mathbf{x}$
     playsinline
     style="width: 100%; height: auto; margin: auto; border: 0; border-radius: 0; box-shadow: none; filter: none;"
   >
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/forward_process_light_safari.mov' | relative_url }}" type="video/quicktime">
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/forward_process_light_alpha.webm' | relative_url }}" type="video/webm">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/forward_process_light_safari.mov' | relative_url }}" type="video/quicktime">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/forward_process_light_alpha.webm' | relative_url }}" type="video/webm">
   </video>
   <video
     class="only-dark"
@@ -204,8 +204,8 @@ The forward marginal lets us sample $$\mathbf{z}_t$$ directly from $$\mathbf{x}$
     playsinline
     style="width: 100%; height: auto; margin: auto; border: 0; border-radius: 0; box-shadow: none; filter: none;"
   >
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/forward_process_light_safari.mov' | relative_url }}" type="video/quicktime">
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/forward_process_dark_alpha.webm' | relative_url }}" type="video/webm">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/forward_process_light_safari.mov' | relative_url }}" type="video/quicktime">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/forward_process_dark_alpha.webm' | relative_url }}" type="video/webm">
   </video>
   <figcaption style="color: light-dark(rgba(0,0,0,0.6), rgba(255,255,255,0.7));">
     A visual representation of masked (above the diagonal) and Gaussian (below the diagonal) forward corruption processes in MDMs and VDMs, respectively, progressing from clean data ($t = 0$) to noise at ($t = 1$). The forward marginal $q(\mathbf{z}_t \mid \mathbf{x})$ allows us to derive a markov forward transition $q(\mathbf{z}_t \mid \mathbf{z}_s)$ and forward posterior $q(\mathbf{z}_s \mid \mathbf{z}_t, \mathbf{x})$. In the case of VDMs, the transition is Gaussian and the terminal distribution is a standard Gaussian. In the case of MDMs, the transition is discrete and the terminal distribution is a fully masked state.
@@ -238,8 +238,8 @@ $$
     playsinline
     style="width: 100%; height: auto; margin: auto; border: 0; border-radius: 0; box-shadow: none; filter: none;"
   >
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/reverse_process_light_safari.mov' | relative_url }}" type="video/quicktime">
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/reverse_process_light_alpha.webm' | relative_url }}" type="video/webm">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/reverse_process_light_safari.mov' | relative_url }}" type="video/quicktime">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/reverse_process_light_alpha.webm' | relative_url }}" type="video/webm">
   </video>
   <video
     class="only-dark"
@@ -249,8 +249,8 @@ $$
     playsinline
     style="width: 100%; height: auto; margin: auto; border: 0; border-radius: 0; box-shadow: none; filter: none;"
   >
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/reverse_process_light_safari.mov' | relative_url }}" type="video/quicktime">
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/reverse_process_dark_alpha.webm' | relative_url }}" type="video/webm">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/reverse_process_light_safari.mov' | relative_url }}" type="video/quicktime">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/reverse_process_dark_alpha.webm' | relative_url }}" type="video/webm">
   </video>
   <figcaption style="color: light-dark(rgba(0,0,0,0.6), rgba(255,255,255,0.7));">
     A visual representation of the generation process via ancestral sampling for both MDMs (above the diagonal) and VDMs (below the diagonal). We generate samples from the terminal distribution $p(\mathbf{z}_1)$, given by Gaussian noise for VDMs and a fully masked state for MDMs. By discretising time into steps, our learned denoiser can iteratively sample a less corrupted state, conditioned on the current state. In VDMs, all pixels are updated concurrently via a Gaussian step towards the clean datapoint. In MDMs, the clean image is denoised by unmasking and fixing a subset of tokens at each step.
@@ -299,8 +299,8 @@ Training minimises this objective using a Monte Carlo estimate.
     playsinline
     style="width: 100%; height: auto; margin: auto; border: 0; border-radius: 0; box-shadow: none; filter: none;"
   >
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/training_process_light_safari.mov' | relative_url }}" type="video/quicktime">
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/training_process_light_alpha.webm' | relative_url }}" type="video/webm">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/training_process_light_safari.mov' | relative_url }}" type="video/quicktime">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/training_process_light_alpha.webm' | relative_url }}" type="video/webm">
   </video>
   <video
     class="only-dark"
@@ -310,8 +310,8 @@ Training minimises this objective using a Monte Carlo estimate.
     playsinline
     style="width: 100%; height: auto; margin: auto; border: 0; border-radius: 0; box-shadow: none; filter: none;"
   >
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/training_process_light_safari.mov' | relative_url }}" type="video/quicktime">
-    <source src="{{ '/assets/img/2027-04-30-vdm2mdm/training_process_dark_alpha.webm' | relative_url }}" type="video/webm">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/training_process_light_safari.mov' | relative_url }}" type="video/quicktime">
+    <source src="{{ '/assets/img/2027-04-30-aligning-vdm-and-mdm/training_process_dark_alpha.webm' | relative_url }}" type="video/webm">
   </video>
   <figcaption style="color: light-dark(rgba(0,0,0,0.6), rgba(255,255,255,0.7));">
     During training, for MDMs (above the diagonal) and VDMs (below the diagonal), we sample a time $t$ for each datapoint and use the forward marginal to corrupt the clean data $\mathbf{x}$ into $\mathbf{z}_t$. We then use the denoiser to predict the clean data $\hat{\mathbf{x}}_\theta(\mathbf{z}_t, \nu_t)$ and compute a weighted error between the predicted and clean data. The forms of the distributions, errors and weightings are specific to the diffusion family, but the training procedure is shared across VDMs and MDMs.
@@ -506,7 +506,7 @@ Select a method to see its equations and code.
 
 <div style="margin: 1.5rem 0 2rem;">
   <iframe
-    src="{{ 'assets/html/2027-04-30-vdm2mdm/diffusion_interface.html' | relative_url }}"
+    src="{{ 'assets/html/2027-04-30-aligning-vdm-and-mdm/diffusion_interface.html' | relative_url }}"
     title="Interactive diffusion interface"
     frameborder="0"
     scrolling="no"
@@ -645,7 +645,7 @@ Within our constrained training and sampling budget, we make three findings:
 
 <div style="margin: 1.5rem 0 2rem;">
   <iframe
-    src="{{ 'assets/html/2027-04-30-vdm2mdm/cifar10_metrics.html' | relative_url }}"
+    src="{{ 'assets/html/2027-04-30-aligning-vdm-and-mdm/cifar10_metrics.html' | relative_url }}"
     title="CIFAR-10 generation metrics"
     frameborder="0"
     scrolling="no"
@@ -665,7 +665,7 @@ For example, the quadratic schedule for VDMs and the cosine schedule for MDMs re
 
 <div style="margin: 1.5rem 0 2rem;">
   <iframe
-    src="{{ 'assets/html/2027-04-30-vdm2mdm/cifar10_diffusion.html' | relative_url }}"
+    src="{{ 'assets/html/2027-04-30-aligning-vdm-and-mdm/cifar10_diffusion.html' | relative_url }}"
     title="CIFAR-10 denoising trajectories"
     frameborder="0"
     scrolling="no"
@@ -685,7 +685,7 @@ Note that models with the best denoising bounds need not have the best FID or IS
 
 <div style="margin: 1.5rem 0 2rem;">
   <iframe
-    src="{{ 'assets/html/2027-04-30-vdm2mdm/image_noise_schedule_invariance.html' | relative_url }}"
+    src="{{ 'assets/html/2027-04-30-aligning-vdm-and-mdm/image_noise_schedule_invariance.html' | relative_url }}"
     title="CIFAR-10 noise schedule invariance"
     frameborder="0"
     scrolling="no"
@@ -710,7 +710,7 @@ Notice that the actual number of unmasked tokens closely follows the [expected n
 
 <div style="margin: 1.5rem 0 2rem;">
   <iframe
-    src="{{ 'assets/html/2027-04-30-vdm2mdm/text_diffusion.html' | relative_url }}"
+    src="{{ 'assets/html/2027-04-30-aligning-vdm-and-mdm/text_diffusion.html' | relative_url }}"
     title="Text unmasking trajectories"
     frameborder="0"
     scrolling="no"
@@ -736,7 +736,7 @@ We observe that:
 
 <div style="margin: 1.5rem 0 2rem;">
   <iframe
-    src="{{ 'assets/html/2027-04-30-vdm2mdm/sudoku_results.html' | relative_url }}"
+    src="{{ 'assets/html/2027-04-30-aligning-vdm-and-mdm/sudoku_results.html' | relative_url }}"
     title="Sudoku evaluation"
     frameborder="0"
     scrolling="no"
@@ -756,7 +756,7 @@ Unlike MDM, revealed cells can also decrease between steps, due to remasking.
 
 <div style="margin: 1.5rem 0 2rem;">
   <iframe
-    src="{{ 'assets/html/2027-04-30-vdm2mdm/sudoku_diffusion.html' | relative_url }}"
+    src="{{ 'assets/html/2027-04-30-aligning-vdm-and-mdm/sudoku_diffusion.html' | relative_url }}"
     title="Sudoku denoising trajectories"
     frameborder="0"
     scrolling="no"
