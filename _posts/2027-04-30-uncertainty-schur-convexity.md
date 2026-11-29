@@ -1169,11 +1169,35 @@ $$
 
 Finally, we note the difference between strict and non-strict Schur convexity. We have illustrated our intuitions with the strict version, *i.e.* a (sequence of) Robin Hood transfer(s) always reduces confidence, whilst non-strict Schur convexity permits confidence to stay constant. An example of a non-strict Schur convex score would be the maximum of the softmax $C=\max_k \pi_k$, where transfers between non-max outcomes do not change the score. On consequence of this is the *uniqueness* of Properties 1 and 2 <d-cite key="marshall2011inequalities"></d-cite>:
 
-| Property | strictly Schur-convex | Schur-convex |
-|:---|:---|:---|
-| 3: (sequence of) Robin Hood transfer(s) | decreases score | Cannot increase score |
-| 1: one-hot distribution(s) | *unique* global maximiser(s) | global maximiser(s), unique or non-unique |
-| 2: uniform distribution | *unique* global minimiser | global minimiser, unique or non-unique |
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Property</th>
+<th style="text-align: left;">strictly Schur-convex</th>
+<th style="text-align: left;">Schur-convex</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">3: (sequence of) Robin Hood
+transfer(s)</td>
+<td style="text-align: left;">decreases score</td>
+<td style="text-align: left;">Cannot increase score</td>
+</tr>
+<tr>
+<td style="text-align: left;">1: one-hot distribution(s)</td>
+<td style="text-align: left;"><em>unique</em> global maximiser(s)</td>
+<td style="text-align: left;">global maximiser(s), unique or
+non-unique</td>
+</tr>
+<tr>
+<td style="text-align: left;">2: uniform distribution</td>
+<td style="text-align: left;"><em>unique</em> global minimiser</td>
+<td style="text-align: left;">global minimiser, unique or
+non-unique</td>
+</tr>
+</tbody>
+</table>
 
 ## Wait, They Were Schur-Convex All Along?
 
@@ -1182,16 +1206,66 @@ Finally, we note the difference between strict and non-strict Schur convexity. W
 
 Next, we'll discuss how many existing confidence scores used in the literature are in fact Schur convex, and so have the desirable properties discussed in this blogpost. The following table lists a number of examples.
 
-| Name | $C(\boldsymbol{\pi})$ | Schur-convexity |
-|:---|:--:|:--:|
-| Maximum Softmax Probability (MSP) <d-cite key="Hendrycks2017Baseline,Chow1970Optimum"></d-cite> | $\displaystyle \max_k \pi_k$ | Non-strict |
-| Negative Gini <d-cite key="Gini1912Variabilita,Cattelan2024How"></d-cite>,<d-footnote>Interestingly, this score dates back to the same work that laid the foundations for the Gini coefficient, which is widely used to quantify income inequality. – a more direct link to our Robin Hood analogy. In fact, there exists an economics analogue to Schur convexity, the Pigou–Dalton transfer principle, which says that a measure of inequality should decrease if wealth is transferred from a richer individual to a poorer one.</d-footnote> DOCTOR <d-cite key="Granese2021Doctor"></d-cite> | $\displaystyle \sum_k \pi_k^2 - 1$ | Strict |
-| Negative Shannon Entropy <d-cite key="Shannon1948Mathematical,Malinin2021Uncertainty"></d-cite> | $\displaystyle \sum_k \pi_k \log \pi_k$ | Strict |
-| Negative Rényi Entropy <d-cite key="Darrin2023Rainproof,Gomes2024Datadriven"></d-cite> | $\displaystyle \frac{1}{\alpha-1}
-    \log \sum_k \pi_k^\alpha$ | Strict |
-| Self-Certainty <d-cite key="Kang2025Scalable"></d-cite> | $\displaystyle -\frac{1}{K}\sum_k \log(K\pi_k)$ | Strict |
-| Negative Generalised Entropy (GEN) <d-cite key="Liu2023Gen"></d-cite> | $\displaystyle -\sum_k [\pi_k(1-\pi_k)]^\gamma$ | Strict |
-| GradNorm (softmax component) <d-cite key="Huang2021Importance"></d-cite> | $\displaystyle \sum_k \left|\pi_k-\frac{1}{K}\right|$ | Non-strict |
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Name</th>
+<th style="text-align: center;">\(C(\boldsymbol{\pi})\)</th>
+<th style="text-align: center;">Schur-convexity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Maximum Softmax Probability (MSP)
+<d-cite key="Hendrycks2017Baseline,Chow1970Optimum"></d-cite></td>
+<td style="text-align: center;">\(\displaystyle \max_k \pi_k\)</td>
+<td style="text-align: center;">Non-strict</td>
+</tr>
+<tr>
+<td style="text-align: left;">Negative Gini
+<d-cite key="Gini1912Variabilita,Cattelan2024How"></d-cite>,<d-footnote>Interestingly, this score dates back to the same work that laid the foundations for the Gini coefficient, which is widely used to quantify income inequality. – a more direct link to our Robin Hood analogy. In fact, there exists an economics analogue to Schur convexity, the Pigou–Dalton transfer principle, which says that a measure of inequality should decrease if wealth is transferred from a richer individual to a poorer one.</d-footnote>
+DOCTOR <d-cite key="Granese2021Doctor"></d-cite></td>
+<td
+style="text-align: center;">\(\displaystyle \sum_k \pi_k^2 - 1\)</td>
+<td style="text-align: center;">Strict</td>
+</tr>
+<tr>
+<td style="text-align: left;">Negative Shannon Entropy
+<d-cite key="Shannon1948Mathematical,Malinin2021Uncertainty"></d-cite></td>
+<td
+style="text-align: center;">\(\displaystyle \sum_k \pi_k \log \pi_k\)</td>
+<td style="text-align: center;">Strict</td>
+</tr>
+<tr>
+<td style="text-align: left;">Negative Rényi Entropy
+<d-cite key="Darrin2023Rainproof,Gomes2024Datadriven"></d-cite></td>
+<td style="text-align: center;">\(\displaystyle \frac{1}{\alpha-1}
+    \log \sum_k \pi_k^\alpha\)</td>
+<td style="text-align: center;">Strict</td>
+</tr>
+<tr>
+<td style="text-align: left;">Self-Certainty
+<d-cite key="Kang2025Scalable"></d-cite></td>
+<td
+style="text-align: center;">\(\displaystyle -\frac{1}{K}\sum_k \log(K\pi_k)\)</td>
+<td style="text-align: center;">Strict</td>
+</tr>
+<tr>
+<td style="text-align: left;">Negative Generalised Entropy (GEN)
+<d-cite key="Liu2023Gen"></d-cite></td>
+<td
+style="text-align: center;">\(\displaystyle -\sum_k [\pi_k(1-\pi_k)]^\gamma\)</td>
+<td style="text-align: center;">Strict</td>
+</tr>
+<tr>
+<td style="text-align: left;">GradNorm (softmax component)
+<d-cite key="Huang2021Importance"></d-cite></td>
+<td
+style="text-align: center;">\(\displaystyle \sum_k \left|\pi_k-\frac{1}{K}\right|\)</td>
+<td style="text-align: center;">Non-strict</td>
+</tr>
+</tbody>
+</table>
 
 What's interesting is that not a single paper explicitly discusses Schur convexity. It seems like Schur-convexity has been organically selected for by researchers, without them necessarily understanding that it *fundamentally* determines some important properties of the scores that they propose.
 
