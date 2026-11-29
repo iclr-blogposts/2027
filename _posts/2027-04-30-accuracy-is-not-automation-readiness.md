@@ -138,7 +138,7 @@ We write $$z_i = \mathbb{1}[\hat{y}_i = y_i]$$ (with $$\mathbb{1}$$ the indicato
 
 Automation adds one more quantity. Each sample is either <i>automated</i>, which means the model’s answer is used as it is, or <i>handed off</i> to a human. We write $$a_i = 1$$ if sample $$i$$ is automated and $$a_i = 0$$ if it is handed off.
 
-A <i>decision rule</i> is any way of setting $$a_i$$. The most common one automates a sample when its confidence reaches a threshold $$\tau$$, so $$a_i = \mathbb{1}[\hat{p}_i \ge \tau]$$. The literature on <i>selective prediction</i> calls $$a_i$$ the <i>selection function</i>.
+A <i>decision rule</i> is any way of setting $$a_i$$. The most common one automates a sample when its confidence reaches a threshold $$\tau$$, so $$a_i = \mathbb{1}[\hat{p}_i \ge \tau]$$. The literature on selective prediction calls $$a_i$$ the <i>selection function</i>.
 
 The following table summarizes the notation we have introduced thus far. The counts $$A$$ and $$W$$ and the cost $$c \ge 1$$ are listed to simplify the notation, and are introduced in the next section.
 
