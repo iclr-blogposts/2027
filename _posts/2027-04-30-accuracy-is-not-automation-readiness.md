@@ -117,7 +117,7 @@ Our work is inspired by clinical decision science, where an accurate medical tes
 
 We follow 28 open-weight models released between August 2023 and August 2026 on 17 eval sets. For each model, we measure automation readiness along with a set of standard metrics, including accuracy.
 
-We find that models have become much more accurate, but not better at deciding which of their own answers can be used without a human. As a result, automating with today's models pays off only where a mistake costs up to about 4x a human check for the median model, and about 7x for the best, using the token probability. We argue this follows from how LLMs are generally rewarded. Post-training and benchmarks score whether an answer is right, not whether a model knows when it is wrong.
+We find that models have become much more accurate, but not better at deciding which of their own answers can be used without a human. As a result, when automating with the token probability, today's models pay off only where a mistake costs up to about 4x a human check for the median model and about 7x for the best. We argue this follows from how LLMs are generally rewarded. Post-training and benchmarks score whether an answer is right, not whether a model knows when it is wrong.
 
 ## Measuring automation readiness {#measuring-automation-readiness}
 
