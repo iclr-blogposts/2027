@@ -220,7 +220,7 @@ For the automation threshold rule, this yields a curve where readiness falls as 
 
 Two reference points help read the break-even cost:
 
-1. <b>Automate everything. </b>A model is trusted blindly. If the model’s accuracy, $$\text{acc}$$, is the share of samples it gets right, its readiness is $$1 - c\,(1 - \text{acc})$$. So, it breaks even at $$c = 1/(1 - \text{acc})$$, which is 5 for a model that is right on 80% of samples.
+1. <b>Automate everything. </b>A model is trusted blindly. If the model’s accuracy, $$\text{acc}$$, is the share of samples it gets right, its readiness is $$1 - c\,(1 - \text{acc})$$. So, it breaks even at $$c = 1/(1 - \text{acc})$$. For example, this is 5 for a model that is right on 80% of samples.
 2. <b>Oracle. </b>A model that automates exactly the right answers and never makes a mistake. The model scores $$\text{acc}$$ at every $$c$$, which is the highest readiness any rule can reach. The lower a model’s confidence is on wrong answers and the higher on right ones, the closer the threshold rule gets to the oracle.
 
 However, a high break-even cost alone can be misleading. As $$c$$ grows, $$\tau(c)$$ rises closer to 1, and fewer answers can pass this threshold rule. Consequently, only a few safe answers are automated. Therefore, we report the break-even cost together with the <i>coverage</i>: the share of samples the rule automates.
