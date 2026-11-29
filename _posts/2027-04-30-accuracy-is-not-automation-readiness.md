@@ -216,7 +216,7 @@ Handing off or rejecting answers below a cost-based confidence threshold is a cl
 
 Readiness depends on the cost of a mistake, which is ultimately determined by a human decision-maker. The choice of $$c$$ differs from task to task and team to team, so we let $$c$$ vary.
 
-For the automation threshold rule, this yields a curve where readiness falls as $$c$$ grows. We summarize this curve with one number, the <i>readiness break-even cost </i>(“break-even cost” for short): the most a mistake can cost before readiness drops to zero and automating stops paying. The break-even cost lies in $$[1, \infty]$$, and higher is better because the model can take on costlier tasks before automating stops paying.
+For the automation threshold rule, this yields a curve where readiness falls as $$c$$ grows. We summarize this curve with one number, the <i>readiness break-even cost</i> (<i>“break-even cost”</i> for short): the most a mistake can cost before readiness drops to zero and automating stops paying. The break-even cost lies in $$[1, \infty]$$, and higher is better because the model can take on costlier tasks before automating stops paying.
 
 Two reference points help read the break-even cost:
 
