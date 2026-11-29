@@ -111,7 +111,7 @@ Therefore, whether a job family is automated depends not only on whether a model
 
 ### Beyond accuracy {#beyond-accuracy}
 
-In this blog post, we <i>apply automation readiness</i>, a way to understand whether a model is ready to work without human intervention. We measure the share of human checking work a model saves once its mistakes are paid for. Unlike accuracy, automation readiness accounts for the cost of a mistake, which can be adjusted to the risk sensitivity of the task. We use it to evaluate how effectively a model’s own confidence lets us automate tasks across varying costs.
+In this blog post, we apply <i>automation readiness</i>, a way to understand whether a model is ready to work without human intervention. We measure the share of human checking work a model saves once its mistakes are paid for. Unlike accuracy, automation readiness accounts for the cost of a mistake, which can be adjusted to the risk sensitivity of the task. We use it to evaluate how effectively a model’s own confidence lets us automate tasks across varying costs.
 
 Our work is inspired by clinical decision science, where an accurate medical test can still do more harm than good if a wrong call is costly enough. Clinical researchers therefore judge acting on a test by its <i>net benefit</i>: the good it does when it is right, minus the harm it does when it is wrong <d-cite key="vickers2006decision"></d-cite>. Automation readiness applies the same thinking to LLMs.
 
