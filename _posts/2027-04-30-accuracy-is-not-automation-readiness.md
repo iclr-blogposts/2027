@@ -69,7 +69,7 @@ _styles: >
 
 ### Not all mistakes cost the same {#not-all-mistakes-cost-the-same}
 
-With the accelerated progress of LLMs in recent years, suppose we are nearing a future where they are deeply integrated into traditional software systems and automate most economically valuable work. In this world, suppose we are using an LLM to automate the following two tasks with no human in the loop:
+With their accelerated progress in recent years, LLMs are becoming increasingly integrated into traditional software systems, and it is easy to imagine a near future where they automate most economically valuable work. In this world, suppose we are using an LLM to automate the following two tasks with no human in the loop:
 
 1. A virtual assistant answering questions based on the user's intent,
 2. A bank's support line that routes each customer message to the team that handles it.
