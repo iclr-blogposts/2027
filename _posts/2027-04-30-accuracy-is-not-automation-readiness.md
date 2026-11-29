@@ -248,7 +248,7 @@ We evaluate 28 open-weight models released between August 2023 and August 2026 l
 
 <table>
 <thead>
-<tr><th><b>Maker</b></th><th><b>Family</b></th><th><b># Models</b></th><th>Release month</th><th><b>Model Versions (abbreviation)</b></th></tr>
+<tr><th><b>Maker</b></th><th><b>Family</b></th><th><b># Models</b></th><th>Release month</th><th><b>Model Versions (abbr.)</b></th></tr>
 </thead>
 <tbody>
 <tr><td>Google</td><td>Gemma</td><td>7</td><td>Apr 2024<br />Jun 2024<br />Mar 2025<br />Mar 2026<br />Jun 2026</td><td><a href="https://huggingface.co/google/gemma-1.1-7b-it">1.1-7b-it</a> (1.1-7b) <br /><a href="https://huggingface.co/google/gemma-2-9b-it">2-9b-it</a> (2-9b), <a href="https://huggingface.co/google/gemma-2-27b-it">2-27b-it</a> (2-27b)<br /><a href="https://huggingface.co/google/gemma-3-12b-it">3-12b-it</a> (3-12b), <a href="https://huggingface.co/google/gemma-3-27b-it">3-27b-it</a> (3-27b)<br /><a href="https://huggingface.co/google/gemma-4-31B-it">4-31B-it</a> (4-31B)<br /><a href="https://huggingface.co/google/gemma-4-12B-it">4-12B-it</a> (4-12B)</td></tr>
