@@ -257,7 +257,7 @@ We evaluate 28 open-weight models released between August 2023 and August 2026 l
 </tbody>
 </table>
 
-We chose these models by three criteria:
+We chose these models based on three criteria:
 
 1. <b>Open weights.</b> We need each model's token probabilities and the same inference settings for every model, which requires running the models ourselves.
 2. <b>Several versions over time.</b> To observe how readiness changes over time, we follow three model families across three years of releases. We date every model by the month of its release.
