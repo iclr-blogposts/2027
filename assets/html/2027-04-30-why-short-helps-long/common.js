@@ -1,4 +1,4 @@
-/* Shared helpers for the animated figures in this post (styles: .anim-fig in distill/post.css).
+/* Shared helpers for the animated figures in this post (styles: .anim-fig in figures.css).
 
    A figure is a <figure class="anim-fig" id="..."> holding a Replay button and an empty
    <svg viewBox="...">. Its script builds the SVG once, then hands AnimFig.autoplay a

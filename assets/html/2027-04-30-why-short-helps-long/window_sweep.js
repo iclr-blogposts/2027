@@ -6,18 +6,7 @@
    model's values.
 
    windowSweep(cfg) builds one such figure, stepping through the windows one at a time.
-   Figures 10 and 11, with only two models, have no bar.
-
-   Data, on the blog branch of rajesh-lab/understanding-long-context:
-   - Figure 1: the "Original models (4K)" and "Three training seeds (4K)" tables in
-     blog/recall_head_identify/results/final_eval/summary.md. These are the runs that
-     plot_window_sweep in final_tables.py draws in figures/window_sweep.png: seed 42 for 128
-     to 2K, seed 2 for 4K.
-   - Figure 6: RULER at 8K and 16K is the S-NIAH-1/2/3 mean in the "Books3 16K extensions"
-     table of the same file (figures/window_sweep_ext.png). The 16K perplexities come from
-     training logs that are not on the branch; they are read off that figure (to about 0.01).
-   - Figures 10 and 11: the "ALiBi/NoPE head models (4K)" and "ALiBi/NoPE 16K extension"
-     tables of the same file (figures/window_sweep_alibi.png and window_sweep_alibi_ext.png). */
+   Figures 10 and 11, with only two models, have no bar. */
 (function () {
   "use strict";
   const A = window.AnimFig;
@@ -191,7 +180,7 @@
     names: SWEEP,
     bar: Object.assign({ id: "window-sweep-track" }, BAR),
     xLabel: "SWA size",
-    // y: the plotted values. text: the same values as they are printed in summary.md.
+    // y: the plotted values. text: the same values as they are printed in the results tables.
     panels: [
       {
         title: "RULER avg. \u2191", // mean S-NIAH-1/2/3 accuracy at 4K (%)

@@ -8,18 +8,7 @@
      3. the random heads are removed the same way: their bars shiver and stay where they are.
    Figures 5 and 9 (no messages) play the same steps without the narration. Once the
    animation has finished, pointing at a row replays it and spells out its numbers, with the size of the drop
-   written beside a recall head's bar.
-
-   Data, on the blog branch of rajesh-lab/understanding-long-context, as printed in the
-   summary.md files under blog/recall_head_identify/results (the rows are the ones
-   figure_heads in zero_heads_results.py picks for the figures):
-   - Figure 3: overall average recall (S-NIAH-1/2 at 512, 1K, 2K and 4K, SWDE and FDA) in
-     zero_heads/summary.md; the 4K model is the seed 2 run, seed2/zero_heads/summary.md.
-     figures/zero_heads_top3.png.
-   - Figure 5: the 16K extensions, scored as combined_rows in plot_ext_compare.py does
-     (those six columns plus S-NIAH-1/2 at 8K and 16K, from ext/zero_heads and
-     ext/zero_heads_long), rounded to two decimals. figures/ext/zero_heads_top3_combined.png.
-   - Figure 9: alibi/zero_heads/summary.md. figures/alibi/zero_heads_top3.png. */
+   written beside a recall head's bar. */
 (function () {
   "use strict";
   const A = window.AnimFig;

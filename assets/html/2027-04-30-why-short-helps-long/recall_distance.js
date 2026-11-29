@@ -7,12 +7,7 @@
    (in a panel or on the strip) puts the needle there and shows every hybrid's accuracy.
 
    Figure 4 stops the needle just past each window and says what happened; Figure 7 (the
-   16K extended models, no lines) sweeps it out to 16K in one go.
-
-   Data: blog/recall_head_identify/results/distance/w{128,1024,2048}_{4096,16384}.json on
-   the blog branch of rajesh-lab/understanding-long-context, pooled over S-NIAH-1 and
-   S-NIAH-2 the way curve() in plot_distance.py does for figures/recall_vs_distance_4k.png
-   and recall_vs_distance_16k.png. Every point is 50 samples (25 per task). */
+   16K extended models, no lines) sweeps it out to 16K in one go. */
 (function () {
   "use strict";
   const A = window.AnimFig;

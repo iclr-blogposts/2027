@@ -9,13 +9,7 @@
    three recall heads pop in and wiggle; a line under the bar says where they are. Figure 8
    (narrate: false) brings its models up the same way, without the line. Once the animation
    has finished, pointing
-   at a model (or at its stop on the bar) brings that model up again.
-
-   Data, on the blog branch of rajesh-lab/understanding-long-context: the heads whose removal
-   costs the most recall, as picked by figure_heads in blog/recall_head_identify/
-   zero_heads_results.py. Figure 2: results/zero_heads/summary.md (the 4K model is the seed 2
-   run, results/seed2/zero_heads/summary.md), the red squares of figures/zero_heads_arch.png.
-   Figure 8: results/alibi/zero_heads/summary.md, figures/alibi/zero_heads_arch.png. */
+   at a model (or at its stop on the bar) brings that model up again. */
 (function () {
   "use strict";
   const A = window.AnimFig;
