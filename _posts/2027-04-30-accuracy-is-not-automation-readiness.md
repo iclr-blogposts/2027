@@ -86,7 +86,7 @@ While general benchmark metrics help us gauge and compare overall model performa
 
 ### Better on benchmarks, ready for work? {#better-on-benchmarks-ready-for-work}
 
-Since the public release of OpenAI’s ChatGPT in November 2022, the pace of new LLM releases <b>has</b> been staggering. Both open and closed model providers continue to ship ever-larger, more capable models that aim to set a new bar for “intelligence.”
+Since the public release of OpenAI’s ChatGPT in November 2022, the pace of new LLM releases has been staggering. Both open and closed model providers continue to ship ever-larger, more capable models that aim to set a new bar for “intelligence.”
 
 New LLMs continue to break records on benchmarks that are widely accepted as measures of intelligence. By 2026, frontier models have reached or approached human-level performance on complex mathematics, science, and reasoning benchmarks such as GPQA Diamond, AIME, and MMMU. Also, as of this writing, OpenAI has published an AI-produced proof for the Navier–Stokes problem <d-cite key="openai2026navierstokes"></d-cite>, and an Anthropic mathematician with the help of Claude has claimed a proof of the Riemann Hypothesis <d-cite key="chang2026riemann"></d-cite>. Neither has yet been independently verified.
 
