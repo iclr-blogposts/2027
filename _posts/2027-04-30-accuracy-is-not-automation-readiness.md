@@ -289,7 +289,7 @@ Every model answers the same 43,403 samples across 8 benchmarks. Each benchmark 
 </tbody>
 </table>
 
-We chose the benchmarks by three criteria:
+We chose the benchmarks based on three criteria:
 
 1. <b>Tasks already handed to models today.</b> Routing requests, moderating content, checking claims against a source, matching records, and reading legal text are common LLM tasks where a team must decide whether a human still checks each answer.
 2. <b>A fixed list of answer options.</b> Every sample is a classification question, so each answer is clearly right or wrong and has a well-defined token probability.
