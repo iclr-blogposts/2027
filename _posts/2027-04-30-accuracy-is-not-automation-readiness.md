@@ -429,7 +429,7 @@ If the trend of the last three years held (a log-linear fit of the break-even co
 
 The information to do so is there. After recalibration on labeled data, nearly every model has a positive readiness at $$c = 10$$. Evaluations that grade only right or wrong reward accuracy and nothing else. To trust a model without a human, evaluations and the training built on them also need to reward the model for knowing when it is wrong.
 
-As Charlie Munger put it,<i> "Show me the incentive, and I'll show you the outcome."</i> For LLMs, changing the outcome starts with changing the incentive.
+As the investor [Charlie Munger](https://en.wikipedia.org/wiki/Charlie_Munger) put it,<i> "Show me the incentive, and I'll show you the outcome."</i> For LLMs, changing the outcome starts with changing the incentive.
 
 ## Limitations and future work {#limitations-and-future-work}
 
