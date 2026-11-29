@@ -363,7 +363,7 @@ Figure 5 shows each model’s average readiness across the 17 eval sets as the c
 {% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/06_break_even_cost_over_time.png" class="img-fluid" avoid_scaling=true caption='Figure 6: Avg. readiness break-even cost by release date.' %}
 </div>
 
-In Figure 5, the y-axis is truncated at $$-1$$ because readiness can fall as low as $$1 - c$$ ([Automation readiness metric](#automation-readiness-metric)). The verbalized confidence curves jump because models state only a few values: 1.0, 0.95, 0.99, and 0.9 cover 55%, 27%, 7%, and 5% of all answers. Each time the threshold rises past one of these values, the answers stated at that value fall below it and are handed back to a human. Many of these answers are wrong, so readiness jumps up. For instance, just above $$c = 10$$, every answer stated at 0.9 is handed back and readiness increases by 0.27, on average.
+In Figure 5, the y-axis is truncated at $$-1$$ because readiness can fall as low as $$1 - c$$ ([Automation readiness metric](#automation-readiness-metric)). The verbalized confidence curves jump because models state only a few values: 1.0, 0.95, 0.99, and 0.9 cover 55%, 27%, 7%, and 5% of all answers, respectively. Each time the threshold rises past one of these values, the answers stated at that value fall below it and are handed back to a human. Many of these answers are wrong, so readiness jumps up. For instance, just above $$c = 10$$, every answer stated at 0.9 is handed back and readiness increases by 0.27, on average.
 
 Five observations stand out:
 
