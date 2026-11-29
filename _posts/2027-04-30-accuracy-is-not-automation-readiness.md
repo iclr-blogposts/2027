@@ -74,7 +74,7 @@ With their accelerated progress in recent years, LLMs are becoming increasingly 
 1. A virtual assistant answering questions based on the user's intent,
 2. A bank's support line that routes each customer message to the team that handles it.
 
-Suppose in the first task, a user asks, <i>"What's tomorrow's date?"</i> and the model decides the user wants to know the time. In the second, a customer says, <i>"There is an error, the app says I made an ATM withdrawal and I didn't,"</i> and the model sends it to general ATM support instead of flagging a potentially fraudulent withdrawal within the customer's account. In both cases, the model is confidently wrong and, when asked, claims that no human needs to double-check its answer.
+Suppose in the first task, a user asks, <i>"What's tomorrow's date?"</i> and the model decides the user wants to know the time. In the second, a customer says, <i>"There is an error, the app says I made an ATM withdrawal and I didn't,"</i> and the model sends it to general ATM support instead of flagging possible fraud. In both cases, the model is confidently wrong and, when asked, claims that no human needs to double-check its answer.
 
 <i>Would we weigh these two mistakes the same? Would we be equally comfortable automating both tasks?</i>
 
