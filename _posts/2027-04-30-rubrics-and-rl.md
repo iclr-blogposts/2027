@@ -1,13 +1,11 @@
 ---
 layout: distill
-title: Do Rubrics Expand What RL Can Learn?
+title: "Beyond Correctness: Can Rubrics Expand the Reasoning Frontier?"
 description: >-
-  In reinforcement learning, reward signals not only tell a model whether its response is correct but also shape what it can learn from feedback.
-  By evaluating responses against explicit criteria, rubrics provide more fine-grained feedback than conventional outcome-based rewards.
-  This raises a natural question: can rubric-based rewards push the reasoning capabilities of a model beyond those of its base model, rather than simply increasing the likelihood of generating solutions it can already produce?
-  In this blog post, we explore this question across four mathematical reasoning benchmarks, examining pass@k under different sampling budgets to understand how reasoning capability boundaries evolve.
-  We further investigate the roles of rubric generation models, judge models, and reward design, and compare rubric-based reinforcement learning with supervised fine-tuning distillation and on-policy distillation.
-  Through these experiments, we aim to better understand whether, and under what conditions, rubric-based rewards can expand a model’s reasoning capabilities.
+  Rubrics offer fine-grained feedback beyond final-answer correctness, making them a promising source of rewards for reinforcement learning.
+  But can rubric-based rewards expand the reasoning frontier of a base model?
+  In this blog post, we explore this question across four mathematical reasoning benchmarks, examining the effects of rubric generators, judges, and reward design.
+  Through comparisons with supervised and on-policy distillation, we further investigate where the gains from rubric-based learning come from.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -15,10 +13,7 @@ authors:
   - name: Anonymous
 bibliography: 2027-04-30-rubrics-and-rl.bib
 toc:
-  - name: Rubric-Based Rewards and Reasoning Capacity
-    subsections:
-      - name: Reasoning Capacity Beyond the Base Model
-      - name: Pass at k as an Evaluation Metric
+  - name: Can RL Teach Models Something New?
   - name: Experimental Setup
   - name: The judge is part of the learning signal
     subsections:
@@ -30,23 +25,23 @@ toc:
   - name: What I would conclude
 ---
 
-## Rubric-Based Rewards and Reasoning Capacity
+## Can RL Teach Models Something New?
 
-A **rubric** is a structured set of criteria that specifies the requirements for a high-quality response. These criteria may address instruction adherence, constraint satisfaction, the validity of intermediate reasoning, and final-answer correctness. By decomposing response quality into explicit evaluation targets, rubrics support more fine-grained assessment than a single holistic judgment.
+Reinforcement learning with verifiable rewards (RLVR) has become a widely used approach to improving the reasoning performance of large language models. <d-cite key="deepseek2025r1,zeng2025simplerl"></d-cite> Yet an intriguing question remains. Does RL teach models to solve problems they could not previously solve, or does it simply make existing solutions easier to sample?
 
-In LLM post-training, rubric-based evaluations can serve as **reward signals**. An evaluator scores policy-generated responses against individual criteria, and the resulting judgments are aggregated into rewards for reinforcement learning. Such feedback can distinguish responses that receive the same outcome-based correctness score. However, greater detail in the evaluation criteria does not necessarily translate into more informative supervision. This raises a central question: **can rubric-based rewards extend a model's reasoning capacity, or do they primarily improve the likelihood of generating solutions already accessible to the model?**
+Yue et al. (2025) investigate this question by comparing base and RL-trained models across different sampling budgets. While RL-trained models often perform better at small sampling budgets, base models can catch up or even outperform them as the budget increases. These observations suggest that the improvements brought by RLVR may largely reflect increased sampling efficiency. <d-cite key="yue2025reasoning"></d-cite>
 
-### Reasoning Capacity Beyond the Base Model
+One possible limitation lies in the reward signal itself. Outcome-based rewards tell a model whether its answer is correct, but provide little information about how it arrived there. Two incorrect responses may receive the same reward, even when one contains substantially more valid reasoning than the other. <d-cite key="xie2026stepwise"></d-cite>
 
-Yue et al. (2025) <d-cite key="yue2025reasoning"></d-cite> examine this distinction in **reinforcement learning with verifiable rewards (RLVR)**. They use **$$\mathrm{pass}@k$$ across a range of sampling budgets, including large $$k$$**, to compare RLVR-trained models with their base models. In the settings studied, RLVR frequently improves performance at small $$k$$, whereas base models can outperform their RLVR-trained counterparts at larger $$k$$. The authors interpret these findings as evidence that existing RLVR methods primarily improve sampling efficiency rather than introduce fundamentally new reasoning capabilities.
+Rubrics offer a different way of providing feedback. By breaking response quality into explicit criteria, they can distinguish partially correct reasoning, logical validity, and final-answer correctness. <d-cite key="gunjal2025rubrics,xie2026stepwise"></d-cite>
 
-### Pass at k as an Evaluation Metric
-
-**$$\mathrm{pass}@k$$** measures the probability of obtaining **at least one correct response among $$k$$ sampled responses**, averaged over evaluation problems. For example, if 60 out of 100 problems have at least one correct response within 16 samples each, the observed $$\mathrm{pass}@16$$ is 60%. The metric assesses the availability of a correct solution within the sample set. It does not assess whether the model can select that solution.
+This leads us to a natural question: **can rubric-based rewards expand the reasoning frontier of a base model?**
 
 ## Experimental Setup
 
 We follow the **SimpleRLZoo-RL experimental setup** <d-cite key="zeng2025simplerl"></d-cite> and adopt the $$\mathrm{pass}@k$$ evaluation approach used by Yue et al. (2025) <d-cite key="yue2025reasoning"></d-cite>. We study a **Qwen2.5-7B** policy on four mathematical reasoning benchmarks: **AIME24, MATH500, Minerva, and Olympiad**. We evaluate $$\mathrm{pass}@k$$ across increasing sampling budgets, up to **$$k = 1024$$ on AIME24** and **$$k = 128$$ on the other three benchmarks**.
+
+Throughout this post, we use high-budget pass@k as an empirical proxy for a model's reasoning frontier. A higher pass@k at large sampling budgets indicates broader accessible solution coverage under the evaluation protocol.
 
 We investigate the effects of different **rubric generators, judges, and reward designs** on post-training performance. We further examine whether the benefits of rubric-based supervision arise from the rubric itself or from access to a stronger model. To investigate this distinction, we compare rubric-based training with **conventional distillation and on-policy distillation (OPD)**, using the same underlying model to provide supervision in each comparison.
 
