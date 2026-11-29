@@ -172,7 +172,7 @@ $$
 \text{Readiness}(c) = \frac{A - c\,W}{N}
 $$
 
-Readiness lies in $$[1 - c,\ 1]$$, and higher is better. The upper bound, 1, is every sample automated and right, and the lower bound, $$1-c$$, is every sample automated and wrong, so it falls as mistakes get more expensive. Between these bounds, the sign of readiness tells whether automation pays off:
+Readiness lies in $$[1 - c,\ 1]$$, and higher is better. The upper bound, $$1$$, is every sample automated and right, and the lower bound, $$1-c$$, is every sample automated and wrong, so it falls as mistakes get more expensive. Between these bounds, the sign of readiness tells whether automation pays off:
 
 - <b>Positive ($$A > cW$$)</b>: the checks saved outweigh the cost of the mistakes; automation is worthwhile. This happens when fewer than one in $$c$$ automated answers are wrong.
 - <b>Negative ($$A < cW$$):</b> the mistakes cost more than the checks saved; automation is not worthwhile.
