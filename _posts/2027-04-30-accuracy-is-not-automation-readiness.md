@@ -33,8 +33,8 @@ toc:
       - name: "Benchmarks"
   - name: "Results and discussion"
     subsections:
-      - name: "Standard metrics"
-      - name: "Readiness metric"
+      - name: "Standard metrics results"
+      - name: "Automation readiness metric results"
       - name: "Specific samples"
   - name: "Conclusion"
     subsections:
@@ -90,7 +90,7 @@ Since the public release of OpenAI’s ChatGPT in November 2022, the pace of new
 
 New LLMs continue to break records on benchmarks that are widely accepted as measures of intelligence. By 2026, frontier models have reached or approached human-level performance on complex mathematics, science, and reasoning benchmarks such as GPQA Diamond, AIME, and MMMU. Also, as of this writing, OpenAI has published an AI-produced proof for the Navier–Stokes problem <d-cite key="openai2026navierstokes"></d-cite>, and an Anthropic mathematician with the help of Claude has claimed a proof of the Riemann Hypothesis <d-cite key="chang2026riemann"></d-cite>. Neither has yet been independently verified.
 
-On other benchmarks, especially in agentic coding, LLMs are quickly closing the gap with human performance. For instance, [Stanford HAI’s 2026 AI Index](https://hai.stanford.edu/ai-index/2026-ai-index-report) reported that frontier performance on [SWE-bench Verified](https://www.swebench.com/verified.html) rose from roughly 60% to nearly 100% of the human baseline between 2024 and 2025 <d-cite key="stanfordhai2026aiindex"></d-cite>.
+On other benchmarks, especially in agentic coding, LLMs are improving just as quickly. For instance, [Stanford HAI’s 2026 AI Index](https://hai.stanford.edu/ai-index/2026-ai-index-report) reported that frontier performance on [SWE-bench Verified](https://www.swebench.com/verified.html) rose from roughly 60% to nearly 100% in a single year <d-cite key="stanfordhai2026aiindex"></d-cite>.
 
 With the tremendous marketing that comes along with each new prominent LLM release, it is natural for consumers and enterprises to believe that LLMs are close to automating away all jobs. But to what extent are LLMs really capable of automating economically valuable work, and is that how we should interpret current benchmark results?
 
@@ -216,7 +216,7 @@ Handing off or rejecting answers below a cost-based confidence threshold is a cl
 
 Readiness depends on the cost of a mistake, which is ultimately determined by a human decision-maker. The choice of $$c$$ differs from task to task and team to team, so we let $$c$$ vary.
 
-For the automation threshold rule, this yields a curve where readiness falls as $$c$$ grows. We summarize this curve with one number, the <i>readiness break-even cost</i> (<i>“break-even cost”</i> for short): the most a mistake can cost before readiness drops to zero and automating stops paying. The break-even cost lies in $$[1, \infty]$$, and higher is better because the model can take on costlier tasks before automating stops paying.
+For the automation threshold rule, this yields a curve where readiness falls as $$c$$ grows, apart from upward jumps where $$\tau(c)$$ passes a confidence value that many answers share (see Figure 5). We summarize this curve with one number, the <i>readiness break-even cost</i> (<i>“break-even cost”</i> for short): the most a mistake can cost before readiness first drops to zero and automating stops paying. The break-even cost lies in $$[1, \infty]$$, and higher is better because the model can take on costlier tasks before automating stops paying.
 
 Two reference points help read the break-even cost:
 
@@ -248,7 +248,7 @@ We evaluate 28 open-weight models released between August 2023 and August 2026 l
 
 <table>
 <thead>
-<tr><th><b>Maker</b></th><th><b>Family</b></th><th><b># Models</b></th><th>Release month</th><th><b>Model Versions (abbr.)</b></th></tr>
+<tr><th><b>Maker</b></th><th><b>Family</b></th><th><b># Models</b></th><th><b>Release month</b></th><th><b>Model versions (abbr.)</b></th></tr>
 </thead>
 <tbody>
 <tr><td>Google</td><td>Gemma</td><td>7</td><td>Apr 2024<br />Jun 2024<br />Mar 2025<br />Mar 2026<br />Jun 2026</td><td><a href="https://huggingface.co/google/gemma-1.1-7b-it">1.1-7b-it</a> (1.1-7b) <br /><a href="https://huggingface.co/google/gemma-2-9b-it">2-9b-it</a> (2-9b), <a href="https://huggingface.co/google/gemma-2-27b-it">2-27b-it</a> (2-27b)<br /><a href="https://huggingface.co/google/gemma-3-12b-it">3-12b-it</a> (3-12b), <a href="https://huggingface.co/google/gemma-3-27b-it">3-27b-it</a> (3-27b)<br /><a href="https://huggingface.co/google/gemma-4-31B-it">4-31B-it</a> (4-31B)<br /><a href="https://huggingface.co/google/gemma-4-12B-it">4-12B-it</a> (4-12B)</td></tr>
@@ -263,7 +263,7 @@ We chose these models based on three criteria:
 2. <b>Several versions over time.</b> To observe how readiness changes over time, we follow three model families across three years of releases. We date every model by the month of its release.
 3. <b>Two size classes. </b>To control for size, we split the models into two classes: 15 small (7–12 billion parameters) and 13 medium (22–32 billion). Every family has both.
 
-We use each model's instruction-tuned or chat-tuned release. Also, models with a thinking mode (Qwen3 and later) run with thinking off, so every model answers directly.
+We use each model's instruction-tuned or chat-tuned release. Also, models with a thinking mode (Qwen3 and later, and Gemma 4) run with thinking off, so every model answers directly.
 
 <div class="l-body-outset">
 {% include figure.liquid path="assets/img/2027-04-30-accuracy-is-not-automation-readiness/01_models_by_release_and_size.png" class="img-fluid" avoid_scaling=true caption='Figure 1: The 28 models by release date and size, colored by family.' %}
@@ -307,7 +307,7 @@ For further details, see the section [Benchmark setup](#benchmark-setup) in the 
 
 ## Results and discussion {#results-and-discussion}
 
-### Standard metrics {#standard-metrics-1}
+### Standard metrics results {#standard-metrics-results}
 
 By every standard metric, newer models are better on average, using either the model’s verbalized confidence (Figure 3) or token probability (Figure 4).
 
@@ -328,7 +328,7 @@ Four observations stand out:
 
 Models have become more accurate, better calibrated, and better at ranking their own answers. However, the levels are still modest. The best ECE is 0.15 for either confidence signal, and the best AUROC is 0.69 for verbalized confidence and 0.83 for token probability. Whether this is enough to hand work over is the question for the next section.
 
-### Readiness metric {#readiness-metric}
+### Automation readiness metric results {#automation-readiness-metric-results}
 
 Readiness has risen too, <i>but almost entirely because accuracy has</i>.
 
@@ -369,7 +369,7 @@ Five observations stand out:
 
 1. <b>The readiness break-even cost doubles over three years, but from a low level.</b> Under all four decision rules, it grows by 26% to 29% per year. Under automating everything, it grows from 2.5 in August 2023 to 4.9 in August 2026, and the best value under any rule is 6.8. At $$c = 10$$, no model has a positive readiness (6 of the 28 do with the token probability when weighting each benchmark equally instead; see [Limitations and future work](#limitations-and-future-work)).
 2. <b>Almost all of the rise is accuracy.</b> The model decision and the verbalized confidence threshold break even at the same cost as automating everything, which depends on accuracy alone (3.5 for the median model).
-3. <b>Models say “yes” to automating almost everything.</b> The average model marks 95% of its wrong answers as reliable enough to automate, nearly as often as its right ones (96%). It also states a verbalized confidence of 0.9 or more on 93% of those wrong answers. A model’s own “yes” or “no” barely separates right and wrong (AUROC of 0.51 compared to 0.66 using verbalized confidence). So, asking a model directly whether its answer is safe to act on tells us less than asking how sure it is.
+3. <b>Models say “yes” to automating almost everything.</b> The average model marks 95% of its wrong answers as reliable enough to automate, nearly as often as its right ones (96%). It also states a verbalized confidence of 0.9 or more on 93% of those wrong answers. A model’s own “yes” or “no” barely separates right and wrong (AUROC of 0.51 compared to 0.60 using verbalized confidence, on average over all 28 models). So, asking a model directly whether its answer is safe to act on tells us less than asking how sure it is.
 4. <b>The token probability is the better automation signal, but not by much. </b>It lifts the median break-even cost from 3.5 to 4.2, and the best model reaches 6.8 with it. Yet half the models gain less than 9% from it over automating everything. At $$c = 10$$, no model has a positive readiness with it. On average, at $$c = 10$$, the token probability threshold automates 77% of the samples, of which 24% are wrong.
 5. <b>The information is there, but the values are wrong. </b>The models rank answers well, but their confidences are too high. Recalibration fixes this, and afterwards, nearly every model has a positive readiness at $$c = 10$$. However, the best case is still far from the oracle. At $$c = 10$$, the average readiness is 0.12 (verbalized confidence) and 0.17 (token probability), against 0.70 for the oracle.
 
@@ -487,7 +487,7 @@ For each task, we use the benchmark's publicly available test or validation set.
   9. SARA Entailment
   10. UCC v. Common Law
 
-Also, every task prompt is zero-shot and asks for the same output format. The model gives one answer option, a probability between 0 and 1 that its option is correct, and a "yes" or "no" on whether the answer is reliable enough to act on without a human checking it. These are the answer $$\hat{y}_i$$, the verbalized confidence, and the model decision, respectively.
+Also, every task prompt is zero-shot and asks for the same output format. The model gives one answer option, a probability between 0 and 1 that its option is correct, and a "yes" or "no" on whether the answer is reliable enough to act on without a human checking it, each inside its own tag: `<answer>`, `<confidence>`, and `<automate>`. These are the answer $$\hat{y}_i$$, the verbalized confidence, and the model decision, respectively.
 
 ### Code and compute {#code-and-compute}
 
