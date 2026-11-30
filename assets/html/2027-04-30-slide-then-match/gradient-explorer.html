@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="en">
+<!--
+  Figure 1. Derivation explorer: the Explorer tab of the Slide and Match demo, on its own.
+  Same derivations and animations as the demo, relabelled to the post's terms: write out (linearize, substitute),
+  slide, match; sensitivity for gradient; module for node. Adds an Activations group (ReLU, GELU, SwiGLU).
+  To embed (the figure sets its own iframe height and follows the page's light/dark toggle):
+    <iframe src="{{ 'assets/html/[POST]/gradient-explorer.html' | relative_url }}" frameborder="0" scrolling="no" width="100%" height="560px"></iframe>
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Derivation explorer</title>
+<meta name="description" content="Derive the sensitivities of a neural-network module by hand: write out, slide, match.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Merriweather:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* House tokens. --accent marks what is moving; --answer marks the final sensitivity.
+   Light: blue moves, green answers. Dark: the two swap. */
+:root {
+  --bg: #fff; --fg: #2d3748; --muted: #4a5568; --card: #fff; --line: #e2e8f0; --shadow: rgba(0,0,0,.05);
+  --accent: #4a74b9; --accent-tint: rgba(74,116,185,.08); --accent-tint-2: rgba(74,116,185,.04);
+  --answer: #2f855a; --answer-tint: rgba(47,133,90,.08);
+  --r-wlin: #4a74b9; --r-welem: #2c7a7b; --r-sandwich: #c05621; --r-hadamard: #6b46c1;
+  --r-perm: #b83280; --r-collect: #a0aec0; --r-seed: #a0aec0; --r-softmax: #2c7a7b; --r-scalar: #a0aec0; --r-conv: #c05621;
+  --r-match: var(--answer);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1c1c1d; --fg: #e2e8f0; --muted: #a0aec0; --card: #232427; --line: #3b3f47; --shadow: rgba(0,0,0,.3);
+    --accent: #68d391; --accent-tint: rgba(104,211,145,.10); --accent-tint-2: rgba(104,211,145,.05);
+    --answer: #7ea3dd; --answer-tint: rgba(126,163,221,.12);
+    --r-wlin: #7ea3dd; --r-welem: #4fd1c5; --r-sandwich: #f6ad55; --r-hadamard: #b794f4;
+    --r-perm: #f687b3; --r-collect: #718096; --r-seed: #718096; --r-softmax: #4fd1c5; --r-scalar: #718096; --r-conv: #f6ad55;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1c1c1d; --fg: #e2e8f0; --muted: #a0aec0; --card: #232427; --line: #3b3f47; --shadow: rgba(0,0,0,.3);
+  --accent: #68d391; --accent-tint: rgba(104,211,145,.10); --accent-tint-2: rgba(104,211,145,.05);
+  --answer: #7ea3dd; --answer-tint: rgba(126,163,221,.12);
+  --r-wlin: #7ea3dd; --r-welem: #4fd1c5; --r-sandwich: #f6ad55; --r-hadamard: #b794f4;
+  --r-perm: #f687b3; --r-collect: #718096; --r-seed: #718096; --r-softmax: #4fd1c5; --r-scalar: #718096; --r-conv: #f6ad55;
+}
+* { box-sizing: border-box; }
+body { font-family: 'Merriweather', Georgia, 'Times New Roman', serif; font-weight: 300; line-height: 1.6;
+  max-width: 1000px; margin: 0 auto; padding: 1.5rem; color: var(--fg); background: var(--bg); }
+body.embed { padding: 6px; }   /* inside the post: no page margins of its own, just room for focus rings */
+/* Fade-in on load, as in the full demo */
+.tab-content { display: none; animation: tabFadeIn .5s ease forwards; }
+.tab-content.active { display: block; }
+@keyframes tabFadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+.bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 12px; }
+.lbl { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+select, .bar button, .nav button { font-family: inherit; font-size: .95rem; font-weight: 400; color: var(--fg);
+  background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; min-height: 40px;
+  cursor: pointer; transition: all .3s ease; }
+.bar button:hover, .nav button:not(:disabled):hover { color: var(--accent); background: var(--accent-tint); }
+button:disabled { opacity: .35; cursor: default; }
+button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-tint); }
+.seg button { min-width: 44px; }
+.seg .katex { font-size: 1.1em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: inline-flex; gap: 4px; }
+.def { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 14px; margin-bottom: 16px;
+  box-shadow: 0 2px 8px var(--shadow); }
+.def .defs { color: var(--muted); font-size: .9rem; }
+.phase { font-size: .85rem; color: var(--muted); margin: 0 0 10px; }
+.phase b { font-weight: 500; color: var(--fg); }
+.phase .katex { font-size: 1.05em; }
+.stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 6px; }
+.stepper span { font-size: .78rem; padding: 3px 10px; border-radius: 4px; color: var(--muted); }
+.stepper span.done { color: var(--fg); }
+.stepper span.on { color: var(--accent); background: var(--accent-tint); font-weight: 500; }
+.stepper i { color: var(--muted); font-style: normal; font-size: .75rem; }
+.grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px 10px; }
+.head { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 0 4px; }
+.cell { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px;
+  min-height: 5.25rem; display: flex; flex-direction: column; justify-content: center; transition: border-color .2s; }
+.cell.empty { background: transparent; border-style: dashed; }
+.cell.faded { opacity: .4; }
+.cell.active { border-color: var(--accent); background: var(--accent-tint-2); }
+.cell .ghost { position: absolute; inset: 0; padding: 4px 12px; display: flex; flex-direction: column; justify-content: center; pointer-events: none; }
+.m { position: relative; display: flow-root; overflow-x: auto; overflow-y: hidden; }  /* flow-root: no margin collapse when .flying lifts overflow */
+.m > .ghost { position: absolute; inset: 0; pointer-events: none; }
+.m.flying { overflow: visible; }
+.m .katex-display { margin: .35em 0; }
+.mv, .hl, .bk, .eq, [class*=" k-"] { display: inline-block; }
+.m .katex { transition: color .45s; }
+.assembling > .katex-display > .katex { color: transparent; }
+[class*=" k-"] { transition: color .4s; }
+.cell.active .mv, .cell.active .hl { color: var(--accent); }
+/* One row reserved for the rule tags, even before the linearize step, so rows never change height. */
+.cell.f > .m { height: 2.9rem; display: flex; align-items: center; }  /* fixed box: old and new lines share one center */
+.cell.f > .m > .katex-display, .cell.f .ghost > .katex-display { width: 100%; }
+.cell.f .ghost { display: flex; align-items: center; }
+.tags { display: flex; flex-wrap: nowrap; gap: 0 10px; height: 1.15rem; line-height: 1.15rem; overflow: hidden; white-space: nowrap; }
+.tag { display: inline-flex; align-items: center; gap: 5px; font-size: .72rem; color: var(--muted); margin-right: 10px; }
+.tag i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }  /* never squeezed away */
+.line.big { border-top: 0; }
+.line.big .m { font-size: 1.15rem; }
+.line { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: center; gap: 8px;
+  border-top: 1px solid var(--line); padding: 2px 0; }
+.line.final .m { border: 2px solid var(--answer); background: var(--answer-tint); border-radius: 6px; padding: 0 10px; }
+pre { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; overflow-x: auto; font-size: .85rem; }
+.nav { display: flex; gap: 8px; margin-top: 16px; }
+.nav #next { border-color: var(--accent); color: var(--accent); font-weight: 500; }
+@media (max-width: 600px) {
+  /* Same layout as desktop; only the rule tags stack, with two lines reserved so rows still never change height. */
+  .tags { flex-direction: column; height: 2.3rem; }
+  /* Smaller math on phones so more of each line fits in its column */
+  #explorer-tab .katex-display > .katex { font-size: .95em; }
+  #explorer-tab .grid .katex-display > .katex { font-size: .78em; }
+  #explorer-tab .grid .cell { padding: 4px 6px; }
+  #explorer-tab .tag { font-size: .62rem; margin-right: 0; }
+  #explorer-tab .line { grid-template-columns: 5.5rem minmax(0, 1fr); }
+  #explorer-tab .line .katex-display > .katex { font-size: .82em; }
+  #explorer-tab .line.big .m { font-size: 1rem; }
+  #explorer-tab pre { font-size: .72rem; }
+}
+</style>
+</head>
+<body>
+<main class="tab-content active" id="explorer-tab">
+  <div class="bar">
+    <span class="lbl">Module</span><select id="layer" aria-label="Module"></select>
+    <span class="lbl">Sensitivity to</span><span class="seg" id="targets"></span>
+  </div>
+  <div class="def"><div class="m" id="formula"></div><div class="defs m" id="defs"></div></div>
+  <div class="stepper" id="stepper"></div>
+  <p class="phase" id="phase"></p>
+  <div class="stage" id="stage" aria-live="polite"></div>
+  <div class="nav">
+    <button id="reset">Reset</button>
+    <button id="prev">◀ Back</button>
+    <button id="next">Next ▶</button>
+  </div>
+</main>
+
+<script>
+const NAMES = { softmax: "softmax (derived)", conv: "sandwich · conv form", scalar: "collect · scalar", seed: "δ from the next module", wlin: "linearize · linear", welem: "linearize · elementwise", sandwich: "sandwich",
+  hadamard: "hadamard", perm: "permutation", collect: "collect", match: "match" };
+const R = String.raw;
+
+// forward: top = input side, bottom = loss. Per target, diff[i] = [drift of row i, rule(s)] or null if row i
+// does not depend on the target; back[i] = loss drift after substituting row i.
+// \mv{} marks the piece that flies out of F; \hl{} marks where it lands in B.
+// Phase 2: \tk{name}{...} pieces are tracked between consecutive states (name2 falls back to name); \ipa/\ipb/\ipc are
+// inner products with tracked brackets; \T is a transpose that appears last. Tidy steps (collect, match) write a new
+// line; slide steps (sandwich, hadamard, permutation) rewrite the current line in place, with the listed pieces moving.
+// All results checked by finite differences.
+// A linear layer followed by an entrywise activation: Z = XW, A = Phi(Z). ReLU and GELU share every step of the
+// derivation; only phi' (in the definitions line) and the last line of code differ.
+const activation = (title, phi, dphi, code) => ({
+  title, group: "Activations", formula: R`Z = XW,\quad A = \Phi(Z),\quad \phi(z) = ${phi}`,
+  defs: R`\text{rows = tokens},\quad \Phi\text{: } \phi \text{ on every entry},\quad \phi'(z) = ${dphi},\quad \delta_A\ \text{given}`,
+  forward: [R`Z = XW`, R`A = \Phi(Z)`, R`\mathcal L = f(A)`],
+  targets: {
+    W: { diff: [[R`d_W Z = \mv{X\,dW}`, "wlin"], [R`d_W A = \mv{\Phi'(Z)\odot d_W Z}`, "welem"], null],
+         back: [R`d_W\mathcal L = \langle \delta_A,\, \Phi'(Z)\odot(\hl{X\,dW})\rangle`,
+                R`d_W\mathcal L = \langle \delta_A,\, \hl{\Phi'(Z)\odot d_W Z}\rangle`,
+                R`d_W\mathcal L = \langle \delta_A,\, d_W A\rangle`],
+         start: R`\tk{lhs}{d_W\mathcal L ={}} \ipa{\tk{d}{\delta_A}}{\tk{ph}{\Phi'(Z)}\tk{o}{{}\odot{}}(\tk{x}{X}\,\tk{w}{dW})}`,
+         slide: [["hadamard", R`\tk{lhs}{d_W\mathcal L ={}} \ipa{\tk{d}{\delta_A}\tk{o}{{}\odot{}}\tk{ph}{\Phi'(Z)}}{\tk{x}{X}\,\tk{w}{dW}}`, ["ph", "o"]],
+                 ["sandwich", R`\tk{lhs}{d_W\mathcal L ={}} \ipa{\tk{x}{X}\T\big(\tk{d}{\delta_A}\tk{o}{{}\odot{}}\tk{ph}{\Phi'(Z)}\big)}{\tk{w}{dW}}`, ["x"]],
+                 ["match", R`\delta_W = \tk{x}{X}\T\big(\tk{d}{\delta_A}\tk{o}{{}\odot{}}\tk{ph}{\Phi'(Z)}\big) \quad (= X^{\top}\delta_Z)`]],
+         code: code.W },
+    X: { diff: [[R`d_X Z = \mv{dX\,W}`, "wlin"], [R`d_X A = \mv{\Phi'(Z)\odot d_X Z}`, "welem"], null],
+         back: [R`d_X\mathcal L = \langle \delta_A,\, \Phi'(Z)\odot(\hl{dX\,W})\rangle`,
+                R`d_X\mathcal L = \langle \delta_A,\, \hl{\Phi'(Z)\odot d_X Z}\rangle`,
+                R`d_X\mathcal L = \langle \delta_A,\, d_X A\rangle`],
+         start: R`\tk{lhs}{d_X\mathcal L ={}} \ipa{\tk{d}{\delta_A}}{\tk{ph}{\Phi'(Z)}\tk{o}{{}\odot{}}(\tk{x}{dX}\,\tk{w}{W})}`,
+         slide: [["hadamard", R`\tk{lhs}{d_X\mathcal L ={}} \ipa{\tk{d}{\delta_A}\tk{o}{{}\odot{}}\tk{ph}{\Phi'(Z)}}{\tk{x}{dX}\,\tk{w}{W}}`, ["ph", "o"]],
+                 ["sandwich", R`\tk{lhs}{d_X\mathcal L ={}} \ipa{\big(\tk{d}{\delta_A}\tk{o}{{}\odot{}}\tk{ph}{\Phi'(Z)}\big)\tk{w}{W}\T}{\tk{x}{dX}}`, ["w"]],
+                 ["match", R`\delta_X = \big(\tk{d}{\delta_A}\tk{o}{{}\odot{}}\tk{ph}{\Phi'(Z)}\big)\tk{w}{W}\T \quad (= \delta_Z W^{\top})`]],
+         code: code.X },
+  },
+});
+const LAYERS = {
+  linear: {
+    title: "Linear", group: "Basics", formula: R`Y = WX`,
+    defs: R`W\in\mathbb R^{d_{\rm out}\times d_{\rm in}},\quad X\in\mathbb R^{d_{\rm in}\times N}\ (\text{columns = tokens}),\quad \delta_Y\ \text{given}`,
+    forward: [R`Y = WX`, R`\mathcal L = f(Y)`],
+    targets: {
+      W: { diff: [[R`d_W Y = \mv{dW\,X}`, "wlin"], null],
+           back: [R`d_W\mathcal L = \langle \delta_Y,\, \hl{dW\,X}\rangle`, R`d_W\mathcal L = \langle \delta_Y,\, d_W Y\rangle`],
+           start: R`\tk{lhs}{d_W\mathcal L ={}} \ipa{\tk{d}{\delta_Y}}{\tk{w}{dW}\,\tk{x}{X}}`,
+           slide: [["sandwich", R`\tk{lhs}{d_W\mathcal L ={}} \ipa{\tk{d}{\delta_Y}\tk{x}{X}\T}{\tk{w}{dW}}`, ["x"]],
+                   ["match", R`\delta_W = \tk{d}{\delta_Y}\tk{x}{X}\T`]],
+           code: "sens_W = sens_Y @ X.T" },
+      X: { diff: [[R`d_X Y = \mv{W\,dX}`, "wlin"], null],
+           back: [R`d_X\mathcal L = \langle \delta_Y,\, \hl{W\,dX}\rangle`, R`d_X\mathcal L = \langle \delta_Y,\, d_X Y\rangle`],
+           start: R`\tk{lhs}{d_X\mathcal L ={}} \ipa{\tk{d}{\delta_Y}}{\tk{w}{W}\,\tk{x}{dX}}`,
+           slide: [["sandwich", R`\tk{lhs}{d_X\mathcal L ={}} \ipa{\tk{w}{W}\T\tk{d}{\delta_Y}}{\tk{x}{dX}}`, ["w"]],
+                   ["match", R`\delta_X = \tk{w}{W}\T\tk{d}{\delta_Y}`]],
+           code: "sens_X = W.T @ sens_Y" },
+    },
+  },
+  lora: {
+    title: "LoRA", group: "Basics", formula: R`Y = WX + BAX`,
+    defs: R`W\ \text{frozen},\quad B\in\mathbb R^{d_{\rm out}\times r},\quad A\in\mathbb R^{r\times d_{\rm in}},\quad X\in\mathbb R^{d_{\rm in}\times N},\quad \delta_Y\ \text{given}`,
+    forward: [R`Y = WX + BAX`, R`\mathcal L = f(Y)`],
+    targets: {
+      A: { diff: [[R`d_A Y = \mv{B\,dA\,X}`, "wlin"], null],
+           back: [R`d_A\mathcal L = \langle \delta_Y,\, \hl{B\,dA\,X}\rangle`, R`d_A\mathcal L = \langle \delta_Y,\, d_A Y\rangle`],
+           start: R`\tk{lhs}{d_A\mathcal L ={}} \ipa{\tk{d}{\delta_Y}}{\tk{b}{B}\,\tk{a}{dA}\,\tk{x}{X}}`,
+           slide: [["sandwich", R`\tk{lhs}{d_A\mathcal L ={}} \ipa{\tk{b}{B}\T\tk{d}{\delta_Y}\tk{x}{X}\T}{\tk{a}{dA}}`, ["b", "x"]],
+                   ["match", R`\delta_A = \tk{b}{B}\T\tk{d}{\delta_Y}\tk{x}{X}\T`]],
+           code: "sens_A = B.T @ sens_Y @ X.T" },
+      B: { diff: [[R`d_B Y = \mv{dB\,AX}`, "wlin"], null],
+           back: [R`d_B\mathcal L = \langle \delta_Y,\, \hl{dB\,AX}\rangle`, R`d_B\mathcal L = \langle \delta_Y,\, d_B Y\rangle`],
+           start: R`\tk{lhs}{d_B\mathcal L ={}} \ipa{\tk{d}{\delta_Y}}{\tk{b}{dB}\,\tk{a}{A}\tk{x}{X}}`,
+           slide: [["sandwich", R`\tk{lhs}{d_B\mathcal L ={}} \ipa{\tk{d}{\delta_Y}\tk{x}{X}\T\tk{a}{A}\T}{\tk{b}{dB}}`, ["a", "x"]],
+                   ["match", R`\delta_B = \tk{d}{\delta_Y}\tk{x}{X}\T\tk{a}{A}\T`]],
+           code: "sens_B = sens_Y @ X.T @ A.T" },
+      X: { diff: [[R`d_X Y = \mv{W\,dX + BA\,dX}`, "wlin"], null],
+           back: [R`d_X\mathcal L = \langle \delta_Y,\, \hl{W\,dX + BA\,dX}\rangle`, R`d_X\mathcal L = \langle \delta_Y,\, d_X Y\rangle`],
+           start: R`\tk{lhs}{d_X\mathcal L ={}} \ipa{\tk{d}{\delta_Y}}{\tk{w}{W}\,\tk{x1}{dX} \tk{pl}{{}+{}} \tk{b}{B}\tk{a}{A}\,\tk{x2}{dX}}`,
+           slide: [["collect", R`\tk{eq}{{}={}} \ipa{\tk{d1}{\delta_Y}}{\tk{w}{W}\,\tk{x1}{dX}} \tk{pl}{{}+{}} \ipb{\tk{d2}{\delta_Y}}{\tk{b}{B}\tk{a}{A}\,\tk{x2}{dX}}`],
+                   ["sandwich", R`\tk{eq}{{}={}} \ipa{\tk{w}{W}\T\tk{d1}{\delta_Y}}{\tk{x1}{dX}} \tk{pl}{{}+{}} \ipb{\tk{a}{A}\T\tk{b}{B}\T\tk{d2}{\delta_Y}}{\tk{x2}{dX}}`, ["w", "a", "b"]],
+                   ["collect", R`\tk{eq}{{}={}} \ipa{\tk{w}{W}\T\tk{d1}{\delta_Y} \tk{pl}{{}+{}} \tk{a}{A}\T\tk{b}{B}\T\tk{d2}{\delta_Y}}{\tk{x1}{dX}}`],
+                   ["match", R`\delta_X = \tk{w}{W}\T\tk{d1}{\delta_Y} \tk{pl}{{}+{}} \tk{a}{A}\T\tk{b}{B}\T\tk{d2}{\delta_Y}`]],
+           code: "sens_X = W.T @ sens_Y + A.T @ B.T @ sens_Y" },
+    },
+  },
+  softmax: {
+    title: "Softmax (one row)", group: "Basics", formula: R`p = \operatorname{softmax}(x) = c^{-1}e^{x},\quad c = \textstyle\sum_j e^{x_j}`,
+    defs: R`x\in\mathbb R^{n}\ (\text{one row of scores}),\quad e^{x}\ \text{elementwise},\quad \delta_p\ \text{given}`,
+    forward: [R`u = e^{x}`, R`c = \langle \mathbf 1,\, u\rangle`, R`p = c^{-1}u`, R`\mathcal L = f(p)`],
+    targets: {
+      x: { diff: [[R`d_x u = \mv{u\odot dx}`, "welem"],
+                  [R`d_x c = \mv{\langle \mathbf 1,\, d_x u\rangle}`, "wlin"],
+                  [R`d_x p = \mv{-c^{-2}(d_x c)\,u + c^{-1}\,d_x u}`, ["wlin", "welem"]], null],
+           back: [R`d_x\mathcal L = \langle \delta_p,\, -c^{-2}\langle \mathbf 1,\, \hl{u\odot dx}\rangle\,u + c^{-1}\,\hl{u\odot dx}\rangle`,
+                  R`d_x\mathcal L = \langle \delta_p,\, -c^{-2}\,\hl{\langle \mathbf 1,\, d_x u\rangle}\,u + c^{-1}\,d_x u\rangle`,
+                  R`d_x\mathcal L = \langle \delta_p,\, \hl{-c^{-2}(d_x c)\,u + c^{-1}\,d_x u}\rangle`,
+                  R`d_x\mathcal L = \langle \delta_p,\, d_x p\rangle`],
+           start: R`\tk{lhs}{d_x\mathcal L ={}} \ipa{\tk{d}{\delta_p}}{-\tk{c1}{c}^{-2}\ipb{\mathbf 1}{\tk{u1}{u}\tk{od1}{{}\odot{}}\tk{dx1}{dx}}\,\tk{u2}{u} \tk{pl}{{}+{}} \tk{c2}{c}^{-1}\,\tk{u3}{u}\tk{od2}{{}\odot{}}\tk{dx2}{dx}}`,
+           slide: [["hadamard", R`\tk{lhs}{d_x\mathcal L ={}} \ipa{\tk{d}{\delta_p}}{-\tk{c1}{c}^{-2}\ipb{\tk{u1}{u}}{\tk{dx1}{dx}}\,\tk{u2}{u} \tk{pl}{{}+{}} \tk{c2}{c}^{-1}\,\tk{u3}{u}\tk{od2}{{}\odot{}}\tk{dx2}{dx}}`, ["u1"]],
+                   ["collect", R`\tk{eq}{{}={}} \ipa{\tk{d}{\delta_p}}{-\ipb{\tk{p1}{p}}{\tk{dx1}{dx}}\,\tk{p2}{p} \tk{pl}{{}+{}} \tk{p3}{p}\tk{od2}{{}\odot{}}\tk{dx2}{dx}} \quad (p = c^{-1}u)`],
+                   ["collect", R`\tk{eq}{{}={}} {-}\ipc{\tk{d1}{\delta_p}}{\tk{p2}{p}}\ipb{\tk{p1}{p}}{\tk{dx1}{dx}} \tk{pl}{{}+{}} \ipa{\tk{d2}{\delta_p}}{\tk{p3}{p}\tk{od2}{{}\odot{}}\tk{dx2}{dx}}`],
+                   ["hadamard", R`\tk{eq}{{}={}} {-}\ipc{\tk{d1}{\delta_p}}{\tk{p2}{p}}\ipb{\tk{p1}{p}}{\tk{dx1}{dx}} \tk{pl}{{}+{}} \ipa{\tk{p3}{p}\tk{od2}{{}\odot{}}\tk{d2}{\delta_p}}{\tk{dx2}{dx}}`, ["p3", "od2"]],
+                   ["collect", R`\tk{eq}{{}={}} \ipa{\tk{p3}{p}\tk{od2}{{}\odot{}}\tk{d2}{\delta_p} - \ipc{\tk{d1}{\delta_p}}{\tk{p2}{p}}\,\tk{p1}{p}}{\tk{dx2}{dx}}`],
+                   ["match", R`\delta_x = \tk{p3}{p}\tk{od2}{{}\odot{}}\big(\tk{d2}{\delta_p} - \ipc{\tk{d1}{\delta_p}}{\tk{p2}{p}}\,\mathbf 1\big)`]],
+           code: "sens_x = p * (sens_p - (sens_p * p).sum(-1, keepdim=True))" },
+    },
+  },
+  relu: activation("ReLU", R`\max(0, z)`, R`\mathbf 1[z>0]`,
+    { W: "sens_Z = sens_A * (Z > 0)   # an inactive unit gets no blame\nsens_W = X.T @ sens_Z",
+      X: "sens_Z = sens_A * (Z > 0)   # an inactive unit gets no blame\nsens_X = sens_Z @ W.T" }),
+  gelu: activation("GELU", R`\tfrac{z}{2}\big(1 + \operatorname{erf}(z/\sqrt2)\big)`,
+    R`\tfrac12\big(1 + \operatorname{erf}(z/\sqrt2)\big) + \tfrac{z}{\sqrt{2\pi}}\,e^{-z^2/2}`,
+    { W: "dphi = 0.5 * (1 + erf(Z / 2 ** 0.5)) + Z * exp(-Z ** 2 / 2) / (2 * pi) ** 0.5\nsens_Z = sens_A * dphi\nsens_W = X.T @ sens_Z",
+      X: "dphi = 0.5 * (1 + erf(Z / 2 ** 0.5)) + Z * exp(-Z ** 2 / 2) / (2 * pi) ** 0.5\nsens_Z = sens_A * dphi\nsens_X = sens_Z @ W.T" }),
+  swiglu: {
+    title: "SwiGLU", group: "Activations", formula: R`G = XW_g,\quad U = XW_u,\quad H = \Phi(G)\odot U`,
+    defs: R`\text{rows = tokens},\quad \phi(z) = \frac{z}{1 + e^{-z}}\ (\text{Swish}),\quad \Phi\text{: } \phi \text{ on every entry},\quad \delta_H\ \text{given}`,
+    forward: [R`G = XW_g`, R`U = XW_u`, R`A = \Phi(G)`, R`H = A\odot U`, R`\mathcal L = f(H)`],
+    targets: {
+      W_g: { diff: [[R`d_{W_g} G = \mv{X\,dW_g}`, "wlin"], null, [R`d_{W_g} A = \mv{\Phi'(G)\odot d_{W_g} G}`, "welem"],
+                    [R`d_{W_g} H = \mv{d_{W_g} A\odot U}`, "wlin"], null],
+             back: [R`d_{W_g}\mathcal L = \langle \delta_H,\, \Phi'(G)\odot(\hl{X\,dW_g})\odot U\rangle`, null,
+                    R`d_{W_g}\mathcal L = \langle \delta_H,\, \hl{\Phi'(G)\odot d_{W_g} G}\odot U\rangle`,
+                    R`d_{W_g}\mathcal L = \langle \delta_H,\, \hl{d_{W_g} A\odot U}\rangle`,
+                    R`d_{W_g}\mathcal L = \langle \delta_H,\, d_{W_g} H\rangle`],
+             start: R`\tk{lhs}{d_{W_g}\mathcal L ={}} \ipa{\tk{d}{\delta_H}}{\tk{ph}{\Phi'(G)}\tk{o1}{{}\odot{}}(\tk{x}{X}\,\tk{w}{dW_g})\tk{o2}{{}\odot{}}\tk{u}{U}}`,
+             slide: [["hadamard", R`\tk{lhs}{d_{W_g}\mathcal L ={}} \ipa{\tk{d}{\delta_H}\tk{o2}{{}\odot{}}\tk{u}{U}\tk{o1}{{}\odot{}}\tk{ph}{\Phi'(G)}}{\tk{x}{X}\,\tk{w}{dW_g}}`, ["u", "o2", "ph", "o1"]],
+                     ["sandwich", R`\tk{lhs}{d_{W_g}\mathcal L ={}} \ipa{\tk{x}{X}\T\big(\tk{d}{\delta_H}\tk{o2}{{}\odot{}}\tk{u}{U}\tk{o1}{{}\odot{}}\tk{ph}{\Phi'(G)}\big)}{\tk{w}{dW_g}}`, ["x"]],
+                     ["match", R`\delta_{W_g} = \tk{x}{X}\T\big(\tk{d}{\delta_H}\tk{o2}{{}\odot{}}\tk{u}{U}\tk{o1}{{}\odot{}}\tk{ph}{\Phi'(G)}\big) \quad (= X^{\top}\delta_G)`]],
+             code: "sens_G = sens_H * U * dphi(G)   # dphi: Swish's derivative\nsens_W_g = X.T @ sens_G" },
+      W_u: { diff: [null, [R`d_{W_u} U = \mv{X\,dW_u}`, "wlin"], null, [R`d_{W_u} H = \mv{A\odot d_{W_u} U}`, "wlin"], null],
+             back: [null, R`d_{W_u}\mathcal L = \langle \delta_H,\, A\odot(\hl{X\,dW_u})\rangle`, null,
+                    R`d_{W_u}\mathcal L = \langle \delta_H,\, \hl{A\odot d_{W_u} U}\rangle`,
+                    R`d_{W_u}\mathcal L = \langle \delta_H,\, d_{W_u} H\rangle`],
+             start: R`\tk{lhs}{d_{W_u}\mathcal L ={}} \ipa{\tk{d}{\delta_H}}{\tk{a}{A}\tk{o}{{}\odot{}}(\tk{x}{X}\,\tk{w}{dW_u})}`,
+             slide: [["hadamard", R`\tk{lhs}{d_{W_u}\mathcal L ={}} \ipa{\tk{d}{\delta_H}\tk{o}{{}\odot{}}\tk{a}{A}}{\tk{x}{X}\,\tk{w}{dW_u}}`, ["a", "o"]],
+                     ["sandwich", R`\tk{lhs}{d_{W_u}\mathcal L ={}} \ipa{\tk{x}{X}\T\big(\tk{d}{\delta_H}\tk{o}{{}\odot{}}\tk{a}{A}\big)}{\tk{w}{dW_u}}`, ["x"]],
+                     ["match", R`\delta_{W_u} = \tk{x}{X}\T\big(\tk{d}{\delta_H}\tk{o}{{}\odot{}}\tk{a}{A}\big) \quad (= X^{\top}\delta_U)`]],
+             code: "sens_U = sens_H * A   # A = phi(G), kept from the forward pass\nsens_W_u = X.T @ sens_U" },
+      X: { diff: [[R`d_X G = \mv{dX\,W_g}`, "wlin"], [R`d_X U = \mv{dX\,W_u}`, "wlin"], [R`d_X A = \mv{\Phi'(G)\odot d_X G}`, "welem"],
+                  [R`d_X H = \mv{d_X A\odot U + A\odot d_X U}`, "wlin"], null],
+           back: [R`d_X\mathcal L = \langle \delta_H,\, \Phi'(G)\odot(\hl{dX\,W_g})\odot U + A\odot(dX\,W_u)\rangle`,
+                  R`d_X\mathcal L = \langle \delta_H,\, \Phi'(G)\odot d_X G\odot U + A\odot(\hl{dX\,W_u})\rangle`,
+                  R`d_X\mathcal L = \langle \delta_H,\, \hl{\Phi'(G)\odot d_X G}\odot U + A\odot d_X U\rangle`,
+                  R`d_X\mathcal L = \langle \delta_H,\, \hl{d_X A\odot U + A\odot d_X U}\rangle`,
+                  R`d_X\mathcal L = \langle \delta_H,\, d_X H\rangle`],
+           start: R`\tk{lhs}{d_X\mathcal L ={}} \ipa{\tk{d}{\delta_H}}{\tk{ph}{\Phi'(G)}\tk{o1}{{}\odot{}}(\tk{x1}{dX}\,\tk{wg}{W_g})\tk{o2}{{}\odot{}}\tk{u}{U} \tk{pl}{{}+{}} \tk{a}{A}\tk{o3}{{}\odot{}}(\tk{x2}{dX}\,\tk{wu}{W_u})}`,
+           slide: [["collect", R`\tk{eq}{{}={}} \ipa{\tk{d1}{\delta_H}}{\tk{ph}{\Phi'(G)}\tk{o1}{{}\odot{}}(\tk{x1}{dX}\,\tk{wg}{W_g})\tk{o2}{{}\odot{}}\tk{u}{U}} \tk{pl}{{}+{}} \ipb{\tk{d2}{\delta_H}}{\tk{a}{A}\tk{o3}{{}\odot{}}(\tk{x2}{dX}\,\tk{wu}{W_u})}`],
+                   ["hadamard", R`\tk{eq}{{}={}} \ipa{\tk{d1}{\delta_H}\tk{o2}{{}\odot{}}\tk{u}{U}\tk{o1}{{}\odot{}}\tk{ph}{\Phi'(G)}}{\tk{x1}{dX}\,\tk{wg}{W_g}} \tk{pl}{{}+{}} \ipb{\tk{d2}{\delta_H}\tk{o3}{{}\odot{}}\tk{a}{A}}{\tk{x2}{dX}\,\tk{wu}{W_u}}`, ["u", "o2", "ph", "o1", "a", "o3"]],
+                   ["sandwich", R`\tk{eq}{{}={}} \ipa{\big(\tk{d1}{\delta_H}\tk{o2}{{}\odot{}}\tk{u}{U}\tk{o1}{{}\odot{}}\tk{ph}{\Phi'(G)}\big)\tk{wg}{W_g}\Ts}{\tk{x1}{dX}} \tk{pl}{{}+{}} \ipb{\big(\tk{d2}{\delta_H}\tk{o3}{{}\odot{}}\tk{a}{A}\big)\tk{wu}{W_u}\Ts}{\tk{x2}{dX}}`, ["wg", "wu"]],
+                   ["collect", R`\tk{eq}{{}={}} \ipa{\big(\tk{d1}{\delta_H}\tk{o2}{{}\odot{}}\tk{u}{U}\tk{o1}{{}\odot{}}\tk{ph}{\Phi'(G)}\big)\tk{wg}{W_g}\Ts \tk{pl}{{}+{}} \big(\tk{d2}{\delta_H}\tk{o3}{{}\odot{}}\tk{a}{A}\big)\tk{wu}{W_u}\Ts}{\tk{x1}{dX}}`],
+                   ["match", R`\delta_X = \big(\tk{d1}{\delta_H}\tk{o2}{{}\odot{}}\tk{u}{U}\tk{o1}{{}\odot{}}\tk{ph}{\Phi'(G)}\big)\tk{wg}{W_g}\Ts \tk{pl}{{}+{}} \big(\tk{d2}{\delta_H}\tk{o3}{{}\odot{}}\tk{a}{A}\big)\tk{wu}{W_u}\Ts \quad (= \delta_G W_g^{\top} + \delta_U W_u^{\top})`]],
+           code: "sens_G = sens_H * U * dphi(G)   # dphi: Swish's derivative\nsens_U = sens_H * A             # A = phi(G), kept from the forward pass\nsens_X = sens_G @ W_g.T + sens_U @ W_u.T   # X feeds both layers: add" },
+    },
+  },
+  conv: {
+    title: "Convolution (1D)", group: "Convolution", formula: R`Z = K * I,\quad Z_p = \textstyle\sum_a K_a I_{p-a}`,
+    defs: R`\text{zero-padded},\quad \tilde B_a = B_{-a}\ (\text{flip}),\quad \text{conv form of sandwich: } \langle C,\, A * B\rangle = \langle C * \tilde B,\, A\rangle`,
+    forward: [R`Z = K * I`, R`\mathcal L = f(Z)`],
+    targets: {
+      K: { diff: [[R`d_K Z = \mv{dK * I}`, "wlin"], null],
+           back: [R`d_K\mathcal L = \langle \delta,\, \hl{dK * I}\rangle`, R`d_K\mathcal L = \langle \delta,\, d_K Z\rangle`],
+           start: R`\tk{lhs}{d_K\mathcal L ={}} \ipa{\tk{d}{\delta}}{\tk{dk}{dK}\tk{st}{{}*{}}\tk{i}{I}}`,
+           slide: [["conv", R`\tk{lhs}{d_K\mathcal L ={}} \ipa{\tk{d}{\delta}\tk{st}{{}*{}}\tk{i}{\tilde I}}{\tk{dk}{dK}}`, ["i", "st"]],
+                   ["match", R`\delta_K = \tk{d}{\delta}\tk{st}{{}*{}}\tk{i}{\tilde I}`]],
+           code: "sens_K = conv(sens_Z, flip(I))   # correlation of sens_Z with I" },
+      I: { diff: [[R`d_I Z = \mv{K * dI}`, "wlin"], null],
+           back: [R`d_I\mathcal L = \langle \delta,\, \hl{K * dI}\rangle`, R`d_I\mathcal L = \langle \delta,\, d_I Z\rangle`],
+           start: R`\tk{lhs}{d_I\mathcal L ={}} \ipa{\tk{d}{\delta}}{\tk{k}{K}\tk{st}{{}*{}}\tk{di}{dI}}`,
+           slide: [["conv", R`\tk{lhs}{d_I\mathcal L ={}} \ipa{\tk{d}{\delta}\tk{st}{{}*{}}\tk{k}{\tilde K}}{\tk{di}{dI}}`, ["k", "st"]],
+                   ["match", R`\delta_I = \tk{d}{\delta}\tk{st}{{}*{}}\tk{k}{\tilde K}`]],
+           code: "sens_I = conv(sens_Z, flip(K))   # the rotated kernel" },
+    },
+  },
+  scores: {
+    title: "Attention scores  S = τQKᵀ", group: "Attention", formula: R`S = \tau\, QK^{\top},\quad \tau = 1/\sqrt{d_k}`,
+    defs: R`Q, K\in\mathbb R^{N\times d_k}\ (\text{rows = tokens}),\quad S\in\mathbb R^{N\times N},\quad \delta_S\ \text{given}`,
+    forward: [R`S = \tau\, QK^{\top}`, R`\mathcal L = f(S)`],
+    targets: {
+      Q: { diff: [[R`d_Q S = \mv{\tau\, dQ\, K^{\top}}`, "wlin"], null],
+           back: [R`d_Q\mathcal L = \langle \delta_S,\, \hl{\tau\, dQ\, K^{\top}}\rangle`, R`d_Q\mathcal L = \langle \delta_S,\, d_Q S\rangle`],
+           start: R`\tk{lhs}{d_Q\mathcal L ={}} \ipa{\tk{d}{\delta_S}}{\tk{t}{\tau}\,\tk{dq}{dQ}\,\tk{k}{K}^{\top}}`,
+           slide: [["scalar", R`\tk{lhs}{d_Q\mathcal L ={}} \ipa{\tk{t}{\tau}\,\tk{d}{\delta_S}}{\tk{dq}{dQ}\,\tk{k}{K}^{\top}}`, ["t"]],
+                   ["sandwich", R`\tk{lhs}{d_Q\mathcal L ={}} \ipa{\tk{t}{\tau}\,\tk{d}{\delta_S}\tk{k}{K}}{\tk{dq}{dQ}}`, ["k"]],
+                   ["match", R`\delta_Q = \tk{t}{\tau}\,\tk{d}{\delta_S}\tk{k}{K}`]],
+           code: "sens_Q = tau * sens_S @ K" },
+      K: { diff: [[R`d_K S = \mv{\tau\, Q\, dK^{\top}}`, "wlin"], null],
+           back: [R`d_K\mathcal L = \langle \delta_S,\, \hl{\tau\, Q\, dK^{\top}}\rangle`, R`d_K\mathcal L = \langle \delta_S,\, d_K S\rangle`],
+           start: R`\tk{lhs}{d_K\mathcal L ={}} \ipa{\tk{d}{\delta_S}}{\tk{t}{\tau}\,\tk{q}{Q}\,\tk{dk}{dK}^{\top}}`,
+           slide: [["scalar", R`\tk{lhs}{d_K\mathcal L ={}} \ipa{\tk{t}{\tau}\,\tk{d}{\delta_S}}{\tk{q}{Q}\,\tk{dk}{dK}^{\top}}`, ["t"]],
+                   ["sandwich", R`\tk{lhs}{d_K\mathcal L ={}} \ipa{\tk{t}{\tau}\,\tk{q}{Q}\T\tk{d}{\delta_S}}{\tk{dk}{dK}^{\top}}`, ["q"]],
+                   ["perm", R`\tk{lhs}{d_K\mathcal L ={}} \ipa{\tk{t}{\tau}\,\tk{d}{\delta_S}\T\tk{q}{Q}}{\tk{dk}{dK}}`, ["q"]],
+                   ["match", R`\delta_K = \tk{t}{\tau}\,\tk{d}{\delta_S}\T\tk{q}{Q}`]],
+           code: "sens_K = tau * sens_S.T @ Q" },
+    },
+  },
+  pv: {
+    title: "Attention values  O = PV", group: "Attention", formula: R`O = PV`,
+    defs: R`P\in\mathbb R^{N\times N}\ (\text{attention}),\quad V\in\mathbb R^{N\times d_v},\quad \delta_O\ \text{given}`,
+    forward: [R`O = PV`, R`\mathcal L = f(O)`],
+    targets: {
+      V: { diff: [[R`d_V O = \mv{P\, dV}`, "wlin"], null],
+           back: [R`d_V\mathcal L = \langle \delta_O,\, \hl{P\, dV}\rangle`, R`d_V\mathcal L = \langle \delta_O,\, d_V O\rangle`],
+           start: R`\tk{lhs}{d_V\mathcal L ={}} \ipa{\tk{d}{\delta_O}}{\tk{p}{P}\,\tk{dv}{dV}}`,
+           slide: [["sandwich", R`\tk{lhs}{d_V\mathcal L ={}} \ipa{\tk{p}{P}\T\tk{d}{\delta_O}}{\tk{dv}{dV}}`, ["p"]],
+                   ["match", R`\delta_V = \tk{p}{P}\T\tk{d}{\delta_O}`]],
+           code: "sens_V = P.T @ sens_O" },
+      P: { diff: [[R`d_P O = \mv{dP\, V}`, "wlin"], null],
+           back: [R`d_P\mathcal L = \langle \delta_O,\, \hl{dP\, V}\rangle`, R`d_P\mathcal L = \langle \delta_O,\, d_P O\rangle`],
+           start: R`\tk{lhs}{d_P\mathcal L ={}} \ipa{\tk{d}{\delta_O}}{\tk{dp}{dP}\,\tk{v}{V}}`,
+           slide: [["sandwich", R`\tk{lhs}{d_P\mathcal L ={}} \ipa{\tk{d}{\delta_O}\tk{v}{V}\T}{\tk{dp}{dP}}`, ["v"]],
+                   ["match", R`\delta_P = \tk{d}{\delta_O}\tk{v}{V}\T`]],
+           code: "sens_P = sens_O @ V.T" },
+    },
+  },
+  sink: {
+    title: "Attention sink (gpt-oss)", group: "Attention", formula: R`p = \frac{e^{s}}{\langle \mathbf 1,\, e^{s}\rangle + e^{\sigma}}`,
+    defs: R`s\in\mathbb R^{N}\ (\text{one row of scores}),\quad \sigma\ \text{learned sink logit},\quad \delta_p\ \text{given}\ (\delta_s\text{: same formula as plain softmax})`,
+    forward: [R`u = e^{s}`, R`w = e^{\sigma}`, R`c = \langle \mathbf 1,\, u\rangle + w`, R`p = c^{-1}u`, R`\mathcal L = f(p)`],
+    targets: {
+      "σ": { diff: [null, [R`d_\sigma w = \mv{w\, d\sigma}`, "welem"], [R`d_\sigma c = \mv{d_\sigma w}`, "wlin"],
+                  [R`d_\sigma p = \mv{-c^{-2}(d_\sigma c)\, u}`, "wlin"], null],
+           back: [null, R`d_\sigma\mathcal L = \langle \delta_p,\, -c^{-2}\hl{w\, d\sigma}\, u\rangle`,
+                  R`d_\sigma\mathcal L = \langle \delta_p,\, -c^{-2}\hl{d_\sigma w}\, u\rangle`,
+                  R`d_\sigma\mathcal L = \langle \delta_p,\, \hl{-c^{-2}(d_\sigma c)\, u}\rangle`,
+                  R`d_\sigma\mathcal L = \langle \delta_p,\, d_\sigma p\rangle`],
+           start: R`\tk{lhs}{d_\sigma\mathcal L ={}} \ipa{\tk{d}{\delta_p}}{-\tk{c}{c}^{-2}\,\tk{w}{w}\,\tk{ds}{d\sigma}\,\tk{u}{u}}`,
+           slide: [["collect", R`\tk{eq}{{}={}} {-}\tk{c}{c}^{-2}\,\tk{w}{w}\,\ipa{\tk{d}{\delta_p}}{\tk{u}{u}}\,\tk{ds}{d\sigma}`],
+                   ["collect", R`\tk{eq}{{}={}} {-}\frac{\tk{w}{w}}{\tk{c}{c}}\,\ipa{\tk{d}{\delta_p}}{p}\,\tk{ds}{d\sigma} \quad (p = c^{-1}u)`],
+                   ["match", R`\delta_\sigma = -\frac{\tk{w}{w}}{\tk{c}{c}}\,\ipa{\tk{d}{\delta_p}}{p} \quad (w/c = \text{the sink's share})`]],
+           code: "sens_sigma = -(w / c) * (sens_p * p).sum(-1)   # one row; sum over rows, heads' batch" },
+    },
+  },
+  combine: {
+    title: "MoE combine (one expert)", group: "Mixture of experts", formula: R`\mathrm{Out} = D^{\top}\big((r\mathbf 1^{\top})\odot Y\big)`,
+    defs: R`D\text{: 0/1 rows picking this expert's tokens},\quad r\text{: router weights},\quad Y\text{: expert output},\quad \delta = \delta_{\mathrm{Out}}\ \text{given}`,
+    forward: [R`\mathrm{Out} = D^{\top}\big((r\mathbf 1^{\top})\odot Y\big)`, R`\mathcal L = f(\mathrm{Out})`],
+    targets: {
+      Y: { diff: [[R`d_Y\mathrm{Out} = \mv{D^{\top}\big((r\mathbf 1^{\top})\odot dY\big)}`, "wlin"], null],
+           back: [R`d_Y\mathcal L = \langle \delta,\, \hl{D^{\top}\big((r\mathbf 1^{\top})\odot dY\big)}\rangle`, R`d_Y\mathcal L = \langle \delta,\, d_Y\mathrm{Out}\rangle`],
+           start: R`\tk{lhs}{d_Y\mathcal L ={}} \ipa{\tk{d}{\delta}}{\tk{dm}{D}^{\top}\big(\tk{r}{(r\mathbf 1^{\top})}\tk{od}{{}\odot{}}\tk{dy}{dY}\big)}`,
+           slide: [["sandwich", R`\tk{lhs}{d_Y\mathcal L ={}} \ipa{\tk{dm}{D}\tk{d}{\delta}}{\tk{r}{(r\mathbf 1^{\top})}\tk{od}{{}\odot{}}\tk{dy}{dY}}`, ["dm"]],
+                   ["hadamard", R`\tk{lhs}{d_Y\mathcal L ={}} \ipa{\tk{r}{(r\mathbf 1^{\top})}\tk{od}{{}\odot{}}\tk{dm}{D}\tk{d}{\delta}}{\tk{dy}{dY}}`, ["r", "od"]],
+                   ["match", R`\delta_Y = \tk{r}{(r\mathbf 1^{\top})}\tk{od}{{}\odot{}}\tk{dm}{D}\tk{d}{\delta}`]],
+           code: "sens_Y = r[:, None] * sens_Out[idx]   # D @ sens_Out = gather rows" },
+      r: { diff: [[R`d_r\mathrm{Out} = \mv{D^{\top}\big((dr\,\mathbf 1^{\top})\odot Y\big)}`, "wlin"], null],
+           back: [R`d_r\mathcal L = \langle \delta,\, \hl{D^{\top}\big((dr\,\mathbf 1^{\top})\odot Y\big)}\rangle`, R`d_r\mathcal L = \langle \delta,\, d_r\mathrm{Out}\rangle`],
+           start: R`\tk{lhs}{d_r\mathcal L ={}} \ipa{\tk{d}{\delta}}{\tk{dm}{D}^{\top}\big((\tk{dr}{dr}\,\tk{one}{\mathbf 1}^{\top})\tk{od}{{}\odot{}}\tk{y}{Y}\big)}`,
+           slide: [["sandwich", R`\tk{lhs}{d_r\mathcal L ={}} \ipa{\tk{dm}{D}\tk{d}{\delta}}{(\tk{dr}{dr}\,\tk{one}{\mathbf 1}^{\top})\tk{od}{{}\odot{}}\tk{y}{Y}}`, ["dm"]],
+                   ["hadamard", R`\tk{lhs}{d_r\mathcal L ={}} \ipa{\tk{dm}{D}\tk{d}{\delta}\tk{od}{{}\odot{}}\tk{y}{Y}}{\tk{dr}{dr}\,\tk{one}{\mathbf 1}^{\top}}`, ["y", "od"]],
+                   ["sandwich", R`\tk{lhs}{d_r\mathcal L ={}} \ipa{(\tk{dm}{D}\tk{d}{\delta}\tk{od}{{}\odot{}}\tk{y}{Y})\,\tk{one}{\mathbf 1}}{\tk{dr}{dr}}`, ["one"]],
+                   ["match", R`\delta_r = (\tk{dm}{D}\tk{d}{\delta}\tk{od}{{}\odot{}}\tk{y}{Y})\,\tk{one}{\mathbf 1}`]],
+           code: "sens_r = (sens_Out[idx] * Y).sum(-1)" },
+    },
+  },
+  gate: {
+    title: "MoE clamped SwiGLU (gpt-oss)", group: "Mixture of experts", formula: R`M = (\hat U + 1)\odot\Phi(\hat G),\quad \hat G = \min(G,\ell),\quad \hat U = \mathrm{clip}(U,-\ell,\ell)`,
+    defs: R`\phi(g) = g\,\sigma(1.702\,g),\quad \ell = 7,\quad \text{all ops entrywise},\quad \delta_M\ \text{given}`,
+    forward: [R`\hat G = \min(G, \ell)`, R`\hat U = \mathrm{clip}(U, -\ell, \ell)`, R`M = (\hat U + 1)\odot\Phi(\hat G)`, R`\mathcal L = f(M)`],
+    targets: {
+      G: { diff: [[R`d_G\hat G = \mv{\mathbf 1[G<\ell]\odot dG}`, "welem"], null,
+                  [R`d_G M = \mv{(\hat U + 1)\odot\Phi'(\hat G)\odot d_G\hat G}`, "welem"], null],
+           back: [R`d_G\mathcal L = \langle \delta_M,\, (\hat U + 1)\odot\Phi'(\hat G)\odot\hl{\mathbf 1[G<\ell]\odot dG}\rangle`, null,
+                  R`d_G\mathcal L = \langle \delta_M,\, \hl{(\hat U + 1)\odot\Phi'(\hat G)\odot d_G\hat G}\rangle`,
+                  R`d_G\mathcal L = \langle \delta_M,\, d_G M\rangle`],
+           start: R`\tk{lhs}{d_G\mathcal L ={}} \ipa{\tk{d}{\delta_M}}{\tk{u}{(\hat U + 1)}\tk{o1}{{}\odot{}}\tk{ph}{\Phi'(\hat G)}\tk{o2}{{}\odot{}}\tk{m}{\mathbf 1[G<\ell]}\tk{o3}{{}\odot{}}\tk{dg}{dG}}`,
+           slide: [["hadamard", R`\tk{lhs}{d_G\mathcal L ={}} \ipa{\tk{m}{\mathbf 1[G<\ell]}\tk{o3}{{}\odot{}}\tk{ph}{\Phi'(\hat G)}\tk{o2}{{}\odot{}}\tk{u}{(\hat U + 1)}\tk{o1}{{}\odot{}}\tk{d}{\delta_M}}{\tk{dg}{dG}}`, ["u", "o1", "ph", "o2", "m", "o3"]],
+                   ["match", R`\delta_G = \tk{m}{\mathbf 1[G<\ell]}\tk{o3}{{}\odot{}}\tk{ph}{\Phi'(\hat G)}\tk{o2}{{}\odot{}}\tk{u}{(\hat U + 1)}\tk{o1}{{}\odot{}}\tk{d}{\delta_M}`]],
+           code: "sens_G = (G < l) * dphi(Gh) * (Uh + 1) * sens_M   # clamped entries get no blame" },
+      U: { diff: [null, [R`d_U\hat U = \mv{\mathbf 1[\lvert U\rvert<\ell]\odot dU}`, "welem"],
+                  [R`d_U M = \mv{\Phi(\hat G)\odot d_U\hat U}`, "wlin"], null],
+           back: [null, R`d_U\mathcal L = \langle \delta_M,\, \Phi(\hat G)\odot\hl{\mathbf 1[\lvert U\rvert<\ell]\odot dU}\rangle`,
+                  R`d_U\mathcal L = \langle \delta_M,\, \hl{\Phi(\hat G)\odot d_U\hat U}\rangle`,
+                  R`d_U\mathcal L = \langle \delta_M,\, d_U M\rangle`],
+           start: R`\tk{lhs}{d_U\mathcal L ={}} \ipa{\tk{d}{\delta_M}}{\tk{ph}{\Phi(\hat G)}\tk{o1}{{}\odot{}}\tk{m}{\mathbf 1[\lvert U\rvert<\ell]}\tk{o2}{{}\odot{}}\tk{du}{dU}}`,
+           slide: [["hadamard", R`\tk{lhs}{d_U\mathcal L ={}} \ipa{\tk{m}{\mathbf 1[\lvert U\rvert<\ell]}\tk{o2}{{}\odot{}}\tk{ph}{\Phi(\hat G)}\tk{o1}{{}\odot{}}\tk{d}{\delta_M}}{\tk{du}{dU}}`, ["ph", "o1", "m", "o2"]],
+                   ["match", R`\delta_U = \tk{m}{\mathbf 1[\lvert U\rvert<\ell]}\tk{o2}{{}\odot{}}\tk{ph}{\Phi(\hat G)}\tk{o1}{{}\odot{}}\tk{d}{\delta_M}`]],
+           code: "sens_U = (U.abs() < l) * phi(Gh) * sens_M" },
+    },
+  },
+  ce: {
+    title: "Cross-entropy + softmax", group: "Losses", formula: R`\mathcal L = -\langle y,\, \log p\rangle,\quad p = \operatorname{softmax}(s)`,
+    defs: R`s\in\mathbb R^{n}\ (\text{logits}),\quad y\ \text{target distribution } (\langle y, \mathbf 1\rangle = 1),\quad p^{-1}\ \text{entrywise}`,
+    forward: [R`p = \operatorname{softmax}(s)`, R`\mathcal L = -\langle y,\, \log p\rangle`],
+    targets: {
+      s: { diff: [[R`d_s p = \mv{p\odot(ds - \langle p,\, ds\rangle\,\mathbf 1)}`, "softmax"],
+                  [R`d_s\mathcal L = \mv{-\langle y,\, p^{-1}\odot d_s p\rangle}`, "welem"]],
+           back: [R`d_s\mathcal L = -\langle y,\, p^{-1}\odot\hl{p\odot(ds - \langle p,\, ds\rangle\,\mathbf 1)}\rangle`,
+                  R`d_s\mathcal L = \hl{-\langle y,\, p^{-1}\odot d_s p\rangle}`],
+           start: R`\tk{lhs}{d_s\mathcal L ={}} {-}\ipa{\tk{y}{y}}{\tk{pi}{p^{-1}}\tk{o1}{{}\odot{}}\tk{p}{p}\tk{o2}{{}\odot{}}(\tk{ds}{ds} - \ipb{\tk{p2}{p}}{\tk{ds2}{ds}}\,\tk{one}{\mathbf 1})}`,
+           slide: [["collect", R`\tk{eq}{{}={}} {-}\ipa{\tk{y}{y}}{\tk{ds}{ds} - \ipb{\tk{p2}{p}}{\tk{ds2}{ds}}\,\tk{one}{\mathbf 1}} \quad (p^{-1}\odot p = \mathbf 1)`],
+                   ["collect", R`\tk{eq}{{}={}} {-}\ipa{\tk{y}{y}}{\tk{ds}{ds}} + \ipb{\tk{p2}{p}}{\tk{ds2}{ds}}\,\ipc{\tk{y2}{y}}{\tk{one}{\mathbf 1}}`],
+                   ["collect", R`\tk{eq}{{}={}} \ipa{\tk{p2}{p} - \tk{y}{y}}{\tk{ds}{ds}} \quad (\langle y,\, \mathbf 1\rangle = 1)`],
+                   ["match", R`\delta_s = \tk{p2}{p} - \tk{y}{y}`]],
+           code: "sens_s = p - y   # prediction minus target" },
+    },
+  },
+  entropy: {
+    title: "Entropy of a softmax", group: "Losses", formula: R`H = -\langle p,\, \log p\rangle,\quad p = \operatorname{softmax}(s)`,
+    defs: R`s\in\mathbb R^{n},\quad \text{e.g. an entropy bonus or a router's confidence}`,
+    forward: [R`p = \operatorname{softmax}(s)`, R`H = -\langle p,\, \log p\rangle`],
+    targets: {
+      s: { diff: [[R`d_s p = \mv{p\odot(ds - \langle p,\, ds\rangle\,\mathbf 1)}`, "softmax"],
+                  [R`d_s H = \mv{-\langle \log p + \mathbf 1,\, d_s p\rangle}`, ["wlin", "welem"]]],
+           back: [R`d_s H = -\langle \log p + \mathbf 1,\, \hl{p\odot(ds - \langle p,\, ds\rangle\,\mathbf 1)}\rangle`,
+                  R`d_s H = \hl{-\langle \log p + \mathbf 1,\, d_s p\rangle}`],
+           start: R`\tk{lhs}{d_s H ={}} {-}\ipa{\tk{lg}{\log p + \mathbf 1}}{\tk{p}{p}\tk{od}{{}\odot{}}(\tk{ds}{ds} - \ipb{\tk{p2}{p}}{\tk{ds2}{ds}}\,\tk{one}{\mathbf 1})}`,
+           slide: [["hadamard", R`\tk{lhs}{d_s H ={}} {-}\ipa{\tk{p}{p}\tk{od}{{}\odot{}}(\tk{lg}{\log p + \mathbf 1})}{\tk{ds}{ds} - \ipb{\tk{p2}{p}}{\tk{ds2}{ds}}\,\tk{one}{\mathbf 1}}`, ["p", "od"]],
+                   ["collect", R`\tk{eq}{{}={}} {-}\ipa{\tk{p}{p}\tk{od}{{}\odot{}}(\tk{lg}{\log p + \mathbf 1})}{\tk{ds}{ds}} + \ipb{\tk{p2}{p}}{\tk{ds2}{ds}}\,\ipc{p\odot(\log p + \mathbf 1)}{\tk{one}{\mathbf 1}}`],
+                   ["collect", R`\tk{eq}{{}={}} {-}\ipa{\tk{p}{p}\tk{od}{{}\odot{}}(\tk{lg}{\log p + \mathbf 1})}{\tk{ds}{ds}} + (1 - H)\,\ipb{\tk{p2}{p}}{\tk{ds2}{ds}} \quad (\langle p,\, \log p\rangle = -H)`],
+                   ["collect", R`\tk{eq}{{}={}} \ipa{-\tk{p}{p}\tk{od}{{}\odot{}}(\log p + H\,\mathbf 1)}{\tk{ds}{ds}}`],
+                   ["match", R`\delta_s = -\tk{p}{p}\tk{od}{{}\odot{}}(\log p + H\,\mathbf 1)`]],
+           code: "sens_s = -p * (log(p) + H)   # zero at the uniform distribution" },
+    },
+  },
+  batchnorm: {
+    title: "BatchNorm (normalize)", group: "Normalization", formula: R`\hat x = \frac{x - \mu}{\sqrt{\sigma^2 + \varepsilon}}`,
+    defs: R`x\in\mathbb R^{B}\ (\text{one feature across the batch}),\quad C = I - \tfrac1B\mathbf 1\mathbf 1^{\top}\ (\text{centering};\ C^{\top} = C,\ Cx_c = x_c),\quad \gamma, \beta\ \text{omitted (Hadamard, bias)}`,
+    forward: [R`x_c = C\,x`, R`v = \tfrac1B\langle x_c,\, x_c\rangle`, R`r = (v + \varepsilon)^{-1/2}`, R`\hat x = r\,x_c`, R`\mathcal L = f(\hat x)`],
+    targets: {
+      x: { diff: [[R`d_x x_c = \mv{C\,dx}`, "wlin"], [R`d_x v = \mv{\tfrac2B\langle x_c,\, d_x x_c\rangle}`, "wlin"],
+                  [R`d_x r = \mv{-\tfrac12 r^3\,(d_x v)}`, "welem"], [R`d_x\hat x = \mv{(d_x r)\,x_c + r\,d_x x_c}`, "wlin"], null],
+           back: [R`d_x\mathcal L = \langle \delta,\, -\tfrac12 r^3\,\tfrac2B\langle x_c,\, \hl{C\,dx}\rangle\,x_c + r\,\hl{C\,dx}\rangle`,
+                  R`d_x\mathcal L = \langle \delta,\, -\tfrac12 r^3\,\hl{\tfrac2B\langle x_c,\, d_x x_c\rangle}\,x_c + r\,d_x x_c\rangle`,
+                  R`d_x\mathcal L = \langle \delta,\, \hl{-\tfrac12 r^3\,(d_x v)}\,x_c + r\,d_x x_c\rangle`,
+                  R`d_x\mathcal L = \langle \delta,\, \hl{(d_x r)\,x_c + r\,d_x x_c}\rangle`,
+                  R`d_x\mathcal L = \langle \delta,\, d_x\hat x\rangle`],
+           start: R`\tk{lhs}{d_x\mathcal L ={}} \ipa{\tk{d}{\delta}}{-\tfrac12 \tk{r}{r}^3\,\tfrac2B\ipb{\tk{xc}{x_c}}{\tk{c1}{C}\,\tk{dx1}{dx}}\,\tk{xc2}{x_c} \tk{pl}{{}+{}} \tk{r2}{r}\,\tk{c2}{C}\,\tk{dx2}{dx}}`,
+           slide: [["collect", R`\tk{eq}{{}={}} {-}\tfrac{\tk{r}{r}^3}{B}\,\ipb{\tk{xc}{x_c}}{\tk{c1}{C}\,\tk{dx1}{dx}}\,\ipc{\tk{d2}{\delta}}{\tk{xc2}{x_c}} \tk{pl}{{}+{}} \tk{r2}{r}\,\ipa{\tk{d}{\delta}}{\tk{c2}{C}\,\tk{dx2}{dx}}`],
+                   ["sandwich", R`\tk{eq}{{}={}} {-}\tfrac{\tk{r}{r}^3}{B}\,\ipb{\tk{c1}{C}\tk{xc}{x_c}}{\tk{dx1}{dx}}\,\ipc{\tk{d2}{\delta}}{\tk{xc2}{x_c}} \tk{pl}{{}+{}} \tk{r2}{r}\,\ipa{\tk{c2}{C}\tk{d}{\delta}}{\tk{dx2}{dx}}`, ["c1", "c2"]],
+                   ["collect", R`\tk{eq}{{}={}} \ipa{\tk{r2}{r}\,\tk{c2}{C}\tk{d}{\delta} - \tfrac{\tk{r}{r}^3}{B}\ipc{\tk{d2}{\delta}}{\tk{xc2}{x_c}}\,\tk{xc}{x_c}}{\tk{dx2}{dx}} \quad (Cx_c = x_c)`],
+                   ["collect", R`\tk{eq}{{}={}} \ipa{\tk{r2}{r}\,\big(\tk{c2}{C}\tk{d}{\delta} - \tfrac1B\ipc{\tk{d2}{\delta}}{\hat x}\,\hat x\big)}{\tk{dx2}{dx}} \quad (\hat x = r\,x_c)`],
+                   ["match", R`\delta_x = \tk{r2}{r}\,\big(\tk{c2}{C}\tk{d}{\delta} - \tfrac1B\ipc{\tk{d2}{\delta}}{\hat x}\,\hat x\big)`]],
+           code: "sens_x = r * (sens_xh - sens_xh.mean() - xh * (sens_xh * xh).mean())" },
+    },
+  },
+  rmsnorm: {
+    title: "RMSNorm (gpt-oss)", group: "Normalization", formula: R`y = \frac{x}{\sqrt{\tfrac1d\langle x,\, x\rangle + \varepsilon}}`,
+    defs: R`x\in\mathbb R^{d}\ (\text{one token}),\quad \text{learned scale omitted (a Hadamard)},\quad \delta\ \text{given}`,
+    forward: [R`m = \tfrac1d\langle x,\, x\rangle`, R`r = (m + \varepsilon)^{-1/2}`, R`y = r\,x`, R`\mathcal L = f(y)`],
+    targets: {
+      x: { diff: [[R`d_x m = \mv{\tfrac2d\langle x,\, dx\rangle}`, "wlin"], [R`d_x r = \mv{-\tfrac12 r^3\,(d_x m)}`, "welem"],
+                  [R`d_x y = \mv{(d_x r)\,x + r\,dx}`, "wlin"], null],
+           back: [R`d_x\mathcal L = \langle \delta,\, -\tfrac12 r^3\,\hl{\tfrac2d\langle x,\, dx\rangle}\,x + r\,dx\rangle`,
+                  R`d_x\mathcal L = \langle \delta,\, \hl{-\tfrac12 r^3\,(d_x m)}\,x + r\,dx\rangle`,
+                  R`d_x\mathcal L = \langle \delta,\, \hl{(d_x r)\,x + r\,dx}\rangle`,
+                  R`d_x\mathcal L = \langle \delta,\, d_x y\rangle`],
+           start: R`\tk{lhs}{d_x\mathcal L ={}} \ipa{\tk{d}{\delta}}{-\tfrac12 \tk{r}{r}^3\,\tfrac2d\ipb{\tk{x1}{x}}{\tk{dx1}{dx}}\,\tk{x2}{x} \tk{pl}{{}+{}} \tk{r2}{r}\,\tk{dx2}{dx}}`,
+           slide: [["collect", R`\tk{eq}{{}={}} {-}\tfrac{\tk{r}{r}^3}{d}\,\ipb{\tk{x1}{x}}{\tk{dx1}{dx}}\,\ipc{\tk{d2}{\delta}}{\tk{x2}{x}} \tk{pl}{{}+{}} \tk{r2}{r}\,\ipa{\tk{d}{\delta}}{\tk{dx2}{dx}}`],
+                   ["collect", R`\tk{eq}{{}={}} \ipa{\tk{r2}{r}\,\tk{d}{\delta} - \tfrac{\tk{r}{r}^3}{d}\ipc{\tk{d2}{\delta}}{\tk{x2}{x}}\,\tk{x1}{x}}{\tk{dx2}{dx}}`],
+                   ["collect", R`\tk{eq}{{}={}} \ipa{\tk{r2}{r}\,\big(\tk{d}{\delta} - \tfrac1d\ipc{\tk{d2}{\delta}}{y}\,y\big)}{\tk{dx2}{dx}} \quad (y = r\,x)`],
+                   ["match", R`\delta_x = \tk{r2}{r}\,\big(\tk{d}{\delta} - \tfrac1d\ipc{\tk{d2}{\delta}}{y}\,y\big)`]],
+           code: "sens_x = r * (sens_y - (sens_y * y).mean(-1, keepdim=True) * y)" },
+    },
+  },
+  rope: {
+    title: "Rotary embedding (RoPE)", group: "Attention", formula: R`y = c\odot x + s\odot(Rx)`,
+    defs: R`x\in\mathbb R^{d}\ (\text{one token}),\quad c = \cos\theta,\ s = \sin\theta,\quad R\ \text{rotate-half } (R^{\top} = -R),\quad \delta\ \text{given}`,
+    forward: [R`y = c\odot x + s\odot(Rx)`, R`\mathcal L = f(y)`],
+    targets: {
+      x: { diff: [[R`d_x y = \mv{c\odot dx + s\odot(R\,dx)}`, "wlin"], null],
+           back: [R`d_x\mathcal L = \langle \delta,\, \hl{c\odot dx + s\odot(R\,dx)}\rangle`, R`d_x\mathcal L = \langle \delta,\, d_x y\rangle`],
+           start: R`\tk{lhs}{d_x\mathcal L ={}} \ipa{\tk{d}{\delta}}{\tk{c}{c}\tk{o1}{{}\odot{}}\tk{dx1}{dx} \tk{pl}{{}+{}} \tk{s}{s}\tk{o2}{{}\odot{}}(\tk{R}{R}\,\tk{dx2}{dx})}`,
+           slide: [["collect", R`\tk{eq}{{}={}} \ipa{\tk{d}{\delta}}{\tk{c}{c}\tk{o1}{{}\odot{}}\tk{dx1}{dx}} \tk{pl}{{}+{}} \ipb{\tk{d2}{\delta}}{\tk{s}{s}\tk{o2}{{}\odot{}}(\tk{R}{R}\,\tk{dx2}{dx})}`],
+                   ["hadamard", R`\tk{eq}{{}={}} \ipa{\tk{c}{c}\tk{o1}{{}\odot{}}\tk{d}{\delta}}{\tk{dx1}{dx}} \tk{pl}{{}+{}} \ipb{\tk{s}{s}\tk{o2}{{}\odot{}}\tk{d2}{\delta}}{\tk{R}{R}\,\tk{dx2}{dx}}`, ["c", "o1", "s", "o2"]],
+                   ["sandwich", R`\tk{eq}{{}={}} \ipa{\tk{c}{c}\tk{o1}{{}\odot{}}\tk{d}{\delta}}{\tk{dx1}{dx}} \tk{pl}{{}+{}} \ipb{\tk{R}{R}\T(\tk{s}{s}\tk{o2}{{}\odot{}}\tk{d2}{\delta})}{\tk{dx2}{dx}}`, ["R"]],
+                   ["collect", R`\tk{eq}{{}={}} \ipa{\tk{c}{c}\tk{o1}{{}\odot{}}\tk{d}{\delta} \tk{pl}{{}+{}} \tk{R}{R}\T(\tk{s}{s}\tk{o2}{{}\odot{}}\tk{d2}{\delta})}{\tk{dx1}{dx}}`],
+                   ["match", R`\delta_x = \tk{c}{c}\tk{o1}{{}\odot{}}\tk{d}{\delta} - \tk{R}{R}(\tk{s}{s}\tk{o2}{{}\odot{}}\tk{d2}{\delta}) \quad (R^{\top} = -R\text{: RoPE at } -\theta)`]],
+           code: "sens_x = cos * sens_y - rotate_half(sin * sens_y)   # RoPE run backwards" },
+    },
+  },
+  reshape: {
+    title: "Split into heads (reshape)", group: "Shapes and routing", formula: R`X_h = \pi(X)`,
+    defs: R`\pi\text{: reshape } N\times hd \to N\times h\times d,\ \text{then swap the first two axes},\quad \delta_h\ \text{given}`,
+    forward: [R`X_h = \pi(X)`, R`\mathcal L = f(X_h)`],
+    targets: {
+      X: { diff: [[R`d_X X_h = \mv{\pi(dX)}`, "wlin"], null],
+           back: [R`d_X\mathcal L = \langle \delta_h,\, \hl{\pi(dX)}\rangle`, R`d_X\mathcal L = \langle \delta_h,\, d_X X_h\rangle`],
+           start: R`\tk{lhs}{d_X\mathcal L ={}} \ipa{\tk{d}{\delta_h}}{\tk{pi}{\pi}(\tk{dx}{dX})}`,
+           slide: [["perm", R`\tk{lhs}{d_X\mathcal L ={}} \ipa{\tk{pi}{\pi^{-1}}(\tk{d}{\delta_h})}{\tk{dx}{dX}}`, ["pi"]],
+                   ["match", R`\delta_X = \tk{pi}{\pi^{-1}}(\tk{d}{\delta_h}) \quad (\text{merge the heads back})`]],
+           code: "sens_X = sens_Xh.transpose(0, 1).reshape(N, h * d)" },
+    },
+  },
+  bias: {
+    title: "Bias broadcast (copy → sum)", group: "Shapes and routing", formula: R`Z = XW + \mathbf 1\, b^{\top}`,
+    defs: R`X\in\mathbb R^{N\times d_{\rm in}}\ (\text{rows = tokens}),\quad b\ \text{shared by every token},\quad \delta\ \text{given}`,
+    forward: [R`Z = XW + \mathbf 1\, b^{\top}`, R`\mathcal L = f(Z)`],
+    targets: {
+      b: { diff: [[R`d_b Z = \mv{\mathbf 1\, db^{\top}}`, "wlin"], null],
+           back: [R`d_b\mathcal L = \langle \delta,\, \hl{\mathbf 1\, db^{\top}}\rangle`, R`d_b\mathcal L = \langle \delta,\, d_b Z\rangle`],
+           start: R`\tk{lhs}{d_b\mathcal L ={}} \ipa{\tk{d}{\delta}}{\tk{one}{\mathbf 1}\,\tk{db}{db}^{\top}}`,
+           slide: [["sandwich", R`\tk{lhs}{d_b\mathcal L ={}} \ipa{\tk{one}{\mathbf 1}\T\tk{d}{\delta}}{\tk{db}{db}^{\top}}`, ["one"]],
+                   ["perm", R`\tk{lhs}{d_b\mathcal L ={}} \ipa{\tk{d}{\delta}\T\tk{one}{\mathbf 1}}{\tk{db}{db}}`, ["one"]],
+                   ["match", R`\delta_b = \tk{d}{\delta}\T\tk{one}{\mathbf 1} \quad (\text{sum over tokens})`]],
+           code: "sens_b = sens_Z.sum(0)   # copy forward, sum backward" },
+    },
+  },
+  embed: {
+    title: "Embedding lookup (gather → scatter)", group: "Shapes and routing", formula: R`E = D\,T`,
+    defs: R`T\text{: embedding table},\quad D\text{: one-hot row per token (0/1)},\quad \delta\ \text{given}`,
+    forward: [R`E = D\,T`, R`\mathcal L = f(E)`],
+    targets: {
+      T: { diff: [[R`d_T E = \mv{D\, dT}`, "wlin"], null],
+           back: [R`d_T\mathcal L = \langle \delta,\, \hl{D\, dT}\rangle`, R`d_T\mathcal L = \langle \delta,\, d_T E\rangle`],
+           start: R`\tk{lhs}{d_T\mathcal L ={}} \ipa{\tk{d}{\delta}}{\tk{D}{D}\,\tk{dt}{dT}}`,
+           slide: [["sandwich", R`\tk{lhs}{d_T\mathcal L ={}} \ipa{\tk{D}{D}\T\tk{d}{\delta}}{\tk{dt}{dT}}`, ["D"]],
+                   ["match", R`\delta_T = \tk{D}{D}\T\tk{d}{\delta} \quad (\text{scatter-add into the rows used})`]],
+           code: "sens_T = zeros_like(T).index_add_(0, ids, sens_E)" },
+    },
+  },
+};
+
+// 2D convolution: the derivation is word for word the 1D one; only the indexing and the flip (a 180° rotation) change.
+LAYERS.conv2d = Object.assign(structuredClone(LAYERS.conv), {
+  title: "Convolution (2D)",
+  formula: R`Z = K * I,\quad Z_{pq} = \textstyle\sum_{a,b} K_{ab}\, I_{p-a,\,q-b}`,
+  defs: R`\text{zero-padded},\quad \tilde B_{ab} = B_{-a,-b}\ (180^\circ\text{ rotation}),\quad \langle C,\, A * B\rangle = \langle C * \tilde B,\, A\rangle`,
+});
+LAYERS.conv2d.targets.K.code = "sens_K = conv2d(sens_Z, rot180(I))   # correlation of sens_Z with I";
+LAYERS.conv2d.targets.I.code = "sens_I = conv2d(sens_Z, rot180(K))   # the rotated kernel";
+// 3D: again the same derivation. The flip negates all three offsets: a point reflection, not a rotation.
+LAYERS.conv3d = Object.assign(structuredClone(LAYERS.conv), {
+  title: "Convolution (3D)",
+  formula: R`Z = K * I,\quad Z_{pqr} = \textstyle\sum_{i,j,k} K_{ijk}\, I_{p-i,\,q-j,\,r-k}`,
+  defs: R`\text{zero-padded},\quad \tilde B_{ijk} = B_{-i,-j,-k}\ (\text{flip every axis}),\quad \langle C,\, A * B\rangle = \langle C * \tilde B,\, A\rangle`,
+});
+LAYERS.conv3d.targets.K.code = "sens_K = conv3d(sens_Z, flip(I, dims=(0, 1, 2)))";
+LAYERS.conv3d.targets.I.code = "sens_I = conv3d(sens_Z, flip(K, dims=(0, 1, 2)))   # flipped, not rotated";
+// Stride: convolve, then keep every s-th output (a 0/1 matrix S). S crosses as S^T, which inserts zeros.
+LAYERS.convs = {
+  title: "Strided convolution (1D)", group: "Convolution", formula: R`Z = S\,(K * I),\quad Z_p = (K * I)_{sp}`,
+  defs: R`S\text{: keep every } s\text{-th entry (0/1 rows)},\quad S^{\top}\text{: insert } s-1 \text{ zeros between entries},\quad \tilde B_a = B_{-a}`,
+  forward: [R`Z = S\,(K * I)`, R`\mathcal L = f(Z)`],
+  targets: {
+    K: { diff: [[R`d_K Z = \mv{S\,(dK * I)}`, "wlin"], null],
+         back: [R`d_K\mathcal L = \langle \delta,\, \hl{S\,(dK * I)}\rangle`, R`d_K\mathcal L = \langle \delta,\, d_K Z\rangle`],
+         start: R`\tk{lhs}{d_K\mathcal L ={}} \ipa{\tk{d}{\delta}}{\tk{s}{S}\,(\tk{dk}{dK}\tk{st}{{}*{}}\tk{i}{I})}`,
+         slide: [["sandwich", R`\tk{lhs}{d_K\mathcal L ={}} \ipa{\tk{s}{S}\T\tk{d}{\delta}}{\tk{dk}{dK}\tk{st}{{}*{}}\tk{i}{I}}`, ["s"]],
+                 ["conv", R`\tk{lhs}{d_K\mathcal L ={}} \ipa{(\tk{s}{S}\T\tk{d}{\delta})\tk{st}{{}*{}}\tk{i}{\tilde I}}{\tk{dk}{dK}}`, ["i", "st"]],
+                 ["match", R`\delta_K = (\tk{s}{S}\T\tk{d}{\delta})\tk{st}{{}*{}}\tk{i}{\tilde I}`]],
+         code: "sens_K = conv(zero_insert(sens_Z, s), flip(I))" },
+    I: { diff: [[R`d_I Z = \mv{S\,(K * dI)}`, "wlin"], null],
+         back: [R`d_I\mathcal L = \langle \delta,\, \hl{S\,(K * dI)}\rangle`, R`d_I\mathcal L = \langle \delta,\, d_I Z\rangle`],
+         start: R`\tk{lhs}{d_I\mathcal L ={}} \ipa{\tk{d}{\delta}}{\tk{s}{S}\,(\tk{k}{K}\tk{st}{{}*{}}\tk{di}{dI})}`,
+         slide: [["sandwich", R`\tk{lhs}{d_I\mathcal L ={}} \ipa{\tk{s}{S}\T\tk{d}{\delta}}{\tk{k}{K}\tk{st}{{}*{}}\tk{di}{dI}}`, ["s"]],
+                 ["conv", R`\tk{lhs}{d_I\mathcal L ={}} \ipa{(\tk{s}{S}\T\tk{d}{\delta})\tk{st}{{}*{}}\tk{k}{\tilde K}}{\tk{di}{dI}}`, ["k", "st"]],
+                 ["match", R`\delta_I = (\tk{s}{S}\T\tk{d}{\delta})\tk{st}{{}*{}}\tk{k}{\tilde K} \quad (\text{zeros in, then convolve: a transposed convolution})`]],
+         code: "sens_I = conv(zero_insert(sens_Z, s), flip(K))   # = conv_transpose(sens_Z, K, stride=s)" },
+  },
+};
+// The loss line's drift is d L = <delta, dZ> (delta given); build it from the last loss-drift line.
+for (const L of Object.values(LAYERS)) for (const T of Object.values(L.targets)) {
+  if (T.diff.at(-1)) continue;
+  const last = T.back.length - 1, at = T.back[last].indexOf("=");
+  const lhs = T.back[last].slice(0, at + 1), rhs = T.back[last].slice(at + 1);
+  T.diff[last] = [`${lhs} \\mv{${rhs}}`, "seed"];
+  T.back[last] = `${lhs} \\hl{${rhs}}`;
+}
+
+const $ = id => document.getElementById(id);
+const EASE = "cubic-bezier(.4, 0, .2, 1)";
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Highlight color lives in CSS (.cell.active .hl), so KaTeX never sees a color literal.
+const MACROS = { "\\mv": "\\htmlClass{mv}{#1}", "\\hl": "\\htmlClass{hl}{#1}", "\\bk": "\\htmlClass{bk}{#1}", "\\eqw": "\\htmlClass{eq}{#1}", "\\tk": "\\htmlClass{k-#1}{#2}",
+  "\\T": "^{\\htmlClass{nw}{\\top}}", "\\Ts": "^{\\htmlClass{nw}{\\mkern-7mu\\top}}",   // \\Ts: after a subscripted name
+  "\\ipa": "\\htmlClass{k-la1}{\\langle}#1\\htmlClass{k-cm1}{,}\\,#2\\htmlClass{k-ra1}{\\rangle}",
+  "\\ipb": "\\htmlClass{k-la2}{\\langle}#1\\htmlClass{k-cm2}{,}\\,#2\\htmlClass{k-ra2}{\\rangle}",
+  "\\ipc": "\\htmlClass{k-la3}{\\langle}#1\\htmlClass{k-cm3}{,}\\,#2\\htmlClass{k-ra3}{\\rangle}" };
+const INPLACE = new Set(["sandwich", "hadamard", "perm", "conv", "scalar"]);
+const K = '[class*=" k-"]';
+let layer = "linear", target = "W", s = 0;
+
+const tex = (str, el, wrap) => katex.render(wrap ? `\\eqw{${str}}` : str, el,
+  { displayMode: true, throwOnError: false, trust: true, strict: false, macros: { ...MACROS } });
+const tags = r => [].concat(r).map(x => `<span class="tag"><i style="background:var(--r-${x})"></i>${NAMES[x]}</span>`).join("");
+
+// s = 0: forward pass laid out. Then write out: one "linearize" step (every line becomes its drift) and one
+// "substitute" step per dependent line from the loss upward. Then the slide steps, the last of which is the match.
+function steps() {
+  const T = LAYERS[layer].targets[target], out = [{ p: "linearize" }];
+  for (let i = T.diff.length - 1; i >= 0; i--) if (T.diff[i]) out.push({ p: "substitute", i });
+  for (let k = 0; k <= T.slide.length; k++) out.push({ p: 2, k });
+  return out;
+}
+
+// The post's procedure: write out (linearize, substitute), slide, match. The forward pass is where it starts.
+const STAGES = ["Forward pass", "Write out", "Slide", "Match"];
+// Learned parameters get a weight sensitivity; every other target gets an input sensitivity.
+const WEIGHTS = { linear: ["W"], lora: ["A", "B"], relu: ["W"], gelu: ["W"], swiglu: ["W_g", "W_u"], conv: ["K"], conv2d: ["K"],
+  conv3d: ["K"], convs: ["K"], sink: ["σ"], bias: ["b"], embed: ["T"] };
+const inline = t => katex.renderToString(t, { throwOnError: false });
+function setStage(n, sub) {
+  const t = TARGET_TEX[target] || target, kind = (WEIGHTS[layer] || []).includes(target) ? "weight" : "input";
+  $("stepper").innerHTML = STAGES.map((x, i) => `<span class="${i < n ? "done" : i === n ? "on" : ""}">${x}</span>`).join("<i>→</i>");
+  $("phase").innerHTML = {
+    forward: "The forward pass, one line per operation, ending where the sensitivity δ arrives from the next module.",
+    linearize: `<b>Linearize.</b> Rewrite each line as its drift when only ${inline(t)} is nudged. Lines that do not depend on ${inline(t)} drop out.`,
+    substitute: `<b>Substitute.</b> Start from the loss's drift and replace the drifts in it one line at a time, starting from the line nearest the output, until the only nudge left is ${inline("d" + t)}.`,
+    slide: "<b>Slide.</b> Move every factor off the nudge.",
+    match: `<b>Match.</b> The nudge stands alone, so the other slot is the ${kind} sensitivity ${inline("\\delta_{" + t + "}")}.`,
+  }[sub];
+}
+
+function cell(side, html, cls) {
+  const d = document.createElement("div");
+  d.className = `cell ${side} ${cls || ""}`;
+  d.dataset.side = side === "f" ? "FORWARD" : "BACKWARD";
+  d.innerHTML = html;
+  return d;
+}
+
+// Move el so it starts at rect `from` and settles where it is now (FLIP). Lets el escape its scroll box meanwhile.
+function flyFrom(el, from, delay, duration, hide = true) {
+  const to = el.getBoundingClientRect(), box = el.closest(".m");
+  const sx = from.width / to.width || 1;
+  box.classList.add("flying");
+  el.style.transformOrigin = "top left";
+  el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${sx})` }, { transform: "none" }],
+    { duration, delay, easing: EASE, fill: "backwards" }).onfinish = () => box.classList.remove("flying");
+  if (delay && hide) el.animate({ opacity: [0, 0] }, { duration: delay });  // stay hidden until it takes off
+}
+const fadeIn = (el, delay = 0, dy = 0, duration = 300) => el.animate(
+  [{ opacity: 0, transform: `translateY(${dy}px)` }, { opacity: 1, transform: "none" }],
+  { duration, delay, easing: EASE, fill: "backwards" });
+
+// Phase-2 step: tagged pieces fly down from the line above into their new places, then the rest fades in.
+const tagName = e => e.className.match(/ k-(\S+)/)[1];
+// Pair each tracked piece in `els` with its source in `srcRoot`: same name, then name without trailing digits; the
+// i-th repeat of a name takes the i-th source (or the last one, so a single source can be copied).
+function pairs(els, srcRoot) {
+  const pool = {}, used = {}, out = [];
+  srcRoot.querySelectorAll(K).forEach(e => (pool[tagName(e)] ??= []).push(e));
+  for (const e of els) {
+    let key = tagName(e);
+    if (!pool[key]) key = key.replace(/\d+$/, "");
+    if (!pool[key]) continue;  // no source: fades in with the rest
+    const i = used[key] = (used[key] ?? -1) + 1;
+    out.push([e, pool[key][Math.min(i, pool[key].length - 1)].getBoundingClientRect()]);
+  }
+  return out;
+}
+
+// Tidy step: tracked pieces fly down from the line above into the new line, then the rest fades in.
+function assemble(row, src) {
+  const box = row.querySelector(".m");
+  box.classList.add("assembling");
+  for (const [e, from] of pairs(box.querySelectorAll(K), src)) { e.style.color = "var(--fg)"; flyFrom(e, from, 0, 800); }
+  setTimeout(() => box.classList.remove("assembling"), 750);
+}
+
+// Slide step, in place: movers light up and blink (0-1s); everything else shifts to open a gap (1-1.5s); movers jump
+// across into it (1.5-2.2s); the new transposes fade in last.
+function inPlace(box, oldTex, movers, wrap) {
+  const live = box.firstElementChild, liveEls = [...live.querySelectorAll(K)];
+  const isMover = e => movers.includes(tagName(e));
+  const ghost = document.createElement("div");
+  ghost.className = "ghost";
+  tex(oldTex, ghost, wrap);
+  box.append(ghost);
+  for (const e of ghost.querySelectorAll(K)) {
+    if (isMover(e)) {
+      e.style.color = "var(--accent)";
+      e.animate({ opacity: [1, .15, 1, .15, 1] }, { duration: 900, easing: "ease-in-out" });
+    }
+    e.animate({ opacity: [0, 0] }, { delay: 1000, duration: 1, fill: "forwards" });
+  }
+  ghost.animate({ opacity: [1, 0] }, { delay: 1000, duration: 400, fill: "forwards" }).onfinish = () => ghost.remove();
+  live.animate({ opacity: [0, 0] }, { duration: 1000 });
+  box.classList.add("assembling");
+  setTimeout(() => box.classList.remove("assembling"), 1000);
+  const moved = [];
+  for (const [e, from] of pairs(liveEls, ghost)) {
+    const m = isMover(e);
+    e.style.color = m ? "var(--accent)" : "var(--fg)";
+    if (m) moved.push(e);
+    flyFrom(e, from, m ? 1500 + 150 * movers.indexOf(tagName(e)) : 1000, m ? 700 : 500, false);  // movers cross one after another
+  }
+  const extra = 150 * (movers.length - 1);
+  setTimeout(() => moved.forEach(e => (e.style.color = "var(--fg)")), 2500 + extra);
+  live.querySelectorAll(".nw").forEach(e => e.animate({ opacity: [0, 1] }, { delay: 2200 + extra, duration: 400, fill: "backwards" }));
+}
+
+// Linearize step: the forward line fades out, then its drift fades in.
+function crossfade(f, oldTex, delay) {
+  const box = f.querySelector(".m"), live = box.firstElementChild;
+  const ghost = document.createElement("div");
+  ghost.className = "ghost";  // sits exactly over the equation's own box, so the old line fades out in place
+  tex(oldTex, ghost);
+  box.append(ghost);
+  ghost.animate({ opacity: [1, 0] }, { delay, duration: 500, easing: EASE, fill: "both" }).onfinish = () => ghost.remove();
+  for (const el of [live, ...f.querySelectorAll(".tag")]) fadeIn(el, delay + 550, 0, 500);
+}
+// Substitute step: the drift's right-hand side flies into its slot in the loss-drift line.
+function fly(f, b, delay) {
+  const src = f.querySelector(".mv").getBoundingClientRect();
+  b.querySelectorAll(".hl").forEach(t => flyFrom(t, src, delay, 700));
+}
+
+function render(anim) {
+  anim = anim && !reduced;
+  const L = LAYERS[layer], T = L.targets[target], S = steps(), n = L.forward.length;
+  const cur = S[s - 1], stage = $("stage");
+  const entering2 = anim && cur && cur.p === 2 && cur.k === 0;
+  const prevEq = entering2 && stage.querySelector(".cell.b.active .eq");
+  const fromRect = prevEq && prevEq.getBoundingClientRect();
+  stage.innerHTML = "";
+  $("prev").disabled = s === 0;
+  $("next").disabled = s === S.length;
+
+  if (!cur || cur.p !== 2) {
+    const linearized = s >= 1;
+    const filled = new Set(S.slice(0, s).filter(x => x.p === "substitute").map(x => x.i));
+    setStage(cur ? 1 : 0, cur ? cur.p : "forward");
+    const g = document.createElement("div");
+    g.className = "grid";
+    g.innerHTML = `<div class="head">${linearized ? "Drifts" : "Forward pass"}</div><div class="head">Loss drift</div>`;
+    const cells = [];
+    for (let i = 0; i < n; i++) {
+      const dep = !!T.diff[i], showDrift = linearized && dep, done = filled.has(i);
+      const onF = cur && (cur.p === "linearize" ? dep : cur.i === i), onB = cur && cur.p === "substitute" && cur.i === i;
+      const f = cell("f", `<div class="m"></div><div class="tags">${showDrift ? tags(T.diff[i][1]) : ""}</div>`,
+        (linearized && !dep ? "faded" : "") + (onF ? " active" : ""));
+      const sub = cur && cur.p === "substitute" && cur.i === i && i < n - 1;  // substitute step with a line below to substitute into
+      const ft = showDrift ? T.diff[i][0] : L.forward[i];
+      tex(sub ? `\\bk{${ft.slice(0, ft.indexOf("=")).trim()}} ${ft.slice(ft.indexOf("="))}` : ft, f.querySelector(".m"));
+      const b = cell("b", done ? `<div class="m"></div>` : "", (done ? "" : "empty") + (onB ? " active" : ""));
+      const below = cur && cur.p === "substitute" && i === T.diff.findIndex((d, j) => d && j > cur.i);  // receives the substitution
+      if (done) {
+        const lhs = below ? T.diff[cur.i][0].slice(0, T.diff[cur.i][0].indexOf("=")).trim() : null;
+        tex(lhs ? T.back[i].split(lhs).join(`\\bk{${lhs}}`) : T.back[i], b.querySelector(".m"), true);
+      }
+      cells.push([f, b, i]);
+      g.append(f, b);
+    }
+    stage.append(g);
+    if (anim && cur.p === "linearize") cells.filter(([, , i]) => T.diff[i]).forEach(([f, , i], j) => crossfade(f, L.forward[i], j * 200));
+    if (anim && cur.p === "substitute") {
+      const [f, b] = cells[cur.i], marks = stage.querySelectorAll(".bk");
+      const wait = marks.length ? 1000 : 0;
+      marks.forEach(e => {
+        e.style.color = "var(--accent)";
+        e.animate({ opacity: [1, .15, 1, .15, 1] }, { duration: 900, easing: "ease-in-out" });
+        setTimeout(() => (e.style.color = ""), 1000);
+      });
+      if (wait) fadeIn(b.querySelector(".m"), wait - 100, 0, 300);
+      fly(f, b, wait + 150);
+    }
+    return;
+  }
+
+  const matched = cur.k === T.slide.length;   // the last slide entry is always the match
+  setStage(matched ? 3 : 2, matched ? "match" : "slide");
+  const top = S.filter(x => x.p === "substitute").at(-1).i;
+  // Replay the steps: tidy steps add a line, slide steps rewrite the last line.
+  const lines = [{ tex: T.start || T.back[top], rules: [] }];
+  let last = null;
+  for (const [r, t, movers] of T.slide.slice(0, cur.k)) {
+    if (INPLACE.has(r)) {
+      const L0 = lines.at(-1);
+      last = { inPlace: true, oldTex: L0.tex, movers };
+      L0.tex = t; L0.rules.push(r);
+    } else { lines.push({ tex: t, rules: [r] }); last = { inPlace: false }; }
+  }
+  const rows = lines.map((ln, i) => {
+    const row = document.createElement("div");
+    row.className = "line" + (i === 0 ? " big" : "") + (ln.rules.includes("match") ? " final" : "");
+    row.innerHTML = `<div>${tags(ln.rules)}</div><div class="m"></div>`;
+    tex(ln.tex, row.querySelector(".m"), i === 0);
+    stage.append(row);
+    return row;
+  });
+  const big = rows[0].querySelector(".m");
+  let pre;
+  if (cur.k === T.slide.length) {
+    pre = document.createElement("pre");
+    pre.textContent = "# PyTorch backward\n" + T.code;
+    stage.append(pre);
+  }
+  if (!anim) return;
+  if (fromRect) flyFrom(big.querySelector(".eq"), fromRect, 0, 600);
+  else if (last && last.inPlace) inPlace(rows.at(-1).querySelector(".m"), last.oldTex, last.movers, rows.length === 1);
+  else if (last) { fadeIn(rows.at(-1).firstChild); assemble(rows.at(-1), rows.at(-2)); }
+  if (pre) fadeIn(pre, last && last.inPlace ? 2400 : 900);
+}
+
+const TARGET_TEX = { "σ": "\\sigma" };
+function pickLayer(k) {
+  layer = k;
+  const L = LAYERS[k];
+  tex(L.formula, $("formula"));
+  tex(L.defs, $("defs"));
+  const seg = $("targets");
+  seg.innerHTML = "";
+  for (const t of Object.keys(L.targets)) {
+    const btn = document.createElement("button");
+    btn.dataset.t = t;
+    katex.render(TARGET_TEX[t] || t, btn, { throwOnError: false });
+    btn.onclick = () => pickTarget(t);
+    seg.append(btn);
+  }
+  pickTarget(Object.keys(L.targets)[0]);
+  reserve();
+}
+function pickTarget(t) {
+  target = t; s = 0;
+  for (const b of $("targets").children) b.setAttribute("aria-pressed", b.dataset.t === t);
+  render(false);
+}
+
+// Reserve room for this module's tallest step, over every target, so that the buttons and the text after the figure
+// stay where they are while the reader steps. The height changes only when another module is picked.
+function reserve() {
+  const keep = [target, s], stage = $("stage"), phase = $("phase");
+  stage.style.minHeight = phase.style.minHeight = "";
+  stage.setAttribute("aria-busy", "true");
+  let tallest = 0, text = 0;
+  for (target of Object.keys(LAYERS[layer].targets))
+    for (s = 0; s <= steps().length; s++) {
+      render(false);
+      tallest = Math.max(tallest, stage.offsetHeight);
+      text = Math.max(text, phase.offsetHeight);
+    }
+  [target, s] = keep;
+  stage.style.minHeight = tallest + "px";
+  phase.style.minHeight = text + "px";
+  stage.removeAttribute("aria-busy");
+  render(false);
+}
+// Line heights depend on the width and on the math fonts, so measure again when either changes.
+let reservedWidth = 0;
+new ResizeObserver(() => { const w = $("stage").clientWidth; if (w !== reservedWidth) { reservedWidth = w; reserve(); } }).observe($("stage"));
+if (document.fonts) document.fonts.ready.then(reserve);
+
+const groups = {};
+for (const [k, L] of Object.entries(LAYERS)) {
+  if (!groups[L.group]) $("layer").append(groups[L.group] = Object.assign(document.createElement("optgroup"), { label: L.group }));
+  groups[L.group].append(new Option(L.title, k));
+}
+$("layer").onchange = e => pickLayer(e.target.value);
+$("next").onclick = () => { s++; render(true); };
+$("prev").onclick = () => { s--; render(false); };
+$("reset").onclick = () => { s = 0; render(false); };
+pickLayer("linear");
+
+// ---- Embedding (inert when the file is opened on its own) ----
+// Inside the post's iframe: follow the page's light/dark toggle, and keep the iframe exactly as tall as this figure,
+// so the post needs nothing but the <iframe> tag. (On another origin it posts its height to the page instead.)
+(function () {
+  if (window.parent === window) return;
+  document.body.classList.add("embed");   // flush with the column: see body.embed in the styles
+  try {
+    const page = window.parent.document.documentElement, me = document.documentElement;
+    const sync = () => { const t = page.getAttribute("data-theme"); t ? me.setAttribute("data-theme", t) : me.removeAttribute("data-theme"); };
+    sync();
+    new MutationObserver(sync).observe(page, { attributes: true, attributeFilter: ["data-theme"] });
+  } catch (e) { /* different origin: fall back to the system color scheme */ }
+  const report = () => {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { window.frameElement.style.height = height + "px"; }
+    catch (e) { window.parent.postMessage({ figure: location.pathname.split("/").pop(), height }, "*"); }
+  };
+  new ResizeObserver(report).observe(document.body);
+})();
+</script>
+</body>
+</html>

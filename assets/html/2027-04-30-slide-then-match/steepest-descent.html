@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<!--
+  Figure 2. Which way to turn the dials: the loss's drift is the dot product of the sensitivity with the nudge,
+  so among all nudges of one size, the one pointing straight against the sensitivity lowers the loss fastest.
+  To embed (the figure sets its own iframe height and follows the page's light/dark toggle):
+    <iframe src="{{ 'assets/html/[POST]/steepest-descent.html' | relative_url }}" frameborder="0" scrolling="no" width="100%" height="470px"></iframe>
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steepest descent from the dot product</title>
+<meta name="description" content="Drag a nudge of fixed size around the sensitivity and watch the loss's drift: it is most negative when the nudge points against the sensitivity.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Merriweather:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* House tokens, shared with the gradient explorer. --accent marks what is moving (the nudge);
+   --answer marks the result (the sensitivity, and the steepest-descent direction).
+   Light: blue moves, green answers. Dark: the two swap. */
+:root {
+  --bg: #fff; --fg: #2d3748; --muted: #4a5568; --card: #fff; --line: #e2e8f0; --shadow: rgba(0,0,0,.05);
+  --accent: #4a74b9; --accent-tint: rgba(74,116,185,.08); --accent-tint-2: rgba(74,116,185,.04);
+  --answer: #2f855a; --answer-tint: rgba(47,133,90,.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1c1c1d; --fg: #e2e8f0; --muted: #a0aec0; --card: #232427; --line: #3b3f47; --shadow: rgba(0,0,0,.3);
+    --accent: #68d391; --accent-tint: rgba(104,211,145,.10); --accent-tint-2: rgba(104,211,145,.05);
+    --answer: #7ea3dd; --answer-tint: rgba(126,163,221,.12);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1c1c1d; --fg: #e2e8f0; --muted: #a0aec0; --card: #232427; --line: #3b3f47; --shadow: rgba(0,0,0,.3);
+  --accent: #68d391; --accent-tint: rgba(104,211,145,.10); --accent-tint-2: rgba(104,211,145,.05);
+  --answer: #7ea3dd; --answer-tint: rgba(126,163,221,.12);
+}
+* { box-sizing: border-box; }
+body { font-family: 'Merriweather', Georgia, 'Times New Roman', serif; font-weight: 300; line-height: 1.6;
+  max-width: 1000px; margin: 0 auto; padding: 1.5rem; color: var(--fg); background: var(--bg); }
+body.embed { padding: 6px; }   /* inside the post: no page margins of its own, just room for focus rings */
+main { animation: figFadeIn .5s ease forwards; }
+@keyframes figFadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Controls, cards and labels: same rules as the explorer */
+.bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 12px; }
+.lbl { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.katex { text-transform: none; letter-spacing: normal; }   /* math inside an uppercase label stays as written */
+.bar button { font-family: inherit; font-size: .95rem; font-weight: 400; color: var(--fg);
+  background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; min-height: 40px;
+  cursor: pointer; transition: all .3s ease; }
+.bar button:hover { color: var(--accent); background: var(--accent-tint); }
+.bar #snap { border-color: var(--accent); color: var(--accent); font-weight: 500; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.phase { font-size: .85rem; color: var(--muted); margin: 0 0 10px; }
+.head { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+.m { position: relative; overflow-x: auto; overflow-y: hidden; }   /* relative: KaTeX's hidden MathML stays inside the scroll box */
+.m .katex-display { margin: .35em 0; }
+.tag { display: inline-flex; align-items: center; gap: 5px; font-size: .72rem; color: var(--muted); margin-right: 10px; }
+.tag i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.tag i.shadow { width: 14px; height: 5px; border-radius: 3px; opacity: .4; }
+
+.wrap { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px 18px; align-items: stretch; }
+/* The two sides are one card each and always end on the same line: whichever is shorter stretches. */
+.side { background: var(--card); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 2px 8px var(--shadow);
+  display: flex; flex-direction: column; min-width: 0; }
+.stage { flex: 1; display: flex; align-items: center; justify-content: center; }
+.plane { position: relative; width: 100%; aspect-ratio: 1; user-select: none; -webkit-user-select: none; }
+.plane svg { display: block; width: 100%; height: 100%; cursor: pointer; }
+.plane .tex { position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; font-size: 1.05rem; }
+#lab-d { color: var(--answer); }
+#lab-x { color: var(--accent); }
+#lab-t { color: var(--muted); font-size: .9rem; }
+.legend { border-top: 1px solid var(--line); padding: 6px 12px; display: flex; flex-wrap: wrap; gap: 0 4px; }
+
+/* Drawing */
+.ring { fill: none; stroke: var(--muted); stroke-opacity: .45; stroke-width: 1; stroke-dasharray: 3 4; }
+.axis { stroke: var(--line); stroke-width: 1.25; }
+.sens { stroke: var(--answer); fill: var(--answer); }
+.nudge { stroke: var(--accent); fill: var(--accent); }
+.shaft { stroke-width: 3; stroke-linecap: round; fill: none; }
+.proj { stroke: var(--accent); stroke-width: 9; stroke-linecap: round; stroke-opacity: .32; }
+.drop { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; }
+.arc { fill: none; stroke: var(--muted); stroke-width: 1.25; }
+/* The grab handle is an HTML element laid over the arrow's tip, not an SVG shape: browsers honor touch-action
+   only on elements with a CSS box, and without it a finger drag is taken as a page scroll and cancelled. */
+#handle { position: absolute; width: 9.4%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%;
+  background: var(--accent-tint); border: 1.5px solid var(--accent); cursor: grab; touch-action: none; outline-offset: 3px; }
+#handle::before { content: ""; position: absolute; inset: -14px; border-radius: 50%; }   /* finger-sized target */
+#handle:active { cursor: grabbing; }
+.best .proj { stroke: var(--answer); }
+.best .nudge { stroke: var(--answer); fill: var(--answer); }
+.best #handle { border-color: var(--answer); background: var(--answer-tint); }
+.best #lab-x { color: var(--answer); }
+
+/* Readout */
+.readout { padding: 0 14px 14px; }
+.formula { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.vals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.val { padding: 8px 0; }
+.val + .val { border-left: 1px solid var(--line); padding-left: 14px; }
+.val .k { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.val .v { font-size: 1.25rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.gauge { margin-bottom: 14px; }
+.track { position: relative; height: 14px; background: var(--accent-tint); border: 1px solid var(--line); border-radius: 7px; }
+.track .zero { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--muted); }
+.track .fill { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 6px; opacity: .75; }
+.best .track .fill { background: var(--answer); opacity: 1; }
+.ends { display: flex; justify-content: space-between; font-size: .72rem; color: var(--muted); margin-top: 6px; }
+.ends span:nth-child(2) { text-align: center; }
+.ends span:last-child { text-align: right; }
+.verdict { flex: 1; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; min-height: 6.4rem; display: flex; flex-direction: column;
+  justify-content: center; font-size: .95rem; transition: border-color .2s, background .2s; }
+.verdict p { margin: 0; }
+.verdict b { font-weight: 500; }
+.verdict .m { font-size: 1.05rem; }
+.best .verdict { border: 2px solid var(--answer); background: var(--answer-tint); padding: 5px 11px; }
+.verdict > div { display: none; }
+.verdict > div.on { display: block; }
+
+@media (max-width: 800px) { .verdict { min-height: 8.2rem; } }   /* narrower column: the longest verdict needs a fourth line */
+@media (max-width: 600px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); }
+  .plane { max-width: 340px; }
+  .katex-display > .katex { font-size: .95em; }
+  .verdict { min-height: 7.4rem; }
+}
+@media (prefers-reduced-motion: reduce) { main { animation: none; } }
+</style>
+</head>
+<body>
+<main id="fig">
+  <div class="bar">
+    <span class="lbl">Nudge</span>
+    <button id="snap">Point against <span data-tex="\delta_X"></span></button>
+    <button id="reset">Reset</button>
+  </div>
+  <p class="phase">Drag the nudge around the circle. Its size is fixed, so the only thing you choose is its direction.</p>
+
+  <div class="wrap" id="wrap">
+    <div class="side">
+      <div class="stage"><div class="plane" id="plane">
+        <svg id="svg" viewBox="-128 -128 256 256" role="img" aria-label="The sensitivity as a fixed arrow, and a nudge of fixed size that can be turned around it">
+          <line class="axis" id="axis"/>
+          <circle class="ring" r="78"/>
+          <line class="drop" id="drop"/>
+          <line class="proj" id="proj"/>
+          <path class="arc" id="arc"/>
+          <g class="sens"><line class="shaft" id="d-shaft"/><polygon id="d-head"/></g>
+          <g class="nudge"><line class="shaft" id="x-shaft"/><polygon id="x-head"/></g>
+        </svg>
+        <div id="handle" tabindex="0" role="slider" aria-label="Direction of the nudge, as the angle it makes with the sensitivity"
+             aria-valuemin="0" aria-valuemax="180" aria-valuenow="0"></div>
+        <span class="tex" id="lab-d" data-tex="\delta_X"></span>
+        <span class="tex" id="lab-x" data-tex="dX"></span>
+        <span class="tex" id="lab-t" data-tex="\theta"></span>
+      </div></div>
+      <div class="legend">
+        <span class="tag"><i style="background:var(--answer)"></i>sensitivity (fixed)</span>
+        <span class="tag"><i style="background:var(--accent)"></i>nudge (drag me)</span>
+        <span class="tag"><i class="shadow" style="background:var(--accent)"></i>the nudge's shadow on the sensitivity</span>
+      </div>
+    </div>
+
+    <div class="side readout" aria-live="polite">
+      <div class="formula"><div class="m" data-tex="d_X\mathcal L \;=\; \langle \delta_X,\, dX\rangle \;=\; \lVert\delta_X\rVert\,\lVert dX\rVert\,\cos\theta" data-display></div></div>
+      <div class="vals">
+        <div class="val"><div class="k">Angle <span data-tex="\theta"></span></div><div class="v" id="v-theta"></div></div>
+        <div class="val"><div class="k">Cosine <span data-tex="\cos\theta"></span></div><div class="v" id="v-cos"></div></div>
+      </div>
+      <div class="gauge">
+        <div class="head">Loss drift <span data-tex="d_X\mathcal L"></span>, in units of <span data-tex="\lVert\delta_X\rVert\,\lVert dX\rVert"></span></div>
+        <div class="track"><div class="fill" id="fill"></div><div class="zero"></div></div>
+        <div class="ends"><span>−1 · loss drops fastest</span><span>0</span><span>loss rises fastest · +1</span></div>
+      </div>
+      <div class="verdict" id="verdict">
+        <div data-state="up"><p>The nudge leans along the sensitivity, so the loss goes <b>up</b>.</p></div>
+        <div data-state="flat"><p>The nudge is perpendicular to the sensitivity. Its shadow has no length, so to first order the loss does <b>not move</b>.</p></div>
+        <div data-state="down"><p>The nudge leans against the sensitivity, so the loss goes <b>down</b>. It can still go down faster.</p></div>
+        <div data-state="best"><p><b>Steepest descent.</b> No nudge of this size lowers the loss more than the one pointing straight against the sensitivity:</p>
+          <div class="m" data-tex="dX = -\eta\,\delta_X" data-display></div></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+for (const el of document.querySelectorAll("[data-tex]"))
+  katex.render(el.dataset.tex, el, { displayMode: "display" in el.dataset, throwOnError: false });
+
+// Geometry, in SVG units (the viewBox is 2 * HALF wide, origin at the center, y drawn upward).
+const HALF = 128;
+const ALPHA = 32 * Math.PI / 180;   // direction of the sensitivity (fixed)
+const LEN_D = 118, LEN_X = 78;      // lengths of the two arrows; LEN_X is the fixed nudge size
+const START = 58;                   // initial angle between nudge and sensitivity, in degrees
+const SNAP = 4;                     // within this many degrees of "straight against", settle exactly there
+let diff = START;                   // signed angle from the sensitivity to the nudge, degrees in (-180, 180]
+
+const pt = (r, a) => [r * Math.cos(a), -r * Math.sin(a)];
+const line = (el, [x1, y1], [x2, y2]) => { el.setAttribute("x1", x1); el.setAttribute("y1", y1); el.setAttribute("x2", x2); el.setAttribute("y2", y2); };
+function arrow(shaft, head, r, a) {
+  const L = 13, W = 5.5, [tx, ty] = pt(r, a), [ux, uy] = pt(1, a), [nx, ny] = [-uy, ux];
+  line(shaft, [0, 0], [tx - .8 * L * ux, ty - .8 * L * uy]);
+  head.setAttribute("points", [[tx, ty], [tx - L * ux + W * nx, ty - L * uy + W * ny], [tx - L * ux - W * nx, ty - L * uy - W * ny]].join(" "));
+  return [tx, ty];
+}
+const place = (el, [x, y]) => { el.style.left = (x + HALF) / (2 * HALF) * 100 + "%"; el.style.top = (y + HALF) / (2 * HALF) * 100 + "%"; };
+const wrapDeg = d => { d = ((d % 360) + 360) % 360; return d > 180 ? d - 360 : d; };   // into (-180, 180]
+
+function draw() {
+  const a = ALPHA + diff * Math.PI / 180, theta = Math.abs(diff), c = Math.cos(theta * Math.PI / 180);
+  const best = theta === 180;
+
+  line($("axis"), pt(HALF, ALPHA), pt(-HALF, ALPHA));
+  arrow($("d-shaft"), $("d-head"), LEN_D, ALPHA);
+  const tip = arrow($("x-shaft"), $("x-head"), LEN_X, a);
+  place($("handle"), tip);
+  const foot = pt(LEN_X * c, ALPHA);                      // the nudge's shadow on the sensitivity's line
+  line($("proj"), [0, 0], foot);
+  line($("drop"), tip, foot);
+  const r = 26, [sx, sy] = pt(r, ALPHA), [ex, ey] = pt(r, a);
+  $("arc").setAttribute("d", theta < 1 ? "" : `M ${sx} ${sy} A ${r} ${r} 0 0 ${diff > 0 ? 0 : 1} ${ex} ${ey}`);
+
+  place($("lab-d"), pt(LEN_D + 15, ALPHA + .09));
+  place($("lab-x"), pt(LEN_X + 28, a));
+  place($("lab-t"), pt(r + 14, ALPHA + diff * Math.PI / 360));
+  $("lab-t").style.visibility = theta < 14 ? "hidden" : "";
+
+  $("v-theta").textContent = theta.toFixed(0) + "°";
+  $("v-cos").textContent = (c < -.005 ? "−" : c > .005 ? "+" : "") + Math.abs(c).toFixed(2);
+  const f = $("fill");
+  f.style.left = Math.min(50, 50 + 50 * c) + "%";
+  f.style.width = Math.abs(50 * c) + "%";
+  const state = best ? "best" : c > .02 ? "up" : c < -.02 ? "down" : "flat";
+  for (const d of $("verdict").children) d.classList.toggle("on", d.dataset.state === state);
+  $("fig").classList.toggle("best", best);
+  $("handle").setAttribute("aria-valuenow", theta.toFixed(0));
+  $("handle").setAttribute("aria-valuetext", `${theta.toFixed(0)} degrees from the sensitivity, cosine ${c.toFixed(2)}`);
+}
+
+function set(d, snap = true) {
+  d = wrapDeg(d);
+  if (snap && 180 - Math.abs(d) < SNAP) d = 180;
+  diff = d;
+  draw();
+}
+
+// Dragging: the handle on touch screens (so a swipe elsewhere on the figure still scrolls the page); anywhere in the plane with a mouse.
+const svg = $("svg");
+let dragging = false, tween = 0;
+function pointTo(e) {
+  const box = svg.getBoundingClientRect();
+  const x = e.clientX - (box.left + box.width / 2), y = -(e.clientY - (box.top + box.height / 2));
+  if (Math.hypot(x, y) < 6) return;                        // too close to the origin to have a direction
+  set((Math.atan2(y, x) - ALPHA) * 180 / Math.PI);
+}
+function start(e) {
+  cancelAnimationFrame(tween);
+  dragging = true;
+  svg.setPointerCapture(e.pointerId);
+  pointTo(e);
+  e.preventDefault();
+}
+$("handle").addEventListener("pointerdown", start);
+svg.addEventListener("pointerdown", e => { if (e.pointerType === "mouse" && !dragging) start(e); });
+svg.addEventListener("pointermove", e => { if (dragging) pointTo(e); });
+for (const t of ["pointerup", "pointercancel"]) svg.addEventListener(t, () => { dragging = false; });
+
+$("handle").addEventListener("keydown", e => {
+  const step = e.shiftKey ? 1 : 5;
+  const turn = { ArrowLeft: step, ArrowUp: step, ArrowRight: -step, ArrowDown: -step }[e.key];
+  if (turn) { cancelAnimationFrame(tween); set(diff + turn, false); e.preventDefault(); }
+  else if (e.key === "End" || e.key === "Enter") { glide(180); e.preventDefault(); }
+  else if (e.key === "Home") { glide(START); e.preventDefault(); }
+});
+
+// Buttons turn the nudge the short way round.
+function glide(to) {
+  cancelAnimationFrame(tween);
+  const from = diff, delta = to === 180 ? (from >= 0 ? 180 - from : -180 - from) : wrapDeg(to - from);
+  if (reduced || Math.abs(delta) < .5) return set(from + delta);
+  const t0 = performance.now(), T = 300 + 3 * Math.abs(delta);
+  const frame = now => {
+    const u = Math.min(1, (now - t0) / T), ease = u < .5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
+    set(from + delta * ease, u === 1);
+    if (u < 1) tween = requestAnimationFrame(frame);
+  };
+  tween = requestAnimationFrame(frame);
+}
+$("snap").onclick = () => glide(180);
+$("reset").onclick = () => glide(START);
+draw();
+// ---- Embedding (inert when the file is opened on its own) ----
+// Inside the post's iframe: follow the page's light/dark toggle, and keep the iframe exactly as tall as this figure,
+// so the post needs nothing but the <iframe> tag. (On another origin it posts its height to the page instead.)
+(function () {
+  if (window.parent === window) return;
+  document.body.classList.add("embed");   // flush with the column: see body.embed in the styles
+  try {
+    const page = window.parent.document.documentElement, me = document.documentElement;
+    const sync = () => { const t = page.getAttribute("data-theme"); t ? me.setAttribute("data-theme", t) : me.removeAttribute("data-theme"); };
+    sync();
+    new MutationObserver(sync).observe(page, { attributes: true, attributeFilter: ["data-theme"] });
+  } catch (e) { /* different origin: fall back to the system color scheme */ }
+  const report = () => {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { window.frameElement.style.height = height + "px"; }
+    catch (e) { window.parent.postMessage({ figure: location.pathname.split("/").pop(), height }, "*"); }
+  };
+  new ResizeObserver(report).observe(document.body);
+})();
+</script>
+</body>
+</html>

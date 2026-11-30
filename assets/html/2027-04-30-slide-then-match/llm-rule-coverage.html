@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layer by Layer</title>
+<meta name="description" content="Seven open-weight LLMs, module by module: which rule carries each module's blame backward.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Merriweather:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* Layout and type follow the Slide and Match explorer. Colors: neutrals plus one hue per rule; a rule that also
+   appears in the explorer (sandwich, hadamard, permutation, softmax, and gray for "nothing happens") has its color there. */
+:root {
+  --bg: #fff; --fg: #1b2430; --muted: #5d6675; --card: #fff; --line: #d8dce3; --wire: #b4bbc6; --soft: #f4f5f7; --shadow: rgba(0,0,0,.05);
+  --sandwich: #c05621; --hadamard: #6b46c1; --perm: #b83280; --series: #5a7d0c;
+  --parallel: #4a74b9; --recipe: #2c7a7b; --constant: #a0aec0;
+  --answer: #2f855a;   /* a result: the explorer's answer color (it swaps with blue in the dark theme there too) */
+}
+:root[data-theme="dark"] {
+  --bg: #1c1c1d; --fg: #e7e9ee; --muted: #a0a7b4; --card: #232427; --line: #3b3f47; --wire: #5a606b; --soft: #26282c; --shadow: rgba(0,0,0,.3);
+  --sandwich: #f6ad55; --hadamard: #b794f4; --perm: #f687b3; --series: #a9c653;
+  --parallel: #7ea3dd; --recipe: #4fd1c5; --constant: #718096;
+  --answer: #7ea3dd;
+}
+* { box-sizing: border-box; }
+body { font-family: 'Merriweather', Georgia, 'Times New Roman', serif; font-weight: 300; line-height: 1.6;
+  max-width: 1000px; margin: 0 auto; padding: 1.5rem; color: var(--fg); background: var(--bg); }
+body.embed { padding: 2px; }
+body.embed .tabs-nav { margin-top: 0; }
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* Model tabs: the explorer's section bar */
+.tabs-nav { display: flex; margin: 1rem 0 1.25rem; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tab-btn { font-family: inherit; font-size: .95rem; font-weight: 400; color: var(--muted); background: none; border: none;
+  border-radius: 0; padding: .8rem .5rem; cursor: pointer; flex: 1 0 auto; white-space: nowrap; transition: all .3s ease; }
+.tab-btn:hover { color: var(--fg); background: var(--soft); }
+.tab-btn.active { color: var(--fg); font-weight: 500; background: var(--soft); box-shadow: inset 0 -2px 0 var(--fg); }
+@keyframes tabFadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+.def { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; margin-bottom: 14px;
+  box-shadow: 0 2px 8px var(--shadow); font-size: .95rem; }
+.def .defs { color: var(--muted); font-size: .85rem; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
+.lbl, .head { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.head { padding: 0 4px; }
+.head span { text-transform: none; letter-spacing: 0; margin-left: .5em; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.seg button { font-family: inherit; font-size: .82rem; font-weight: 400; color: var(--fg); background: var(--card);
+  border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; min-height: 40px; cursor: pointer; transition: all .3s ease;
+  display: inline-flex; align-items: center; gap: 6px; }
+.seg button i, .tag i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; background: var(--c); }
+.seg button small { color: var(--muted); font-size: .72rem; font-weight: 300; }
+.seg button:hover, .seg button.on { background: color-mix(in srgb, var(--c) 9%, var(--card)); }
+.seg button.on, .seg button[aria-pressed="true"] { border-color: var(--c); }
+.seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--c) 14%, var(--card)); }
+.seg button.zero { opacity: .45; }
+.phase { font-size: .85rem; color: var(--muted); margin: 0 0 10px; }
+
+.grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px 10px; height: 780px; }
+.col { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
+.cell { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px;
+  transition: border-color .2s, background-color .2s; --c: var(--line); }
+.cell.empty { background: transparent; border-style: dashed; }
+.cell.active { border-color: var(--c); background: color-mix(in srgb, var(--c) 5%, var(--card)); }
+.tags { display: flex; flex-wrap: nowrap; gap: 0 10px; height: 1.15rem; line-height: 1.15rem; overflow: hidden; white-space: nowrap; }
+.tag { display: inline-flex; align-items: center; gap: 5px; font-size: .72rem; color: var(--muted); }
+
+/* Architecture pane */
+.arch { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px 16px; }
+.flow { animation: tabFadeIn .5s ease; }
+.io { text-align: center; color: var(--muted); font-size: .78rem; padding: 2px 0; }
+.layer { border: 1px dashed var(--wire); border-radius: 6px; padding: 4px 8px 10px; margin: 10px 0; }
+.layer > .cap { font-size: .78rem; color: var(--muted); padding: 2px 0 0; }
+.sec { margin-top: 12px; }
+.sec > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-bottom: 6px; }
+.sec h4 { margin: 0; font-size: .72rem; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; color: var(--fg); }
+.sec .note { font-size: .72rem; color: var(--muted); }
+.sec.rail > .body { margin-left: 3px; padding-left: 11px; border-left: 2px solid color-mix(in srgb, var(--parallel) 55%, transparent); position: relative; }
+.sec.rail > .body::before { content: ""; position: absolute; left: -5px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--parallel); }
+.r { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0 6px; margin-top: 8px; }
+.body > .r:first-child { margin-top: 0; }
+.r > * { position: relative; }
+.r > div > .blk { height: 100%; }
+.r > *::before { content: ""; position: absolute; left: 50%; top: -8px; height: 8px; border-left: 1px solid var(--wire); }
+.body > .r:first-child > *::before, .cap2 + .r > *::before, .r.join > *::before { display: none; }
+.r.join { margin-left: -14px; }
+.pass::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px dashed var(--wire); }
+.cap2 { margin: 12px 0 0; font-size: .74rem; color: var(--muted); font-style: italic; }
+.blk { display: flex; flex-direction: column; justify-content: center; width: 100%; min-width: 0; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 6px; padding: 4px 8px 3px;
+  transition: border-color .2s, background-color .2s; }
+.blk .t { display: block; font-size: .8rem; font-weight: 400; line-height: 1.3; }
+.blk .tags { height: 1.05rem; line-height: 1.05rem; gap: 0 8px; width: 100%; }
+.blk .tag { font-size: .66rem; }
+.blk.narrow .tag span { display: none; }
+.blk:hover, .blk.on, .arch.filter .blk.hit { border-color: var(--c); background: color-mix(in srgb, var(--c) 9%, var(--card)); }
+.blk.pin { box-shadow: 0 0 0 2px var(--c); }
+.arch.filter .blk:not(.hit) { opacity: .3; }
+
+/* Right column */
+.comp { min-height: 4.6rem; display: flex; flex-direction: column; justify-content: center; flex: none; }
+.how { flex: 1; min-height: 140px; overflow-y: auto; }
+.cellt { font-size: .95rem; font-weight: 400; line-height: 1.45; margin: 2px 0; }
+.here { font-size: .82rem; color: var(--muted); }
+.here b { color: var(--fg); font-weight: 500; }
+.hint { font-size: .85rem; color: var(--muted); }
+.how .tags { margin: 4px 0 6px; }
+.line { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 3px 0; }
+.line .why { font-size: .84rem; line-height: 1.55; padding: 4px 0; }
+.line.key { grid-template-columns: 8.2rem minmax(0, 1fr); }
+.line.key .why { color: var(--muted); font-size: .82rem; }
+.m { position: relative; display: flow-root; overflow-x: auto; overflow-y: hidden; }
+.m .katex-display { margin: .35em 0; }
+.m .m0 { display: block; text-align: center; margin: .35em 0; white-space: nowrap; }
+.m0 { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "Times New Roman", serif; font-size: 1.1em; }
+.m0 sub, .m0 sup { font-size: .72em; line-height: 0; }
+.line.final .m { border: 2px solid var(--answer); background: color-mix(in srgb, var(--answer) 8%, var(--card)); border-radius: 6px; padding: 0 10px; }
+.line.rule .m { border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 8%, var(--card)); border-radius: 6px; padding: 0 10px; }
+pre { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; overflow-x: auto; font-size: .76rem; margin: 8px 0 2px; }
+code { font-size: .88em; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .78rem; flex: none; }
+.links .used { color: var(--muted); margin-right: .2rem; flex-basis: 100%; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; padding: 0 4px; }
+.links button { font-family: inherit; font-size: .78rem; font-weight: 400; color: var(--fg); background: var(--soft);
+  border: 1px solid transparent; border-radius: 4px; padding: .15rem .5rem; cursor: pointer; transition: all .3s ease; white-space: nowrap; }
+.links button:hover, .links button.on { color: var(--bg); background: var(--fg); }
+.links button.absent { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+.links button.absent:hover, .links button.absent.on { color: var(--fg); background: var(--soft); border-style: solid; }
+
+@media (max-width: 768px) {
+  body { padding: 1rem; }
+  .grid { display: block; height: auto; }
+  .col { margin-bottom: 10px; }
+  .arch { height: 420px; flex: none; }
+  .how { overflow: visible; }
+  .tab-btn { padding: .6rem .8rem; font-size: .9rem; }
+  .line { grid-template-columns: 4.4rem minmax(0, 1fr); }
+  .line.key { grid-template-columns: 7.2rem minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .flow { animation: none; } * { transition: none !important; } }
+@media (prefers-reduced-motion: no-preference) { .arch { scroll-behavior: smooth; } }
+</style>
+</head>
+<body>
+
+<nav class="tabs-nav" id="models" role="tablist" aria-label="Model"></nav>
+
+<main>
+  <div class="def"><div id="summary"></div><div class="defs" id="defs"></div></div>
+  <div class="bar"><span class="lbl">Rules</span><span class="seg" id="legend"></span></div>
+  <p class="phase">Point at a module to see the rule that carries its blame backward. Click a module, a rule, or a table row to keep it selected.</p>
+  <div class="grid">
+    <div class="col">
+      <div class="head">Architecture<span>input at the top</span></div>
+      <div class="arch" id="arch"><div class="flow" id="flow"></div></div>
+    </div>
+    <div class="col">
+      <div class="head">Component</div>
+      <div class="cell comp empty" id="pComp" aria-live="polite"></div>
+      <div class="head">How the rules cover it</div>
+      <div class="cell how" id="pHow" aria-live="polite"></div>
+      <div class="links" id="pRows"></div>
+      <div class="links" id="pEarlier"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+/* =====================================================================
+   1. WORDING. Edit rule names and table text here; nothing else needs
+      to change. Text between $...$ is typeset as math.
+   ===================================================================== */
+var START_MODEL = "gptoss";
+
+var RULES = {
+  sandwich: { name: "Sandwich",       gist: "A matrix factor keeps its side and crosses transposed. A 0/1 matrix (a lookup, a gather, a copy) is still a matrix.", eq: "⟨A, L X R⟩ = ⟨L^{⊤} A R^{⊤}, X⟩" },
+  hadamard: { name: "Hadamard",       gist: "An elementwise factor crosses unchanged.", eq: "⟨A, B ⊙ X⟩ = ⟨B ⊙ A, X⟩" },
+  perm:     { name: "Permutation",    gist: "A rearrangement crosses reversed.", eq: "⟨A, π(X)⟩ = ⟨π^{−1}(A), X⟩" },
+  series:   { name: "Series rule",    gist: "A drift becomes the next nudge. This is the joint between any two modules; chained over time, it also runs a recurrence backward.", eq: "d_{X} ℒ = ⟨δ_{Y}, d_{X} Y⟩" },
+  parallel: { name: "Parallel rule",  gist: "Copy forward, sum backward: blame adds up at a fan-out.", eq: "δ_{X} = δ_{X}^{A} + δ_{X}^{B}" },
+  recipe:   { name: "Softmax recipe", gist: "A vector times one number built from that vector. Derived with the rules, not a rule of its own.", eq: "d(e / c) = de / c − e dc / c^{2}" },
+  constant: { name: "Constant",       gist: "A constant, or a choice that a small nudge cannot change, has no drift. No blame passes through it.", eq: "d(S + M) = dS" }
+};
+var RULE_ORDER = ["sandwich", "hadamard", "perm", "series", "parallel", "recipe", "constant"];
+
+/* The table's rows. Cell text follows the post, except that references to a section by name or position
+   ("the final boss", "the exercise above") are spelled out, so the figure reads the same wherever it is placed. */
+var ROWS = [
+  { id: "embed",   short: "Token embedding",                 component: "Token embedding, optionally scaled by $√d$ and tied to the output head", how: "A lookup is a 0/1 matrix times the table, so Sandwich; tying adds the two blames" },
+  { id: "norm",    short: "Norms",                           component: "RMSNorm, QK-norm, Gemma's $(1 + w)$ scale, ℓ2-normalized queries and keys", how: "The softmax recipe: a vector times one number, $u^{−1/2}$, whose drift is $−½ u^{−3/2} du$" },
+  { id: "linear",  short: "Linear projections",              component: "Linear projections, with or without bias; low-rank query and key-value projections", how: "The linear layer, and the LoRA chain" },
+  { id: "rope",    short: "Rotary position embedding",       component: "Rotary position embedding, split-half or interleaved", how: "Hadamard with the cosines and sines, plus a fixed signed rearrangement, which is a matrix: Sandwich" },
+  { id: "gqa",     short: "Keys shared across heads",        component: "Grouped-query attention; one rotary key shared by all heads", how: "Copy forward, sum backward" },
+  { id: "mask",    short: "Attention masks",                 component: "Causal, sliding-window, and sparse masks", how: "Constants added to the scores" },
+  { id: "sink",    short: "Attention sinks",                 component: "Attention sinks", how: "The attention-sink exercise" },
+  { id: "heads",   short: "Head split and merge",            component: "Splitting into heads and merging them", how: "Permutation rule" },
+  { id: "glu",     short: "Gated MLPs",                      component: "SwiGLU, GeGLU, gpt-oss's clamped variant", how: "Elementwise and Hadamard" },
+  { id: "moe",     short: "Top-k expert routing",            component: "Top-$k$ routing with softmax or normalized-sigmoid weights, plus a shared expert", how: "The mixture-of-experts derivation; a sum normalizer is the softmax recipe's $1/c$ step" },
+  { id: "indexer", short: "Sparse-attention indexer",        component: "Sparse-attention indexer (ReLU scores, top-$k$ token choice)", how: "Elementwise and a fixed mask; no blame passes through the choice itself" },
+  { id: "conv",    short: "Short causal convolution",        component: "Short causal convolution", how: "Convolution's shortcut" },
+  { id: "delta",   short: "Delta-rule recurrence",           component: "Gated delta-rule recurrence", how: "The series rule, unrolled over time" },
+  { id: "resid",   short: "Residuals, head, loss",           component: "Residual connections, output head, cross-entropy", how: "Parallel rule, linear layer, $p − y$" }
+];
+/* Modules that the table does not list because the post derives them earlier. */
+var EARLIER = [
+  { id: "attn",   short: "Attention core",          component: "Scores, softmax, and the weighted sum of values", how: "The attention derivation: Sandwich for the two products, and the softmax rule" },
+  { id: "act",    short: "Activations",             component: "Elementwise activations and gates outside the MLP (SiLU, sigmoid, softplus, exp)", how: "The activation examples (ReLU, GELU): the drift is $Φ′(Z) ⊙ dZ$, and Hadamard slides it" },
+  { id: "concat", short: "Concat and split",        component: "Putting blocks of columns side by side, or cutting them apart", how: "Concatenation's shortcut: two 0/1 matrices side by side" }
+];
+
+/* =====================================================================
+   2. MODULES. t: title, c: name in the Hugging Face code, row: table row,
+      rules: first one sets the color, f: forward, w: why, b: backward.
+      ";;" starts a new line in f and b.
+   ===================================================================== */
+var RMS_W = "Each token's vector $x$ is multiplied by one number, $u^{−1/2}$, built from $x$ itself. That is the softmax recipe with $u$ in place of $c$: the number drifts by $−½ u^{−3/2} du$ with $du = (2/d)⟨x, dx⟩$, and the product rule adds the two terms. The learned scale is elementwise, so Hadamard slides it.";
+var RMS_B = "δ_{x} = u^{−1/2} (g − (⟨g, x⟩ / (d·u)) x);;g = w ⊙ δ_{y}";
+
+var B = {
+  /* ---- input and output ---- */
+  embed: { t: "Token embedding", c: "embed_tokens", row: "embed", rules: ["sandwich"],
+    f: "X = D E",
+    w: "A lookup picks one row of the table $E$ per token. That is $E$ times a 0/1 matrix $D$ with a single 1 in each row. $D$ sits left of the nudge, so it crosses transposed: $D^{⊤}$ puts each token's blame back on its row of the table, adding where a token repeats.",
+    b: "δ_{E} = D^{⊤} δ_{X}" },
+  embed_gemma: { t: "Token embedding, scaled", c: "embed_tokens (× hidden_size ** 0.5)", row: "embed", rules: ["sandwich", "parallel"],
+    f: "X = √d · D E",
+    w: "A lookup is the table $E$ times a 0/1 matrix $D$, which crosses transposed. The factor $√d$ is a scalar, and Collect moves it across. Gemma uses the same table as its output head, so $E$ collects a second blame there and the two add.",
+    b: "δ_{E} = √d · D^{⊤} δ_{X} + (blame from the head)" },
+  final_norm: { t: "Final RMSNorm", c: "norm", row: "norm", rules: ["recipe", "hadamard"],
+    f: "y = w ⊙ x · u^{−1/2};;u = mean(x ⊙ x) + ε", w: RMS_W, b: RMS_B },
+  head: { t: "Output head", c: "lm_head", row: "resid", rules: ["sandwich"],
+    f: "Z = X W_{head}",
+    w: "A linear layer onto the vocabulary. The data sits left of the weight and crosses transposed.",
+    b: "δ_{W} = X^{⊤} δ_{Z};;δ_{X} = δ_{Z} W_{head}^{⊤}" },
+  head_tied: { t: "Output head, tied", c: "lm_head (weight = embed_tokens.weight)", row: "resid", rules: ["sandwich", "parallel", "perm"],
+    f: "Z = X E^{⊤}",
+    w: "A linear layer whose weight is the embedding table, transposed. The table is used twice in the network, so the parallel rule adds this blame to the one from the lookup. The Permutation rule undoes the transpose.",
+    b: "δ_{E} += (X^{⊤} δ_{Z})^{⊤};;δ_{X} = δ_{Z} E" },
+  loss: { t: "Softmax and cross-entropy", c: "cross_entropy(logits, labels)", row: "resid", rules: ["recipe"],
+    f: "p = softmax(z);;ℒ = −⟨y, log p⟩",
+    w: "The softmax rule with $δ_{p} = −y / p$: the average blame is $−1$, and what is left is prediction minus target. The backward pass starts here.",
+    b: "δ_{z} = p − y" },
+
+  /* ---- norms ---- */
+  rmsnorm: { t: "RMSNorm", c: "input_layernorm", row: "norm", rules: ["recipe", "hadamard"],
+    f: "y = w ⊙ x · u^{−1/2};;u = mean(x ⊙ x) + ε", w: RMS_W, b: RMS_B },
+  rmsnorm_gemma: { t: "RMSNorm, (1 + w) scale", c: "input_layernorm", row: "norm", rules: ["recipe", "hadamard"],
+    f: "y = (1 + w) ⊙ x · u^{−1/2};;u = mean(x ⊙ x) + ε",
+    w: RMS_W + " Gemma stores the scale as $1 + w$. Adding a constant changes nothing in the drift.",
+    b: "δ_{x} = u^{−1/2} (g − (⟨g, x⟩ / (d·u)) x);;g = (1 + w) ⊙ δ_{y}" },
+  qk_norm: { t: "QK-norm", c: "q_norm, k_norm", row: "norm", rules: ["recipe", "hadamard"],
+    f: "q ← (1 + w) ⊙ q · u^{−1/2}",
+    w: "An RMSNorm on every head's query rows and key rows, before the rotation. It is the same recipe as the layer's own norm, applied one row at a time: a vector times one number built from it.",
+    b: "δ_{q} = u^{−1/2} (g − (⟨g, q⟩ / (d·u)) q);;g = (1 + w) ⊙ δ_{q′}" },
+
+  /* ---- standard attention ---- */
+  qkv: { t: "Projection", c: "q_proj", row: "linear", rules: ["sandwich", "parallel"],
+    f: "Q = X W_{Q};;K = X W_{K};;V = X W_{V}",
+    w: "Three row-convention linear layers. Nudge a weight and $X$ sits on its left, so $X$ crosses transposed. Nudge $X$ and the weight sits on its right. $X$ feeds all three, so its blame is the sum of three.",
+    b: "δ_{W} = X^{⊤} δ_{Q}  (same for K, V);;δ_{X} = δ_{Q} W_{Q}^{⊤} + δ_{K} W_{K}^{⊤} + δ_{V} W_{V}^{⊤}" },
+  split_heads: { t: "Split into heads", c: ".view(…).transpose(1, 2)", row: "heads", rules: ["perm"],
+    f: "N × (h·d_{h})  →  h blocks of N × d_{h}",
+    w: "A reshape and an axis swap move entries around without changing them. A rearrangement crosses reversed: the backward pass puts every entry back where it came from.",
+    b: "δ_{Q} = π^{−1}(δ_{heads})" },
+  rope_half: { t: "Rotary positions", c: "apply_rotary_pos_emb", row: "rope", rules: ["hadamard", "sandwich"],
+    f: "q′ = q ⊙ cos + rot(q) ⊙ sin;;rot([a | b]) = [−b | a]",
+    w: "The cosines and sines depend only on position, so they are constants that multiply entry by entry: Hadamard. $rot$ swaps the two halves and flips one sign. That is a fixed signed rearrangement, which is a matrix, so it crosses transposed. Keys get the same treatment, and values are not rotated.",
+    b: "δ_{q} = δ_{q′} ⊙ cos + rot^{⊤}(δ_{q′} ⊙ sin);;rot^{⊤}([a | b]) = [b | −a]" },
+  gqa: { t: "Share keys and values across heads", c: "repeat_kv", row: "gqa", rules: ["parallel"],
+    f: "K_{j} = K_{g}  for every query head j in group g",
+    w: "Each key-value head is copied to several query heads. Copying is a 0/1 matrix, and its transpose adds: the blame on a key head is the sum of the blames from the query heads that read it.",
+    b: "δ_{K_{g}} = Σ_{j ∈ g} δ_{K_{j}}" },
+  scores: { t: "Scores", c: "matmul(query, key.transpose(2, 3)) * scaling", row: "attn", rules: ["sandwich"],
+    f: "S = τ Q K^{⊤}",
+    w: "Step 3 of the attention derivation. Nudge $Q$ and $K^{⊤}$ sits on its right. Nudge $K$ and $Q$ sits on the left, with a transpose to undo. The scalar $τ$ is fixed and moves freely.",
+    b: "δ_{Q} = τ δ_{S} K;;δ_{K} = τ δ_{S}^{⊤} Q" },
+  mask: { t: "Causal mask", c: "attn_weights + attention_mask", row: "mask", rules: ["constant"],
+    f: "S ← S + M;;M_{i j} = 0 where j ≤ i, −∞ elsewhere",
+    w: "The mask is a constant added to the scores. A constant has no drift, so the sensitivity passes through untouched. Where the mask is $−∞$ the probability is 0, and the softmax rule then gives that score zero blame.",
+    b: "δ_{S} passes through unchanged" },
+  softmax: { t: "Softmax", c: "softmax(attn_weights, dim=-1)", row: "attn", rules: ["recipe"],
+    f: "P = softmax(S), row by row",
+    w: "Step 2 of the attention derivation, the softmax rule. Each score's blame is its probability times how far its blame sits above the row's average blame.",
+    b: "δ_{S} = P ⊙ (δ_{P} − m {1}^{⊤});;m_{i} = ⟨P_{i}, (δ_{P})_{i}⟩" },
+  sink: { t: "Sink and softmax", c: "cat([attn_weights, sinks]) → softmax → [..., :-1]", row: "sink", rules: ["recipe", "sandwich", "parallel"],
+    f: "q_{i} = softmax([S_{i} | σ]);;P_{i} = first N entries of q_{i}",
+    w: "Each head appends one learned number $σ$ as an extra logit and drops its column after the softmax. A dropped column is used by nobody, so its sensitivity is 0, and the softmax rule gives $δ_{S}$ the same form as before. One $σ$ serves every row, so the parallel rule adds its shares. This is the exercise in the post.",
+    b: "δ_{S} = P ⊙ (δ_{P} − m {1}^{⊤});;δ_{σ} = −Σ_{i} m_{i} q_{i,σ}" },
+  pv: { t: "Weighted sum of values", c: "matmul(attn_weights, value_states)", row: "attn", rules: ["sandwich"],
+    f: "O = P V",
+    w: "Step 1 of the attention derivation. $P$ sits left of $V$, and $V$ sits right of $P$. Each keeps its side and crosses transposed.",
+    b: "δ_{V} = P^{⊤} δ_{O};;δ_{P} = δ_{O} V^{⊤}" },
+  merge: { t: "Merge heads", c: ".transpose(1, 2).reshape(…)", row: "heads", rules: ["perm"],
+    f: "O_{cat} = [O_{1} | O_{2} | … | O_{h}]",
+    w: "Putting the heads' outputs side by side is a rearrangement. Backward, each head gets back the columns that belong to it.",
+    b: "δ_{O_{i}} = block i of δ_{O_{cat}}" },
+  o_proj: { t: "Output projection", c: "o_proj", row: "linear", rules: ["sandwich"],
+    f: "Y = O_{cat} W_{O}",
+    w: "One more row-convention linear layer: the data sits left of the weight and crosses transposed.",
+    b: "δ_{W} = O_{cat}^{⊤} δ_{Y};;δ_{O} = δ_{Y} W_{O}^{⊤}" },
+  resid: { t: "Add to the residual stream", c: "residual + hidden_states", row: "resid", rules: ["parallel"],
+    f: "Y = X + f(X)",
+    w: "$X$ feeds the identity path and the branch, so it fans out two ways. Its blame is the sum of the two, and the first term arrives untouched however small the branch's share becomes.",
+    b: "δ_{X} = δ_{Y} + (blame through the branch)" },
+
+  /* ---- gated MLP ---- */
+  gate_up: { t: "Gate and up projections", c: "gate_proj, up_proj", row: "linear", rules: ["sandwich", "parallel"],
+    f: "G = X W_{g};;U = X W_{u}",
+    w: "Two linear layers reading the same input. Each weight has $X$ on its left, and $X$ collects blame from both.",
+    b: "δ_{W_{g}} = X^{⊤} δ_{G};;δ_{W_{u}} = X^{⊤} δ_{U};;δ_{X} = δ_{G} W_{g}^{⊤} + δ_{U} W_{u}^{⊤}" },
+  swiglu: { t: "SwiGLU gate", c: "act_fn(gate_proj(x)) * up_proj(x)", row: "glu", rules: ["hadamard"],
+    f: "M = Φ(G) ⊙ U;;φ(g) = g σ(g)",
+    w: "$φ$ acts on one number at a time, so its drift is $Φ′(G) ⊙ dG$. The product of the two branches is entry by entry as well. Hadamard slides each factor across unchanged.",
+    b: "δ_{U} = Φ(G) ⊙ δ_{M};;δ_{G} = Φ′(G) ⊙ U ⊙ δ_{M}" },
+  geglu: { t: "GeGLU gate", c: "act_fn(gate_proj(x)) * up_proj(x)", row: "glu", rules: ["hadamard"],
+    f: "M = Φ(G) ⊙ U;;φ = GELU, tanh form",
+    w: "The same module as SwiGLU with a different one-variable function. Its drift is $Φ′(G) ⊙ dG$, and Hadamard slides each factor of the product across unchanged.",
+    b: "δ_{U} = Φ(G) ⊙ δ_{M};;δ_{G} = Φ′(G) ⊙ U ⊙ δ_{M}" },
+  down: { t: "Down projection", c: "down_proj", row: "linear", rules: ["sandwich"],
+    f: "Y = M W_{d}",
+    w: "A linear layer back to the model width.",
+    b: "δ_{W} = M^{⊤} δ_{Y};;δ_{M} = δ_{Y} W_{d}^{⊤}" },
+
+  /* ---- mixture of experts ---- */
+  router_lin: { t: "Router logits", c: "router (F.linear)", row: "moe", rules: ["sandwich", "parallel"],
+    f: "L = X W_{r} + {1} b_{r}^{⊤}",
+    w: "The router is a linear layer with one output per expert. Its bias is copied to every token: copy forward, sum backward.",
+    b: "δ_{W} = X^{⊤} δ_{L};;δ_{b} = δ_{L}^{⊤} {1}" },
+  topk_oss: { t: "Keep the top 4 experts", c: "torch.topk(router_logits, 4)", row: "moe", rules: ["constant"],
+    f: "T_{i} = the 4 largest logits in row i",
+    w: "Nudge the logits a little and, away from ties, the same experts still win. In the backward pass the choice is a fixed mask, like the set of active units of a ReLU. No blame passes through the choice itself.",
+    b: "logits outside T_{i} get zero blame" },
+  router_softmax: { t: "Softmax over the chosen experts", c: "softmax(router_top_value)", row: "moe", rules: ["recipe"],
+    f: "R_{i} = softmax over T_{i}, zero elsewhere",
+    w: "A softmax with the unchosen logits at $−∞$, which is attention's mask chosen by the router instead of by position. The softmax rule applies without change.",
+    b: "δ_{L} = R ⊙ (δ_{R} − m {1}^{⊤})" },
+  dispatch: { t: "Send tokens to their experts", c: "hidden_states[token_idx]", row: "moe", rules: ["sandwich"],
+    f: "X_{e} = D_{e} X",
+    w: "$D_{e}$ is the 0/1 matrix that picks out the tokens routed to expert $e$. It slides like any matrix: gather forward, scatter-add backward.",
+    b: "δ_{X} += D_{e}^{⊤} δ_{X_{e}}" },
+  gate_up_oss: { t: "Gate-up projection", c: "gate_up_proj, gate_up_proj_bias", row: "linear", rules: ["sandwich", "parallel"],
+    f: "H_{e} = X_{e} W_{e} + {1} b_{e}^{⊤}",
+    w: "One linear layer per expert. Gate and up columns are interleaved in its output. The bias is copied to every token the expert serves, so its blame is a sum.",
+    b: "δ_{W} = X_{e}^{⊤} δ_{H};;δ_{b} = δ_{H}^{⊤} {1};;δ_{X_{e}} = δ_{H} W_{e}^{⊤}" },
+  deinter: { t: "Split gate and up columns", c: "[..., ::2], [..., 1::2]", row: "glu", rules: ["sandwich", "parallel"],
+    f: "G = H_{e} Π_{g};;U = H_{e} Π_{u}",
+    w: "$Π_{g}$ and $Π_{u}$ are 0/1 matrices that pick the even and the odd columns. Their transposes put each column back in its slot, and $H_{e}$ feeds both, so the two blames add.",
+    b: "δ_{H} = δ_{G} Π_{g}^{⊤} + δ_{U} Π_{u}^{⊤}" },
+  clamp: { t: "Clamp", c: "gate.clamp(max=7), up.clamp(-7, 7)", row: "glu", rules: ["hadamard"],
+    f: "Ĝ = min(G, 7);;Û = clip(U, −7, 7)",
+    w: "Elementwise, with slope 1 inside the limits and 0 outside. A clamped entry, like a dead ReLU unit, receives no blame.",
+    b: "δ_{G} = [G < 7] ⊙ δ_{Ĝ};;δ_{U} = [|U| < 7] ⊙ δ_{Û}" },
+  gate_oss: { t: "Gate", c: "(up + 1) * gate * sigmoid(gate * alpha)", row: "glu", rules: ["hadamard"],
+    f: "M = (Û + 1) ⊙ Φ(Ĝ);;φ(g) = g σ(α g),  α = 1.702",
+    w: "A product of two elementwise pieces. Hadamard handles each factor, and $φ′$ is a single-variable derivative.",
+    b: "δ_{Û} = Φ(Ĝ) ⊙ δ_{M};;δ_{Ĝ} = Φ′(Ĝ) ⊙ (Û + 1) ⊙ δ_{M}" },
+  down_oss: { t: "Down projection", c: "down_proj, down_proj_bias", row: "linear", rules: ["sandwich", "parallel"],
+    f: "Y_{e} = M W′_{e} + {1} b′^{⊤}_{e}",
+    w: "A linear layer with a bias, back to the model width.",
+    b: "δ_{W′} = M^{⊤} δ_{Y_{e}};;δ_{b′} = δ_{Y_{e}}^{⊤} {1};;δ_{M} = δ_{Y_{e}} W′^{⊤}_{e}" },
+  combine: { t: "Weight the outputs and put them back", c: "index_add_(0, token_idx, out * routing_weights)", row: "moe", rules: ["sandwich", "hadamard", "parallel"],
+    f: "Out = Σ_{e} D_{e}^{⊤} ((r_{e} {1}^{⊤}) ⊙ Y_{e})",
+    w: "Each expert's output is scaled by its router weight and scattered back to its tokens. Slide $D_{e}^{⊤}$ across, then the weights by Hadamard: each expert collects the blame of the tokens it served, scaled by how much the router trusted it. A router weight's blame is the inner product of what the expert produced with the blame on that token.",
+    b: "δ_{Y_{e}} = (r_{e} {1}^{⊤}) ⊙ D_{e} δ_{Out};;δ_{r_{e}} = (D_{e} δ_{Out} ⊙ Y_{e}) {1}" },
+  router_lin_ds: { t: "Router logits", c: "gate (F.linear, no bias)", row: "moe", rules: ["sandwich"],
+    f: "L = X W_{r}",
+    w: "The router is a linear layer with one output per expert.",
+    b: "δ_{W} = X^{⊤} δ_{L};;δ_{X} += δ_{L} W_{r}^{⊤}" },
+  sigmoid_scores: { t: "Sigmoid scores", c: "router_logits.sigmoid()", row: "moe", rules: ["hadamard"],
+    f: "s = σ(L)",
+    w: "Each expert is scored on its own, one number at a time. An elementwise function with slope $σ(1 − σ)$, slid across by Hadamard.",
+    b: "δ_{L} = s ⊙ (1 − s) ⊙ δ_{s}" },
+  topk_ds: { t: "Keep the top 8 experts", c: "topk over groups, then topk over experts", row: "moe", rules: ["constant"],
+    f: "T_{i} = top 8 of s_{i} + bias, inside the best 4 of 8 groups",
+    w: "Two choices in a row, and both are fixed masks in the backward pass. The correction bias enters only the choice, so it gets no blame at all: it steers the routing, and the backward pass never reaches it.",
+    b: "scores outside T_{i} get zero blame" },
+  topk_flat: { t: "Keep the top 8 experts", c: "topk(scores + e_score_correction_bias, 8)", row: "moe", rules: ["constant"],
+    f: "T_{i} = top 8 of s_{i} + bias",
+    w: "With a single expert group, the group stage keeps everything and one top-8 choice remains. It is a fixed mask in the backward pass. The correction bias enters only the choice, so it gets no blame at all.",
+    b: "scores outside T_{i} get zero blame" },
+  norm_weights: { t: "Normalize the chosen scores", c: "topk_weights / sum * routed_scaling_factor", row: "moe", rules: ["recipe"],
+    f: "r = κ s_{T} / c;;c = ⟨{1}, s_{T}⟩",
+    w: "A vector times one number, $1/c$. This is the softmax recipe's $1/c$ step without the exponential: $1/c$ drifts by $−dc / c^{2}$, and the product rule adds the two terms. The fixed scale $κ$ is a scalar and moves freely.",
+    b: "δ_{s} = (κ / c) (δ_{r} − ⟨s_{T} / c, δ_{r}⟩ {1})  on the chosen entries" },
+  shared: { t: "Shared expert", c: "shared_experts", row: "moe", rules: ["parallel"],
+    f: "Out ← Out + MLP_{shared}(X)",
+    w: "Every token also passes through one ordinary SwiGLU block, and the result is added to the routed experts' output. $X$ fans out once more, so its blame gains one more term.",
+    b: "δ_{X} += (blame through the shared block)" },
+
+  /* ---- multi-head latent attention ---- */
+  q_a: { t: "Query down projection", c: "q_a_proj", row: "linear", rules: ["sandwich"],
+    f: "Z_{q} = X W_{a}  (d → 1536)",
+    w: "The narrow half of a low-rank projection. With the up projection that follows it is the LoRA chain: each weight has everything else on one side or the other.",
+    b: "δ_{W_{a}} = X^{⊤} δ_{Z};;δ_{X} += δ_{Z} W_{a}^{⊤}" },
+  q_b: { t: "Query up projection", c: "q_b_proj", row: "linear", rules: ["sandwich"],
+    f: "Q = Ẑ_{q} W_{b}",
+    w: "The wide half of the LoRA chain, reading the normalized latent $Ẑ_{q}$.",
+    b: "δ_{W_{b}} = Ẑ_{q}^{⊤} δ_{Q};;δ_{Ẑ} = δ_{Q} W_{b}^{⊤}" },
+  q_full: { t: "Query projection", c: "q_proj  (q_lora_rank is null)", row: "linear", rules: ["sandwich"],
+    f: "Q = X W_{Q}",
+    w: "A full-rank linear layer. Kimi Linear keeps the low-rank bottleneck for keys and values only.",
+    b: "δ_{W} = X^{⊤} δ_{Q};;δ_{X} += δ_{Q} W_{Q}^{⊤}" },
+  kv_a: { t: "Key-value down projection", c: "kv_a_proj_with_mqa", row: "linear", rules: ["sandwich"],
+    f: "C = X W_{kv}  (d → 512 + 64)",
+    w: "One narrow matrix produces a 512-dim latent shared by keys and values, and next to it a 64-dim key slice shared by all heads. The latent is the bottleneck of a LoRA chain.",
+    b: "δ_{W} = X^{⊤} δ_{C};;δ_{X} += δ_{C} W_{kv}^{⊤}" },
+  split_kv: { t: "Split latent and shared key", cs: "torch.split", c: "torch.split(compressed_kv, [512, 64])", row: "concat", rules: ["sandwich"],
+    f: "C = [Z_{kv} | k_{rot}]",
+    w: "Cutting a matrix into two blocks of columns is concatenation read backward: two 0/1 matrices. Backward, the two blames are put side by side again.",
+    b: "δ_{C} = [δ_{Z} | δ_{k}]" },
+  kv_b: { t: "Key-value up projection", cs: "kv_b_proj", c: "kv_b_proj → heads → [k | v]", row: "linear", rules: ["sandwich", "perm"],
+    f: "[K_{pass} | V] = Ẑ_{kv} W_{b}",
+    w: "The wide half of the low-rank chain. Its output is cut into heads, and each head into a content key and a value: a reshape, then a column split. Both only move entries.",
+    b: "δ_{W_{b}} = Ẑ_{kv}^{⊤} [δ_{K} | δ_{V}];;δ_{Ẑ} = [δ_{K} | δ_{V}] W_{b}^{⊤}" },
+  split_q: { t: "Split content and rotary parts", cs: "torch.split", c: "torch.split(q_states, [128, 64])", row: "concat", rules: ["sandwich"],
+    f: "Q = [Q_{pass} | Q_{rot}]",
+    w: "Each head's query is cut into a content part and a rotary part. A column split is concatenation read backward, so the two blames are put side by side again.",
+    b: "δ_{Q} = [δ_{Q_{pass}} | δ_{Q_{rot}}]" },
+  rope_inter: { t: "Rotary positions, interleaved", c: "apply_rotary_pos_emb_interleave(q_rot, k_rot)", row: "rope", rules: ["hadamard", "sandwich"],
+    f: "a = even columns of q,  b = odd columns;;q′ = [a ⊙ cos − b ⊙ sin | b ⊙ cos + a ⊙ sin]",
+    w: "Only the 64-dim rotary slices of the query and the key are rotated. Picking even and odd columns is a 0/1 matrix, the same move as the gate and up split in the gpt-oss expert. The rest is Hadamard with constants.",
+    b: "δ_{a} = δ_{1} ⊙ cos + δ_{2} ⊙ sin;;δ_{b} = δ_{2} ⊙ cos − δ_{1} ⊙ sin;;with δ_{q′} = [δ_{1} | δ_{2}]" },
+  share_krot: { t: "One rotary key for all heads", c: "k_rot.expand(-1, num_heads, -1, -1)", row: "gqa", rules: ["parallel"],
+    f: "K_{rot, j} = k_{rot}  for every head j",
+    w: "The rotated key is computed once and copied to every head. Copy forward, sum backward: its blame is the sum over the heads.",
+    b: "δ_{k} = Σ_{j} δ_{K_{rot}, j}" },
+  share_kslice: { t: "One key slice for all heads, not rotated", c: "k_rot.expand(-1, num_heads, -1, -1)", row: "gqa", rules: ["parallel"],
+    f: "K_{shared, j} = k  for every head j",
+    w: "The 64-dim slice that DeepSeek rotates is still shared by all heads here, but Kimi Linear leaves it unrotated: these layers carry no position embedding, and order comes from the recurrence in the other layers. Copy forward, sum backward.",
+    b: "δ_{k} = Σ_{j} δ_{K_{shared}, j}" },
+  cat_qk: { t: "Join content and rotary parts", c: "torch.cat((q_pass, q_rot)), expand_kv", row: "concat", rules: ["sandwich"],
+    f: "Q = [Q_{pass} | Q_{rot}];;K = [K_{pass} | K_{rot}]",
+    w: "Concatenation's shortcut: the sensitivity is cut along the same columns, $⟨A, [X | Y]⟩ = ⟨A_{1}, X⟩ + ⟨A_{2}, Y⟩$.",
+    b: "δ_{Q_{pass}} = left block of δ_{Q};;δ_{Q_{rot}} = right block of δ_{Q}" },
+  cat_k: { t: "Join content keys and shared slice", c: "expand_kv", row: "concat", rules: ["sandwich"],
+    f: "K = [K_{pass} | K_{shared}]",
+    w: "Concatenation's shortcut: the sensitivity is cut along the same columns, $⟨A, [X | Y]⟩ = ⟨A_{1}, X⟩ + ⟨A_{2}, Y⟩$.",
+    b: "δ_{K_{pass}} = left block of δ_{K};;δ_{K_{shared}} = right block of δ_{K}" },
+
+  /* ---- DeepSeek-V3.2 lightning indexer ---- */
+  idx_q: { t: "Indexer queries", c: "indexer.wq_b", row: "linear", rules: ["sandwich"],
+    f: "Q^{I} = Ẑ_{q} W_{q}^{I}",
+    w: "A linear layer on the normalized query latent that attention already computed: 64 small heads. The latent now feeds two things, so its blames add.",
+    b: "δ_{W} = Ẑ_{q}^{⊤} δ_{Q}" },
+  idx_k: { t: "Indexer keys", c: "indexer.wk", row: "linear", rules: ["sandwich"],
+    f: "K^{I} = X W_{k}^{I}",
+    w: "A linear layer producing one small key per token, shared by all indexer heads.",
+    b: "δ_{W} = X^{⊤} δ_{K}" },
+  idx_knorm: { t: "LayerNorm on the keys", c: "indexer.k_norm (nn.LayerNorm)", row: "norm", rules: ["recipe", "sandwich", "hadamard"],
+    f: "k ← w ⊙ (k − mean(k)) · u^{−1/2} + b",
+    w: "The one LayerNorm in these models. Subtracting the mean is multiplication by the matrix $I − {1}{1}^{⊤}/d$, so it crosses as a sandwich. What remains is the same vector-times-one-number recipe as RMSNorm, plus a bias.",
+    b: "δ_{k} = (I − {1}{1}^{⊤}/d) (RMSNorm's blame)" },
+  idx_rope: { t: "Rotary positions, split-half", c: "apply_rotary_pos_emb(q_rot, k_rot)", row: "rope", rules: ["hadamard", "sandwich", "parallel"],
+    f: "q′ = q ⊙ cos + rot(q) ⊙ sin",
+    w: "The indexer rotates a 64-dim slice of its queries and of its key with the split-half form, while the main attention uses the interleaved form. The single key is then read by all 64 heads: copy forward, sum backward.",
+    b: "δ_{q} = δ_{q′} ⊙ cos + rot^{⊤}(δ_{q′} ⊙ sin)" },
+  idx_relu: { t: "ReLU scores", c: "F.relu(q @ k.T * softmax_scale)", row: "indexer", rules: ["hadamard", "sandwich"],
+    f: "A_{h} = ReLU(τ Q_{h} K^{⊤})",
+    w: "A scores product as in attention, then an elementwise ReLU: slope 1 where the score is positive and 0 elsewhere.",
+    b: "δ_{pre} = [A_{h} > 0] ⊙ δ_{A_{h}}" },
+  idx_weights: { t: "Weight the heads", c: "weights_proj", row: "indexer", rules: ["hadamard", "sandwich", "parallel"],
+    f: "I = Σ_{h} (w_{h} {1}^{⊤}) ⊙ A_{h};;w = X W_{w} / √64",
+    w: "Each query token weights its 64 heads with the output of a linear layer. A product of two computed things is the product rule: one term per factor, each slid by Hadamard, exactly like a router weight times an expert's output.",
+    b: "δ_{A_{h}} = (w_{h} {1}^{⊤}) ⊙ δ_{I};;δ_{w_{h}} = (δ_{I} ⊙ A_{h}) {1}" },
+  idx_topk: { t: "Keep the top 2048 keys per query", c: "index_scores.topk(index_topk)", row: "indexer", rules: ["constant"],
+    f: "T_{t} = the 2048 largest entries of row t of I",
+    w: "The choice becomes a constant mask on the attention scores. A fixed mask has slope zero, so no blame travels from the main loss through the choice into the indexer, and the indexer needs a training signal of its own. The Hugging Face port runs it under <code>torch.no_grad()</code>. Given its own loss, every indexer block above is covered by the rules named on it.",
+    b: "nothing passes back through T_{t}" },
+
+  /* ---- Kimi Delta Attention ---- */
+  kda_conv: { t: "Short causal convolution", c: "conv1d (depthwise, kernel 4, left padding)", row: "conv", rules: ["sandwich"],
+    f: "Z = F * I, one filter per channel",
+    w: "Every channel of the queries, keys and values is convolved along the sequence with its own 4-tap filter $F$, padded so that no token sees the future. Convolution's shortcut is the matrix slide for a matrix that is never built: correlate for the filter, flip the filter for the input.",
+    b: "δ_{F} = δ_{Z} * flip(I);;δ_{I} = δ_{Z} * flip(F)" },
+  kda_silu: { t: "SiLU", c: "ACT2FN[\"silu\"](out)", row: "act", rules: ["hadamard"],
+    f: "A = Φ(Z);;φ(z) = z σ(z)",
+    w: "An elementwise activation, the one-line example from the post.",
+    b: "δ_{Z} = Φ′(Z) ⊙ δ_{A}" },
+  kda_l2: { t: "ℓ2-normalize queries and keys", c: "l2norm(query), l2norm(key)", row: "norm", rules: ["recipe"],
+    f: "q ← q · u^{−1/2};;u = ⟨q, q⟩ + ε",
+    w: "A vector times one number built from itself: the softmax recipe again, with $du = 2⟨q, dq⟩$. Queries are also scaled by a fixed $1/√d_{h}$, a scalar.",
+    b: "δ_{q} = u^{−1/2} (δ_{q′} − (⟨δ_{q′}, q⟩ / u) q)" },
+  kda_gproj_lr: { t: "Low-rank projection", c: "f_a_proj → f_b_proj", row: "linear", rules: ["sandwich", "parallel"],
+    f: "F = X W_{a} W_{b}",
+    w: "A narrow matrix times a wide one: the LoRA chain. The gates read the layer's normalized input, so that input's blame gains one more term for each gate.",
+    b: "δ_{W_{a}} = X^{⊤} δ_{F} W_{b}^{⊤};;δ_{W_{b}} = (X W_{a})^{⊤} δ_{F}" },
+  kda_gproj: { t: "Write projection", c: "b_proj", row: "linear", rules: ["sandwich", "parallel"],
+    f: "F = X W_{β}",
+    w: "A plain linear layer with one output per head. It reads the layer's normalized input, whose blame gains one more term.",
+    b: "δ_{W} = X^{⊤} δ_{F};;δ_{X} += δ_{F} W_{β}^{⊤}" },
+  kda_decay: { t: "Decay α", cs: "forget_gate", c: "exp(−exp(A_log) · softplus(f_b_proj(f_a_proj(x)) + dt_bias))", row: "act", rules: ["hadamard", "parallel"],
+    f: "α = exp(−a · softplus(F + b));;a = exp(A_{log})",
+    w: "Single-variable functions applied entry by entry, so Hadamard slides each one. The result lies between 0 and 1 and says how much of each memory row survives a step. One $a$ per head and one bias $b$ serve every token, so their blames are sums.",
+    b: "δ_{F} = −a σ(F + b) ⊙ α ⊙ δ_{α}" },
+  kda_beta: { t: "Write strength β", cs: "sigmoid", c: "sigmoid(b_proj(x))", row: "act", rules: ["hadamard"],
+    f: "β = σ(F)",
+    w: "An elementwise sigmoid, one number per head and token, with slope $σ(1 − σ)$.",
+    b: "δ_{F} = β ⊙ (1 − β) ⊙ δ_{β}" },
+  kda_ogate: { t: "Output gate", cs: "sigmoid", c: "sigmoid(g_b_proj(g_a_proj(x)))", row: "act", rules: ["hadamard"],
+    f: "G = σ(F)",
+    w: "An elementwise sigmoid on a low-rank projection of the input, with slope $σ(1 − σ)$.",
+    b: "δ_{F} = G ⊙ (1 − G) ⊙ δ_{G}" },
+  rec_decay: { t: "Decay the memory", c: "state * g.exp()", row: "delta", rules: ["series", "hadamard"],
+    f: "A_{t} = (α_{t} {1}^{⊤}) ⊙ S_{t−1}",
+    w: "The memory is one $d_{h} × d_{h}$ matrix per head. Each of its rows is scaled by its own decay: Hadamard. $S_{t−1}$ is the previous step's result, so the blame it receives here is where step $t − 1$ starts. That is the series rule, running backward in time.",
+    b: "δ_{S, t−1} += (α_{t} {1}^{⊤}) ⊙ δ_{A};;δ_{α} = (δ_{A} ⊙ S_{t−1}) {1}" },
+  rec_read: { t: "Read with the key", c: "(state * k[..., None]).sum(-2)", row: "delta", rules: ["sandwich"],
+    f: "m_{t} = A_{t}^{⊤} k_{t}",
+    w: "A matrix-vector product: what the memory currently returns for this key. Nudge the memory and the key sits on its right. Nudge the key and the memory sits on its left.",
+    b: "δ_{A} += k_{t} δ_{m}^{⊤};;δ_{k} += A_{t} δ_{m}" },
+  rec_write: { t: "Write the correction", c: "state + k ⊗ ((v − kv_mem) * beta)", row: "delta", rules: ["sandwich", "parallel"],
+    f: "e_{t} = β_{t} (v_{t} − m_{t});;S_{t} = A_{t} + k_{t} e_{t}^{⊤}",
+    w: "The delta rule: store the part of the value that the memory got wrong, as a rank-one update. The outer product slides like any matrix product. $A_{t}$ and $k_{t}$ each feed two places, so their blames add.",
+    b: "δ_{e} = δ_{S}^{⊤} k_{t};;δ_{k} += δ_{S} e_{t};;δ_{A} += δ_{S};;δ_{v} = β_{t} δ_{e};;δ_{m} = −β_{t} δ_{e};;δ_{β} = ⟨δ_{e}, v_{t} − m_{t}⟩" },
+  rec_out: { t: "Read out with the query", c: "(state * q[..., None]).sum(-2)", row: "delta", rules: ["series", "sandwich", "parallel"],
+    f: "o_{t} = S_{t}^{⊤} q_{t}",
+    w: "The output for token $t$. $S_{t}$ feeds this read and the next step, so its blame is the sum of the two. Chained over the sequence, these four modules give a backward recurrence in reverse time, each step a few lines. Fast kernels compute the same sensitivities in chunks.",
+    b: "δ_{S, t} = q_{t} δ_{o}^{⊤} + (blame from step t + 1);;δ_{q} = S_{t} δ_{o}" },
+  kda_onorm: { t: "Gated RMSNorm", c: "o_norm (RMSNorm, then × sigmoid gate)", row: "norm", rules: ["recipe", "hadamard"],
+    f: "y = (w ⊙ o · u^{−1/2}) ⊙ G",
+    w: "RMSNorm on each head's output, then an elementwise product with the output gate. The recipe handles the norm, and Hadamard handles the gate.",
+    b: "δ_{G} = (w ⊙ o · u^{−1/2}) ⊙ δ_{y};;δ_{norm} = G ⊙ δ_{y}" }
+};
+
+/* =====================================================================
+   3. MODELS. A row is a list of cells on a 6-column grid:
+      "id" (full width) | ["id", span, overrides] | ["pass", span]
+      {lab: "..."} is a caption inside a section.
+   ===================================================================== */
+function stdAttention(o) {
+  var bias = o.bias ? { w2: "This model adds a bias to each projection. A bias is copied to every token: copy forward, sum backward, $δ_{b} = δ_{Q}^{⊤} {1}$." } : {};
+  var rows = [
+    [[o.norm, 6, { c: "input_layernorm" }]],
+    [["qkv", 2, Object.assign({ t: "Query proj.", c: "q_proj" }, bias)], ["qkv", 2, Object.assign({ t: "Key proj.", c: "k_proj" }, bias)], ["qkv", 2, Object.assign({ t: "Value proj.", c: "v_proj" }, bias)]],
+    "split_heads"
+  ];
+  if (o.qknorm) rows.push([["qk_norm", 4], ["pass", 2]]);
+  rows.push([["rope_half", 4, o.rope || {}], ["pass", 2]]);
+  rows.push([["pass", 2], ["gqa", 4, { w2: o.gqa }]]);
+  rows.push("scores");
+  rows.push([["mask", 6, o.mask || {}]]);
+  rows.push(o.sink ? "sink" : "softmax");
+  rows.push("pv", "merge");
+  rows.push([["o_proj", 6, o.bias ? { f: "Y = O_{cat} W_{O} + {1} b_{O}^{⊤}", b: "δ_{W} = O_{cat}^{⊤} δ_{Y};;δ_{b} = δ_{Y}^{⊤} {1};;δ_{O} = δ_{Y} W_{O}^{⊤}" } : {}]]);
+  if (o.postnorm) rows.push([[o.norm, 6, { c: "post_attention_layernorm" }]]);
+  rows.push({ join: "resid" });
+  return rows;
+}
+function gluMLP(o) {
+  var rows = [
+    [[o.norm, 6, { c: o.prenorm }]],
+    [["gate_up", 3, { t: "Gate projection", c: "gate_proj" }], ["gate_up", 3, { t: "Up projection", c: "up_proj" }]],
+    o.act, "down"
+  ];
+  if (o.postnorm) rows.push([[o.norm, 6, { c: "post_feedforward_layernorm" }]]);
+  rows.push({ join: "resid" });
+  return rows;
+}
+function mla(o) {
+  var rows = [
+    [["rmsnorm", 6, { c: "input_layernorm" }]],
+    [["q_a", 3], ["kv_a", 3]],
+    [["rmsnorm", 3, { t: "RMSNorm on the latent", c: "q_a_layernorm" }], ["split_kv", 3]],
+    [["q_b", 3], ["rmsnorm", 2, { t: "RMSNorm", c: "kv_a_layernorm" }], ["pass", 1]],
+    [["split_heads", 3, { cs: ".view(…).transpose(1, 2)" }], ["kv_b", 2], ["pass", 1]],
+    [["split_q", 3], ["pass", 2], ["pass", 1]],
+    "rope_inter",
+    [["pass", 3], ["share_krot", 3, { w2: "Here that is " + o.heads + " heads." }]],
+    "cat_qk"
+  ];
+  if (o.indexer) {
+    rows.push({ lab: "Lightning indexer: picks the keys each query may attend to" });
+    rows.push([["idx_q", 3], ["idx_k", 3]]);
+    rows.push([["pass", 3], ["idx_knorm", 3]]);
+    rows.push("idx_rope", "idx_relu", "idx_weights", "idx_topk");
+    rows.push({ lab: "Back in the main attention" });
+  }
+  rows.push("scores");
+  rows.push([["mask", 6, o.indexer ? { t: "Causal mask and the indexer's choice", w2: "The indexer's top-$k$ choice arrives here as one more constant mask." } : {}]]);
+  rows.push("softmax", "pv", "merge", "o_proj", { join: "resid" });
+  return rows;
+}
+function moeSigmoid(o) {
+  return [
+    [["rmsnorm", 6, { c: "post_attention_layernorm" }]],
+    [["router_lin_ds", 3], ["dispatch", 3, { c: "experts(hidden_states, topk_indices, …)" }]],
+    [["sigmoid_scores", 3], ["gate_up", 3, { c: "gate_proj, up_proj (per expert)" }]],
+    [[o.groups ? "topk_ds" : "topk_flat", 3], ["swiglu", 3]],
+    [["norm_weights", 3, { w2: o.kappa }], ["down", 3]],
+    "combine", "shared", { join: "resid" }
+  ];
+}
+var OUT = function (head) { return { title: "Output", rows: ["final_norm", head || "head", "loss"] }; };
+
+var MODELS = [
+  { id: "gptoss", name: "gpt-oss",
+    summary: "gpt-oss-120b: 36 layers. Attention alternates a 128-token sliding window with the full context, 64 query heads share 8 key-value heads, and every head has a sink. Each feed-forward block is a mixture of experts that sends a token to 4 of 128.",
+    layerCap: "Decoder layer, repeated 36 times",
+    pre: [{ title: "Input", rows: ["embed"] }],
+    layer: [
+      { title: "Attention", note: "every layer", rail: true, rows: stdAttention({ norm: "rmsnorm", bias: true, sink: true,
+          rope: { c: "_apply_rotary_emb" },
+          gqa: "Here 64 query heads read 8 key-value heads, 8 copies of each.",
+          mask: { t: "Causal or sliding-window mask", w2: "Odd-numbered layers also hide everything more than 128 tokens back. That is a different constant, and nothing else changes." } }) },
+      { title: "Mixture of experts", note: "every layer; derived step by step in the post", rail: true, rows: [
+          [["rmsnorm", 6, { c: "post_attention_layernorm" }]],
+          [["router_lin", 3], ["dispatch", 3]],
+          [["topk_oss", 3], ["gate_up_oss", 3]],
+          [["router_softmax", 3], ["deinter", 3]],
+          [["pass", 3], ["clamp", 3]],
+          [["pass", 3], ["gate_oss", 3]],
+          [["pass", 3], ["down_oss", 3]],
+          "combine", { join: "resid" }] }
+    ],
+    post: [OUT()] },
+
+  { id: "llama3", name: "Llama 3",
+    summary: "Llama 3 8B: 32 layers. An RMSNorm in front of each sub-block, grouped-query attention with rotary positions (32 query heads, 8 key-value heads), and a SwiGLU block. No biases anywhere.",
+    layerCap: "Decoder layer, repeated 32 times",
+    pre: [{ title: "Input", rows: ["embed"] }],
+    layer: [
+      { title: "Attention", note: "every layer", rail: true, rows: stdAttention({ norm: "rmsnorm", gqa: "Here 32 query heads read 8 key-value heads, 4 copies of each." }) },
+      { title: "Feed-forward", note: "every layer", rail: true, rows: gluMLP({ norm: "rmsnorm", prenorm: "post_attention_layernorm", act: "swiglu" }) }
+    ],
+    post: [OUT()] },
+
+  { id: "gemma3", name: "Gemma 3",
+    summary: "Gemma 3: a norm before and after each sub-block, QK-norm on queries and keys, a local sliding window in five of every six layers, and a GeGLU block. The embedding is scaled by √d and doubles as the output head.",
+    layerCap: "Decoder layer, repeated (depth depends on the model size)",
+    pre: [{ title: "Input", rows: ["embed_gemma"] }],
+    layer: [
+      { title: "Attention", note: "five local layers, then one global", rail: true, rows: stdAttention({ norm: "rmsnorm_gemma", qknorm: true, postnorm: true,
+          gqa: "The number of copies depends on the model size.",
+          mask: { t: "Causal or sliding-window mask", w2: "Five of every six layers also hide tokens outside a local window. That is a different constant, and nothing else changes." } }) },
+      { title: "Feed-forward", note: "every layer", rail: true, rows: gluMLP({ norm: "rmsnorm_gemma", prenorm: "pre_feedforward_layernorm", act: "geglu", postnorm: true }) }
+    ],
+    post: [OUT("head_tied")] },
+
+  { id: "dsv3", name: "DeepSeek-V3",
+    summary: "DeepSeek-V3: 61 layers. Multi-head latent attention builds queries through a low-rank chain, expands keys and values from one 512-dim latent, and shares a single rotary key among 128 heads. After three dense layers, each feed-forward block routes a token to 8 of 256 experts plus one shared expert.",
+    layerCap: "Decoder layer, repeated 61 times",
+    pre: [{ title: "Input", rows: ["embed"] }],
+    layer: [
+      { title: "Latent attention", note: "every layer", rail: true, rows: mla({ heads: 128 }) },
+      { title: "Mixture of experts", note: "layers 4 to 61; layers 1 to 3 use a plain SwiGLU block", rail: true, rows: moeSigmoid({ groups: true, kappa: "DeepSeek-V3 sets $κ = 2.5$." }) }
+    ],
+    post: [OUT()] },
+
+  { id: "dsv32", name: "DeepSeek-V3.2",
+    summary: "DeepSeek-V3.2: the DeepSeek-V3 stack with a lightning indexer in every attention layer. The indexer scores earlier tokens with 64 small heads, keeps the top 2048 for each query, and attention sees only those.",
+    layerCap: "Decoder layer, repeated 61 times",
+    pre: [{ title: "Input", rows: ["embed"] }],
+    layer: [
+      { title: "Sparse latent attention", note: "every layer", rail: true, rows: mla({ heads: 128, indexer: true }) },
+      { title: "Mixture of experts", note: "layers 4 to 61; layers 1 to 3 use a plain SwiGLU block", rail: true, rows: moeSigmoid({ groups: true, kappa: "DeepSeek sets $κ = 2.5$." }) }
+    ],
+    post: [OUT()] },
+
+  { id: "kimik2", name: "Kimi K2",
+    summary: "Kimi K2: the DeepSeek-V3 architecture at different sizes. 61 layers with one dense layer, 64 attention heads, and 8 of 384 experts per token plus a shared expert, chosen without expert groups.",
+    layerCap: "Decoder layer, repeated 61 times",
+    pre: [{ title: "Input", rows: ["embed"] }],
+    layer: [
+      { title: "Latent attention", note: "every layer", rail: true, rows: mla({ heads: 64 }) },
+      { title: "Mixture of experts", note: "layers 2 to 61; layer 1 uses a plain SwiGLU block", rail: true, rows: moeSigmoid({ groups: false }) }
+    ],
+    post: [OUT()] },
+
+  { id: "kimilinear", name: "Kimi Linear",
+    summary: "Kimi Linear 48B: 27 layers. Twenty use Kimi Delta Attention, a recurrence that keeps one small memory matrix per head. Seven use latent attention with no position embedding at all. The feed-forward blocks route a token to 8 of 256 experts plus a shared one.",
+    layerCap: "Decoder layer, repeated 27 times; each layer uses one of the two attention types",
+    pre: [{ title: "Input", rows: ["embed"] }],
+    layer: [
+      { title: "Kimi Delta Attention", note: "20 of the 27 layers", rail: true, rows: [
+          [["rmsnorm", 6, { c: "input_layernorm" }]],
+          [["qkv", 2, { t: "Query proj.", c: "q_proj" }], ["qkv", 2, { t: "Key proj.", c: "k_proj" }], ["qkv", 2, { t: "Value proj.", c: "v_proj" }]],
+          "kda_conv", "kda_silu", "split_heads",
+          [["kda_l2", 4], ["pass", 2]],
+          { lab: "Three gates, computed from the same normalized input" },
+          [["kda_gproj_lr", 2, { t: "Decay proj.", c: "f_a_proj → f_b_proj" }], ["kda_gproj", 2, { t: "Write proj." }], ["kda_gproj_lr", 2, { t: "Gate proj.", c: "g_a_proj → g_b_proj" }]],
+          [["kda_decay", 2], ["kda_beta", 2], ["kda_ogate", 2]],
+          { lab: "For each token t in turn, in every head" },
+          "rec_decay", "rec_read", "rec_write", "rec_out",
+          { lab: "After the loop" },
+          "kda_onorm", "merge", "o_proj", { join: "resid" }] },
+      { title: "Latent attention without positions", note: "layers 4, 8, 12, 16, 20, 24 and 27", rail: true, rows: [
+          [["rmsnorm", 6, { c: "input_layernorm" }]],
+          [["q_full", 3], ["kv_a", 3]],
+          [["split_heads", 3], ["split_kv", 3]],
+          [["pass", 3], ["rmsnorm", 2, { t: "RMSNorm", c: "kv_a_layernorm" }], ["pass", 1]],
+          [["pass", 3], ["kv_b", 2], ["pass", 1]],
+          [["pass", 3], ["share_kslice", 3]],
+          [["pass", 3], ["cat_k", 3]],
+          "scores", "mask", "softmax", "pv", "merge", "o_proj", { join: "resid" }] },
+      { title: "Mixture of experts", note: "layers 2 to 27; layer 1 uses a plain SwiGLU block", rail: true, rows: moeSigmoid({ groups: false }) }
+    ],
+    post: [OUT()] }
+];
+
+/* =====================================================================
+   4. RENDERING. Nothing below needs editing to change the content.
+   ===================================================================== */
+var $ = function (id) { return document.getElementById(id); };
+var ALLROWS = ROWS.concat(EARLIER), ROWBY = {};
+ALLROWS.forEach(function (r) { ROWBY[r.id] = r; });
+var HAS_KATEX = typeof katex !== "undefined";
+
+function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+/* The short math notation used above, turned into TeX for KaTeX. */
+var SYM = { "δ": "\\delta ", "τ": "\\tau ", "σ": "\\sigma ", "α": "\\alpha ", "β": "\\beta ", "φ": "\\phi ", "Φ": "\\Phi ", "κ": "\\kappa ", "π": "\\pi ",
+  "ε": "\\varepsilon ", "⊙": "\\odot ", "⟨": "\\langle ", "⟩": "\\rangle ", "⊤": "\\top ", "·": "\\cdot ", "×": "\\times ", "→": "\\to ",
+  "←": "\\leftarrow ", "≤": "\\le ", "∈": "\\in ", "Σ": "\\sum ", "Π": "\\Pi ", "−": "-", "½": "\\tfrac12 ", "ℒ": "\\mathcal L ",
+  "′": "'", "∞": "\\infty ", "…": "\\dots ", "Ĝ": "\\hat G ", "Û": "\\hat U ", "Ẑ": "\\hat Z " };
+function TEX(s) {
+  s = s.replace(/(?<![_^])\{1\}/g, "\uE002").replace(/ {2,}/g, "\uE003");
+  s = s.replace(/√(\d+|[A-Za-z](?:_\{[^{}]*\})?)/g, "\\sqrt{$1}");
+  // runs of words become upright text; a lone letter or a differential like dX stays math
+  s = s.replace(/(?!d[A-Za-z](?![A-Za-z]))(?<![A-Za-z\\])[A-Za-z]{2,}(?:'[a-z]+)?(?: (?:(?!d[A-Za-z](?![A-Za-z]))[A-Za-z]{2,}(?:'[a-z]+)?|\d+(?![\d.])))*/g, function (m, at, str) {
+    if (str.slice(Math.max(0, at - 6), at) === "\\sqrt{") return m;
+    var before = str.slice(0, at), after = str.slice(at + m.length);
+    var pre = /[A-Za-z0-9})\]′,⟩∞\uE002] $/.test(before) ? "\\ " : "";
+    var post = /^ [A-Za-z0-9(\[⟨δτσαβφΦκπε\uE002−]/.test(after) ? "\\ " : "";
+    return pre + "\\text{" + m + "}" + post;
+  });
+  s = s.replace(/ \| /g, " \\mid ").replace(/\+=/g, "\\mathrel{{+}{=}}").replace(/\uE003/g, " \\quad ");
+  s = s.replace(/[δτσαβφΦκπε⊙⟨⟩⊤·×→←≤∈ΣΠ−½ℒ′∞…ĜÛẐ]/g, function (ch) { return SYM[ch]; });
+  return s.replace(/\uE002/g, "\\mathbf 1 ");
+}
+/* Plain-HTML fallback, used only when KaTeX could not be loaded. */
+function M(s) {
+  s = esc(s);
+  s = s.replace(/(^|[^A-Za-z&])d([A-Za-z])(?![A-Za-z])/g, "$1\uE000d$2\uE001");
+  s = s.replace(/(^|[^A-Za-z&])([A-Za-zĜÛẐ])(?![A-Za-z])/g, "$1\uE000$2\uE001");
+  s = s.replace(/([α-ωϕ])/g, "\uE000$1\uE001");
+  for (var i = 0; i < 3; i++) s = s.replace(/_\{([^{}]*)\}/g, "<sub>$1</sub>").replace(/\^\{([^{}]*)\}/g, "<sup>$1</sup>");
+  s = s.replace(/\uE000/g, "<i>").replace(/\uE001/g, "</i>");
+  return s.replace(/\{1\}/g, "<b>1</b>");
+}
+function math(s, display) {
+  if (HAS_KATEX) { try { return katex.renderToString(TEX(s), { displayMode: !!display, throwOnError: false, strict: false }); } catch (e) {} }
+  return '<span class="m0">' + M(s) + "</span>";
+}
+function P(s) { // prose with $math$ ; <code> is allowed through
+  return s.split("$").map(function (seg, i) {
+    return i % 2 ? math(seg) : esc(seg).replace(/&lt;(\/?code)&gt;/g, "<$1>");
+  }).join("");
+}
+function EQ(s) { return '<div class="m">' + s.split(";;").map(function (l) { return math(l, true); }).join("") + "</div>"; }
+function ruleLabel(k) { return RULES[k].name.replace(/ rule$/, "").toLowerCase(); }
+function tag(k) { return '<span class="tag" style="--c:var(--' + k + ')"><i></i><span>' + ruleLabel(k) + "</span></span>"; }
+
+var state = { model: null, hover: null, pin: null };
+var blocks = [];          // {el, def}
+var current = null;       // model object
+
+function defFor(id, over) {
+  if (!B[id]) throw new Error("unknown block " + id);
+  return Object.assign({ id: id }, B[id], over || {});
+}
+function wire(el, sel, scroll) {
+  el.addEventListener("pointerenter", function () { setHover(sel); });
+  el.addEventListener("pointerleave", function () { setHover(null); });
+  el.addEventListener("focus", function () { setHover(sel); });
+  el.addEventListener("blur", function () { setHover(null); });
+  el.addEventListener("click", function (e) { e.stopPropagation(); togglePin(sel, scroll); });
+}
+function mkBlock(id, over, span) {
+  var d = defFor(id, over), el = document.createElement("button");
+  el.type = "button"; el.className = "blk" + (span <= 2 ? " narrow" : ""); el.style.setProperty("--c", "var(--" + d.rules[0] + ")");
+  el.innerHTML = '<span class="t">' + esc(d.t) + '</span><span class="tags">' + d.rules.map(tag).join("") + "</span>";
+  el.setAttribute("aria-label", d.t + ": " + d.rules.map(ruleLabel).join(", "));
+  wire(el, { type: "block", el: el, def: d });
+  blocks.push({ el: el, def: d });
+  return el;
+}
+function mkRow(spec) {
+  if (spec.lab) { var p = document.createElement("p"); p.className = "cap2"; p.textContent = spec.lab; return p; }
+  var r = document.createElement("div"); r.className = "r";
+  if (typeof spec.join === "string") { r.classList.add("join"); spec = [[spec.join, 6]]; }
+  if (typeof spec === "string") spec = [[spec, 6]];
+  spec.forEach(function (c) {
+    var w = document.createElement("div"); w.style.gridColumn = "span " + c[1];
+    if (c[0] === "pass") w.className = "pass"; else w.appendChild(mkBlock(c[0], c[2], c[1]));
+    r.appendChild(w);
+  });
+  return r;
+}
+function mkSection(s) {
+  var sec = document.createElement("section"); sec.className = "sec" + (s.rail ? " rail" : "");
+  sec.innerHTML = "<header><h4>" + esc(s.title) + "</h4>" + (s.note ? '<span class="note">' + esc(s.note) + "</span>" : "") + "</header>";
+  var body = document.createElement("div"); body.className = "body";
+  s.rows.forEach(function (r) { body.appendChild(mkRow(r)); });
+  sec.appendChild(body); return sec;
+}
+function modelStats(m) {   // which rows and rules a model uses, without touching the DOM
+  var rows = {}, rules = {}, n = 0;
+  m.pre.concat(m.layer, m.post).forEach(function (s) {
+    s.rows.forEach(function (r) {
+      if (r.lab) return;
+      var cells = typeof r.join === "string" ? [[r.join]] : (typeof r === "string" ? [[r]] : r);
+      cells.forEach(function (c) {
+        if (c[0] === "pass") return;
+        var d = defFor(c[0], c[2]); n++;
+        rows[d.row] = (rows[d.row] || 0) + 1;
+        d.rules.forEach(function (k) { rules[k] = (rules[k] || 0) + 1; });
+      });
+    });
+  });
+  return { rows: rows, rules: rules, n: n };
+}
+MODELS.forEach(function (m) { m.stats = modelStats(m); });
+
+function showModel(id) {
+  current = MODELS.filter(function (m) { return m.id === id; })[0] || MODELS[0];
+  state.model = current.id; state.hover = state.pin = null; blocks = [];
+  Array.prototype.forEach.call($("models").children, function (b) {
+    var on = b.dataset.id === current.id; b.classList.toggle("active", on); b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1;
+  });
+  $("summary").textContent = current.summary;
+  var used = RULE_ORDER.filter(function (k) { return current.stats.rules[k]; }).length;
+  $("defs").textContent = current.stats.n + " modules, drawn for one decoder layer plus the two ends. " + used + " colors cover all of them.";
+  var old = $("flow"), flow = old.cloneNode(false);   // a fresh node replays the fade-in
+  var io = function (t) { var d = document.createElement("div"); d.className = "io"; d.textContent = t; return d; };
+  flow.appendChild(io("token ids"));
+  current.pre.forEach(function (s) { flow.appendChild(mkSection(s)); });
+  var layer = document.createElement("div"); layer.className = "layer";
+  layer.innerHTML = '<div class="cap">' + esc(current.layerCap) + "</div>";
+  current.layer.forEach(function (s) { layer.appendChild(mkSection(s)); });
+  flow.appendChild(layer);
+  current.post.forEach(function (s) { flow.appendChild(mkSection(s)); });
+  flow.appendChild(io("loss: the blame starts here and travels back up"));
+  old.parentNode.replaceChild(flow, old);
+  $("arch").scrollTop = 0;
+
+  $("legend").innerHTML = "";
+  RULE_ORDER.forEach(function (k) {
+    var n = current.stats.rules[k] || 0, b = document.createElement("button");
+    b.type = "button"; b.className = n || k === "series" ? "" : "zero"; b.dataset.rule = k; b.style.setProperty("--c", "var(--" + k + ")");
+    b.innerHTML = "<i></i>" + RULES[k].name.replace(/ rule$/, "") + (n ? " <small>" + n + "</small>" : "");
+    b.setAttribute("aria-label", RULES[k].name + ", used by " + n + " modules");
+    wire(b, { type: "rule", id: k }, true);
+    $("legend").appendChild(b);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".rowitem"), function (b) {
+    b.classList.toggle("absent", !current.stats.rows[b.dataset.row]);
+  });
+  render();
+}
+function same(a, b) { return a && b && a.type === b.type && (a.type === "block" ? a.el === b.el : a.id === b.id); }
+function setHover(sel) { state.hover = sel; render(); }
+function togglePin(sel, scroll) {
+  state.pin = same(state.pin, sel) ? null : sel; render();
+  if (scroll && state.pin) {
+    var hit = blocks.filter(function (b) { return b.el.classList.contains("hit"); })[0];
+    if (hit) scrollTo(hit.el);
+  }
+}
+function scrollTo(el) {     // scroll inside the pane only, never the page around it
+  var a = $("arch"), top = el.getBoundingClientRect().top - a.getBoundingClientRect().top + a.scrollTop;
+  a.scrollTop = Math.max(0, top - 60);
+}
+function line(label, html, cls) { return '<div class="line ' + (cls || "") + '"><div class="tag">' + label + "</div>" + html + "</div>"; }
+
+function render() {
+  var sel = state.hover || state.pin, arch = $("arch");
+  var filter = sel && sel.type !== "block" && !(sel.type === "rule" && !current.stats.rules[sel.id]);
+  arch.classList.toggle("filter", !!filter);
+  blocks.forEach(function (b) {
+    b.el.classList.toggle("on", !!sel && sel.type === "block" && sel.el === b.el);
+    b.el.classList.toggle("pin", !!state.pin && state.pin.type === "block" && state.pin.el === b.el);
+    b.el.classList.toggle("hit", !!filter && (sel.type === "row" ? b.def.row === sel.id : b.def.rules.indexOf(sel.id) >= 0));
+  });
+  var rowOn = sel ? (sel.type === "block" ? sel.def.row : sel.type === "row" ? sel.id : null) : null;
+  Array.prototype.forEach.call(document.querySelectorAll(".rowitem"), function (b) { b.classList.toggle("on", b.dataset.row === rowOn); });
+  var rulesOn = sel ? (sel.type === "block" ? sel.def.rules : sel.type === "rule" ? [sel.id] : []) : [];
+  Array.prototype.forEach.call($("legend").children, function (b) {
+    b.classList.toggle("on", rulesOn.indexOf(b.dataset.rule) >= 0);
+    b.setAttribute("aria-pressed", !!state.pin && state.pin.type === "rule" && state.pin.id === b.dataset.rule);
+  });
+
+  var pc = $("pComp"), ph = $("pHow"), color = "var(--line)";
+  if (!sel) {
+    pc.innerHTML = '<div class="hint">No module selected yet.</div>';
+    ph.innerHTML = '<div class="hint">The stripe and the dots on each module name its rules:</div>' +
+      RULE_ORDER.map(function (k) { return '<div class="line key">' + tag(k) + '<div class="why">' + esc(RULES[k].gist) + "</div></div>"; }).join("");
+  } else if (sel.type === "block") {
+    var d = sel.def, row = ROWBY[d.row]; color = "var(--" + d.rules[0] + ")";
+    pc.innerHTML = '<div class="cellt">' + P(row.component) + '</div><div class="here">This module: <b>' + esc(d.t) + "</b></div>";
+    ph.innerHTML = '<div class="cellt">' + P(row.how) + '</div><div class="tags">' + d.rules.map(tag).join("") + "</div>" +
+      line("Forward", EQ(d.f)) + line("Why", '<div class="why">' + P(d.w + (d.w2 ? " " + d.w2 : "")) + "</div>") + line("Backward", EQ(d.b), "final") +
+      "<pre># Hugging Face\n" + esc(d.c) + "</pre>";
+  } else if (sel.type === "row") {
+    var r = ROWBY[sel.id], names = [], seen = {};
+    blocks.forEach(function (b) { if (b.def.row === r.id && !seen[b.def.t]) { seen[b.def.t] = 1; names.push(b.def.t); } });
+    var where = MODELS.filter(function (m) { return m.stats.rows[r.id]; }).map(function (m) { return m.name; });
+    pc.innerHTML = '<div class="cellt">' + P(r.component) + '</div><div class="here">' +
+      (names.length ? "In " + esc(current.name) + ": " + esc(names.join("; ")) + "." : "Not part of " + esc(current.name) + ".") + "</div>";
+    ph.innerHTML = '<div class="cellt">' + P(r.how) + '</div><div class="hint">Appears in ' +
+      (where.length === MODELS.length ? "all seven models" : esc(where.join(", "))) + ". " +
+      (names.length ? "Its modules are lit in the diagram. Click the row to jump to the first one." : "") + "</div>";
+  } else {
+    var k = sel.id, n = current.stats.rules[k] || 0; color = "var(--" + k + ")";
+    pc.innerHTML = '<div class="cellt">Every module that uses ' + (k === "recipe" ? "the softmax recipe" : k === "constant" ? "a constant or a fixed choice" : "the " + esc(RULES[k].name.replace(/ rule$/, "")) + " rule") + "</div>" +
+      '<div class="here">' + (n ? n + " of the " + current.stats.n + " modules in " + esc(current.name) + "." :
+        k === "series" ? "It links every module in " + esc(current.name) + " to the next one. No module here needs it inside." : "No module in " + esc(current.name) + " uses it.") + "</div>";
+    ph.innerHTML = '<div class="cellt">' + esc(RULES[k].gist) + "</div>" + line("In symbols", EQ(RULES[k].eq), "rule");
+  }
+  pc.classList.toggle("empty", !sel);
+  [pc, ph].forEach(function (p) { p.style.setProperty("--c", color); p.classList.toggle("active", !!sel); });
+  if (sel) ph.scrollTop = 0;
+}
+
+/* ---- one-time setup ---- */
+MODELS.forEach(function (m) {
+  var b = document.createElement("button"); b.type = "button"; b.className = "tab-btn"; b.setAttribute("role", "tab"); b.dataset.id = m.id; b.textContent = m.name;
+  b.addEventListener("click", function () { showModel(m.id); });
+  $("models").appendChild(b);
+});
+$("models").addEventListener("keydown", function (e) {
+  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+  var i = MODELS.map(function (m) { return m.id; }).indexOf(state.model);
+  i = (i + (e.key === "ArrowRight" ? 1 : MODELS.length - 1)) % MODELS.length;
+  showModel(MODELS[i].id); $("models").children[i].focus();
+});
+(function () {
+  var list = function (title, rows) {
+    return '<span class="used">' + title + "</span>" + rows.map(function (r) { return '<button type="button" class="rowitem" data-row="' + r.id + '">' + esc(r.short) + "</button>"; }).join("");
+  };
+  $("pRows").innerHTML = list("Rows of the table (dashed: not in this model)", ROWS);
+  $("pEarlier").innerHTML = list("Derived earlier in the post", EARLIER);
+  Array.prototype.forEach.call(document.querySelectorAll(".rowitem"), function (b) { wire(b, { type: "row", id: b.dataset.row }, true); });
+})();
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") { state.pin = null; render(); } });
+$("arch").addEventListener("click", function () { state.pin = null; render(); });
+
+/* theme: follow the host page when embedded on the same site, else the system setting; ?theme=dark overrides.
+   Inside an iframe (or with ?embed=1) the page margins are dropped and the iframe is kept as tall as the figure,
+   so the post needs nothing but the <iframe> tag. ?model=dsv32 opens on that model. */
+(function () {
+  var q = new URLSearchParams(location.search), mq = window.matchMedia("(prefers-color-scheme: dark)");
+  function apply() {
+    var t = q.get("theme");
+    if (!t) { try { if (window.parent !== window) t = window.parent.document.documentElement.getAttribute("data-theme"); } catch (e) {} }
+    if (t !== "dark" && t !== "light") t = mq.matches ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", t);
+  }
+  apply();
+  if (mq.addEventListener) mq.addEventListener("change", apply);
+  try {
+    if (window.parent !== window) new MutationObserver(apply).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  } catch (e) {}
+  var framed = window.parent !== window;
+  if (framed || q.get("embed")) document.body.classList.add("embed");
+  showModel(q.get("model") || START_MODEL);
+  if (framed && window.ResizeObserver) new ResizeObserver(function () {
+    var height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { window.frameElement.style.height = height + "px"; }
+    catch (e) { window.parent.postMessage({ figure: location.pathname.split("/").pop(), height: height }, "*"); }
+  }).observe(document.body);
+})();
+</script>
+</body>
+</html>
