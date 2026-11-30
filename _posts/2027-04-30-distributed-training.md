@@ -1,10 +1,9 @@
 ---
 layout: distill
 title: Don't Overthink Your Distributed Training
-description: With PyTorch's DDP on up to 32 GPUs, communication accounts for at most about 6.5% of training time on V100 GPUs with Omni-Path,
-  and at most about 5.5% on H100 GPUs with InfiniBand, across transformers, a CNN and a deep MLP.
-  No communication-reduction method can save more than that, so for models that fit on one GPU,
-  plain synchronous data parallelism leaves little to gain.
+description: Communication is often described as the bottleneck of distributed training, and many methods aim to reduce it.
+  We measure how large it actually is. With PyTorch's DDP on up to 32 GPUs, communication takes at most 6.5% of training time across transformer and CNN architectures.
+  For models that fit on one GPU, on a well-connected cluster, plain DDP is hard to beat.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -70,7 +69,9 @@ When the model fits on one GPU, the simpler option is to split the data instead.
 {% highlight python %}
 model = Model().cuda()
 opt = torch.optim.Adam(model.parameters())
-loader = DataLoader(dataset, batch_size=B, shuffle=True)
+loader = DataLoader(
+    dataset, batch_size=B, shuffle=True
+)
 
 for x, y in loader:
     loss = loss_fn(model(x.cuda()), y.cuda())
@@ -81,34 +82,44 @@ for x, y in loader:
 
 {% highlight python %}
 # launched with torchrun, one process per GPU
-dist.init_process_group("nccl")
-torch.cuda.set_device(int(os.environ["LOCAL_RANK"]))
 model = DDP(Model().cuda())
 opt = torch.optim.Adam(model.parameters())
-loader = DataLoader(dataset, batch_size=B, sampler=DistributedSampler(dataset))
+sampler = DistributedSampler(dataset)
+loader = DataLoader(
+    dataset, batch_size=B, sampler=sampler
+)
 
 for x, y in loader:
     loss = loss_fn(model(x.cuda()), y.cuda())
     opt.zero_grad()
-    loss.backward()  # gradients are all-reduced here
+    # gradients are all-reduced here
+    loss.backward()
     opt.step()
 {% endhighlight %}
 
 {% highlight python %}
 # launched with torchrun, one process per GPU
-dist.init_process_group("nccl")
-torch.cuda.set_device(int(os.environ["LOCAL_RANK"]))
 model = DDP(Model().cuda())
-state = powerSGD.PowerSGDState(process_group=None, matrix_approximation_rank=1,
-                               start_powerSGD_iter=1000)
-model.register_comm_hook(state, powerSGD.powerSGD_hook)  # compress gradients
+state = powerSGD.PowerSGDState(
+    process_group=None,
+    matrix_approximation_rank=1,
+    start_powerSGD_iter=1000,
+)
+# compress gradients
+model.register_comm_hook(
+    state, powerSGD.powerSGD_hook
+)
 opt = torch.optim.Adam(model.parameters())
-loader = DataLoader(dataset, batch_size=B, sampler=DistributedSampler(dataset))
+sampler = DistributedSampler(dataset)
+loader = DataLoader(
+    dataset, batch_size=B, sampler=sampler
+)
 
 for x, y in loader:
     loss = loss_fn(model(x.cuda()), y.cuda())
     opt.zero_grad()
-    loss.backward()  # compressed gradients are all-reduced here
+    # compressed gradients are all-reduced here
+    loss.backward()
     opt.step()
 {% endhighlight %}
 
@@ -168,7 +179,7 @@ Ring All-Reduce then consists of two phases: the reduce phase (often called redu
 At the end of the reduce phase, each worker holds one fully summed chunk. In the 3-worker example of the animation below, the gradients of workers A, B and C are $$\mathbf{a}$$, $$\mathbf{b}$$ and $$\mathbf{c}$$, and each worker ends up holding a different summed chunk $$\mathbf{s}_i=\mathbf{a}_i+\mathbf{b}_i+\mathbf{c}_i$$, where $$\mathbf{a}_i$$, $$\mathbf{b}_i$$, $$\mathbf{c}_i$$ are the $$i$$-th chunks of the three gradients. Then, during the share phase, each worker sends its summed chunk $$\mathbf{s}_i$$ to the next worker in the ring, and receives a summed chunk from the previous one. When receiving a summed chunk, each worker stores it in the correct position in the gradient vector, without adding it to its own gradients, since it has already been summed during the reduce phase.
 
 <figure>
-<iframe src="{{ 'assets/html/2027-04-30-distributed-training/ring_allreduce.html' | relative_url }}" title="Ring All-Reduce animation" loading="lazy" style="width: 100%; height: 580px; border: 0;"></iframe>
+<iframe src="{{ 'assets/html/2027-04-30-distributed-training/ring_allreduce.html' | relative_url }}" title="Ring All-Reduce animation" loading="lazy" style="display: block; width: 100%; height: 580px; border: 0;"></iframe>
 <figcaption>
 <p>Ring All-Reduce with 3 workers: the gradients are split into chunks, summed during the reduce phase, then shared and concatenated back.</p>
 </figcaption>
@@ -189,7 +200,7 @@ Which term dominates therefore decides how communication scales. For deep learni
 In addition to Ring All-Reduce, communication overlap can be used to further reduce the perceived communication time during training. Indeed, when training deep learning models, the models are often organised in layers, and the gradients for each layer are computed sequentially. This allows for the communication of the gradients to be overlapped with the computation of the gradients of the layer before it (the backward pass runs from the last layer to the first), which can significantly reduce the perceived communication time. This requires no extra effort from the user: existing deep learning libraries implement it out of the box, for example PyTorch's DistributedDataParallel (DDP) <d-cite key="pytorchddp"></d-cite>, which groups the gradients into buckets and launches the all-reduce of each bucket as soon as its gradients are computed.
 
 <figure>
-<iframe src="{{ 'assets/html/2027-04-30-distributed-training/comm_interleave.html' | relative_url }}" title="Communication overlap animation" loading="lazy" style="width: 100%; height: 740px; border: 0;"></iframe>
+<iframe src="{{ 'assets/html/2027-04-30-distributed-training/comm_interleave.html' | relative_url }}" title="Communication overlap animation" loading="lazy" style="display: block; width: 100%; height: 740px; border: 0;"></iframe>
 <figcaption>
 <p>Backward pass with communication overlap: the gradients of each layer are all-reduced while the backward step of the layer before it is computed, so a layer could in principle be updated as soon as its gradients are averaged (by default, PyTorch's DDP still runs the optimiser step once all gradients are averaged).</p>
 </figcaption>
@@ -206,7 +217,7 @@ We run the experiments on two partitions of the same cluster:
 * H100 partition, made up of H100 80GB GPUs, with an InfiniBand NDR400 interconnect (50 GB/s per GPU, i.e. 200 GB/s per node).
 * V100 partition, made up of V100 16GB GPUs, with an Omni-Path 100 series interconnect (6.25 GB/s per GPU, i.e. 25 GB/s per node).
 
-All models are trained with Adam. On the H100 partition, we use bf16 mixed precision (`torch.autocast`), as is now standard for training on recent GPUs. The V100 has no native bf16 support, so models are trained in fp32 there. The results below are obtained without `torch.compile`. We discuss its effect at the end of this section.
+All models are trained with Adam. On the H100 partition, we use bf16 mixed precision (`torch.autocast`), as is now standard for training on recent GPUs. The V100 has no native bf16 support, so models are trained in fp32 there. The results below are obtained without `torch.compile`, with our models, compilation disrupts DDP's overlap, as we discuss at the end of this section.
 
 On both partitions, the 4 GPUs of a node are connected to each other through NVLink, so communication within a node is much faster than between nodes, which goes through Omni-Path or InfiniBand. More recent systems extend NVLink across nodes (e.g. NVSwitch-based rack-scale systems), with much higher bandwidth and lower latency between nodes, which would significantly reduce the communication time. However, such systems are not yet widely available, and in particular not on our cluster, so we did not evaluate the communication ratio on them. Faster interconnects reduce the communication time, but newer GPUs also compute faster, so the communication ratio depends on how both evolve. From V100 to H100, the interconnect improved more than the compute, and the ratio went down, even with bf16 on the H100.
 
@@ -231,13 +242,15 @@ To address this, we run two pairs of variants. In each pair, one run is the trai
 <div class="seg"><label for="measure-ddp">DDP</label><label for="measure-nocom">NoCom-DDP</label><label for="measure-ar">AR</label><label for="measure-syncar">Sync-AR</label></div>
 
 {% highlight python %}
-# model = DDP(model): bucketed all-reduces are launched during backward
+# model = DDP(model): bucketed all-reduces
+# are launched during backward
 loss.backward()
 opt.step()
 {% endhighlight %}
 
 {% highlight python %}
-# model = DDP(model); same as DDP, but the all-reduces are skipped
+# model = DDP(model); same as DDP,
+# but the all-reduces are skipped
 model.register_comm_hook(None, noop_hook)
 loss.backward()
 opt.step()
@@ -253,14 +266,17 @@ opt.step()
 
 {% highlight python %}
 loss.backward()
-torch.cuda.synchronize()  # wait for the local backward pass
-dist.barrier()            # wait for all workers
+# wait for the local backward pass
+torch.cuda.synchronize()
+# wait for all workers
+dist.barrier()
 start.record()
 for p in model.parameters():
     dist.all_reduce(p.grad, op=dist.ReduceOp.SUM)
     p.grad /= world_size
 end.record()
-torch.cuda.synchronize()  # T_comm = start.elapsed_time(end)
+torch.cuda.synchronize()
+# T_comm = start.elapsed_time(end)
 opt.step()
 {% endhighlight %}
 
@@ -285,7 +301,7 @@ $$
 
 We use Sync-AR only for its communication time, because the synchronisation itself is costly. For ConvNeXt V2, Sync-AR is about 3% slower than AR even on a single node, as the GPUs sit idle at each barrier. This idle time is not counted in $$T^\text{comm}_\text{Sync-AR}$$, but it inflates Sync-AR's run time.
 
-All run times are measured over 21 training steps, after one warm-up step, and each configuration is repeated 3 times. The repetitions agree closely, so the figures show the median and, as a shaded band, the range of the repetitions. To make this benchmark more reproducible, we will make the code for these experiments available. We use the Benchopt framework <d-cite key="benchopt"></d-cite> to run the benchmarks and log the results, which allows for easy reproduction of the results.
+All run times are measured over 21 training steps, after one warm-up step, and each configuration is repeated 3 times. The repetitions agree closely, so the figures show their median. To make this benchmark more reproducible, we will make the code for these experiments available. We use the Benchopt framework <d-cite key="benchopt"></d-cite> to run the benchmarks and log the results, which allows for easy reproduction of the results.
 
 ### Results
 
@@ -377,11 +393,13 @@ The benefit of overlapping therefore depends on the depth of the model: the more
 
 This also matters when reading the distributed optimisation literature. Linear models such as logistic regression, the main or only benchmark of several communication-efficient methods <d-cite key="localsgd,topk,ef21"></d-cite>, behave like our single-layer MLP: there is nothing to overlap, so communication is as exposed as it can be. Conclusions drawn on such models do not carry over to deep networks, where most of the communication is hidden for free.
 
-**Effect of `torch.compile`.** Compilation fuses operations into faster kernels and is widely used in practice, so we also ran every configuration with `torch.compile`. On H100 with bf16, it cuts the compute time of a training step substantially: by 27% for GPT-2 small, 18% for GPT-2 medium and a factor of 2.7 for ConvNeXt. On V100 in fp32, the gains are smaller (2% for GPT-2 small, 15% for ConvNeXt), and the MLPs do not speed up at all. Faster computation alone raises the communication ratio, since the same communication now weighs more: for ConvNeXt on H100, the ratio of AR goes from 11% to 25% at 8 nodes.
+**Effect of `torch.compile`.** Compilation fuses operations into faster kernels and is widely used in practice, so we also ran every configuration with `torch.compile`. It speeds up computation substantially on H100 with bf16, up to 2.7× for ConvNeXt, but much less on V100 in fp32. A faster computation alone raises the communication ratio, even if communication does not change.
 
-Compilation also weakens DDP's overlap. At 8 nodes, DDP's ratio goes from 5.0% to 9.5% for GPT-2 small on H100, and from 6.4% to 13.6% on V100, where compilation barely speeds up the model. For the 16-layer MLP, which compilation does not speed up at all, it goes from 1.5% to 9.5%, close to the 11% of AR: compilation only removes the overlap. PyTorch splits compiled models at DDP's bucket boundaries precisely to preserve the overlap, and we have not established why it falls short here. On H100 and for ConvNeXt, compilation remains a net gain despite this, but for GPT-2 small and the 16-layer MLP on V100, compiled DDP is slower than uncompiled DDP at 8 nodes. With a compiled model, it is worth checking that the overlap still works.
+At the same time, compilation weakens DDP's overlap. The communication itself is unaffected: $$T^\text{comm}_\text{Sync-AR}$$ is the same with and without compilation. Yet at 8 nodes, the exposed communication time, $$T^\text{comm}_\text{DDP} = T^\text{run}_\text{DDP} - T^\text{run}_\text{NoCom-DDP}$$, grows by 50% for GPT-2 small on H100, and by a factor of 2.2 on V100, where compilation barely changes the compute time. The 16-layer MLP, whose compute time compilation does not change at all, shows it most clearly: its exposed communication time grows by a factor of 8, so compilation removes most of the overlap. PyTorch splits compiled models at DDP's bucket boundaries precisely to preserve the overlap, and we have not established why it falls short here.
 
-**Gradient compression.** The communication ratio bounds what any communication-reduction method can save. To see how much of it a real method recovers, we ran PowerSGD <d-cite key="powersgd"></d-cite> through PyTorch's built-in DDP communication hook, as in the code at the top of this post. We use rank 1, the most aggressive compression, with the default error feedback and warm start. PowerSGD replaces each gradient matrix by a rank-1 approximation, so it sends only a tiny fraction of the gradient. In exchange, it adds two matrix products and an orthogonalisation per layer at every step. The table below gives its run time relative to DDP, without `torch.compile`; negative values mean that PowerSGD is faster.
+This is why the figures above are without compilation: the overlap is meant to work with compiled models too, so the extra exposed communication reflects a shortcoming of the current implementation rather than the cost of communication itself. Compilation remains a net gain on H100 and for ConvNeXt, but on V100, compiled DDP ends up slower than uncompiled DDP at 8 nodes for GPT-2 small and the 16-layer MLP. With a compiled model, it is worth checking that the overlap still works.
+
+**Gradient compression.** The communication ratio bounds what any communication-reduction method can save. To see how much of it a real method recovers, we ran PowerSGD <d-cite key="powersgd"></d-cite> through PyTorch's built-in DDP communication hook, as in the code at the top of this post. We use rank 1, the most aggressive compression, with the default error feedback and warm start. PowerSGD replaces each gradient matrix by a rank-1 approximation, so it sends only a tiny fraction of the gradient. In exchange, it adds two matrix products and an orthogonalisation per layer at every step. The table below gives its run time relative to DDP; positive values mean that PowerSGD is slower.
 
 | GPU | Model | 1 node | 2 nodes | 4 nodes | 8 nodes |
 |---|---|---|---|---|---|
@@ -393,7 +411,7 @@ Compilation also weakens DDP's overlap. At 8 nodes, DDP's ratio goes from 5.0% t
 | V100 | MLP, 1 layer | +2.2% | -3.5% | -11.9% | -11.9% |
 | V100 | MLP, 16 layers | +0.6% | +1.0% | -0.2% | +0.1% |
 
-On the transformers and ConvNeXt, where DDP already hides most of the communication, PowerSGD is slower than DDP at every scale and on both partitions. It is 2–4% slower for GPT-2 small and medium on H100 and up to 2.4% slower for GPT-2 small on V100, and 4–7% slower for ConvNeXt. Compressing the gradients costs more than the little communication that is left to save. PowerSGD only pays off where communication is exposed. For the single-layer MLP, it saves 12% at 4 and 8 nodes, most of the 14–15% that DDP leaves exposed. For the 16-layer MLP, where DDP leaves less than 3% exposed, PowerSGD runs within 1% of DDP at every scale. Apart from the 16-layer MLP, which we ran with all methods in the same session, PowerSGD was measured in a separate run, on other nodes of the partition, so differences of a few percent are within the run-to-run variation. These are run times only: rank-1 compression also changes the optimisation and may need more steps to reach the same loss, which can only widen the gap on GPT-2 and ConvNeXt.
+PowerSGD only pays off for the single-layer MLP, where DDP has nothing to overlap and the whole communication is exposed. On every other model, DDP already hides most of the communication, and compressing the gradients costs more than the little that is left to save: PowerSGD is at best on par with DDP, and usually slower. Apart from the 16-layer MLP, which we ran with all methods in the same session, PowerSGD was measured in a separate run, on other nodes of the partition, so differences of a few percent are within the run-to-run variation. These are run times only: rank-1 compression also changes the optimisation and may need more steps to reach the same loss, which can only widen the gap.
 
 ## Conclusion
 
