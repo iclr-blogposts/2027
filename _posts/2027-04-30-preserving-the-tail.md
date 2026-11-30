@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "Preserving the Tail: How Probabilistic Optimization, Alignment, and Architectural Balancing Erode Epistemic Exceptions"
-description: AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms—maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment—through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence.
+description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms, maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment, through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence."
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -26,7 +26,7 @@ toc:
       - name: 4.3 When Adaptation Becomes Abandonment
   - name: 5. Recursive Convergence: When Humans Abandon the Exception
     subsections:
-      - name: Interactive Simulation Suite: Explore the Mechanisms Yourself
+      - name: "Interactive Simulation Suite: Explore the Mechanisms Yourself"
   - name: 6. Why Epistemic Exceptions Matter
     subsections:
       - name: 6.1 Catalysts of Discovery
