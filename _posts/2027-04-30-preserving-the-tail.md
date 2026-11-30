@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "Preserving the Tail: How Probabilistic Optimization, Alignment, and Architectural Balancing Erode Epistemic Exceptions"
-description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms, maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment, through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence."
+description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms—maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment—through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence."
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -12,35 +12,34 @@ authors:
   - name: Anonymous
 bibliography: 2027-04-30-preserving-the-tail.bib
 toc:
-  - name: Abstract
-  - name: 1. Introduction: The Tyranny of the Statistical Mean
-  - name: 2. The Optimization Mechanics of Tail Erosion
+  - name: "Abstract"
+  - name: "1. Introduction: The Tyranny of the Statistical Mean"
+  - name: "2. The Optimization Mechanics of Tail Erosion"
     subsections:
-      - name: 2.1 Maximum Likelihood and the Statistical Disadvantage of the Tail
-      - name: 2.2 Preference Alignment and Exponential Tilting
-  - name: 3. Architectural Constraints: The Load-Balancing Tension in MoE
-  - name: 4. From Model-Level Compression to Human-Level Adaptation
+      - name: "2.1 Maximum Likelihood and the Statistical Disadvantage of the Tail"
+      - name: "2.2 Preference Alignment and Exponential Tilting"
+  - name: "3. Architectural Constraints: The Load-Balancing Tension in MoE"
+  - name: "4. From Model-Level Compression to Human-Level Adaptation"
     subsections:
-      - name: 4.1 Humans as Adaptive Systems
-      - name: 4.2 AI as an Accelerator of Environmental Selection
-      - name: 4.3 When Adaptation Becomes Abandonment
-  - name: 5. Recursive Convergence: When Humans Abandon the Exception
+      - name: "4.1 Humans as Adaptive Systems"
+      - name: "4.2 AI as an Accelerator of Environmental Selection"
+      - name: "4.3 When Adaptation Becomes Abandonment"
+  - name: "5. Recursive Convergence: When Humans Abandon the Exception"
     subsections:
       - name: "Interactive Simulation Suite: Explore the Mechanisms Yourself"
-  - name: 6. Why Epistemic Exceptions Matter
+  - name: "6. Why Epistemic Exceptions Matter"
     subsections:
-      - name: 6.1 Catalysts of Discovery
-      - name: 6.2 Systemic Resilience
-      - name: 6.3 Human Agency
-  - name: 7. Toward Exception-Preserving AI Systems
+      - name: "6.1 Catalysts of Discovery"
+      - name: "6.2 Systemic Resilience"
+      - name: "6.3 Human Agency"
+  - name: "7. Toward Exception-Preserving AI Systems"
     subsections:
-      - name: 7.1 Pluralistic and Distributional Alignment
-      - name: 7.2 Tail-Aware Learning and Evaluation
-      - name: 7.3 Adaptive Specialization in Sparse Architectures
-      - name: 7.4 Human-Centered Interaction and Epistemic Agency
-  - name: 8. Conclusion: Intelligence Beyond the Statistical Mean
+      - name: "7.1 Pluralistic and Distributional Alignment"
+      - name: "7.2 Tail-Aware Learning and Evaluation"
+      - name: "7.3 Adaptive Specialization in Sparse Architectures"
+      - name: "7.4 Human-Centered Interaction and Epistemic Agency"
+  - name: "8. Conclusion: Intelligence Beyond the Statistical Mean"
 ---
-
 ## Abstract
 
 AI systems learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria to enable impressive capabilities at scale, yet these same mechanisms may create structural disadvantages for low-probability patterns. This post examines three representative mechanisms that is maximum likelihood estimation (MLE), sparse architectural routing in Mixture-of-Experts (MoE) models, and preference-based alignment such as Reinforcement Learning from Human Feedback (RLHF), through which such disadvantages may arise. We use the term **epistemic exceptions** to describe low-frequency cognitive patterns, observations, or expressions that may carry disproportionate informational value.
