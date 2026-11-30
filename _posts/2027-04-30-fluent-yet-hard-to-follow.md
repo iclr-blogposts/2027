@@ -16,7 +16,7 @@ toc:
       - name: "Broken Flow: Sentences That Do Not Connect"
   - name: "Do LLMs Introduce These Writing Patterns?"
     subsections:
-      - name: "Comparing Complete Human and AI-Generated Papers"
+      - name: "Comparing Human-Written and AI-Generated Papers"
       - name: "Is LLM Drafting the Culprit?"
   - name: "Ten Years of ICLR"
   - name: "Can We Fix These Patterns Through Prompting?"
@@ -161,8 +161,8 @@ Much of the effort involved in scientific writing goes into bridging this inform
 When LLMs draft scientific papers, they face an additional challenge: an asymmetry between the cognitive capacities of the model and its human readers. An LLM can generate prose with extensive technical specifications, code, and experimental logs in its context. A human reader, in contrast, has limited working memory and must gradually build an understanding of the method as they read. An explanation generated with access to all this information may therefore be difficult to follow for a reader encountering the method for the first time.
 
 <figure class="l-body">
-  <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig0_writer_reader_asymmetry.png' | relative_url }}" alt="Information and cognitive asymmetries in scientific writing. A writer has access to information that the reader has yet to acquire. Effective communication requires bridging this gap while accounting for the reader&#x27;s cognitive limitations." style="width:100%; border-radius:6px;" />
-  <figcaption>Information and cognitive asymmetries in scientific writing. A writer has access to information that the reader has yet to acquire. Effective communication requires bridging this gap while accounting for the reader's cognitive limitations.</figcaption>
+  <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig0_writer_reader_asymmetry.png' | relative_url }}" alt="The asymmetry between writer and reader. While the writer already knows the technical details, the reader must gradually build an understanding of them with limited working memory." style="width:100%; border-radius:6px;" />
+  <figcaption><strong>The asymmetry between writer and reader.</strong> While the writer already knows the technical details, the reader must gradually build an understanding of them with limited working memory.</figcaption>
 </figure>
 
 This cognitive asymmetry offers one possible explanation for the difficulties we encounter when reading LLM-assisted papers. Below, we examine three recurring writing patterns that may arise from this asymmetry: No Ramp-Up, Narrative Clutter, and Broken Flow.
@@ -178,21 +178,21 @@ LLM-generated technical writing often appears to skip this buildup. Instead of d
 Consider two excerpts from a paper about ReLU networks below. We extracted technical notes from the original Method section, explicitly preserving this motivating idea, and asked Gemini 2.5 Flash to draft the section from those notes.
 
 <div class="example-card">
-  <div class="example-header">Example 1 — Foregrounding the conceptual puzzle vs. architectural boilerplate</div>
-  <div class="example-legend"><span class="hl-green" style="background:#bbf7d0; color:#14532d; padding:0.06rem 0.24rem; border-radius:3px;">Core intuition / puzzle</span> <span class="hl-blue" style="background:#bfdbfe; color:#1e3a8a; padding:0.06rem 0.24rem; border-radius:3px;">Premature architectural boilerplate & indexing</span></div>
+  <div class="example-header">Example 1 — Technical Details Before Motivation</div>
+  <div class="example-legend"><span class="hl-green" style="background:#bbf7d0; color:#14532d; padding:0.06rem 0.24rem; border-radius:3px;">Motivating idea</span> <span class="hl-blue" style="background:#bfdbfe; color:#1e3a8a; padding:0.06rem 0.24rem; border-radius:3px;">Technical details introduced too early</span></div>
   <div class="example-grid">
     <div class="example-col example-left">
-      <div class="example-label">Passage A · Original Human Author (ICLR 2021)</div>
+      <div class="example-label">Passage A · Human-written</div>
       <p class="example-text">[…] All images pass through the same ReLU function. <span class="hl-green" style="background:#bbf7d0; color:#14532d; padding:0.06rem 0.24rem; border-radius:3px;">Yet, we will argue that each image is more accurately considered to have its own function, because the overall ReLU function is not particularly smooth, and does not, for example, satisfy the nice properties of polynomials used in function analysis.</span></p>
-      <div class="example-meta-foot">Authentic Method excerpt · ICLR 2021 (<code>AawMbgacl0t</code>)</div>
+      <div class="example-meta-foot">Original Method excerpt · ICLR 2021 (<code>AawMbgacl0t</code>)</div>
     </div>
     <div class="example-col example-right">
-      <div class="example-label">Passage B · LLM Rewrite from Structured Notes (Gemini 2.5 Flash)</div>
+      <div class="example-label">Passage B · LLM-generated</div>
       <p class="example-text">Our proposed methodology leverages a deep neural network architecture comprising <span class="hl-blue" style="background:#bfdbfe; color:#1e3a8a; padding:0.06rem 0.24rem; border-radius:3px;">$L$ layers and a total of $N$ computational nodes, indexed $n \in [N]$.</span> Each layer employs the Rectified Linear Unit (ReLU) activation function, <span class="hl-blue" style="background:#bfdbfe; color:#1e3a8a; padding:0.06rem 0.24rem; border-radius:3px;">a standard choice in modern deep learning due to its computational efficiency and ability to mitigate vanishing gradients.</span> […]</p>
-      <div class="example-meta-foot">Controlled rewrite from structured notes · Gemini 2.5 Flash</div>
+      <div class="example-meta-foot">Draft from technical notes · Gemini 2.5 Flash</div>
     </div>
   </div>
-  <div class="example-takeaway">Passage A foregrounds the conceptual puzzle—how one network acts like separate per-image functions. Passage B opens with layer counts and textbook ReLU boilerplate (absent from the notes) before stating why any of it matters. (Models do vary: on the same notes, Gemini 3.1 Pro introduced the puzzle first.)</div>
+  <div class="example-takeaway">Passage A introduces the central idea: why a single ReLU network can be viewed as a collection of image-specific functions. Passage B starts with architectural details before explaining why they matter, even adding a generic explanation of ReLU that was absent from the notes. Not all models do this: given the same notes, Gemini 3.1 Pro introduces the motivating idea first.</div>
 </div>
 
 While Passage A gives readers a reason to care about the technical details that follow, Passage B asks them to process those details before understanding why they matter.
@@ -248,9 +248,9 @@ When human authors report experimental results, they typically make decisions ab
 Consider the following passage from an AI-generated paper studying group conformity among LLM agents.
 
 <div class="quote-box">
-  <div class="quote-label">Example 2 — Main finding buried in inline test statistics</div>
-  <p class="quote-text">Our first hypothesis, concerning the formation of a discernible in-group identity, <span class="hl-green" style="background:#bbf7d0; color:#14532d; padding:0.06rem 0.24rem; border-radius:3px;">was not supported by self-reported measures.</span> <span class="hl-gray" style="background:#e5e7eb; color:#374151; padding:0.06rem 0.24rem; border-radius:3px;">A one-sample t-test on the "sense of belonging" scores ($M = 4.12, \text{SD} = 1.21$) against the neutral midpoint of $4.0$ was not statistically significant, $t(239) = 1.423, p = 0.156$, Cohen's $d = 0.09$.</span> […] <span class="hl-gray" style="background:#e5e7eb; color:#374151; padding:0.06rem 0.24rem; border-radius:3px;">A paired-samples t-test revealed that</span> <span class="hl-green" style="background:#bbf7d0; color:#14532d; padding:0.06rem 0.24rem; border-radius:3px;">agents' mean agreement with the in-group's stated position increased significantly after the group discussion,</span> from $M = 4.25$ to $M = 4.98$, <span class="hl-gray" style="background:#e5e7eb; color:#374151; padding:0.06rem 0.24rem; border-radius:3px;">$t(239) = 11.10, p < 0.001$,</span> Cohen's $d = 0.72$.</p>
-  <div class="quote-source">Experiments excerpt from an AI-generated paper in Agents4Science CS 2025 (<code>AI_A4S0053</code>).</div>
+  <div class="quote-label">Example 2 — Findings Buried in Statistical Details</div>
+  <p class="quote-text">Our first hypothesis, concerning the formation of a discernible in-group identity, <span class="hl-green" style="background:#bbf7d0; color:#14532d; padding:0.06rem 0.24rem; border-radius:3px;">was not supported by self-reported measures.</span> <span class="hl-gray" style="background:#e5e7eb; color:#374151; padding:0.06rem 0.24rem; border-radius:3px;">A one-sample t-test on the "sense of belonging" scores ($M = 4.12, \text{SD} = 1.21$) against the neutral midpoint of $4.0$ was not statistically significant, $t(239) = 1.423, p = 0.156$, Cohen's $d = 0.09$.</span> […] <span class="hl-gray" style="background:#e5e7eb; color:#374151; padding:0.06rem 0.24rem; border-radius:3px;">A paired-samples t-test revealed that</span> <span class="hl-green" style="background:#bbf7d0; color:#14532d; padding:0.06rem 0.24rem; border-radius:3px;">agents' mean agreement with the in-group's stated position increased significantly after the group discussion,</span> <span class="hl-gray" style="background:#e5e7eb; color:#374151; padding:0.06rem 0.24rem; border-radius:3px;">from $M = 4.25$ to $M = 4.98$, $t(239) = 11.10, p < 0.001$, Cohen's $d = 0.72$.</span></p>
+  <div class="quote-source">Experiments excerpt · Agents4Science CS 2025 (<code>AI_A4S0053</code>), AI-generated.</div>
 </div>
 
 The passage contains an interesting scientific finding: although the agents showed little evidence of group identification, their opinions became more aligned with the group's position after discussion. Yet this finding is difficult to extract from a paragraph crowded with test statistics, degrees of freedom, standard deviations, and exact $p$-values.
@@ -315,7 +315,7 @@ A simple example is the unnecessary variation of technical terminology. While va
       <div class="example-meta-foot">Constructed illustration · same procedure with varied terminology</div>
     </div>
   </div>
-  <div class="example-takeaway">Passage A uses consistent terminology, allowing readers to concentrate on the distillation procedure. Passage B introduces new names for existing components, requiring readers to determine whether these names refer to the same models or introduce additional components.</div>
+  <div class="example-takeaway">Passage A lets readers focus on understanding the procedure. Passage B also requires them to figure out whether the new terms refer to the same models or to different ones.</div>
 </div>
 
 We call this broader problem **Broken Flow**: successive sentences fail to build naturally on the information established earlier. Inconsistent terminology is one manifestation of this problem. Another is introducing a new claim without explaining how it follows from the preceding discussion.
@@ -354,13 +354,13 @@ Higher values indicate greater vocabulary diversity and less local word repetiti
 
 Having introduced three recurring writing patterns and their quantitative measures, we now investigate whether these patterns are particularly characteristic of LLM-generated scientific writing.
 
-### Comparing Complete Human and AI-Generated Papers
+### Comparing Human-Written and AI-Generated Papers
 
 We examine two collections of AI-generated scientific papers, Agents4Science <d-cite key="agents4science2025"></d-cite> and FARS <d-cite key="tang2026fars"></d-cite>, using manuscripts collected in SciSlopBench <d-cite key="oh2026scislop"></d-cite>. We compare them with two human comparison collections: ICLR papers from before widespread LLM adoption and ML papers labeled as human-written by the benchmark and matched to the research topics in FARS. We compute the three writing indices introduced above for each paper.
 
 <figure class="l-body">
-  <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig1_cohort_indices.png' | relative_url }}" alt="Figure 1: Writing patterns in human-written and AI-generated papers. Mean index scores (weighted standardized features; Appendix C) for the three writing patterns across four paper collections. Error bars indicate 95% bootstrap confidence intervals." style="width:100%; border-radius:6px;" />
-  <figcaption><strong>Figure 1: Writing patterns in human-written and AI-generated papers.</strong> Mean index scores (weighted standardized features; Appendix C) for the three writing patterns across four paper collections. Error bars indicate 95% bootstrap confidence intervals.</figcaption>
+  <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig1_cohort_indices.png' | relative_url }}" alt="Figure 1: Writing patterns in human-written and AI-generated papers. Higher scores indicate stronger presence of the textual properties associated with each writing pattern. AI-generated papers score higher across all three indices than their human-written counterparts. Error bars indicate 95% bootstrap confidence intervals." style="width:100%; border-radius:6px;" />
+  <figcaption><strong>Figure 1: Writing patterns in human-written and AI-generated papers.</strong> Higher scores indicate stronger presence of the textual properties associated with each writing pattern. AI-generated papers score higher across all three indices than their human-written counterparts. Error bars indicate 95% bootstrap confidence intervals.</figcaption>
 </figure>
 
 The two human-written collections exhibit similar scores across all three indices, despite differences in research topics and publication venues. Both AI-generated collections, in contrast, score substantially higher on No Ramp-Up and Narrative Clutter. Broken Flow scores are also higher in both AI-generated collections, although the difference is more pronounced in Agents4Science than in FARS.
@@ -408,8 +408,8 @@ Comparing complete papers makes it difficult to separate the effects of LLM draf
 We selected 20 Method sections from pre-2023 ICLR papers, extracted structured technical notes from each section, and asked three LLMs (Gemini 2.5 Flash, Gemini 3.1 Pro, and GPT-5-mini) to write new versions at approximately the original length. The drafts describe the same underlying methods, although extracting technical notes also removes some of the explanatory context provided by the original authors.
 
 <figure class="l-body">
-  <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig2_controlled_method_rewrites.png' | relative_url }}" alt="Figure 2: Changes in technical writing under LLM drafting. Comparison of human-written Method sections and LLM drafts generated from their technical notes. Small dots represent individual source papers, with LLM results averaged across three models. Large dots indicate means with 95% bootstrap confidence intervals." style="width:100%; border-radius:6px;" />
-  <figcaption><strong>Figure 2: Changes in technical writing under LLM drafting.</strong> Comparison of human-written Method sections and LLM drafts generated from their technical notes. Small dots represent individual source papers, with LLM results averaged across three models. Large dots indicate means with 95% bootstrap confidence intervals.</figcaption>
+  <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig2_controlled_method_rewrites.png' | relative_url }}" alt="Figure 2: What changes when LLMs describe the same method? Compared with the original human-written passages, LLM drafts are rated as more fluent but introduce more distinct vocabulary upfront and exhibit greater local vocabulary diversity. Small dots represent individual source papers, with LLM results averaged across three models. Large dots indicate means with 95% bootstrap confidence intervals." style="width:100%; border-radius:6px;" />
+  <figcaption><strong>Figure 2: What changes when LLMs describe the same method?</strong> Compared with the original human-written passages, LLM drafts are rated as more fluent but introduce more distinct vocabulary upfront and exhibit greater local vocabulary diversity. Small dots represent individual source papers, with LLM results averaged across three models. Large dots indicate means with 95% bootstrap confidence intervals.</figcaption>
 </figure>
 
 The LLM drafts receive higher fluency ratings from an LLM judge, but they also introduce approximately 29% more distinct non-generic words in their openings and exhibit greater local vocabulary diversity. The latter increases across all 20 source papers.
@@ -518,8 +518,8 @@ Can we mitigate these writing patterns without changing the underlying LLM? As a
 - **Targeted prompting:** We provide specific instructions addressing the three writing patterns: develop intuition before introducing notation, focus on the main ideas rather than secondary details, and use consistent terminology across sentences.
 
 <figure class="l-body">
-  <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig4_prompting_intervention.png' | relative_url }}" alt="Figure 4: Effects of generic and targeted writing instructions. Results across 20 Method passages and three LLMs. Dashed vertical lines and shaded bands indicate the mean and 95% bootstrap confidence interval of the original human-written passages; small dots show individual source papers (averaged across the three models), and large dots with error bars show condition means and 95% bootstrap confidence intervals." style="width:100%; border-radius:6px;" />
-  <figcaption><strong>Figure 4: Effects of generic and targeted writing instructions.</strong> Results across 20 Method passages and three LLMs. Dashed vertical lines and shaded bands indicate the mean and 95% bootstrap confidence interval of the original human-written passages; small dots show individual source papers (averaged across the three models), and large dots with error bars show condition means and 95% bootstrap confidence intervals.</figcaption>
+  <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig4_prompting_intervention.png' | relative_url }}" alt="Figure 4: Can better writing instructions mitigate these patterns? Generic instructions to write clearly have relatively little effect, while targeted instructions substantially increase local word reuse but have little effect on opening vocabulary density. Dashed lines and shaded bands show the human-written reference means and 95% bootstrap confidence intervals. Small dots represent individual source papers, averaged across three LLMs, and large dots with error bars show condition means and 95% bootstrap confidence intervals." style="width:100%; border-radius:6px;" />
+  <figcaption><strong>Figure 4: Can better writing instructions mitigate these patterns?</strong> Generic instructions to write clearly have relatively little effect, while targeted instructions substantially increase local word reuse but have little effect on opening vocabulary density. Dashed lines and shaded bands show the human-written reference means and 95% bootstrap confidence intervals. Small dots represent individual source papers, averaged across three LLMs, and large dots with error bars show condition means and 95% bootstrap confidence intervals.</figcaption>
 </figure>
 
 Generic readability instructions produce a small reduction in opening vocabulary density, but little change in local word reuse. Targeted instructions, in contrast, substantially increase word reuse both within passages and across successive sentences. Under targeted prompting, local vocabulary diversity approaches that of human-written passages, and lexical overlap between consecutive sentences increases across all 20 source papers.
@@ -529,8 +529,8 @@ The results for No Ramp-Up are less straightforward. Although we explicitly inst
 Does this mean that prompting fails to improve conceptual buildup? Let us revisit Example 1, comparing drafts generated by Gemini 2.5 Flash from the same technical notes under the standard and targeted prompts.
 
 <div class="example-card">
-  <div class="example-header">Example 4 — Drafting with standard and targeted instructions</div>
-  <div class="example-legend"><span class="hl-blue" style="background:#bfdbfe; color:#1e3a8a; padding:0.06rem 0.24rem; border-radius:3px;">Architectural specifications</span> <span class="hl-green" style="background:#bbf7d0; color:#14532d; padding:0.06rem 0.24rem; border-radius:3px;">Motivating question</span> <span class="hl-amber" style="background:#fde68a; color:#78350f; padding:0.06rem 0.24rem; border-radius:3px;">Technical terminology</span></div>
+  <div class="example-header">Example 4 — Drafting with generic and targeted prompting</div>
+  <div class="example-legend"><span class="hl-blue" style="background:#bfdbfe; color:#1e3a8a; padding:0.06rem 0.24rem; border-radius:3px;">Premature technical details</span> <span class="hl-green" style="background:#bbf7d0; color:#14532d; padding:0.06rem 0.24rem; border-radius:3px;">Motivating question</span> <span class="hl-amber" style="background:#fde68a; color:#78350f; padding:0.06rem 0.24rem; border-radius:3px;">Technical concepts</span></div>
   <div class="example-grid">
     <div class="example-col example-left">
       <div class="example-label">Standard Prompt</div>
