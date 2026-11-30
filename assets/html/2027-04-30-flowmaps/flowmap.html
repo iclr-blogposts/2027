@@ -21,6 +21,16 @@
   .dot { fill: #ff7a3d; stroke: #fff; stroke-width: 1.2; }
   .ann { fill: #444; font-size: 14px; font-style: italic; }
   .title { text-align: center; color: #555; font-size: 16px; font-weight: 600; margin: 6px 0 2px; padding: 0 3.333% 0 16.667%; }  /* match plot area ML=100, MR=580 of 600 */
+  .hover { fill: none; stroke: rgba(46, 110, 200, 0.4); stroke-width: 2.5; pointer-events: none; }
+  .hit { fill: transparent; cursor: pointer; }
+  /* integration steps: velocity steps from x to F(x, s, t), each one starting on the trajectory */
+  .step { stroke: #2a9d5c; stroke-width: 2.2; }
+  .walk { pointer-events: none; opacity: 0.75; }   /* see-through, so the trajectory under the steps stays visible */
+  #play { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #2e6ec8; background: #fff;
+    border: 1px solid rgba(46, 110, 200, 0.45); border-radius: 5px; padding: 3px 0; width: 92px; cursor: pointer; white-space: nowrap; }
+  .pad { width: 92px; flex: none; }   /* keeps the s slider as long as the t one (which has the button) */
+  #play:hover { background: rgba(46, 110, 200, 0.08); }
+  #play.on { background: #2e6ec8; color: #fff; }
   .st { fill: #ff7a3d; font-size: 13px; font-style: italic; text-anchor: middle; }
 </style>
 </head>
@@ -32,16 +42,21 @@
       <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
         <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
       </marker>
+      <marker id="ah-step" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#2a9d5c"></path>
+      </marker>
     </defs>
   </svg>
   <div class="ctrl"><span id="slabel">s = 0.20</span>
-    <input id="s" type="range" min="0" max="1" step="0.005" value="0.2"></div>
+    <input id="s" type="range" min="0" max="1" step="0.005" value="0.2"><span class="pad"></span></div>
   <div class="ctrl"><span id="tlabel">t = 0.75</span>
-    <input id="t" type="range" min="0" max="1" step="0.005" value="0.75"></div>
+    <input id="t" type="range" min="0" max="1" step="0.005" value="0.75">
+    <button id="play" class="on" title="Reach F(x, s, t) by following the velocity in small steps">Hide steps</button></div>
 </div>
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
 <script src="flow_problem.js"></script>
 <script src="hmarks.js"></script>
+<script src="dragdots.js"></script>
 <script>
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
 const NP_BG = 24;          // background trajectories
@@ -53,15 +68,18 @@ const ALEN = 11;           // arrow length in px
 
 // ---- layout ----
 const ML = 100, MR = 580, MT = 14, MB = 256;
-const YMIN = 1, YMAX = 3.4;  // zoomed x range around the highlighted trajectory (overrides XMIN/XMAX)
+// fixed zoomed x range around the highlighted trajectory (overrides XMIN/XMAX); only trajectories that stay
+// inside it can be picked
+const YMIN = 0.8, YMAX = 3.7;
 const svg = document.getElementById('plot');
 const NS = 'http://www.w3.org/2000/svg';
-function el(tag, attrs) {
+function el(tag, attrs, parent) {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
-  svg.appendChild(e);
+  (parent || svg).appendChild(e);
   return e;
 }
+function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
 const sy = x => MT + (YMAX - x) / (YMAX - YMIN) * (MB - MT);
 const stx = t => ML + t * (MR - ML);
 
@@ -73,30 +91,37 @@ function pathD(path, k0, k1, stride) {
 }
 
 // ---- static drawing ----
-// direction field: arrows along (1, v_t(x)) in (t, x)
-if (SHOW_FIELD) {
-  const pxPerT = MR - ML, pxPerX = (MB - MT) / (YMAX - YMIN);
-  for (let j = 0; j < NTA; j++) {
-    const t = (j + 0.5) / NTA;
-    for (let i = 0; i < NXA; i++) {
-      const x = YMIN + (i + 0.5) * (YMAX - YMIN) / NXA;
-      let dX = pxPerT, dY = -pxPerX * vel(x, t);   // pixel-space direction (y flipped)
-      const n = Math.hypot(dX, dY);
-      dX *= ALEN / n; dY *= ALEN / n;
-      const cx = stx(t), cy = sy(x);
-      el('line', { x1: cx - dX / 2, y1: cy - dY / 2, x2: cx + dX / 2, y2: cy + dY / 2,
-                   class: 'field', 'marker-end': 'url(#ah)' });
-    }
-  }
-}
+// direction field: arrows along (1, v_t(x)) in (t, x), on a grid over the current window
+const FIELD = [];
+if (SHOW_FIELD) for (let j = 0; j < NTA; j++) for (let i = 0; i < NXA; i++)
+  FIELD.push({ t: (j + 0.5) / NTA, i, e: el('line', { class: 'field', 'marker-end': 'url(#ah)' }) });
 // clip trajectories to the zoomed window
 const clip = el('clipPath', { id: 'plotclip' });
 const cr = document.createElementNS(NS, 'rect');
 for (const [k, v] of Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT })) cr.setAttribute(k, v);
 clip.appendChild(cr);
-for (let i = 0; i < NP_BG; i++) el('path', { d: pathD(integrate(quantile((i + 0.5) / NP_BG)), 0, NSTEP, 4), class: 'bg', 'clip-path': 'url(#plotclip)' });
-const main = integrate(quantile(HIGHLIGHT_Q));
-el('path', { d: pathD(main, 0, NSTEP, 2), class: 'main', 'clip-path': 'url(#plotclip)' });
+// all trajectories (background quantiles + the default highlighted one); any of them can be picked by clicking
+const QS = [...Array.from({ length: NP_BG }, (_, i) => (i + 0.5) / NP_BG), HIGHLIGHT_Q].sort((a, b) => a - b);
+const PATHS = QS.map(q => integrate(quantile(q)));
+const PICKABLE = PATHS.filter(p => Math.min(...p) >= YMIN && Math.max(...p) <= YMAX);
+const BG = PATHS.map(() => el('path', { class: 'bg', 'clip-path': 'url(#plotclip)' }));
+let main = PATHS[QS.indexOf(HIGHLIGHT_Q)];
+const hoverEl = el('path', { class: 'hover', 'clip-path': 'url(#plotclip)', visibility: 'hidden' });
+const mainEl = el('path', { class: 'main', 'clip-path': 'url(#plotclip)' });
+function drawStatic() {
+  const pxPerT = MR - ML, pxPerX = (MB - MT) / (YMAX - YMIN);
+  for (const { t, i, e } of FIELD) {
+    const x = YMIN + (i + 0.5) * (YMAX - YMIN) / NXA;
+    let dX = pxPerT, dY = -pxPerX * vel(x, t);   // pixel-space direction (y flipped)
+    const n = Math.hypot(dX, dY);
+    dX *= ALEN / n; dY *= ALEN / n;
+    const cx = stx(t), cy = sy(x);
+    set(e, { x1: cx - dX / 2, y1: cy - dY / 2, x2: cx + dX / 2, y2: cy + dY / 2 });
+  }
+  PATHS.forEach((p, k) => BG[k].setAttribute('d', pathD(p, 0, NSTEP, 4)));
+  mainEl.setAttribute('d', pathD(main, 0, NSTEP, 2));
+}
+drawStatic();
 
 el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' });
 el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
@@ -104,7 +129,6 @@ for (const t of [0, 0.25, 0.5, 0.75, 1]) {
   el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
   el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
 }
-el('text', { x: 10, y: (MT + MB) / 2, class: 'lab' }).textContent = 'x';
 
 // ---- dynamic elements ----
 const gS = el('line', { class: 'guide' });
@@ -135,9 +159,68 @@ function update() {
   tickS.setAttribute('x', xs); tickT.setAttribute('x', xt);
   sLab.textContent = 's = ' + s.toFixed(2);
   tLab.textContent = 't = ' + t.toFixed(2);
+  drawSteps();   // integration steps, when shown
 }
+// ---- picking a trajectory: the one closest (vertically, at the pointer's time) to the pointer ----
+const PICK_PX = 14;   // max distance in px from the pointer to a trajectory
+const hit = el('rect', { x: ML, y: MT, width: MR - ML, height: MB - MT, class: 'hit' });
+function nearest(ev) {
+  const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  const k = Math.round(Math.min(1, Math.max(0, (p.x - ML) / (MR - ML))) * NSTEP);
+  let best = null, bd = PICK_PX;
+  for (const path of PICKABLE) { const d = Math.abs(sy(path[k]) - p.y); if (d < bd) { bd = d; best = path; } }
+  return best;
+}
+hit.addEventListener('pointermove', ev => {
+  const p = drag.active || drag.near(ev) ? null : nearest(ev);
+  if (p && p !== main) { hoverEl.setAttribute('d', pathD(p, 0, NSTEP, 2)); hoverEl.setAttribute('visibility', 'visible'); }
+  else hoverEl.setAttribute('visibility', 'hidden');
+  hit.style.cursor = p ? 'pointer' : 'default';
+});
+hit.addEventListener('pointerleave', () => hoverEl.setAttribute('visibility', 'hidden'));
+hit.addEventListener('click', ev => {
+  if (drag.justDragged || drag.near(ev)) return;   // pressing / dragging a dot is not a trajectory pick
+  const p = nearest(ev);
+  if (!p || p === main) return;
+  main = p;
+  hoverEl.setAttribute('visibility', 'hidden');
+  mainEl.setAttribute('d', pathD(main, 0, NSTEP, 2));
+  update();
+});
+
+// ---- integration steps (toggled by the button): reach F(x, s, t) by small velocity steps ----
+// N steps of size h = (t - s) / N; step k is the arrow h * v(x_k, t_k) drawn from the trajectory point x_k at t_k,
+// so the chain stays on the path
+const STEP_DT = 1 / 16;     // target time per step (N = ceil((t - s) / STEP_DT))
+const walkG = el('g', { class: 'walk' });
+const playBtn = document.getElementById('play');
+let showSteps = true;    // shown by default; the button toggles them
+function drawSteps() {
+  walkG.textContent = '';
+  if (!showSteps) return;
+  const s = parseFloat(sIn.value), t = parseFloat(tIn.value);
+  const ks = Math.round(s * NSTEP), kt = Math.round(t * NSTEP);
+  if (kt <= ks) return;
+  const N = Math.max(1, Math.ceil((t - s) / STEP_DT - 1e-9));
+  const kOf = i => Math.round(ks + (kt - ks) * i / N);
+  for (let i = 0; i < N; i++) {
+    const k0 = kOf(i), k1 = kOf(i + 1), t0 = k0 * dt, h = (k1 - k0) * dt, x0 = main[k0];
+    el('line', { x1: stx(t0), y1: sy(x0), x2: stx(t0 + h), y2: sy(x0 + h * vel(x0, t0)),
+                 class: 'step', 'marker-end': 'url(#ah-step)' }, walkG);
+  }
+}
+playBtn.addEventListener('click', () => {
+  showSteps = !showSteps;
+  playBtn.textContent = showSteps ? 'Hide steps' : 'Show steps';
+  playBtn.classList.toggle('on', showSteps);
+  drawSteps();
+});
+
 sIn.addEventListener('input', () => { if (parseFloat(sIn.value) > parseFloat(tIn.value)) tIn.value = sIn.value; update(); });
 tIn.addEventListener('input', () => { if (parseFloat(tIn.value) < parseFloat(sIn.value)) sIn.value = tIn.value; update(); });
+// drag the s / t dots along the time axis (same as moving the sliders)
+const drag = dragDots(svg, [{ dot: dS, input: sIn }, { dot: dT, input: tIn }], { toT: px => (px - ML) / (MR - ML), cursorEl: hit });
 update();
 </script>
 </body>

@@ -25,7 +25,6 @@
   .ann { fill: #444; font-size: 14px; font-style: italic; }
   .tv { fill: #e0601f; font-size: 13px; font-style: italic; }
   .st { fill: #ff7a3d; font-size: 13px; font-style: italic; text-anchor: middle; }
-  .jump { fill: none; stroke: #666; stroke-width: 1.6; stroke-dasharray: 6 4; }
   .cF { fill: #e3ecf8; stroke: #fff; stroke-width: 1; }
   .cV { fill: #ffd9c4; stroke: #fff; stroke-width: 1; }
   .sel { fill: #2e6ec8; stroke: #fff; stroke-width: 1; }
@@ -66,9 +65,6 @@
       <marker id="ah-gray" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
         <path d="M0,0 L6,3 L0,6 z" fill="#555"></path>
       </marker>
-      <marker id="ah-jump" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
-        <path d="M0,0 L6,3 L0,6 z" fill="#666"></path>
-      </marker>
       <marker id="ah-dark" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
         <path d="M0,0 L6,3 L0,6 z" fill="#1d4f99"></path>
       </marker>
@@ -84,6 +80,7 @@
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
 <script src="flow_problem.js"></script>
 <script src="hmarks.js"></script>
+<script src="labelplace.js"></script>
 <script>
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
 const NP_BG = 20;          // background trajectories
@@ -148,12 +145,6 @@ function curve(x0, y0, x1, y1, bend) {
   const ux = x1 - cx, uy = y1 - cy, ul = Math.hypot(ux, uy), stop = 0.62 * C;   // stop at the cell edge
   return { d: `M${x0},${y0} Q${cx},${cy} ${x1 - ux / ul * stop},${y1 - uy / ul * stop}`, cx, cy };
 }
-// jump drawn as an arc bulging upwards (path panel); arrow head stops short of the landing dot
-function jumpD(x1, y1, x2, y2, bulge) {
-  const cx = (x1 + x2) / 2, cy = Math.min(y1, y2) - bulge;
-  const ux = x2 - cx, uy = y2 - cy, ul = Math.hypot(ux, uy), stop = 7;
-  return `M${x1},${y1} Q${cx},${cy} ${x2 - ux / ul * stop},${y2 - uy / ul * stop}`;
-}
 
 // ================= path panel (static) =================
 {
@@ -180,7 +171,6 @@ for (const t of [0, 0.25, 0.5, 0.75, 1]) {
   el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
   el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
 }
-el('text', { x: 10, y: (MT + MB) / 2, class: 'lab' }).textContent = 'x';
 
 // ================= grid panel (static) =================
 for (let j = 0; j <= N; j++)
@@ -199,13 +189,13 @@ el('text', { x: GL + G / 2, y: VB + C + 28, class: 'glab' }).textContent = 's';
 el('text', { x: GL - 28, y: GB - G / 2 + 4, class: 'glab' }).textContent = 't';
 rich(el('text', { x: GL - 5, y: vby + 4, class: 'deplab', 'text-anchor': 'end' }), [['v', false], ['s', true]]);
 rich(el('text', { x: vrx, y: gy(N) - 5, class: 'deplab', 'text-anchor': 'middle' }), [['v', false], ['t', true]]);
-// key in the empty (t < s) triangle
+// key: one row above the grid
 {
-  const kx = GL + G * 0.50, ky = GB - G * 0.28;
+  const kx = GL, ky = gy(N) - 14;
   el('rect', { x: kx, y: ky - 9, width: 10, height: 10, fill: '#e3ecf8', stroke: '#c9d6ea' });
   el('text', { x: kx + 15, y: ky, class: 'key' }).textContent = 'flow map F';
-  el('rect', { x: kx, y: ky + 7, width: 10, height: 10, fill: '#ffd9c4', stroke: '#f0c2a8' });
-  el('text', { x: kx + 15, y: ky + 16, class: 'key' }).textContent = 'velocity v';
+  el('rect', { x: kx + 95, y: ky - 9, width: 10, height: 10, fill: '#ffd9c4', stroke: '#f0c2a8' });
+  el('text', { x: kx + 110, y: ky, class: 'key' }).textContent = 'velocity v';
 }
 
 // ================= dynamic elements =================
@@ -214,18 +204,16 @@ const gS = el('line', { class: 'guide' }), gT = el('line', { class: 'guide' });
 const arc = el('path', { class: 'arc' });
 const gR = el('line', { class: 'guide' });
 const hm = hmarks(svg, ML, ['x', 'F(x, s, t)', 'F(x, s, r)']);   // horizontal marks from the x axis
-const jDirect = el('path', { class: 'jump', 'marker-end': 'url(#ah-jump)' });
-const jHop1 = el('path', { class: 'jump', 'marker-end': 'url(#ah-jump)' });
-const jHop2 = el('path', { class: 'jump', 'marker-end': 'url(#ah-jump)' });
 const aS = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });   // v_s(x) at the start (Euler, and L_v of the semi-group)
 const aT = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });   // v_t(F) at the end (Lagrangian)
 const dS = el('circle', { r: 5, class: 'dot' }), dT = el('circle', { r: 5, class: 'dot' }), dR = el('circle', { r: 5, class: 'dot' });
 const lvS = el('text', { class: 'tv' }); rich(lvS, [['v', false], ['s', true], ['(x)', false]]);
 const lvT = el('text', { class: 'tv' }); rich(lvT, [['v', false], ['t', true], ['(F)', false]]);
+const TRAJ = pathPoints(main, 0, NSTEP, stx, sy, dt);   // obstacles for the velocity label placement
 const tickS = el('text', { y: MB + 31, class: 'st' }); tickS.textContent = 's';
 const tickT = el('text', { y: MB + 31, class: 'st' }); tickT.textContent = 't';
 const tickR = el('text', { y: MB + 31, class: 'st' }); tickR.textContent = 'r';
-const SGP = [gR, jDirect, jHop1, jHop2, dR, tickR];
+const SGP = [gR, dR, tickR];
 
 // grid panel
 // derivative stretch: a group (rect + double arrow + label), reused by every loss
@@ -267,6 +255,7 @@ let mode = 'lag';       // 'lag' | 'eul' | 'sg'
 function update() {
   const i = Math.round(s * N), j = Math.round(t * N);
   const L = mode === 'lag', E = mode === 'eul', SG = mode === 'sg';
+  const D = i === j;   // diagonal cell: in the semi-group mode only L_v (the velocity) applies there, elsewhere only L_SG
   // semi-group: middle time r = midpoint on the grid (PSD-M / shortcut models); adjacent cells fall back on the diagonal cells
   const kr = j - i >= 2 ? Math.floor((i + j) / 2) : null;
   const r = kr !== null ? kr / N : (s + t) / 2;
@@ -280,53 +269,55 @@ function update() {
   set(dS, { cx: xs, cy: ys }); set(dT, { cx: xt, cy: yt });
   const xsa = stx(s + DELTA), ysa = sy(main[ks] + DELTA * vs);
   const xta = stx(t + DELTA), yta = sy(main[kt] + DELTA * vt);
-  const showVS = E || SG, showVT = L;
+  const showVS = E || (SG && D), showVT = L;
   set(aS, { x1: xs, y1: ys, x2: xsa, y2: ysa, visibility: vis(showVS) });
   set(aT, { x1: xt, y1: yt, x2: xta, y2: yta, visibility: vis(showVT) });
   lvS.setAttribute('visibility', vis(showVS));
   lvT.setAttribute('visibility', vis(showVT));
-  const upS = ysa <= ys, upT = yta <= yt;
-  set(lvS, { x: xsa + 4, y: upS ? ysa - 8 : ysa + 16 });
-  const nearRight = t > 0.8;
-  set(lvT, { x: nearRight ? xta - 2 : xta + 4, 'text-anchor': nearRight ? 'end' : 'start', y: upT ? yta - 8 : yta + 16 });
-  if (showVS && Math.abs(xsa - xt) < 40) set(lvS, { y: Math.max(ysa, ys) + 16 });
   set(tickS, { x: xs }); set(tickT, { x: xt });
 
   SGP.forEach(e => e.setAttribute('visibility', vis(SG && j > i)));
   let markR = { show: false };
   if (SG && j > i) {
     const kR = Math.round(r * NSTEP), xr = stx(r), yr = sy(main[kR]);
-    jDirect.setAttribute('d', jumpD(xs, ys, xt, yt, 0.32 * (xt - xs)));
-    jHop1.setAttribute('d', jumpD(xs, ys, xr, yr, 0.3 * (xr - xs)));
-    jHop2.setAttribute('d', jumpD(xr, yr, xt, yt, 0.3 * (xt - xr)));
     set(gR, { x1: xr, x2: xr, y1: yr, y2: MB });
     set(dR, { cx: xr, cy: yr });
     set(tickR, { x: xr });
     markR = { x: xr, y: yr };
   }
+  // velocity labels at the arrow tips, on whichever side is clear of the trajectory, the arrows, dashes and guides
+  const obs = [...TRAJ, ...segPoints(ML, ys, xs, ys), ...segPoints(xs, ys, xs, MB)];
+  if (j > i) obs.push(...segPoints(ML, yt, xt, yt), ...segPoints(xt, yt, xt, MB));
+  if (markR.show !== false) obs.push(...segPoints(ML, markR.y, markR.x, markR.y), ...segPoints(markR.x, markR.y, markR.x, MB));
+  if (showVS) obs.push(...segPoints(xs, ys, xsa, ysa));
+  if (showVT) obs.push(...segPoints(xt, yt, xta, yta));
+  const B = { bounds: { x0: ML, y0: 0, x1: MR + 20, y1: MB } };
+  if (showVS) placeLabel(lvS, xsa, ysa, obs, B);
+  if (showVT) placeLabel(lvT, xta, yta, obs, B);
   // on the diagonal F(x, s, s) = x and t = s: drop the duplicate end mark and t tick
   hm.set([{ x: xs, y: ys }, { x: xt, y: yt, show: j > i }, markR]);
   tickT.setAttribute('visibility', vis(j > i));
 
   // ---- grid panel ----
   set(selCell, { x: gx(i), y: gy(j) });
-  stT.g.setAttribute('visibility', vis(L || SG));
+  stT.g.setAttribute('visibility', vis(L || (SG && D)));
   stS.g.setAttribute('visibility', vis(E));
-  selDiag.setAttribute('visibility', vis(SG));
+  selDiag.setAttribute('visibility', vis(SG && D));
+  [vDep, vDepLab].forEach(e => e.setAttribute('visibility', vis(L || E || (SG && D))));
   // on the diagonal the semi-group is trivial (F(x, s, s) = x): no hops to draw, only L_v remains
   [sgCell1, sgCell2, sgDep1, sgDep2].forEach(e => e.setAttribute('visibility', vis(SG && j > i)));
 
   if (L) {
     // (s, t) consumes v_t from the right strip (same row); derivative along t
     showStretchT(i, j);
-    const p = curve(vrx, vry(j), gcx(i), gcy(j), -0.9 * C);   // bends below the row
+    const p = curve(vrx, vry(j), gcx(i), gcy(j), 0);   // straight along the row
     vDep.setAttribute('d', p.d);
     set(vDepLab, { x: p.cx, y: p.cy + 14, 'text-anchor': 'middle' }); rich(vDepLab, [['v', false], ['t', true]]);
   }
   if (E) {
     // (s, t) consumes v_s from the bottom strip (same column); derivative along s
     showStretchS(i, j);
-    const p = curve(vbx(i), vby, gcx(i), gcy(j), -0.9 * C);   // bends to the right of the column
+    const p = curve(vbx(i), vby, gcx(i), gcy(j), 0);   // straight up the column
     vDep.setAttribute('d', p.d);
     set(vDepLab, { x: p.cx + 6, y: p.cy + 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);
   }
@@ -336,21 +327,24 @@ function update() {
       const [c1i, c1j, c2i, c2j] = kr !== null ? [i, kr, kr, j] : [i, i, j, j];
       set(sgCell1, { x: gx(c1i) + 1, y: gy(c1j) + 1 });
       set(sgCell2, { x: gx(c2i) + 1, y: gy(c2j) + 1 });
-      sgDep1.setAttribute('d', curve(gcx(c1i), gcy(c1j), gcx(i), gcy(j), 0.9 * C).d);    // from below, bends left of the column
-      sgDep2.setAttribute('d', curve(gcx(c2i), gcy(c2j), gcx(i), gcy(j), -0.9 * C).d);   // from the right, bends below the row
+      sgDep1.setAttribute('d', curve(gcx(c1i), gcy(c1j), gcx(i), gcy(j), 0).d);   // straight up the column, from (s, r)
+      sgDep2.setAttribute('d', curve(gcx(c2i), gcy(c2j), gcx(i), gcy(j), 0).d);   // straight along the row, from (r, t)
     }
-    // the diagonal cell (s, s) consumes v_s(x) from the bottom strip (column s); derivative along t, as in the Lagrangian
-    set(selDiag, { x: gx(i), y: gy(i) });
-    showStretchT(i, i);
-    const p = curve(vbx(i), vby, gcx(i), gcy(i), -0.4 * C);   // short hop up the column, bending slightly right
-    vDep.setAttribute('d', p.d);
-    set(vDepLab, { x: gx(i + 1) + 3, y: VB - 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);   // just above the strip
+    // only on the diagonal: the cell (s, s) consumes v_s(x) from the bottom strip (column s); derivative along t,
+    // as in the Lagrangian
+    if (D) {
+      set(selDiag, { x: gx(i), y: gy(i) });
+      showStretchT(i, i);
+      const p = curve(vbx(i), vby, gcx(i), gcy(i), 0);   // straight up the column
+      vDep.setAttribute('d', p.d);
+      set(vDepLab, { x: gx(i + 1) + 3, y: VB - 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);   // just above the strip
+    }
   }
 
   document.getElementById('lossL').style.display = L ? '' : 'none';
   document.getElementById('lossE').style.display = E ? '' : 'none';
   document.getElementById('lossG').style.display = SG && j > i ? '' : 'none';
-  document.getElementById('lossV').style.display = SG ? '' : 'none';
+  document.getElementById('lossV').style.display = SG && D ? '' : 'none';
 }
 
 // pick a cell by clicking / dragging on the grid
