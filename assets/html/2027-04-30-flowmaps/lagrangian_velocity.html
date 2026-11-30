@@ -11,22 +11,25 @@
   .ctrl input { flex: 1; }
   .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.5em; }
   .axis { stroke: #999; stroke-width: 1; }
-  .tick { fill: #888; font-size: 11px; }
-  .lab { fill: #777; font-size: 13px; text-anchor: middle; }
+  .tick { fill: #888; font-size: 12px; }
+  .lab { fill: #777; font-size: 15px; text-anchor: middle; }
   .field { stroke: #c4c4c4; stroke-width: 1; }
   .bg { fill: none; stroke: rgba(150, 150, 150, 0.35); stroke-width: 1; }
   .main { fill: none; stroke: rgba(46, 110, 200, 0.55); stroke-width: 1.5; }
   .arc { fill: none; stroke: #2e6ec8; stroke-width: 3; }
   .vel { stroke: #ff7a3d; stroke-width: 2.4; }
-  .tv { fill: #e0601f; font-size: 13px; font-style: italic; }
+  .tv { fill: #e0601f; font-size: 15px; font-style: italic; }
   .guide { stroke: #222; stroke-width: 2; stroke-dasharray: 6 4; }   /* vertical marks down to the t axis */
   .dot { fill: #ff7a3d; stroke: #fff; stroke-width: 1.2; }
-  .ann { fill: #444; font-size: 14px; font-style: italic; }
-  .st { fill: #ff7a3d; font-size: 13px; font-style: italic; text-anchor: middle; }
+  .ann { fill: #444; font-size: 15px; font-style: italic; }
+  .st { fill: #ff7a3d; font-size: 15px; font-style: italic; text-anchor: middle; }
+  /* centred over the plot area (ML = 100, MR = 560 of the 600-wide viewBox), not the whole widget */
+  .title { text-align: center; font-size: 15px; font-weight: 600; color: #444; padding: 4px 6.667% 2px 16.667%; }
 </style>
 </head>
 <body>
 <div id="wrap">
+  <div class="title">Lagrangian Property</div>
   <svg id="plot" viewBox="0 0 600 300">
     <defs>
       <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
@@ -38,16 +41,17 @@
     </defs>
   </svg>
   <div class="ctrl"><span id="tlabel">t = 0.50</span>
-    <input id="t" type="range" min="0.2" max="1" step="0.0025" value="0.5"></div>
+    <input id="t" type="range" min="0.35" max="1" step="0.0025" value="0.5"></div>
 </div>
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
 <script src="flow_problem.js"></script>
 <script src="hmarks.js"></script>
+<script src="labelplace.js"></script>
 <script>
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
 const NP_BG = 24;          // background trajectories
 const S = 0.2;             // fixed start time s (keep in sync with the slider min)
-const DELTA = 0.1;         // time step delta used to draw the velocity arrow: F + delta * v_t(F)
+const DELTA = 0.1;         // time step delta used to draw the velocity arrow backwards: F - delta * v_t(F) ~ F(x, s, t - delta)
 
 // direction field
 const SHOW_FIELD = true;
@@ -111,24 +115,25 @@ el('text', { x: xs, y: MB + 31, class: 'st' }).textContent = 's';
 
 // ---- dynamic elements ----
 const gT = el('line', { class: 'guide' });
-const gA = el('line', { class: 'guide' });   // t + delta, below the arrow tip
-const hm = hmarks(svg, ML, ['x', 'F(x, s, t)', 'F + Δt·vₜ(F)']);   // horizontal marks from the x axis
+const gA = el('line', { class: 'guide' });   // t - delta, below the arrow tip
+const hm = hmarks(svg, ML, ['x', 'F(x, s, t)', 'F − Δt·vₜ(F)'], 17, 15);   // horizontal marks from the x axis
 const arc = el('path', { class: 'arc' });
 const arrow = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });
 const dS = el('circle', { cx: xs, cy: ys, r: 5, class: 'dot' });
 const dT = el('circle', { r: 5, class: 'dot' });
-const lV = el('text', { class: 'tv' }); lV.textContent = 'vₜ(F(x, s, t))';
+const lV = el('text', { class: 'tv' }); lV.textContent = '−vₜ(F(x, s, t))';
+const TRAJ = pathPoints(main, 0, NSTEP, stx, sy, dt);   // obstacles for the label placement
 const tickT = el('text', { y: MB + 31, class: 'st' }); tickT.textContent = 't';
-const tickA = el('text', { y: MB + 31, class: 'st' }); tickA.textContent = 't + Δt';
+const tickA = el('text', { y: MB + 31, class: 'st' }); tickA.textContent = 't − Δt';
 
 const tIn = document.getElementById('t'), tLab = document.getElementById('tlabel');
 
 function update() {
-  const t = Math.max(S, parseFloat(tIn.value));
+  const t = Math.max(S + DELTA + 0.05, parseFloat(tIn.value));   // keep t - delta a bit after s
   const kt = Math.round(t * NSTEP);
   const f = main[kt], v = vel(f, t);
   const xt = stx(t), yt = sy(f);
-  const xa = stx(t + DELTA), ya = sy(f + DELTA * v);
+  const xa = stx(t - DELTA), ya = sy(f - DELTA * v);
 
   gT.setAttribute('x1', xt); gT.setAttribute('x2', xt); gT.setAttribute('y1', yt); gT.setAttribute('y2', MB);
   gA.setAttribute('x1', xa); gA.setAttribute('x2', xa); gA.setAttribute('y1', ya); gA.setAttribute('y2', MB);
@@ -136,14 +141,14 @@ function update() {
   arrow.setAttribute('x1', xt); arrow.setAttribute('y1', yt); arrow.setAttribute('x2', xa); arrow.setAttribute('y2', ya);
   dT.setAttribute('cx', xt); dT.setAttribute('cy', yt);
 
-  // velocity label at the arrow tip
-  const nearRight = t > 0.78;
-  const up = ya <= yt;   // arrow points up on screen
   hm.set([{ x: xs, y: ys }, { x: xt, y: yt }, { x: xa, y: ya }]);
-  lV.setAttribute('x', nearRight ? xa - 4 : xa + 6); lV.setAttribute('text-anchor', nearRight ? 'end' : 'start');
-  lV.setAttribute('y', up ? ya - 8 : ya + 16);
+  // velocity label at the arrow tip, on whichever side is clear of the trajectory, dashes and guides
+  placeLabel(lV, xa, ya, [...TRAJ, ...segPoints(xt, yt, xa, ya), ...segPoints(ML, ys, xs, ys), ...segPoints(ML, yt, xt, yt),
+    ...segPoints(ML, ya, xa, ya), ...segPoints(xt, yt, xt, MB), ...segPoints(xa, ya, xa, MB)], { bounds: { x0: ML, y0: 0, x1: 600, y1: MB } });
 
-  tickT.setAttribute('x', xt); tickA.setAttribute('x', xa);
+  tickT.setAttribute('x', xt);
+  // t - delta label: hidden when it would sit on top of the s label
+  tickA.setAttribute('x', xa); tickA.setAttribute('visibility', Math.abs(xa - xs) < 36 ? 'hidden' : 'visible');
   tLab.textContent = 't = ' + t.toFixed(2);
 }
 tIn.addEventListener('input', update);

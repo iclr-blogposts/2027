@@ -244,24 +244,24 @@ const vDep = el('path', { class: 'dep', 'marker-end': 'url(#ah-orange)' });   //
 const vDepLab = el('text', { class: 'deplab' });
 const hit = el('rect', { id: 'hit', x: GL, y: GB - G, width: G, height: G });
 
-// two-sided stretch along t around cell (i, j), clipped to the grid (t >= s, t <= 1)
+// one-sided stretch along t: from cell (i, j) upwards to (i, j + 1), clipped to the grid (t <= 1)
 function showStretchT(i, j) {
-  const lo = Math.max(j - 1, i), hi = Math.min(j + 1, N);
-  set(stT.rect, { x: gx(i) - 2, y: gy(hi) - 2, width: C + 4, height: (hi - lo + 1) * C + 4 });
-  set(stT.arr, { x1: gcx(i), y1: lo < j ? gcy(lo) + 0.1 * C : gcy(j), x2: gcx(i), y2: hi > j ? gcy(hi) - 0.1 * C : gcy(j),
-                 'marker-start': lo < j ? 'url(#ah-dark)' : 'none', 'marker-end': hi > j ? 'url(#ah-dark)' : 'none' });
+  const hi = Math.min(j + 1, N);
+  set(stT.rect, { x: gx(i) - 2, y: gy(hi) - 2, width: C + 4, height: (hi - j + 1) * C + 4 });
+  set(stT.arr, { x1: gcx(i), y1: gcy(j), x2: gcx(i), y2: hi > j ? gcy(hi) - 0.1 * C : gcy(j),
+                 'marker-start': 'none', 'marker-end': hi > j ? 'url(#ah-dark)' : 'none' });
   set(stT.lab, { x: gx(i) - 5, y: gcy(hi) + 5, 'text-anchor': 'end' });
 }
-// two-sided stretch along s around cell (i, j), clipped to the grid (s >= 0, s <= t)
+// one-sided stretch along s: from cell (i, j) leftwards to (i - 1, j), clipped to the grid (s >= 0)
 function showStretchS(i, j) {
-  const lo = Math.max(i - 1, 0), hi = Math.min(i + 1, j);
-  set(stS.rect, { x: gx(lo) - 2, y: gy(j) - 2, width: (hi - lo + 1) * C + 4, height: C + 4 });
-  set(stS.arr, { x1: lo < i ? gcx(lo) - 0.1 * C : gcx(i), y1: gcy(j), x2: hi > i ? gcx(hi) + 0.1 * C : gcx(i), y2: gcy(j),
-                 'marker-start': lo < i ? 'url(#ah-dark)' : 'none', 'marker-end': hi > i ? 'url(#ah-dark)' : 'none' });
-  set(stS.lab, { x: gcx(hi) + 2, y: gy(j) - 7, 'text-anchor': 'start' });
+  const lo = Math.max(i - 1, 0);
+  set(stS.rect, { x: gx(lo) - 2, y: gy(j) - 2, width: (i - lo + 1) * C + 4, height: C + 4 });
+  set(stS.arr, { x1: gcx(i), y1: gcy(j), x2: lo < i ? gcx(lo) - 0.1 * C : gcx(i), y2: gcy(j),
+                 'marker-start': 'none', 'marker-end': lo < i ? 'url(#ah-dark)' : 'none' });
+  set(stS.lab, { x: gcx(i) + 2, y: gy(j) - 7, 'text-anchor': 'start' });
 }
 
-let s = 0.2, t = 0.7;   // selected cell, set by clicking / dragging on the grid (multiples of 1/N, s < t)
+let s = 0.2, t = 0.7;   // selected cell, set by clicking / dragging on the grid (multiples of 1/N, s <= t)
 let mode = 'lag';       // 'lag' | 'eul' | 'sg'
 
 function update() {
@@ -292,9 +292,9 @@ function update() {
   if (showVS && Math.abs(xsa - xt) < 40) set(lvS, { y: Math.max(ysa, ys) + 16 });
   set(tickS, { x: xs }); set(tickT, { x: xt });
 
-  SGP.forEach(e => e.setAttribute('visibility', vis(SG)));
+  SGP.forEach(e => e.setAttribute('visibility', vis(SG && j > i)));
   let markR = { show: false };
-  if (SG) {
+  if (SG && j > i) {
     const kR = Math.round(r * NSTEP), xr = stx(r), yr = sy(main[kR]);
     jDirect.setAttribute('d', jumpD(xs, ys, xt, yt, 0.32 * (xt - xs)));
     jHop1.setAttribute('d', jumpD(xs, ys, xr, yr, 0.3 * (xr - xs)));
@@ -304,13 +304,17 @@ function update() {
     set(tickR, { x: xr });
     markR = { x: xr, y: yr };
   }
-  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }, markR]);
+  // on the diagonal F(x, s, s) = x and t = s: drop the duplicate end mark and t tick
+  hm.set([{ x: xs, y: ys }, { x: xt, y: yt, show: j > i }, markR]);
+  tickT.setAttribute('visibility', vis(j > i));
 
   // ---- grid panel ----
   set(selCell, { x: gx(i), y: gy(j) });
   stT.g.setAttribute('visibility', vis(L || SG));
   stS.g.setAttribute('visibility', vis(E));
-  [selDiag, sgCell1, sgCell2, sgDep1, sgDep2].forEach(e => e.setAttribute('visibility', vis(SG)));
+  selDiag.setAttribute('visibility', vis(SG));
+  // on the diagonal the semi-group is trivial (F(x, s, s) = x): no hops to draw, only L_v remains
+  [sgCell1, sgCell2, sgDep1, sgDep2].forEach(e => e.setAttribute('visibility', vis(SG && j > i)));
 
   if (L) {
     // (s, t) consumes v_t from the right strip (same row); derivative along t
@@ -327,12 +331,14 @@ function update() {
     set(vDepLab, { x: p.cx + 6, y: p.cy + 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);
   }
   if (SG) {
-    // (s, t) consumes its two hops (s, r) and (r, t)
-    const [c1i, c1j, c2i, c2j] = kr !== null ? [i, kr, kr, j] : [i, i, j, j];
-    set(sgCell1, { x: gx(c1i) + 1, y: gy(c1j) + 1 });
-    set(sgCell2, { x: gx(c2i) + 1, y: gy(c2j) + 1 });
-    sgDep1.setAttribute('d', curve(gcx(c1i), gcy(c1j), gcx(i), gcy(j), 0.9 * C).d);    // from below, bends left of the column
-    sgDep2.setAttribute('d', curve(gcx(c2i), gcy(c2j), gcx(i), gcy(j), -0.9 * C).d);   // from the right, bends below the row
+    // (s, t) consumes its two hops (s, r) and (r, t); none on the diagonal
+    if (j > i) {
+      const [c1i, c1j, c2i, c2j] = kr !== null ? [i, kr, kr, j] : [i, i, j, j];
+      set(sgCell1, { x: gx(c1i) + 1, y: gy(c1j) + 1 });
+      set(sgCell2, { x: gx(c2i) + 1, y: gy(c2j) + 1 });
+      sgDep1.setAttribute('d', curve(gcx(c1i), gcy(c1j), gcx(i), gcy(j), 0.9 * C).d);    // from below, bends left of the column
+      sgDep2.setAttribute('d', curve(gcx(c2i), gcy(c2j), gcx(i), gcy(j), -0.9 * C).d);   // from the right, bends below the row
+    }
     // the diagonal cell (s, s) consumes v_s(x) from the bottom strip (column s); derivative along t, as in the Lagrangian
     set(selDiag, { x: gx(i), y: gy(i) });
     showStretchT(i, i);
@@ -343,7 +349,7 @@ function update() {
 
   document.getElementById('lossL').style.display = L ? '' : 'none';
   document.getElementById('lossE').style.display = E ? '' : 'none';
-  document.getElementById('lossG').style.display = SG ? '' : 'none';
+  document.getElementById('lossG').style.display = SG && j > i ? '' : 'none';
   document.getElementById('lossV').style.display = SG ? '' : 'none';
 }
 
@@ -352,7 +358,7 @@ function pick(ev) {
   const b = svg.getBoundingClientRect(), k = 700 / b.width;
   const px = (ev.clientX - b.left) * k, py = (ev.clientY - b.top) * k;
   const i = Math.floor((px - GL) / C), j = Math.floor((GB - py) / C);
-  if (i < 0 || j > N || j <= i) return;
+  if (i < 0 || j > N || j < i) return;   // the diagonal s = t is selectable
   s = i / N; t = j / N;
   update();
 }

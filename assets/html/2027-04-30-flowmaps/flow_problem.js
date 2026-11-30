@@ -20,11 +20,11 @@ const TARGET = [
 const WAVE = OPTS.wave ?? 0.35;  // amplitude of the wave in beta_t (0 = linear interpolant)
 // interp: 'linear' (default, with optional WAVE) or 'trig' (alpha_t = cos(pi t / 2), beta_t = sin(pi t / 2))
 const INTERP = OPTS.interp ?? 'linear';
-const H = Math.PI / 2;
-const ALPHA = INTERP === 'trig' ? t => Math.cos(H * t) : t => 1 - t;
-const DALPHA = INTERP === 'trig' ? t => -H * Math.sin(H * t) : t => -1;
-const BETA = INTERP === 'trig' ? t => Math.sin(H * t) : t => t + WAVE * Math.sin(2 * Math.PI * t);
-const DBETA = INTERP === 'trig' ? t => H * Math.cos(H * t) : t => 1 + 2 * Math.PI * WAVE * Math.cos(2 * Math.PI * t);
+const HALF_PI = Math.PI / 2;
+const ALPHA = INTERP === 'trig' ? t => Math.cos(HALF_PI * t) : t => 1 - t;
+const DALPHA = INTERP === 'trig' ? t => -HALF_PI * Math.sin(HALF_PI * t) : t => -1;
+const BETA = INTERP === 'trig' ? t => Math.sin(HALF_PI * t) : t => t + WAVE * Math.sin(2 * Math.PI * t);
+const DBETA = INTERP === 'trig' ? t => HALF_PI * Math.cos(HALF_PI * t) : t => 1 + 2 * Math.PI * WAVE * Math.cos(2 * Math.PI * t);
 
 // ---- shared display / solver settings ----
 const XMIN = -4.5, XMAX = 4.5;  // x range shown in every plot

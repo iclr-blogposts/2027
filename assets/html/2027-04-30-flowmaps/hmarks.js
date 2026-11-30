@@ -5,7 +5,8 @@
 //   hm.set([{ x: px, y: py }, { x: qx, y: qy, show: false }]);   // one entry per label, same order
 //
 // Labels are right-aligned just left of the axis; when two get closer than `gap` px they are pushed apart.
-function hmarks(svg, axisX, labels, gap = 14) {
+// `fontSize` (px) defaults to 13; pass a larger gap with a larger font.
+function hmarks(svg, axisX, labels, gap = 14, fontSize = 13) {
   const NS = 'http://www.w3.org/2000/svg';
   const mk = (tag, attrs) => {
     const e = document.createElementNS(NS, tag);
@@ -15,7 +16,7 @@ function hmarks(svg, axisX, labels, gap = 14) {
   };
   const items = labels.map(lab => {
     const line = mk('line', { stroke: '#ff7a3d', 'stroke-width': 2, 'stroke-dasharray': '6 4' });
-    const text = mk('text', { fill: '#ff7a3d', 'font-size': 13, 'font-style': 'italic', 'text-anchor': 'end' });
+    const text = mk('text', { fill: '#ff7a3d', 'font-size': fontSize, 'font-style': 'italic', 'text-anchor': 'end' });
     text.textContent = lab;
     return { line, text };
   });
@@ -29,7 +30,7 @@ function hmarks(svg, axisX, labels, gap = 14) {
       if (!on) return;
       it.line.setAttribute('x1', axisX); it.line.setAttribute('x2', p.x);
       it.line.setAttribute('y1', p.y); it.line.setAttribute('y2', p.y);
-      shown.push({ it, y: p.y + 4 });
+      shown.push({ it, y: p.y + fontSize * 0.3 });
     });
     shown.sort((a, b) => a.y - b.y);
     for (let i = 1; i < shown.length; i++) shown[i].y = Math.max(shown[i].y, shown[i - 1].y + gap);
