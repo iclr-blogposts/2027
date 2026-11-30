@@ -1,7 +1,7 @@
 ---
 layout: distill
-title: 'Do AI-Generated Reviews Miss Obvious Red Flags?'
-description: 'An introduction to AI as a reviewer. We conduct experiments with the latest models on 200 ICLR 2027 submissions, and compare the results to human reviews and AI-detection scores. We include a breakdown of features preferred by AI against those preferred by humans, and conclude with an experiment on a well-written but obviously absurd paper.'
+title: 'Do AI-generated reviews miss obvious red flags?'
+description: 'An introduction to AI as a reviewer. We conduct review experiments using the latest models on 200 ICLR 2027 submissions, and compare the results to human reviews and AI-detection scores. We include a breakdown of paper features preferred by AI against those preferred by humans, and conclude with review experiments using a well-written but absurd paper.'
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -27,7 +27,7 @@ toc:
 
 Everyone in our field has now felt the impact of AI on the submission and peer review process. If you’re a reviewer, you may see AI-generated papers, and if you’re an author, you may see AI-generated reviews.
 
-How to properly manage this is an important question. But that is one question this blog won’t answer, at least not directly. Rather, this blog is intended to be a fun exploration of some of the properties of AI reviewers. Specifically, we ask: under normal conditions, are AI reviewers actually assessing the quality of a given paper? If not, what are they assessing? What features are they really looking at? Are they susceptible to missing the big picture? Like, for example, accepting a well-written paper that suggests the benefits of pouring tap water on a laptop?
+How to properly manage this is an important question. But that is one question this blog won’t answer, at least not directly. Rather, this blog is intended to be a fun exploration of some of the properties of AI reviewers. Specifically, we ask: under normal conditions, are AI reviewers actually assessing the quality of a given paper? If not, what are they assessing? What features are they really looking at? Are they susceptible to missing the big picture? Like, for example, accepting a well-written paper that argues for the benefits of pouring tap water on a laptop?
 
 <h2 id="1-ai-reviewers-a-primer">1. AI reviewers, a primer</h2>
 
