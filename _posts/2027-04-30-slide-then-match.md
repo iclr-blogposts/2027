@@ -52,6 +52,15 @@ toc:
   - name: "What the derivations tell you"
   - name: "Conclusion"
   - name: "AI usage disclosure"
+
+_styles: >
+  d-article mjx-container[jax=CHTML] { font-size: 105% !important; }
+  d-article mjx-container[jax=CHTML][display=true] { overflow-y: hidden; padding: 0.5em 0; }
+  d-article .table-scroll { overflow-x: auto; margin-bottom: 1.5rem; }
+  d-article .table-scroll table { width: 100%; margin-bottom: 0; }
+  d-article .interactive-figure { border-top: 1px solid var(--global-divider-color); border-bottom: 1px solid var(--global-divider-color); padding-top: 1rem; margin-top: 1.5rem; margin-bottom: 2rem; }
+  d-article .interactive-figure iframe { display: block; }
+  d-article .interactive-figure .caption { color: var(--global-text-color-light); margin-bottom: 1rem; }
 ---
 
 ## Why we still teach backpropagation the hard way
@@ -93,13 +102,16 @@ Building on these tools, we present the **Slide-and-Match** procedure, which con
 
 We present the whole method in an interactive figure below. If every move already looks obvious, skip ahead to the [boss battles](#boss-battles), where we take on the harder layers. If not, the next few sections build each move one at a time, and we will come back to this figure once you have them.
 
-<div class="l-page">
+<div class="l-page interactive-figure">
   <iframe src="{{ 'assets/html/2027-04-30-slide-then-match/gradient-explorer.html' | relative_url }}" frameborder="0" scrolling="no" height="560px" width="100%"></iframe>
+  <div class="caption">Interactive. Pick a module and a target, then step through write out, slide, and match.</div>
 </div>
 
 ### What you need to follow along
 
 This is the complete set of mathematics the post requires, with nothing beyond first-year maths.
+
+<div class="table-scroll" markdown="1">
 
 | What you need | Usually taught in |
 | --- | --- |
@@ -108,6 +120,8 @@ This is the complete set of mathematics the post requires, with nothing beyond f
 | Properties of the inner product: **(i)** linear in each slot, **(ii)** symmetric, and **(iii)** $$\langle M, X\rangle = \langle N, X\rangle$$ for every $$X$$ forces $$M = N$$ | Linear algebra I |
 | The trace and its cyclic property $$\mathrm{tr}\{ABC\} = \mathrm{tr}\{CAB\}$$ | Linear algebra I |
 | The tangent line of a one-variable function, $$f(x + dx) \approx f(x) + f'(x)\,dx$$ | Calculus I |
+
+</div>
 
 ## Nudges, drifts, and sensitivities
 
@@ -139,11 +153,15 @@ so $$d_X Y = A\,dX$$. A linear map's drift is simply the map itself, applied to 
 
 In deep learning, the objective of training is to minimize a single number, the loss $$\mathcal L$$. Every quantity in a network eventually feeds into it. Therefore, what we want to know is how a nudge in some quantity $$Z$$ drifts a scalar. In the linear case, there is only one way that can look, whatever shape $$Z$$ has:
 
+<div class="table-scroll" markdown="1">
+
 | Shape of $$Z$$ | How the loss drifts | As an inner product |
 | --- | --- | --- |
 | scalar $$z$$ | $$d_z \mathcal L = \delta_z\, dz$$ | $$\langle \delta_z, dz\rangle$$ |
 | vector $$\mathbf z$$ | $$d_{\mathbf z} \mathcal L = \delta_{\mathbf z}^\top d\mathbf z$$ | $$\langle \delta_{\mathbf z}, d\mathbf z\rangle$$ |
 | matrix $$Z$$ | $$d_Z \mathcal L = \operatorname{sum}(\delta_Z \odot dZ)$$ | $$\langle \delta_Z, dZ\rangle$$ |
+
+</div>
 
 In every row the loss's response to a nudge is pinned down by a single object, $$\delta_Z$$, with the same shape as $$Z$$. We call it the **sensitivity** of the loss to $$Z$$. We will sometimes call it *blame*, since each entry tells us how much that entry of $$Z$$ is responsible for moving the loss.
 
@@ -167,10 +185,14 @@ Chain the two kinds of operations together and the loss's drift is linear in any
 
 We define two rules for deriving the linearized nudge-drift relation for neural network functions:
 
+<div class="table-scroll" markdown="1">
+
 | Rule | Statement | Why it holds |
 | --- | --- | --- |
 | Linear $$F$$ | $$Y = F(X) \;\Rightarrow\; dY = F(dX)$$ | $$F(X + dX) - F(X) = F(dX)$$ exactly |
 | Elementwise-Nonlinear $$F$$ (applies $$f$$ to every entry) | $$Y = F(X) \;\Rightarrow\; dY = F'(X)\odot dX$$ | The tangent line, entry by entry |
+
+</div>
 
 ### Which way to turn the dials
 
@@ -184,8 +206,9 @@ $$
 
 for some small step size $$\eta$$. That is gradient descent, derived with nothing but the dot product.
 
-<div class="l-page">
+<div class="l-page interactive-figure">
   <iframe src="{{ 'assets/html/2027-04-30-slide-then-match/steepest-descent.html' | relative_url }}" frameborder="0" scrolling="no" height="470px" width="100%"></iframe>
+  <div class="caption">Interactive. Drag the nudge around the sensitivity. The loss drops fastest when the nudge points straight against it.</div>
 </div>
 
 Gradient descent is usually pictured as a ball rolling down a hilly landscape <d-cite key="johnson2017derivatives"></d-cite>. The problem is that nobody can see that landscape when the weights have more than 3 numbers, so the intuition has nothing to hold on to. We enable a dimension-agnostic intuition of “Knobs and Dials” <d-cite key="sanderson2017gradient"></d-cite> straight from the geometry of the dot product. A wall of a hundred million dials is no harder to picture than a wall of three.
@@ -306,11 +329,15 @@ A property of the trace makes this useful. The cyclic property, $$\mathrm{tr}\{A
 
 We define three rules for sliding a factor from one slot of the inner product to the other:
 
+<div class="table-scroll" markdown="1">
+
 | Rule | Statement | Why it holds |
 | --- | --- | --- |
-| Sandwich | $$\langle A, BXC\rangle = \langle B^\top A C^\top, X\rangle$$ | $$\langle A, BXC\rangle =$$ <br> $$\mathrm{tr}\{A^\top BXC\} = \mathrm{tr}\{CA^\top BX\} = \mathrm{tr}\{(B^\top A C^\top)^\top X\} = \langle B^\top A C^\top, X\rangle$$ by the cyclic property |
+| Sandwich | $$\langle A, BXC\rangle = \langle B^\top A C^\top, X\rangle$$ | $$\langle A, BXC\rangle = \mathrm{tr}\{A^\top BXC\}$$ <br> $$= \mathrm{tr}\{CA^\top BX\} = \mathrm{tr}\{(B^\top A C^\top)^\top X\}$$ <br> $$= \langle B^\top A C^\top, X\rangle$$ by the cyclic property |
 | Hadamard | $$\langle A, B\odot X\rangle = \langle B\odot A, X\rangle$$ | Entrywise, $$\sum a\,(b\,x) = \sum (b\,a)\,x$$ |
 | Permutation | $$\langle A, \pi(X)\rangle = \langle \pi^{-1}(A), X\rangle$$ for any fixed rearrangement $$\pi$$ of entries, such as $$\langle A, X^\top\rangle = \langle A^\top, X\rangle$$ | Entrywise, rearranging both arrays the same way pairs up the same entries |
+
+</div>
 
 Sandwich and Permutation cover the linear operations in a neural network (matrix products, rearrangements, selections), and Hadamard covers the elementwise ones. Every layer we checked needed nothing beyond these three. Below are notes on the cases you will meet most often.
 
@@ -578,8 +605,10 @@ We never build them, as the backward pass turns out to be a relay of the same sl
 **Setup (one head, rows are tokens).** For a single attention head, the forward pass computes:
 
 $$
-Q = XW_Q, \qquad K = XW_K, \qquad V = XW_V, \qquad
-S = \tau QK^\top, \qquad P = \text{softmax}(S), \qquad O = PV,
+\begin{aligned}
+Q &= XW_Q, & K &= XW_K, & V &= XW_V, \\
+S &= \tau QK^\top, & P &= \text{softmax}(S), & O &= PV,
+\end{aligned}
 $$
 
 with $$\tau = 1/\sqrt{d_k}$$ and softmax applied row-wise to $$S$$.
@@ -795,7 +824,8 @@ $$
 \quad\Rightarrow\quad \underbrace{\delta_{\hat U} = \varphi(\hat G) \odot \delta_M}_{\text{Match}}, \\[6pt]
 &\underbrace{d_{\hat G}\mathcal L = \big\langle \delta_M,\; \varphi'(\hat G) \odot (\hat U + 1) \odot d\hat G \big\rangle}_{\text{Write-Out}}
 = \underbrace{\big\langle \varphi'(\hat G) \odot (\hat U + 1) \odot \delta_M,\; d\hat G \big\rangle}_{\text{Slide (Hadamard rule)}}
-\quad\Rightarrow\quad \underbrace{\delta_{\hat G} = \varphi'(\hat G) \odot (\hat U + 1) \odot \delta_M}_{\text{Match}}.
+\\[6pt]
+&\qquad\Rightarrow\quad \underbrace{\delta_{\hat G} = \varphi'(\hat G) \odot (\hat U + 1) \odot \delta_M}_{\text{Match}}.
 \end{aligned}
 $$
 
@@ -864,8 +894,9 @@ When scaling up a row's attention would raise the loss ($$m_i > 0$$), gradient d
 
 The examples and the three boss battles cover only part of the open-weight models people actually train. We provide a layer by layer check against the Hugging Face implementations of gpt-oss <d-cite key="agarwal2025gpt"></d-cite>, Llama 3 <d-cite key="grattafiori2024llama"></d-cite>, Gemma 3 <d-cite key="team2025gemma"></d-cite>, DeepSeek-V3 and V3.2 <d-cite key="liu2024deepseek,liu2025deepseek"></d-cite>, Kimi K2 <d-cite key="team2025kimik2"></d-cite>, and Kimi Linear <d-cite key="team2025kimilinear"></d-cite>.
 
-<div class="l-page">
+<div class="l-page interactive-figure">
   <iframe src="{{ 'assets/html/2027-04-30-slide-then-match/llm-rule-coverage.html' | relative_url }}" frameborder="0" scrolling="no" height="640px" width="100%"></iframe>
+  <div class="caption">Interactive. Seven open-weight LLMs, module by module. Point at a module to see which rule carries its sensitivity backward.</div>
 </div>
 
 ## From the page to backward()
@@ -874,8 +905,9 @@ The sensitivities we derived are also, almost line for line, what you would writ
 
 We numerically verify every gradient derived in this post against both finite differences and autodiff. The code and results are shown below.
 
-<div class="l-page">
+<div class="l-page interactive-figure">
   <iframe src="{{ 'assets/html/2027-04-30-slide-then-match/numerical-checks.html' | relative_url }}" frameborder="0" scrolling="no" height="640px" width="100%"></iframe>
+  <div class="caption">Interactive. Every hand-derived backward pass in PyTorch and JAX, checked against finite differences and autodiff.</div>
 </div>
 
 ## What the derivations tell you
