@@ -124,9 +124,17 @@ _styles: >
     max-width: 100%;
     white-space: nowrap;
   }
+  d-article figure.l-body,
   d-article figure.fold-fig {
-    margin: 1rem 0 1.2rem;
+    grid-column: text;
+    margin: 1.4rem 0 1.6rem;
     max-width: 100%;
+  }
+  d-article figure.l-body img,
+  d-article figure.fold-fig img {
+    display: block;
+    width: 100%;
+    height: auto;
   }
   @media (max-width: 720px) {
     .example-grid { grid-template-columns: 1fr; }
@@ -152,7 +160,7 @@ Much of the effort involved in scientific writing goes into bridging this inform
 
 When LLMs draft scientific papers, they face an additional challenge: an asymmetry between the cognitive capacities of the model and its human readers. An LLM can generate prose with extensive technical specifications, code, and experimental logs in its context. A human reader, in contrast, has limited working memory and must gradually build an understanding of the method as they read. An explanation generated with access to all this information may therefore be difficult to follow for a reader encountering the method for the first time.
 
-<figure class="l-page">
+<figure class="l-body">
   <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig0_writer_reader_asymmetry.png' | relative_url }}" alt="Information and cognitive asymmetries in scientific writing. A writer has access to information that the reader has yet to acquire. Effective communication requires bridging this gap while accounting for the reader&#x27;s cognitive limitations." style="width:100%; border-radius:6px;" />
   <figcaption>Information and cognitive asymmetries in scientific writing. A writer has access to information that the reader has yet to acquire. Effective communication requires bridging this gap while accounting for the reader's cognitive limitations.</figcaption>
 </figure>
@@ -350,7 +358,7 @@ Having introduced three recurring writing patterns and their quantitative measur
 
 We examine two collections of AI-generated scientific papers, Agents4Science <d-cite key="agents4science2025"></d-cite> and FARS <d-cite key="tang2026fars"></d-cite>, using manuscripts collected in SciSlopBench <d-cite key="oh2026scislop"></d-cite>. We compare them with two human comparison collections: ICLR papers from before widespread LLM adoption and ML papers labeled as human-written by the benchmark and matched to the research topics in FARS. We compute the three writing indices introduced above for each paper.
 
-<figure class="l-page">
+<figure class="l-body">
   <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig1_cohort_indices.png' | relative_url }}" alt="Figure 1: Writing patterns in human-written and AI-generated papers. Mean index scores (weighted standardized features; Appendix C) for the three writing patterns across four paper collections. Error bars indicate 95% bootstrap confidence intervals." style="width:100%; border-radius:6px;" />
   <figcaption><strong>Figure 1: Writing patterns in human-written and AI-generated papers.</strong> Mean index scores (weighted standardized features; Appendix C) for the three writing patterns across four paper collections. Error bars indicate 95% bootstrap confidence intervals.</figcaption>
 </figure>
@@ -399,7 +407,7 @@ Comparing complete papers makes it difficult to separate the effects of LLM draf
 
 We selected 20 Method sections from pre-2023 ICLR papers, extracted structured technical notes from each section, and asked three LLMs (Gemini 2.5 Flash, Gemini 3.1 Pro, and GPT-5-mini) to write new versions at approximately the original length. The drafts describe the same underlying methods, although extracting technical notes also removes some of the explanatory context provided by the original authors.
 
-<figure class="l-page">
+<figure class="l-body">
   <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig2_controlled_method_rewrites.png' | relative_url }}" alt="Figure 2: Changes in technical writing under LLM drafting. Comparison of human-written Method sections and LLM drafts generated from their technical notes. Small dots represent individual source papers, with LLM results averaged across three models. Large dots indicate means with 95% bootstrap confidence intervals." style="width:100%; border-radius:6px;" />
   <figcaption><strong>Figure 2: Changes in technical writing under LLM drafting.</strong> Comparison of human-written Method sections and LLM drafts generated from their technical notes. Small dots represent individual source papers, with LLM results averaged across three models. Large dots indicate means with 95% bootstrap confidence intervals.</figcaption>
 </figure>
@@ -469,7 +477,7 @@ We treat these correlations as exploratory, and the reported $p$-values are nomi
 
 Have these writing patterns become more common as LLMs have become widely used in scientific writing? To investigate this question, we analyze 94,346 ICLR submissions from 2018 through 2027, computing the three writing indices for each paper.
 
-<figure class="l-page">
+<figure class="l-body">
   <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig3_iclr_10yr_trajectories.png' | relative_url }}" alt="Figure 3: Changes in scientific writing across ten years of ICLR submissions. Each curve shows yearly mean index scores relative to the pooled 2018–2022 average. Dashed lines mark the first ICLR submission cycles following the release of ChatGPT (November 2022) and coding agents such as Claude Code and Codex CLI (early 2025)." style="width:100%; border-radius:6px;" />
   <figcaption><strong>Figure 3: Changes in scientific writing across ten years of ICLR submissions.</strong> Each curve shows yearly mean index scores relative to the pooled 2018–2022 average. Dashed lines mark the first ICLR submission cycles following the release of ChatGPT (November 2022) and coding agents such as Claude Code and Codex CLI (early 2025).</figcaption>
 </figure>
@@ -509,7 +517,7 @@ Can we mitigate these writing patterns without changing the underlying LLM? As a
 - **Generic prompting:** We ask the model to make its writing especially clear, accessible, and easy to read.
 - **Targeted prompting:** We provide specific instructions addressing the three writing patterns: develop intuition before introducing notation, focus on the main ideas rather than secondary details, and use consistent terminology across sentences.
 
-<figure class="l-page">
+<figure class="l-body">
   <img src="{{ '/assets/img/2027-04-30-fluent-yet-hard-to-follow/fig4_prompting_intervention.png' | relative_url }}" alt="Figure 4: Effects of generic and targeted writing instructions. Results across 20 Method passages and three LLMs. Dashed vertical lines and shaded bands indicate the mean and 95% bootstrap confidence interval of the original human-written passages; small dots show individual source papers (averaged across the three models), and large dots with error bars show condition means and 95% bootstrap confidence intervals." style="width:100%; border-radius:6px;" />
   <figcaption><strong>Figure 4: Effects of generic and targeted writing instructions.</strong> Results across 20 Method passages and three LLMs. Dashed vertical lines and shaded bands indicate the mean and 95% bootstrap confidence interval of the original human-written passages; small dots show individual source papers (averaged across the three models), and large dots with error bars show condition means and 95% bootstrap confidence intervals.</figcaption>
 </figure>
