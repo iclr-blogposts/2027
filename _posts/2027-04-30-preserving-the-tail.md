@@ -8,12 +8,9 @@ htmlwidgets: true
 mermaid:
   enabled: true
   zoomable: true
-
 authors:
   - name: Anonymous
-
 bibliography: 2027-04-30-preserving-the-tail.bib
-
 toc:
   - name: Abstract
   - name: 1. Introduction: The Tyranny of the Statistical Mean
