@@ -66,22 +66,22 @@ We then consider a consequence that extends beyond model performance. When AI sy
 flowchart TB
     subgraph A["I. MODEL-LEVEL MECHANISMS"]
         direction LR
-        MLE["Statistical Learning<br/>MLE / Cross-Entropy<br/>Which patterns are learned?"]
-        MOE["Computational Allocation<br/>MoE / Routing / Capacity<br/>Which patterns receive resources?"]
-        RLHF["Behavioral Optimization<br/>RLHF / Preference Alignment<br/>Which patterns are rewarded in outputs?"]
+        MLE["Statistical Learning MLE / Cross-Entropy Which patterns are learned?"]
+        MOE["Computational Allocation MoE / Routing / Capacity Which patterns receive resources?"]
+        RLHF["Behavioral Optimization RLHF / Preference Alignment Which patterns are rewarded in outputs?"]
     end
 
-    MLE --> X["Conditional compression of<br/>low-frequency epistemic pathways"]
+    MLE --> X["Conditional compression of low-frequency epistemic pathways"]
     MOE --> X
     RLHF --> X
 
-    X --> Y["AI outputs and AI-mediated<br/>information environments"]
+    X --> Y["AI outputs and AI-mediated information environments"]
 
     subgraph B["II. HUMAN-LEVEL ADAPTATION"]
         direction TB
-        E["Environmental feedback and incentives<br/>Visibility · Acceptance · Rewards · Costs"]
-        H["Human adaptation<br/>Adjusting expression, judgment,<br/>and modes of reasoning"]
-        D["Potential abandonment of exceptions<br/>Less rewarded or harder-to-express<br/>cognitive pathways"]
+        E["Environmental feedback and incentives Visibility · Acceptance · Rewards · Costs"]
+        H["Human adaptation Adjusting expression, judgment, and modes of reasoning"]
+        D["Potential abandonment of exceptions Less rewarded or harder-to-express cognitive pathways"]
         E --> H --> D
     end
 
@@ -94,7 +94,7 @@ flowchart TB
     D --> C["Potential recursive epistemic convergence"]
     F --> C
 
-    N["Countervailing possibilities<br/>AI can also expose, amplify,<br/>and enable new exceptions"]
+    N["Countervailing possibilities AI can also expose, amplify, and enable new exceptions"]
     N -.-> E
     N -.-> H
 
