@@ -1,6 +1,6 @@
 ---
 layout: distill
-title: Mathematical intuitions behind long-context attention
+title: Mathematical Intuitions Behind Long-Context Attention
 description: >-
   Long-context transformers must preserve useful information from the past and read it efficiently. This article uses attention as an expectation and the cache as a memory representation to explain the costs and failure modes of representative approaches.
 date: 2027-04-30
@@ -11,13 +11,13 @@ authors:
 bibliography: 2027-04-30-mathematical-intuitions-behind-long-context-attention.bib
 toc:
   - name: "2. Framework I: Attention as an Expectation"
-  - name: "3. Framework II: attention as memory representation"
+  - name: "3. Framework II: Attention as Memory Representation"
   - name: "4. Conclusion: A Mathematical Model of efficient attention"
   - name: "References / reading trail"
   - name: "Appendix"
 ---
 
-# Mathematical intuitions behind long-context attention
+# Mathematical Intuitions Behind Long-Context Attention
 
 
 ## Abstract
@@ -87,7 +87,7 @@ Also, attention concentration is *not* a fixed property of a model or a specific
 
 <figure style="text-align: center;">
   <img src="{{ 'assets/img/2027-04-30-mathematical-intuitions-behind-long-context-attention/cumulative_mass.svg' | relative_url }}" alt="Cumulative attention mass for three distributions over 32 tokens" style="width: 100%; max-width: 700px; height: auto;">
-  <figcaption>Different attention distributions require different retrieval budgets to retain 90% of the probability mass. Illustrative distributions, not model measurements.</figcaption>
+  <figcaption>Different attention distributions require different retrieval budgets to retain 90% of the probability mass. Illustrative distributions, not real measurements.</figcaption>
 </figure>
 
 This motivates **adaptive sparsification** strategies that aim to preserve a target amount of attention mass rather than a predetermined number of tokens.
@@ -134,7 +134,7 @@ So, does minimizing the difference between the original and truncated distributi
 
 
 
-#### 2.1.3 Redundancy: weights tell us *where*, values tell us *what*
+#### 2.1.3 Redundancy: Weights Tell *where*, Values tell *what*
 
 To understand the effect of discarding tokens, let us divide the original context into two groups:
 
@@ -207,7 +207,7 @@ $$\|o-\tilde o\|\leq(1-m)D_V$$
 
 By maximizing retained mass, top-k minimizes this upper bound, *even though it may not minimize the actual error for a particular set of value vectors*
 
-#### 2.1.4 Finding the terms without reading everything
+#### 2.1.4 Finding the Terms Without Reading Everything
 
 Re-iterating our approximation of attention with conditional expectation over a context subset:  $\tilde o(q)=\mathbb E_p[v_I\mid I\in S]$
 
@@ -253,12 +253,13 @@ From $q^\top k_i=\sum_jq_jk_{ij}$, if a few coordinates of the query have large 
 
 SparQ estimates attention scores using a subset of dimensions, before retrieving the complete keys and values of selected tokens.
 
+---
 
 From our statistical perspective, these retrieval techniques do not change how we approximate the expectation. They only provide computationally efficient ways of identifying the subset.
 
 However, since these techniques may not recover the exact top-k subset, another question arises: how does the retrieval accuracy affect the accuracy of estimated expectation value?
 
-#### 2.1.5 Retrieval recall is not attention mass
+#### 2.1.5 Good Retrieval $\neq$ High Attention Mass
 
 A common metric for evaluating retrieval algorithms is recall@k. If $T$ is the exact top-k set and $S$ is the retrieved set, then
 
@@ -288,16 +289,11 @@ Now let's consider two retrieval algorithms that each recover *one* of top-2 tok
 
 So, both algorithms have identical recall. But, they produce very different attention outputs. The second algorithm misses the token that carries most of the attention mass.
 
-![Same retrieval recall, different attention mass and output]({{ 'assets/img/2027-04-30-mathematical-intuitions-behind-long-context-attention/01-four-token.png' | relative_url }})
+<figure style="text-align: center;">
+  <img src="{{ 'assets/img/2027-04-30-mathematical-intuitions-behind-long-context-attention/01-four-token.png' | relative_url }}" alt="Same retrieval recall, different attention mass and output" style="width: 90%; max-width: 760px; height: auto;">
+  <figcaption>Same retrieval recall, different attention mass and output</figcaption>
+</figure>
 
-<iframe
-    src="{{ 'assets/html/2027-04-30-mathematical-intuitions-behind-long-context-attention/attention-lab.html' | relative_url }}"
-    width="100%"
-    height="650"
-    style="border: none; border-radius: 8px;"
-    loading="lazy"
-    title="Interactive attention laboratory">
-</iframe>
 
 This gives us three distinct ways of evaluating a retrieval-based attention approximation:
 
@@ -548,7 +544,7 @@ So, introducing sampling does not always improve approximation quality. Variance
 
 The practical challenge is therefore deciding how to allocate a limited computational budget between exact computation of the dominant terms and approximation of the remaining contribution.
 
-## 3. Framework II: attention as memory representation
+## 3. Framework II: Attention as Memory Representation
 
 In the previous formulation we have assumed that the entire key value pair history is available at once.
 But retaining the entire history can itself be expensive.
@@ -580,7 +576,7 @@ Different long-context techniques can be modeled as different ways of defining t
 
 Our first formulation focused on making the memory read more efficient. We now turn our attention to the memory representation itself.
 
-### 3.1 The crucial distinction: do we know the query yet?
+### 3.1 Crucial distinction: Do We know the query yet?
 
 Consider different scenarios with a budget of $k$ tokens:
 
@@ -695,7 +691,7 @@ This tells us that successful KV merging depends on several properties:
 CaM [12] is an example of a technique that reduces KV cache usage through merging rather than purely discarding entries.
 
 
-### 3.4 Algebraic memory: sufficient statistics for a kernel
+### 3.4 Memory as Sufficient Statistics
 
 Now how about we explore whether it's possible to represent the entire history without explicitly storing either the individual KV pairs or even the representatives of a group of KV pairs?
 
@@ -803,7 +799,7 @@ The two frameworks are also complementary rather than mutually exclusive. A mode
 13. Katharopoulos et al., [Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention](https://arxiv.org/abs/2006.16236), ICML 2020.
 14. Choromanski et al., [Rethinking Attention with Performers](https://arxiv.org/abs/2009.14794), ICLR 2021.
 
-Related educational coverage: [Don't Look Up (Every Token)](https://iclr-blogposts.github.io/2026/blog/2026/sparsity/) (ICLR Blogposts 2026). Our emphasis is on expectation estimators and query-time versus pre-query decisions, not enumerating sparse patterns or hardware kernels.
+Related educational coverage: [Don't Look Up (Every Token)](https://iclr-blogposts.github.io/2026/blog/2026/sparsity/) (ICLR Blogposts 2026).
 
 
 ## Appendix
