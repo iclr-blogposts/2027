@@ -65,6 +65,18 @@ It is worth being careful about what this formal limitation says. First, the imp
 
 ## Open-ended discovery needs falsifiable models
 
+<div class="l-body">
+  <iframe
+    src="{{ 'assets/html/2027-04-30-curiosity-predictive-inference/falsifiability_figure.html' | relative_url }}"
+    frameborder="0"
+    scrolling="no"
+    style="display: block; width: 100%; max-width: 560px; aspect-ratio: 640 / 486; border: 0; margin: 0 auto;"
+  ></iframe>
+</div>
+<div class="caption">
+  <strong>Model falsification and revision.</strong> An agent maintains an explicit model, \(\text{Model}_{t-1}\), that accounts for its observation history \(h_t\). When a new observation \(s_t\) arrives that contradicts \(\text{Model}_{t-1}\), it is falsified, prompting the agent to conjecture an updated \(\text{Model}_t\) consistent with both \(h_t\) and \(s_t\).
+</div>
+
 The broader takeaway is that solving the problem of induction is not enough. Even if we have a model capable of optimal online Bayesian inference on its context, even if we were capable of doing Solomonoff induction, we still cannot do optimal exploration. Frustratingly, the sequence model might actually *internally* contain all the structure we need for implementing curiosity — for instance, its activations might represent a model of the environment dynamics or a posterior distribution over such models — but it is the fact that the model only exposes its inductive predictions for the future given the past that makes open-ended discovery impossible.
 
 Here, Popper’s insight proves perennial. He argued that scientific discovery hinges not on optimal inductive prediction, but on *falsification* — and falsification requires an *explicitly represented model* that we can attempt to refute and improve. Seeking observations that satisfy prediction-based objectives only partially captures this desideratum. Once a model is represented explicitly, learning progress becomes much more direct to evaluate: we can test how well a model explains the full body of data collected so far, and compare its explanatory power to that of a revised model updated on new observations.<d-footnote>Here, “explain” technically means “compress”. The degree to which a model explains some data is equal to the complexity of the model plus its prediction error on the data, as in minimum description length frameworks.</d-footnote> When we maintain an explicit Bayesian distribution over models, we recover BIG directly. With pure in-context prediction alone, we get stuck: there is simply nothing explicit to falsify when the sequence model already produces Bayes-optimal next-step predictions.
