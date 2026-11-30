@@ -62,7 +62,7 @@ Modern generative AI excels at learning statistical regularities from large-scal
 
 We then consider a consequence that extends beyond model performance. When AI systems become part of the environment in which humans think, communicate, and make decisions, the reduced availability of epistemic exceptions may change the incentives governing human expression and judgment. The potential outcome is a recursive process in which machine optimization and human adaptation reinforce one another.
 
-<pre><code class="language-mermaid">
+```mermaid
 flowchart TB
     subgraph A["I. MODEL-LEVEL MECHANISMS"]
         direction LR
@@ -109,7 +109,7 @@ flowchart TB
     class E,H,D human
     class R,F,C outcome
     class N counter
-</code></pre>
+```
 
 > **Figure 1.** A conceptual pathway through which model-level optimization may affect the availability of epistemic exceptions, alter human adaptation incentives, and contribute to recursive convergence. The arrows represent a conditional risk pathway, not an inevitable causal outcome.
 
