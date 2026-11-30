@@ -58,9 +58,15 @@ A question worth further study is this: **we can control a model's outputs, yet 
 
 Our central thesis is that alignment should not stop at output-level preference regulation, but should also consider whether the various beliefs inside a model are aligned with the real world. This is the perspective we propose in this article: **belief-level alignment**.
 
-> **Belief (as defined in this article)**: the model's internal degree of confidence over the truth values of propositions—that is, the extent to which the model treats something as true. "Belief" here is a technical concept oriented toward LLMs; it does not presuppose that the model has human subjective experience, consciousness, or a psychological mechanism isomorphic to that of humans.
+> **Belief (as defined in this article)**: the model's internal degree of confidence over the truth values of propositions—that is, the extent to which the model treats something as true. 
+
+"Belief" here is a technical concept oriented toward LLMs; it does not presuppose that the model has human subjective experience, consciousness, or a psychological mechanism isomorphic to that of humans.
 
 Belief is therefore not merely a philosophical metaphor. Empirical research over the past two years suggests that **a belief-like structure exists inside large models**—one that is neither the surface text of the output nor the memory poured in by training data, but the model's internal representation of "what the world is like." This article refers to these structures collectively as "belief."
+
+{% include figure.liquid path="assets/img/2027-04-30-beyond-surface-alignment/belief_alignment_measure_manage_intervene.jpg" class="img-fluid" alt="Overview of belief-level alignment: measuring, managing, and intervening on internal belief-related representations, with correctness, consistency, and updatability as desired properties of reliable beliefs" %}
+
+<p style="font-size: 14px; line-height: 1.5; color: #999999ff; ">Conceptual overview of belief-level alignment. Measuring, managing, and intervening on belief-related representations are complementary tasks, not a fixed sequence of stages. Correctness, consistency, and updatability describe the properties we expect reliable beliefs to have.</p>
 
 ### Why Is Belief Not the Same as Memory or Preference?
 
@@ -124,6 +130,10 @@ Gurnee & Tegmark, in [*Language Models Represent Space and Time*](https://arxiv.
 
 Together with the previous subsection, this forms a complete picture: the model not only encodes a linearly separable "truth direction" for "whether a sentence is true," but also structurally encodes a large amount of factual knowledge about "what the world is like" (such as geographic coordinates and timelines) into its internal representations. This means that inside an LLM there are a great many **beliefs aligned with real-world propositions**—a model "believes" that Beijing is at 116°E and that World War II ended in 1945 precisely because it internally encodes the spatial/temporal structure of these facts.
 
+{% include figure.liquid path="assets/img/2027-04-30-beyond-surface-alignment/belief_geometry_truth_space_time.png" class="img-fluid" alt="Geometry of belief-related representations: a schematic projection of true and false statement representations with a linear boundary, alongside linear readouts of spatial and temporal coordinates from hidden representations" %}
+
+<p style="font-size: 14px; line-height: 1.5; color: #999999ff; ">Conceptual illustration of belief-related geometry. Left: truth-related structure in factual statement representations. Right: spatial and temporal coordinates decoded from hidden representations. Schematic illustration, not experimental data.</p>
+
 ### "AI Biology" at Anthropic: Interpretability Evidence for Belief
 
 A series of interpretability works from Anthropic provides very direct engineering evidence that "beliefs exist inside the model."
@@ -176,6 +186,11 @@ If belief-level alignment requires "making a model's internal beliefs more relia
 
 It must be emphasized: **Steering itself is not equivalent to deep alignment.** By this article's definition, deep alignment requires that a model's various internal beliefs be aligned with real-world propositions and simultaneously possess correctness, stability, and updatability: they must correctly reflect the facts, must not be easily shaken by irrelevant interference, and must be reasonably revisable when new evidence appears. Steering is only one local means of intervention that advances toward this goal.
 
+{% include figure.liquid path="assets/img/2027-04-30-beyond-surface-alignment/activation_steering_belief_intervention.jpg" class="img-fluid" alt="Activation Steering as belief intervention: a steering vector modifies the belief state encoded in hidden activations, changing later computation and output or behavior while model weights remain unchanged" %}
+
+<p style="font-size: 14px; line-height: 1.5; color: #999999ff; ">Activation Steering as belief intervention. With the same input and unchanged model weights, adding a steering vector modifies the hidden representation of belief, changing subsequent computation and output or behavior.</p>
+
+
 ### The Essence of Steering: Changing the "Beliefs" in Model Hidden States
 
 [*Belief Dynamics Reveal the Dual Nature of In-Context Learning and Activation Steering*](https://arxiv.org/abs/2511.00617) <d-cite key="bigelow2025belief"></d-cite> proposes a unified Bayesian framework: whether it is in-context learning (ICL) or Activation Steering, their influence on model behavior can be interpreted as **changing the "beliefs" in the model's hidden states**. In other words, Steering does not regulate "what to say" but rather "what to be certain of"—it is a direct means of belief intervention.
@@ -207,6 +222,10 @@ At present, belief-level alignment still faces two basic problems: first, how to
 Neither question can be answered from the final output alone. A model may give consistent answers while merely repeating some local pattern; it may also internally encode relatively accurate information that does not dominate the final generation. Therefore, research on belief must simultaneously examine the readability of internal representations, their cross-context stability, and whether they have a causal effect on model behavior.
 
 ### Measuring Belief: From "Can Be Read Out" to "Stable and Used"
+
+{% include figure.liquid path="assets/img/2027-04-30-beyond-surface-alignment/measuring_belief_white.png" class="img-fluid" alt="Three complementary checks for belief-like representations: decoding information with a probe, testing consistency across paraphrases and irrelevant context, and examining behavioral changes after targeted interventions under the same input" %}
+
+<p style="font-size: 14px; line-height: 1.5; color: #999999ff; ">Three complementary checks for belief-like representations: readability, robustness, and causal use. In the schematic, p denotes decoded proposition-related information.</p>
 
 Existing research shows that a model's hidden states contain information related to propositional truth. Supervised probes can judge the truth or falsity of a statement from mid-layer activations <d-cite key="azaria2023internal"></d-cite>; Contrast-Consistent Search exploits the logical constraint between a proposition and its negation to extract latent truth signals in the absence of human labels <d-cite key="burns2023discovering,bao2025probing"></d-cite>. In addition, a model's judgment of its own answers' correctness is somewhat calibrated on some tasks, indicating that its internal representations also contain information related to uncertainty <d-cite key="kadavath2022language"></d-cite>.
 
@@ -250,7 +269,9 @@ Belief answers "what the world is like" (descriptive); preference answers "what 
 
 The three are not a linear hierarchy but a **mutually shaping dynamic triangle** <d-cite key="weber2006constructing,kunda1990case,madan2024memory"></d-cite>:
 
+<div style="width: 80%; margin: 0 auto;">
 {% include figure.liquid path="assets/img/2027-04-30-beyond-surface-alignment/memory_preference_belief.jpeg" class="img-fluid" alt="The dynamic triangle of memory, preference, and belief" %}
+</div>
 
 | Direction | Computational Cognitive Science | Corresponding Evidence in LLMs |
 | --- | --- | --- |
