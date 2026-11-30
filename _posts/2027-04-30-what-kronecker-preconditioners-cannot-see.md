@@ -634,7 +634,13 @@ So, assuming the local loss landscape is quadratic/parabolic in nature, the inve
 Normally we **don't compute or use the Hessian** matrix itself, since it's expensive to compute and can lead to instabilities.\
 Instead, we use the second moments of gradients to construct a preconditioner. ie, $gg^\top$
 
-> For visualization, for $n$ params, flattened $g= \begin{bmatrix} g_1\\ g_2\\ \vdots\\ g_n \end{bmatrix}$,    then outer product $gg^\top= \begin{bmatrix} g_1^2 & g_1g_2 & \cdots\\ g_2g_1 & g_2^2 & \cdots\\ \vdots & & \ddots \end{bmatrix}$
+> For visualization, for $n$ params, flattened
+>
+> $$g= \begin{bmatrix} g_1\\ g_2\\ \vdots\\ g_n \end{bmatrix}$$
+>
+> then outer product
+>
+> $$gg^\top= \begin{bmatrix} g_1^2 & g_1g_2 & \cdots\\ g_2g_1 & g_2^2 & \cdots\\ \vdots & & \ddots \end{bmatrix}$$
 
 Over a minibatch, we accumulate the averaged value and use this for practical implementations:
 $$C=\mathbb E[gg^\top]$$
