@@ -1,0 +1,39 @@
+// Horizontal marks: a thick orange dashed line from the x axis to a point, labelled on the axis.
+// Shared by every widget that marks x / F(x, s, t) on a trajectory.
+//
+//   const hm = hmarks(svg, ML, ['x', 'F(x, s, t)']);   // create before the dots so the dashes sit beneath them
+//   hm.set([{ x: px, y: py }, { x: qx, y: qy, show: false }]);   // one entry per label, same order
+//
+// Labels are right-aligned just left of the axis; when two get closer than `gap` px they are pushed apart.
+function hmarks(svg, axisX, labels, gap = 14) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    svg.appendChild(e);
+    return e;
+  };
+  const items = labels.map(lab => {
+    const line = mk('line', { stroke: '#ff7a3d', 'stroke-width': 2, 'stroke-dasharray': '6 4' });
+    const text = mk('text', { fill: '#ff7a3d', 'font-size': 13, 'font-style': 'italic', 'text-anchor': 'end' });
+    text.textContent = lab;
+    return { line, text };
+  });
+  function set(points) {
+    const shown = [];
+    items.forEach((it, i) => {
+      const p = points[i] || {};
+      const on = p.show !== false && p.x !== undefined;
+      it.line.setAttribute('visibility', on ? 'visible' : 'hidden');
+      it.text.setAttribute('visibility', on ? 'visible' : 'hidden');
+      if (!on) return;
+      it.line.setAttribute('x1', axisX); it.line.setAttribute('x2', p.x);
+      it.line.setAttribute('y1', p.y); it.line.setAttribute('y2', p.y);
+      shown.push({ it, y: p.y + 4 });
+    });
+    shown.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < shown.length; i++) shown[i].y = Math.max(shown[i].y, shown[i - 1].y + gap);
+    for (const s of shown) { s.it.text.setAttribute('x', axisX - 8); s.it.text.setAttribute('y', s.y); }
+  }
+  return { set, items };
+}

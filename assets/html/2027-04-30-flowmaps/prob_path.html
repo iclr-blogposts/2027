@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #666; }
+  #wrap { max-width: 700px; margin: 0 auto; }
+  svg { width: 100%; height: auto; display: block; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 4px 30px 0; }
+  .ctrl input { flex: 1; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 5em; }
+  .axis { stroke: #999; stroke-width: 1; }
+  .tick { fill: #888; font-size: 11px; text-anchor: middle; }
+  .ref { fill: none; stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .p0 { stroke: #999; }
+  .p1 { stroke: #e07a3a; }
+  .pt-fill { fill: rgba(46, 110, 200, 0.18); }
+  .pt-line { fill: none; stroke: #2e6ec8; stroke-width: 2.5; }
+  .legend { font-size: 12px; fill: #777; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="plot" viewBox="0 0 600 260"></svg>
+  <div class="ctrl">
+    <span id="tlabel">t = 0.00</span>
+    <input id="t" type="range" min="0" max="1" step="0.005" value="0">
+  </div>
+</div>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script>
+// problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
+
+const N = 500;
+const W = 600, H = 260, L = 30, R = 10, T = 12, B = 28;
+
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  svg.appendChild(e);
+  return e;
+}
+
+const xs = [];
+for (let i = 0; i < N; i++) xs.push(XMIN + (XMAX - XMIN) * i / (N - 1));
+
+// Fixed y-scale across all t so density changes are comparable
+let YMAX = 0;
+for (let k = 0; k <= 100; k++) for (const x of xs) YMAX = Math.max(YMAX, density(x, k / 100));
+YMAX *= 1.08;
+
+const sx = x => L + (x - XMIN) / (XMAX - XMIN) * (W - L - R);
+const sy = y => H - B - y / YMAX * (H - T - B);
+
+function linePath(t) {
+  let d = '';
+  xs.forEach((x, i) => { d += (i ? 'L' : 'M') + sx(x).toFixed(2) + ',' + sy(density(x, t)).toFixed(2); });
+  return d;
+}
+function areaPath(t) {
+  return linePath(t) + 'L' + sx(XMAX) + ',' + sy(0) + 'L' + sx(XMIN) + ',' + sy(0) + 'Z';
+}
+
+// x-axis
+el('line', { x1: sx(XMIN), x2: sx(XMAX), y1: sy(0), y2: sy(0), class: 'axis' });
+
+// reference curves
+el('path', { d: linePath(0), class: 'ref p0' });
+el('path', { d: linePath(1), class: 'ref p1' });
+
+// p_t
+const area = el('path', { class: 'pt-fill' });
+const line = el('path', { class: 'pt-line' });
+
+// legend
+const legend = [
+  ['pₜ', 'pt-line', null],
+  ['p₀ (source)', 'ref p0', null],
+  ['p₁ (target)', 'ref p1', null]
+];
+legend.forEach((item, i) => {
+  const y = T + 10 + i * 18;
+  el('line', { x1: L + 8, x2: L + 32, y1: y, y2: y, class: item[1] });
+  el('text', { x: L + 38, y: y + 4, class: 'legend' }).textContent = item[0];
+});
+
+const slider = document.getElementById('t');
+const label = document.getElementById('tlabel');
+function update() {
+  const t = parseFloat(slider.value);
+  area.setAttribute('d', areaPath(t));
+  line.setAttribute('d', linePath(t));
+  label.textContent = 't = ' + t.toFixed(2);
+}
+slider.addEventListener('input', update);
+update();
+</script>
+</body>
+</html>

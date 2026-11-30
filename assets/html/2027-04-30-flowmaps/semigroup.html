@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #666; }
+  #wrap { max-width: 640px; margin: 0 auto; }
+  svg { width: 100%; height: auto; display: block; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 20px 0 100px; font-size: 14px; }
+  .ctrl input { flex: 1; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.5em; }
+  .axis { stroke: #999; stroke-width: 1; }
+  .tick { fill: #888; font-size: 11px; }
+  .lab { fill: #777; font-size: 13px; text-anchor: middle; }
+  .field { stroke: #c4c4c4; stroke-width: 1; }
+  .bg { fill: none; stroke: rgba(150, 150, 150, 0.35); stroke-width: 1; }
+  .main { fill: none; stroke: rgba(46, 110, 200, 0.55); stroke-width: 1.5; }
+  .arc { fill: none; stroke: #2e6ec8; stroke-width: 3; }
+  .jump { fill: none; stroke: #666; stroke-width: 1.8; stroke-dasharray: 6 4; }
+  .guide { stroke: #222; stroke-width: 2; stroke-dasharray: 6 4; }   /* vertical marks down to the t axis */
+  .dot { fill: #ff7a3d; stroke: #fff; stroke-width: 1.2; }
+  .ann { fill: #444; font-size: 14px; font-style: italic; }
+  .st { fill: #ff7a3d; font-size: 13px; font-style: italic; text-anchor: middle; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="plot" viewBox="0 0 600 300">
+    <defs>
+      <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
+      </marker>
+      <marker id="ah-gray" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#666"></path>
+      </marker>
+    </defs>
+  </svg>
+  <div class="ctrl"><span id="rlabel">r = 0.50</span>
+    <input id="r" type="range" min="0.2" max="0.8" step="0.0025" value="0.5"></div>
+</div>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script src="hmarks.js"></script>
+<script>
+// problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
+// Semi-group: jump s -> t equals jump s -> r followed by jump r -> t.
+const NP_BG = 24;          // background trajectories
+const S = 0.15, T = 0.85;  // fixed start s and end t (keep the r slider strictly inside)
+
+// direction field
+const NTA = 12, NXA = 6;  // arrow grid (t columns, x rows)
+const ALEN = 11;           // arrow length in px
+
+// ---- layout ----
+const ML = 100, MR = 560, MT = 14, MB = 256;
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  svg.appendChild(e);
+  return e;
+}
+function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
+const YMIN = 1, YMAX = 3.4;  // zoomed x range around the highlighted trajectory (overrides XMIN/XMAX)
+const sy = x => MT + (YMAX - x) / (YMAX - YMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+function pathD(path, k0, k1, stride) {
+  let d = '';
+  for (let k = k0; k <= k1; k += stride) d += (k === k0 ? 'M' : 'L') + stx(k * dt).toFixed(2) + ',' + sy(path[k]).toFixed(2);
+  if ((k1 - k0) % stride !== 0) d += 'L' + stx(k1 * dt).toFixed(2) + ',' + sy(path[k1]).toFixed(2);
+  return d;
+}
+// a jump drawn as an arc bulging upwards; the arrow head stops just short of the landing dot
+function jumpD(x1, y1, x2, y2, bulge) {
+  const cx = (x1 + x2) / 2, cy = Math.min(y1, y2) - bulge;
+  const ux = x2 - cx, uy = y2 - cy, ul = Math.hypot(ux, uy), stop = 7;
+  return `M${x1},${y1} Q${cx},${cy} ${x2 - ux / ul * stop},${y2 - uy / ul * stop}`;
+}
+
+// ---- static drawing ----
+{
+  const pxPerT = MR - ML, pxPerX = (MB - MT) / (YMAX - YMIN);
+  for (let j = 0; j < NTA; j++) {
+    const t = (j + 0.5) / NTA;
+    for (let i = 0; i < NXA; i++) {
+      const x = YMIN + (i + 0.5) * (YMAX - YMIN) / NXA;
+      let dX = pxPerT, dY = -pxPerX * vel(x, t);   // pixel-space direction (y flipped)
+      const n = Math.hypot(dX, dY);
+      dX *= ALEN / n; dY *= ALEN / n;
+      const cx = stx(t), cy = sy(x);
+      el('line', { x1: cx - dX / 2, y1: cy - dY / 2, x2: cx + dX / 2, y2: cy + dY / 2, class: 'field', 'marker-end': 'url(#ah)' });
+    }
+  }
+}
+for (let i = 0; i < NP_BG; i++) el('path', { d: pathD(integrate(quantile((i + 0.5) / NP_BG)), 0, NSTEP, 4), class: 'bg' });
+const main = integrate(quantile(HIGHLIGHT_Q));
+el('path', { d: pathD(main, 0, NSTEP, 2), class: 'main' });
+
+el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' });
+el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
+for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
+  el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
+}
+el('text', { x: 10, y: (MT + MB) / 2, class: 'lab' }).textContent = 'x';
+
+// fixed start (x, s) and end (F(x, s, t), t)
+const kS = Math.round(S * NSTEP), kT = Math.round(T * NSTEP);
+const xs = stx(S), ys = sy(main[kS]), xt = stx(T), yt = sy(main[kT]);
+el('line', { x1: xs, x2: xs, y1: ys, y2: MB, class: 'guide' });
+el('line', { x1: xt, x2: xt, y1: yt, y2: MB, class: 'guide' });
+el('text', { x: xs, y: MB + 31, class: 'st' }).textContent = 's';
+el('text', { x: xt, y: MB + 31, class: 'st' }).textContent = 't';
+el('path', { d: pathD(main, kS, kT, 2), class: 'arc' });
+
+// ---- dynamic elements ----
+const hm = hmarks(svg, ML, ['x', 'F(x, s, t)', 'F(x, s, r)']);   // horizontal marks from the x axis
+const direct = el('path', { class: 'jump', 'marker-end': 'url(#ah-gray)' });
+const hop1 = el('path', { class: 'jump', 'marker-end': 'url(#ah-gray)' });
+const hop2 = el('path', { class: 'jump', 'marker-end': 'url(#ah-gray)' });
+const gR = el('line', { class: 'guide' });
+el('circle', { cx: xs, cy: ys, r: 5, class: 'dot' });
+el('circle', { cx: xt, cy: yt, r: 5, class: 'dot' });
+const dR = el('circle', { r: 5, class: 'dot' });
+const tickR = el('text', { y: MB + 31, class: 'st' }); tickR.textContent = 'r';
+
+const rIn = document.getElementById('r'), rLab = document.getElementById('rlabel');
+
+function update() {
+  const r = parseFloat(rIn.value);
+  const kR = Math.round(r * NSTEP);
+  const xr = stx(r), yr = sy(main[kR]);
+
+  direct.setAttribute('d', jumpD(xs, ys, xt, yt, 0.32 * (xt - xs)));
+  hop1.setAttribute('d', jumpD(xs, ys, xr, yr, 0.3 * (xr - xs)));
+  hop2.setAttribute('d', jumpD(xr, yr, xt, yt, 0.3 * (xt - xr)));
+  set(gR, { x1: xr, x2: xr, y1: yr, y2: MB });
+  set(dR, { cx: xr, cy: yr });
+
+  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }, { x: xr, y: yr }]);
+
+  set(tickR, { x: xr });
+  rLab.textContent = 'r = ' + r.toFixed(2);
+}
+rIn.addEventListener('input', update);
+// zoom: clip the trajectories to the plot window
+(() => {
+  const cp = el('clipPath', { id: 'zoomclip' }), r = document.createElementNS(NS, 'rect');
+  for (const [k, v] of Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT })) r.setAttribute(k, v);
+  cp.appendChild(r);
+  svg.querySelectorAll('.bg, .main, .true, .model').forEach(e => e.setAttribute('clip-path', 'url(#zoomclip)'));
+})();
+update();
+</script>
+</body>
+</html>
