@@ -228,6 +228,16 @@ By separating trajectory simulation into a prediction or **learned forward step*
 
 </div>
 
+<div class="l-page">
+  <iframe
+    src="{{ 'assets/html/2027-04-30-physics-constrained/panel-learned-step-correction.html' | relative_url }}"
+    frameborder="0"
+    scrolling="no"
+    height="520px"
+    width="100%"
+  ></iframe>
+</div>
+
 
   If we specify the schedule of $P_{k}$, we retreive existing methods 
   <div class="pk-grid">
