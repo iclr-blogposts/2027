@@ -109,11 +109,11 @@ Since AI is often used in writing, one might wonder if there is some self-flatte
 
 Of course, the accuracy of this detection is not possible to verify here, and may have substantial false positives and/or false negatives. The maintainer of Open Text Detector acknowledges this, though they provide calibration results for their detector<d-cite key="woog2026opentextdetectormodel"></d-cite>. For our 200 papers, we see the bulk of the papers are >50% flagged, with 51 being 100% flagged.
 
-{% include figure.liquid path="assets/img/2027-04-30-ai-reviewers/fig05_flag_bands.png" class="img-fluid" caption="Figure 5: Scores by bin of AI-writing flagged text" %}
+{% include figure.liquid path="assets/img/2027-04-30-ai-reviewers/fig05_flag_bins.png" class="img-fluid" caption="Figure 5: Scores by bin of AI-writing flagged text" %}
 
 With an increasing proportion of the paper being flagged as AI-written, human scores see a slight downward trend, bottoming out with the 100% flagged papers. The AI reviewers, on the other hand, tend to prefer those papers. This effect is mostly produced by the GPT-5.6 Sol reviews, and doesn't appear in the Anthropic models.
 
-{% include figure.liquid path="assets/img/2027-04-30-ai-reviewers/fig06_flag_bands_by_model.png" class="img-fluid" caption="Figure 6: Scores by bin of AI-writing flagged text, per model" %}
+{% include figure.liquid path="assets/img/2027-04-30-ai-reviewers/fig06_flag_bins_by_model.png" class="img-fluid" caption="Figure 6: Scores by bin of AI-writing flagged text, per model" %}
 
 <h3 id="2-3-what-do-our-models-like">2.3. What do our models like?</h3>
 
