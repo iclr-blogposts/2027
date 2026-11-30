@@ -122,20 +122,29 @@ _styles: |
   d-article .table-responsive { overflow-x:auto; width:100%; }
 ---
 
+<div class="pinkbox">
+  <strong>What is this blog about ?</strong>
+ There are two main families of methods to generate physical sequences : <strong>integration-based methods</strong> such as Neural Ordinary Differential Equations and <strong>sampling-based methods</strong> such as trajectory flow matching. When physical constraints exist, we show that both types of methods can enforce them using similar mechanisms. In this blog, we build a common framework. 
+
+<br>
+<br>
+
+ image 
+
+<br>
+<br>
+
+<strong>Why is it interesting ?</strong>
+By understanding these approaches under a common lense, we put forward algorithmic concepts that can be transfered from one family to the other, and can help design new strategies. We identify on which cases they perform best, using a simple 2D physical system.
+</div>
+
+
 ## Enforcing physical constraints, a task shared between two communities
 In the world of physics modelisation, data-driven approaches represent cheap alternatives to classical numerical modelling, ranging from **Neural Ordinary Differential Equations (NODE)**<d-cite key="chen2026neuralordinarydifferentialequations"></d-cite>, that learn the dynamics from trajectory points, to **generative methods**, that simulate trajectories based on a learned distribution of states.
 
 As many physical systems present continuous constraints called **algebraic constraints** ,i.e., that is respected continuously along any trajectory (for example conservation laws) or **final constraints** that should be respected at the end of the simulation (for control purposes), many methods have been developped to enforce these constraints on the learnt dynamics <d-cite key="white2024stabilizedneuraldifferentialequations"></d-cite> <d-cite key="pal2025semiexplicitneuraldaeslearning"></d-cite> or distributions <d-cite key="chamon2025constrainedsamplingprimalduallangevin"></d-cite> <d-cite key="blanke2026strictlyconstrainedgenerativemodeling"></d-cite> <d-cite key="chung2024diffusionposteriorsamplinggeneral"></d-cite>, in the hope of stabilizing or improving the model's simulations .
 
 Although dynamics-learning and generative methods to enforce physical constraints appear different at first, they do not fundamentally differ and can be understood under a common **prediction-correction** framework that we will present here. 
-
-<div class="pinkbox">
-  <strong>The aim of the blog is:</strong>
-  <ul>
-    <li>to gather dynamics-learning and generative approaches</li>
-    <li>study the efficiency on selected representant of each, on a system presenting both algebraic and final constraints.</li>
-  </ul>
-</div>
 
 ### Two communities learning to simulate dynamics...
 
@@ -155,6 +164,8 @@ and we call $$\mathcal{C} = \{x \in \mathbb{R}^d : g(x) = 0\}$$ the constraint s
 
 
 **Two families of learned models.**
+
+As both integration-based and sampling-based litteratures are very wide , we choose representative approaches for both, respectively: dynamics-learning methods and generative methods. 
 
 <div class="fam fam-dyn" markdown="1">
 
@@ -273,9 +284,8 @@ We report this analysis for various state-of-the-art methods in the following ta
 | <span class="dyn"></span>PNODE <d-cite key="pal2025semiexplicitneuraldaeslearning"></d-cite> | Physical time | Vector field $$f$$ | $$\mathcal{P}_k= \mathcal{P}_{\mathcal{C}}$$, projection onto $$\mathcal{C}$$ using Newton's method with a fixed Jacobian.| Full projection onto $$\mathcal{C}$$ at each step. |
 | <span class="gen"></span>GenCast <d-cite key="price2024gencastdiffusionbasedensembleforecasting"></d-cite>, Autoregressive conditional diffusion <d-cite key="kohl2024benchmarkingautoregressiveconditionaldiffusion"></d-cite> | Physical time + inner sampling loop | Conditional score of $$p(x_{t+\Delta_t}\mid x_t)$$ | None | – |
 | <span class="gen"></span>Constrained Sampling (primal-dual) <d-cite key="chamon2025constrainedsamplingprimalduallangevin"></d-cite> | Sampling time | Score function | Langevin sampling with correction $$\lambda^\top g + \nu^\top h$$, where g and h are respectively the equality and inequality constraint. Dual steps are interleaved between each steps. | Generated distribution satisfies the constraint in expectation, $$\mathbb{E}[g(x)]=0$$. |
-| <span class="gen"></span>Constrained Sampling (split) <d-cite key="blanke2026strictlyconstrainedgenerativemodeling"></d-cite> | Sampling time | Score | Variable splitting: the sampling and constraint are decorellated by adding a variable. The algorithm alternates a sampling step and a projection onto $$\mathcal{C}$$. | THe final sample $x$ follows the  constraint in expectation, its projection z strictly respects it. |
-| <span class="gen"></span>DPS <d-cite key="chung2024diffusionposteriorsamplinggeneral"></d-cite> | Sampling time | Score function $s_{\theta}(x_t, t)$ | $$\mathcal{P}_k(x)= - \zeta J^T || h(\hat{x_0}(x_t)) ||^2$$ where $h$ is the constrainte to satisfy and $J = \frac{d \hat{x_0}}{d x_t}| Soft constraint |
-<!-- | <span class="gen"></span>DAPS <d-cite key="Zhang_2025"></d-cite> | Sampling time | Score function $s_{\theta}(x_t, t)$ | | Soft constraint, but hard constraint in the linear case | -->
+| <span class="gen"></span>Constrained Sampling (split) <d-cite key="blanke2026strictlyconstrainedgenerativemodeling"></d-cite> | Sampling time | Score | Variable splitting: the sampling and constraint are decorellated by adding a variable. The algorithm alternates a sampling step and a projection onto $$\mathcal{C}$$. | The final sample $x$ follows the  constraint in expectation, its projection z strictly respects it. |
+| <span class="gen"></span>DPS <d-cite key="chung2024diffusionposteriorsamplinggeneral"></d-cite> | Sampling time | Score function $s_{\theta}(x_t, t)$ | $$\mathcal{P}_k(x)= - \zeta J^T \Vert h(\hat{x_0}(x_t)) \Vert^2$$ where $h$ is the constrainte to satisfy and $J = \frac{d \hat{x_0}}{d x_t}$| Soft constraint |
 
 
 </div>
@@ -407,19 +417,6 @@ $$
 The manifold $\mathcal{C}$ is asymptotically Lyapunov-stable in the SNODE under certain constraints for the stabilization matrix $S$, which they choose to be the Moore-Penrose pseudoinverse of the Jacobian of $g$ at $\hat x$, $G^+=J_g^T(J_g J_g^T)^{-1}$, with $J_g$ the Jacobian matrix of $g$. 
 
 </div>
-
-<details>
-<summary><strong>A little training challenge</strong></summary>
-
-The constraint has discontinuities due to the domain of definition of `arctan`, so we have to use `torch.remainder` to ensure it is zero modulo \(2\pi\): this is what we use during training. 
-<br>
-<br>
-For testing, a more rigorous metric can be defined: we compute an unwrapped angle that is continuous and avoids the jumps due to `arctan`.
-<br>
-<br>
-We train several models with \(\gamma \in \{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 2.0\}\) and choose the model with the best final training loss: \(\gamma_{\mathrm{opt}}=0.4\).
-
-</details>
 
 
 <div class="fam fam-gen" markdown="1">
