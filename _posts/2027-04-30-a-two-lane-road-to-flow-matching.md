@@ -173,8 +173,10 @@ If we look again at the stirring animation, the milk did not magically jump from
 It was deformed gradually.
 At every moment milk and coffee particles had a velocity.
 A deformation in time is described by a **velocity field** $$u_t(x)$$: the velocity of whatever is at the position $$x$$ at the time $$t$$.
-In the cup the field is a swirl around the spoon: every particle follows it.
-Note that because the spoon moves, the field changes with time!
+For this toy example, we chose a simple swirl to describe how the coffee moves around the spoon.
+Note that the velocity field in a real cup of coffee is much more complicated.
+But whatever the field looks like, every particle follows it.
+Also note that because the spoon moves, the field changes with time!
 
 <div class="l-body fm-fig">
   <iframe src="{{ 'assets/html/2027-04-30-a-two-lane-road-to-flow-matching/coffee-flow.html' | relative_url }}" title="The stirring as a continuous flow" loading="lazy" frameborder="0" scrolling="no" style="aspect-ratio: 680 / 404; max-width: 680px"></iframe>
