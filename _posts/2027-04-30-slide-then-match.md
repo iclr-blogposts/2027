@@ -131,7 +131,7 @@ Popular teaching materials on backpropagation <d-cite key="karpathy2022spelledou
 
 The **nudge** $$dX$$ is a small change to $$X$$, in any direction. It has the same shape as $$X$$.
 
-The **drift** $$d_X Y$$ is the change in $$Y$$ that the nudge in $$X$$ causes, to first order. It has the same shape as $$Y$$. (If you know the formalism, the drift is the differential of $$F$$ at $$X$$, which is the Jacobian applied to the nudge. We never build the Jacobian. We only use what it does to $$dX$$.)
+The **drift** $$d_X Y$$ is the change in $$Y$$ that the nudge in $$X$$ causes, to first order. It has the same shape as $$Y$$. (If you know the formalism, the drift is the differential of $$F$$ at $$X$$, which is the Jacobian applied to the nudge.)
 
 As layers can have multiple inputs, we distinguish them using a subscript on the drift. When $$Y$$ depends on several inputs, we nudge them one at a time, with its total drift being the sum of the drifts from each one
 
@@ -211,7 +211,7 @@ for some small step size $$\eta$$. That is gradient descent, derived with nothin
   <div class="caption">Interactive. Drag the nudge around the sensitivity. The loss drops fastest when the nudge points straight against it.</div>
 </div>
 
-Gradient descent is usually pictured as a ball rolling down a hilly landscape <d-cite key="johnson2017derivatives"></d-cite>. The problem is that nobody can see that landscape when the weights have more than 3 numbers, so the intuition has nothing to hold on to. We enable a dimension-agnostic intuition of “Knobs and Dials” <d-cite key="sanderson2017gradient"></d-cite> straight from the geometry of the dot product. A wall of a hundred million dials is no harder to picture than a wall of three.
+Gradient descent is usually pictured as a ball rolling down a hilly landscape. The problem is that nobody can see that landscape when the weights have more than 3 numbers, so the intuition has nothing to hold on to. We enable a dimension-agnostic intuition of “Knobs and Dials” <d-cite key="sanderson2017gradient"></d-cite> straight from the geometry of the dot product. A wall of a hundred million dials is no harder to picture than a wall of three.
 
 Think of the parameters as a wall of dials, one per entry of $$W$$, each marked in tiny ticks. The matching entry of $$\delta_W$$ is a label on that dial stating how much and in which direction the loss moves per tick. Turn many dials at once and the loss moves by the sum of label times ticks, which is all $$\langle \delta_W, dW\rangle$$ says. We therefore turn each dial against its label, in proportion to it. For example, if a label of $$0.1$$ earns one tick down, a label of $$-0.4$$ earns four ticks up and a label of $$0.05$$ earns half a tick down. That exchange rate between label and ticks is the step size $$\eta$$.
 
@@ -874,19 +874,43 @@ The sink soaks up probability, which lets a head attend to nothing. Given $$\del
 <details markdown="1">
 <summary markdown="span">**Solution.**</summary>
 
-Dropping a column is the concatenation shortcut read backward, $$\langle \delta_P, dP\rangle = \langle [\,\delta_P \mid 0\,], dq\rangle$$, so the full softmax output has sensitivity $$[\,\delta_P \mid 0\,]$$. The softmax rule needs each row's average blame, $$m_i = \langle q_i, [\,(\delta_P)_{i,:},\ 0\,]\rangle = \langle P_{i,:}, (\delta_P)_{i,:}\rangle$$, the same number as without a sink. The first $$N$$ entries of the softmax rule give
+Work one row at a time, and write $$\hat s_i = [\,S_{i,:},\ \sigma\,]$$ for the extended row of scores, so that $$q_i = \mathrm{softmax}(\hat s_i)$$.
+
+**Write-Out.** The forward rule keeps the first $$N$$ entries of $$q_i$$ and drops the last. Dropping a column is the concatenation shortcut read backward, so starting from the loss relation $$d\mathcal L = \langle \delta_P,\; dP\rangle$$ we get
 
 $$
-\delta_S = P \odot \big(\delta_P - m\,\mathbf 1^\top\big),
+d\mathcal L = \sum_i \langle g_i,\; dq_i\rangle, \qquad g_i = [\,(\delta_P)_{i,:},\ 0\,].
 $$
 
-the same formula as plain attention. Only the values of $$P$$ have changed, and its rows now sum to less than one. The last entry gives row $$i$$'s share of the sink's blame, $$q_{i,\sigma}(0 - m_i)$$, where $$q_{i,\sigma} = 1 - \sum_j P_{ij}$$ is the mass the sink took. One $$\sigma$$ serves every row of every sequence, so the parallel rule adds the shares:
+So $$g_i$$ is the sensitivity of $$q_i$$. Nothing uses the sink's column, so its entry is zero. The softmax drift is $$dq_i = q_i \odot \big(d\hat s_i - \langle q_i, d\hat s_i\rangle\,\mathbf 1\big)$$.
+
+**Slide.** This is exactly the softmax step, so the softmax rule gives the slide directly, with $$g_i$$ in place of $$\delta_p$$:
 
 $$
-\delta_\sigma = -\sum_{b}\sum_{i} m_{b,i}\, q_{b,i,\sigma} .
+d\mathcal L = \sum_i \big\langle q_i \odot (g_i - m_i\mathbf 1),\; d\hat s_i\big\rangle, \qquad m_i = \langle q_i, g_i\rangle = \langle P_{i,:}, (\delta_P)_{i,:}\rangle .
 $$
 
-When scaling up a row's attention would raise the loss ($$m_i > 0$$), gradient descent raises the sink and the head attends less.
+The zero in $$g_i$$ makes $$m_i$$ the same average blame as without a sink.
+
+Nudging $$S$$ drifts each $$\hat s_i$$ by $$[\,dS_{i,:},\ 0\,]$$. Only the first $$N$$ entries of the left slot meet a nonzero nudge, and there $$q_i$$ equals $$P_{i,:}$$, so stacking the rows gives
+
+$$
+d_S \mathcal L = \big\langle P \odot (\delta_P - m\,\mathbf 1^\top),\; dS\big\rangle .
+$$
+
+Nudging $$\sigma$$ instead drifts every $$\hat s_i$$ by $$[\,0,\ \dots,\ 0,\ d\sigma\,]$$, which meets only the last entry, $$q_{i,\sigma}(0 - m_i)$$. Here $$q_{i,\sigma} = 1 - \sum_j P_{ij}$$ is the mass the sink took. One $$\sigma$$ serves every row $$i$$ of every sequence $$b$$, so the parallel rule adds the shares:
+
+$$
+d_\sigma \mathcal L = \Big\langle -\sum_b \sum_i m_{b,i}\, q_{b,i,\sigma},\; d\sigma\Big\rangle .
+$$
+
+**Match.** Read off the left side of each inner product:
+
+$$
+\delta_S = P \odot \big(\delta_P - m\,\mathbf 1^\top\big), \qquad \delta_\sigma = -\sum_b \sum_i m_{b,i}\, q_{b,i,\sigma} .
+$$
+
+The formula for $$\delta_S$$ is the same as for plain attention. Only the values of $$P$$ have changed, and its rows now sum to less than one. When scaling up a row's attention would raise the loss ($$m_i > 0$$), gradient descent raises the sink and the head attends less.
 
 </details>
 
