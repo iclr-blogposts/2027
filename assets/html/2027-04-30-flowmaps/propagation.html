@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #666; }
+  #wrap { max-width: 340px; margin: 0 auto; }
+  svg { width: 100%; height: auto; display: block; user-select: none; }
+  /* segmented selector, same style as the other widgets */
+  .bar { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 0 0 4px; }
+  .modes { display: flex; }
+  .modes button, .play { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #2e6ec8;
+    background: #fff; border: 1px solid rgba(46, 110, 200, 0.45); padding: 3px 12px; cursor: pointer; }
+  .modes button:first-child { border-radius: 5px 0 0 5px; }
+  .modes button + button { border-left: none; }
+  .modes button:last-child { border-radius: 0 5px 5px 0; }
+  .modes button.on { background: #2e6ec8; color: #fff; }
+  .play { border-radius: 5px; padding: 3px 9px; min-width: 30px; }
+  .tick { fill: #888; font-size: 11px; }
+  .glab { fill: #777; font-size: 13px; font-style: italic; text-anchor: middle; }
+  .cF { fill: #e3ecf8; stroke: #fff; stroke-width: 1; }
+  .cV { fill: #ffd9c4; stroke: #fff; stroke-width: 1; }
+  .done { fill: #5cb87a; stroke: #fff; stroke-width: 1; transition: fill 0.25s; }
+  .cur { fill: #2e6ec8; stroke: #fff; stroke-width: 1; }
+  .lane { fill: none; stroke: #2a9d5c; stroke-width: 1.2; stroke-dasharray: 3 2; }
+  .darr { stroke: #1d4f99; stroke-width: 2; }
+  .dlab { fill: #1d4f99; font-size: 13px; font-style: italic; }
+  .dep { fill: none; stroke: #ff7a3d; stroke-width: 2.2; }
+  .deplab { fill: #e0601f; font-size: 13px; font-style: italic; }
+  .key { fill: #777; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="bar">
+    <div class="modes" id="modes"><button data-mode="lag" class="on">Lagrangian</button><button data-mode="eul">Euler</button></div>
+    <button class="play" id="play" title="pause">❚❚</button>
+  </div>
+  <svg id="plot" viewBox="0 0 300 330">
+    <defs>
+      <marker id="ah-orange" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#ff7a3d"></path>
+      </marker>
+      <marker id="ah-dark" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#1d4f99"></path>
+      </marker>
+    </defs>
+  </svg>
+</div>
+<script>
+// How training propagates along the (s, t) grid, one cell at a time, starting from the diagonal F(x, s, s) = x.
+// Lagrangian: column s = 0, upwards; each new cell (0, t) uses v_t (right strip, same row) and the cell below it.
+// Euler: row t = 1, leftwards; each new cell (s, 1) uses v_s (bottom strip, same column) and the cell right of it.
+const N = 10;                 // grid resolution: s, t in {0, 1/N, ..., 1} (same as the dependencies widget)
+const STEP_MS = 650, HOLD_MS = 1600;
+
+// ---- layout (same conventions as dependencies.html: s grows right, t grows up, strips below and right) ----
+const C = 20, G = (N + 1) * C, GAP = 6;
+const GL = 40, GB = 264;
+const VB = GB + GAP, VR = GL + G + GAP;
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || svg).appendChild(e);
+  return e;
+}
+function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
+const vis = on => (on ? 'visible' : 'hidden');
+// text with a subscript: parts = [[string, isSub], ...]
+function rich(node, parts) {
+  node.textContent = '';
+  let shifted = false;
+  for (const [txt, sub] of parts) {
+    const sp = document.createElementNS(NS, 'tspan');
+    sp.textContent = txt;
+    if (sub && !shifted) { sp.setAttribute('dy', '3'); sp.setAttribute('font-size', '75%'); shifted = true; }
+    else if (sub) { sp.setAttribute('font-size', '75%'); }
+    else if (shifted) { sp.setAttribute('dy', '-3'); shifted = false; }
+    node.appendChild(sp);
+  }
+}
+const gx = i => GL + i * C, gy = j => GB - (j + 1) * C;
+const gcx = i => GL + (i + 0.5) * C, gcy = j => GB - (j + 0.5) * C;
+const vby = VB + C / 2, vrx = VR + C / 2;
+
+// ---- static grid ----
+const cell = [];   // cell[i][j] for j >= i
+for (let i = 0; i <= N; i++) {
+  cell[i] = [];
+  for (let j = i; j <= N; j++) cell[i][j] = el('rect', { x: gx(i), y: gy(j), width: C, height: C, class: 'cF' });
+}
+for (let k = 0; k <= N; k++) {
+  el('rect', { x: gx(k), y: VB, width: C, height: C, class: 'cV' });   // v at time k/N, under column s = k/N
+  el('rect', { x: VR, y: gy(k), width: C, height: C, class: 'cV' });   // v at time k/N, beside row t = k/N
+}
+for (const v of [0, 0.5, 1]) {
+  const k = Math.round(v * N);
+  el('text', { x: gcx(k), y: VB + C + 13, class: 'tick', 'text-anchor': 'middle' }).textContent = v;
+  el('text', { x: GL - 5, y: gcy(k) + 4, class: 'tick', 'text-anchor': 'end' }).textContent = v;
+}
+el('text', { x: GL + G / 2, y: VB + C + 28, class: 'glab' }).textContent = 's';
+el('text', { x: GL - 26, y: GB - G / 2 + 4, class: 'glab' }).textContent = 't';
+rich(el('text', { x: GL - 5, y: vby + 4, class: 'deplab', 'text-anchor': 'end' }), [['v', false], ['s', true]]);
+rich(el('text', { x: vrx, y: gy(N) - 5, class: 'deplab', 'text-anchor': 'middle' }), [['v', false], ['t', true]]);
+// key: one row above the grid
+{
+  const ky = gy(N) - 26;
+  const items = [['#e3ecf8', '#c9d6ea', 'flow map F'], ['#ffd9c4', '#f0c2a8', 'velocity v']];
+  let kx = GL;
+  for (const [fill, stroke, txt] of items) {
+    el('rect', { x: kx, y: ky - 9, width: 10, height: 10, fill, stroke });
+    const t = el('text', { x: kx + 14, y: ky, class: 'key' }); t.textContent = txt;
+    kx += 14 + t.getComputedTextLength() + 14;
+  }
+}
+
+// ---- dynamic elements ----
+const lane = el('rect', { class: 'lane', rx: 2 });            // the line of cells being filled
+const stretch = el('line', { class: 'darr', 'marker-end': 'url(#ah-dark)' });   // out of the current cell, towards the cells not learned yet
+const stretchLab = el('text', { class: 'dlab' });
+const vDep = el('line', { class: 'dep', 'marker-end': 'url(#ah-orange)' });     // from the velocity strip
+const vDepLab = el('text', { class: 'deplab' });
+
+let mode = 'lag', step = 0, playing = true, timer = null;
+// the cells of the line, in the order they are learned (the first one is the diagonal, known for free)
+const order = () => mode === 'lag' ? Array.from({ length: N + 1 }, (_, k) => [0, k])
+                                    : Array.from({ length: N + 1 }, (_, k) => [N - k, N]);
+
+function draw() {
+  const L = mode === 'lag', cells = order();
+  for (let i = 0; i <= N; i++) for (let j = i; j <= N; j++) cell[i][j].setAttribute('class', 'cF');
+  if (L) set(lane, { x: gx(0) - 2, y: gy(N) - 2, width: C + 4, height: G + 4 });
+  else set(lane, { x: gx(0) - 2, y: gy(N) - 2, width: G + 4, height: C + 4 });
+  cells.forEach(([i, j], k) => { if (k < step) cell[i][j].setAttribute('class', 'done'); });
+  const active = step >= 1 && step <= N;   // the diagonal (step 0) needs nothing: F(x, s, s) = x
+  [stretch, stretchLab, vDep, vDepLab].forEach(e => e.setAttribute('visibility', vis(active)));
+  if (step <= N) cell[cells[step][0]][cells[step][1]].setAttribute('class', step === 0 ? 'done' : 'cur');
+  if (!active) return;
+  const [i, j] = cells[step];
+  const stop = 0.62 * C;
+  if (L) {
+    // derivative along t: out of the cell, up towards the cells not learned yet (none past t = 1); v_t from the right strip, same row
+    set(stretch, { x1: gcx(i), y1: gcy(j), x2: gcx(i), y2: gcy(j + 1) + 1, visibility: vis(j < N) });
+    set(stretchLab, { x: gx(i) + C + 4, y: gcy(j + 1) + 4, visibility: vis(j < N) }); rich(stretchLab, [['∂', false], ['t', true]]);
+    set(vDep, { x1: vrx, y1: gcy(j), x2: gcx(i) + stop, y2: gcy(j) });
+    set(vDepLab, { x: (vrx + gcx(i)) / 2, y: gcy(j) - 6, 'text-anchor': 'middle' }); rich(vDepLab, [['v', false], ['t', true]]);
+  } else {
+    // derivative along s: out of the cell, left towards the cells not learned yet (none past s = 0); v_s from the bottom strip, same column
+    set(stretch, { x1: gcx(i), y1: gcy(j), x2: gcx(i - 1) + 1, y2: gcy(j), visibility: vis(i > 0) });
+    set(stretchLab, { x: gcx(i - 1), y: gy(j) - 4, 'text-anchor': 'middle', visibility: vis(i > 0) }); rich(stretchLab, [['∂', false], ['s', true]]);
+    set(vDep, { x1: gcx(i), y1: vby, x2: gcx(i), y2: gcy(j) + stop });
+    set(vDepLab, { x: gcx(i) + 5, y: (vby + gcy(j)) / 2 + 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);
+  }
+}
+
+// one cell per tick; when the line is full, hold, then start over
+function tick() {
+  step++;
+  draw();
+  timer = setTimeout(tick, step > N ? HOLD_MS : STEP_MS);
+  if (step > N) { clearTimeout(timer); timer = setTimeout(() => { step = 0; draw(); timer = setTimeout(tick, STEP_MS); }, HOLD_MS); }
+}
+function start() { clearTimeout(timer); timer = setTimeout(tick, STEP_MS); }
+
+const playBtn = document.getElementById('play');
+playBtn.addEventListener('click', () => {
+  playing = !playing;
+  playBtn.textContent = playing ? '❚❚' : '▶'; playBtn.title = playing ? 'pause' : 'play';
+  if (playing) { if (step > N) { step = 0; draw(); } start(); } else clearTimeout(timer);
+});
+document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll('#modes button').forEach(o => o.classList.toggle('on', o === b));
+  step = 0; draw();
+  if (playing) start();
+}));
+draw();
+start();
+</script>
+</body>
+</html>
