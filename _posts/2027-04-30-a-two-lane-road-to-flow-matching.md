@@ -280,7 +280,8 @@ $$
 \frac{N_H}{N}\log\frac{q_H}{p_H} + \frac{N_T}{N}\log\frac{q_T}{p_T} \;\longrightarrow\; \sum_x q(x)\log\frac{q(x)}{p(x)} .
 $$
 
-This is the KL divergence of the coin; for a continuous variable the sum becomes the integral above.
+This is the KL divergence of the coin.
+For a continuous variable the sum becomes the integral above.
 So the KL divergence measures how much better, per sample and in the long run, the true distribution explains data drawn from it than the model does, on a logarithmic scale.
 If the model is the true distribution, every ratio is 1 and the divergence is 0.
 Otherwise it is positive: on average, no model explains the data better than the distribution that produced them.
@@ -299,6 +300,8 @@ Only the second term moves when we change the model, so minimising the divergenc
 $$
 \mathcal L(\theta) = -\,\mathbb E_{x \sim q}\big[\log p_\theta(x)\big].
 $$
+
+For a more detailed visual explanation of where entropy comes from, see 3Blue1Brown’s [Reinventing Entropy (Part 1)](https://www.youtube.com/watch?v=l6DKRf-fAAM), and the following videos.
 
 </details>
 
