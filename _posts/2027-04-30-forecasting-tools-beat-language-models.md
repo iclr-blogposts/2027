@@ -25,6 +25,7 @@ toc:
     subsections:
       - name: No configuration reached the naive baseline
       - name: The advantage is repetition
+      - name: Is this just Chronos, or do classical forecasters win too?
       - name: The statistics block helps on description and hurts on forecasting
   - name: Limitations
   - name: Conclusion
@@ -308,6 +309,40 @@ explains the distance from Gruver and colleagues
 decimal point dropped, while ours are not, so our models must tokenise the
 digits themselves and lose accuracy doing it.
 
+### Is this just Chronos, or do classical forecasters win too?
+
+A fair objection is that all of this says more about Chronos than about tools
+in general. So three classical forecasters were run on the same 300 Monash
+series: AutoETS, AutoTheta and AutoARIMA, from StatsForecast v2.0.0
+<d-cite key="garza2022statsforecast"></d-cite>. None of them is a neural
+network and all three run on a CPU.
+
+{% include figure.liquid path="assets/img/2027-04-30-forecasting-tools-beat-language-models/fig07-classical-forecasters.png" class="img-fluid" %}
+<div class="caption">
+    Figure 7. Classical CPU forecasters against Chronos-T5-small and the model
+    reading the numbers itself. (A) On 300 Monash series at 512 history points,
+    every external forecaster beats the standalone model by more than +0.11.
+    (B) On the balanced 240-series split at 128 points, Chronos leads all three
+    classical baselines on irregular series.
+</div>
+
+All three beat Qwen2.5 32B reading the numbers itself, by +0.1150 to +0.1647,
+and Chronos-T5-small still led the field at 0.6385. So the finding is not
+about one particular tool. Handing the numbers to any dedicated forecaster,
+neural or classical, beats asking the model to read them.
+
+On the balanced 240-series split at 128 points the picture is more textured.
+On repeating series AutoTheta and AutoARIMA come close to Chronos, at 0.5976
+and 0.5840 against 0.6076. On irregular series Chronos keeps a clearer lead,
+0.6956 against 0.6488 to 0.6525 for the classical methods. Measured against
+the naive baseline that has to infer the season, which scores 0.6749 on
+irregular series, Chronos's edge there is not distinguishable from zero.
+Against the naive baseline that is told the season it gains +0.0655, with a
+95% confidence interval of +0.0459 to +0.0872.
+
+The useful reading is that the choice of forecaster matters much less than the
+decision to use one at all.
+
 ### The statistics block helps on description and hurts on forecasting
 
 Forecasting is not the only question type. Descriptive questions ask the system
@@ -315,9 +350,9 @@ to characterise the trend. Earlier work has scored these by exact keyword
 matching, which punishes a correct answer worded differently, so here the model
 chooses from a fixed set of options instead.
 
-{% include figure.liquid path="assets/img/2027-04-30-forecasting-tools-beat-language-models/fig07-descriptive.jpg" class="img-fluid" %}
+{% include figure.liquid path="assets/img/2027-04-30-forecasting-tools-beat-language-models/fig08-descriptive.jpg" class="img-fluid" %}
 <div class="caption">
-    Figure 7. Tools help on trend description for ten of the fourteen
+    Figure 8. Tools help on trend description for ten of the fourteen
     configurations. On event explanation most sit near zero, and only the two
     largest Qwen models are clearly harmed, at -0.105 and -0.240.
 </div>
@@ -332,16 +367,16 @@ effectively tied.
 On real series the statistics block is actively harmful, and more so with more
 history: -0.0038 at 32 points, -0.0528 at 512.
 
-{% include figure.liquid path="assets/img/2027-04-30-forecasting-tools-beat-language-models/fig08-evidence-trap.jpg" class="img-fluid" %}
+{% include figure.liquid path="assets/img/2027-04-30-forecasting-tools-beat-language-models/fig09-evidence-trap.jpg" class="img-fluid" %}
 <div class="caption">
-    Figure 8. One field in the tool output causes the failure. The biggest
+    Figure 9. One field in the tool output causes the failure. The biggest
     one-step jump is largest for spikes rather than for abrupt changes, so a
     model leaning on it answers abrupt change on 97 of 100 questions when the
     true share is 31. The same model reading the series alone answers it 48
     times.
 </div>
 
-Figure 8 is the clearest failure in the study. A set of 100 series was split
+Figure 9 is the clearest failure in the study. A set of 100 series was split
 into three classes: no event, abrupt change, and spikes. Given the statistics
 block, Qwen2.5 72B answered abrupt change on 97 of 100 questions. Reading the
 series alone it answered that 48 times, and the true share is 31. The cause is a
