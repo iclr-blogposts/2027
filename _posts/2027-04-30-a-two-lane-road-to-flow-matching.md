@@ -188,7 +188,7 @@ Also note that because the spoon moves, the field changes with time!
 </div>
 
 The path $$x(t)$$ of a particle solves a differential equation, $$\dot x(t) = u_t\big(x(t)\big)$$ (for more on differential equations, see the series [Differential equations](https://www.youtube.com/playlist?list=PLZHQObOWTQDNPOjrT6KVlfJuKtYTftqH6) by 3Blue1Brown).
-In general there is no formula for the solution, and a computer cannot follow a flow line exactly: it takes discrete steps.
+In general, there is no closed-form solution, and a computer cannot follow a continuous flow line exactly: it takes discrete steps.
 The simplest scheme is the explicit Euler method.
 Start from the current state, check the velocity, follow the arrow for a small time $$\Delta t$$, and repeat from the next state.
 The update comes from replacing the derivative by a difference quotient:
@@ -315,14 +315,16 @@ If you are already familiar with the topic, feel free to skip to the next sectio
 The loss $$\mathcal L(\theta)$$ is an expectation over $$p_{\text{target}}$$, which we do not know.
 How can we compute it during training?
 We cannot, but we can estimate it.
-An expectation is an average, and an average can be estimated from samples drawn according to the distribution:
+An expectation is an average, and an average can be estimated from samples drawn according to the distribution - for any function $$f$$ we can write:
 
 $$
 \mathbb E_{x \sim p_{\text{target}}}\big[f(x)\big] \approx \frac{1}{N}\sum_{i=1}^N f(x_i), \qquad x_i \sim p_{\text{target}} .
 $$
 
 This is the Monte Carlo method, and the samples are exactly what we have: the training set is a sample from $$p_{\text{target}}$$.
+In our case, $$f(x) = -\log p_\theta(x)$$.
 So $$\mathcal L(\theta) \approx -\frac1N \sum_i \log p_\theta(x_i)$$, a quantity we can compute and differentiate.
+In other words, we don't know the true formula for the average over all possible datapoints (e.g., images) in the world, so we just take the average over our training dataset (or mini-batch).
 Keep this move in mind.
 Every loss below is an expectation, and every one of them is used through samples.
 
@@ -365,14 +367,14 @@ First, its parameters are shared across the whole space.
 This allows us to avoid the problem of a decreasing number of Gaussians in higher dimensions.
 Second, a network accepts extra inputs, so learning a whole family of distributions is natural.
 
-One might try to do the following: select a random point in the space of interest (e.g., the space of images), input it into the network and ask it to output a reasonable image.
+One might try to do the following: select a random point in the space of interest (e.g., the space of all possible pixel values for a given image resolution), input it into the network and ask it to output a reasonable image.
 The underlying idea here is that the network will learn how to convert the initial sampling distribution (think of a Gaussian) into the distribution of interest $p_{\text{target}}$.
 
 <div class="l-page fm-fig">
   <iframe src="{{ 'assets/html/2027-04-30-a-two-lane-road-to-flow-matching/net-whole.html' | relative_url }}" title="A network that turns samples of a Gaussian into samples of the data" loading="lazy" frameborder="0" scrolling="no" style="aspect-ratio: 982 / 344; max-width: 982px"></iframe>
 </div>
 <div class="caption fm-cap">
-  A network that turns samples of a Gaussian into samples of the data.
+  A simplified problem of converting random values (think of random pixels) into samples taken from a structured distribution (think of reasonable images).
   The inputs, drawn from \(p_0\) (left), are converted using the network \(\Phi_\theta\) to a data distribution (right, the target distribution displayed faintly).
   The first inputs go through one at a time, then in growing batches.
 </div>
