@@ -51,8 +51,7 @@ series are a good place to look.
 
 In the 2018 M4 competition <d-cite key="makridakis2020m4"></d-cite> six purely
 machine-learning entries were submitted and none beat the simple statistical
-methods; only one beat the most basic benchmark. Two years later, in M5
-<d-cite key="makridakis2022m5"></d-cite>, every top solution was machine
+methods; only one beat the most basic benchmark. Two years later, in M5 <d-cite key="makridakis2022m5"></d-cite>, every top solution was machine
 learning. It is tempting to read that as two years of algorithmic progress, but
 the larger reason is that the M5 series all came from a single retailer, so they
 were related to one another and one model could learn across all of them.
@@ -60,8 +59,7 @@ were related to one another and one model could learn across all of them.
 In 2023, Gruver and colleagues <d-cite key="gruver2023llmtime"></d-cite> showed
 that general-purpose models could forecast well when a series is fed in as a
 sequence of numbers; language models favour simple repetitive patterns, and so
-do most time series. In 2024, Tan and colleagues
-<d-cite key="tan2024useful"></d-cite> asked a different question: what happens
+do most time series. In 2024, Tan and colleagues <d-cite key="tan2024useful"></d-cite> asked a different question: what happens
 if the language model inside a forecasting system is removed and replaced with a
 simple attention layer? Accuracy improved in most cases, at much lower cost.
 
@@ -131,8 +129,7 @@ Two kinds of data were used. The first is a synthetic pool generated from known
 formulas, such as a cycle that repeats at a fixed period or a fixed number of
 spikes. Because the generating process is known, the answers to questions about
 seasonality and repetition are known exactly. The second is 300 real series
-drawn from four public archives in the Monash collection
-<d-cite key="godahewa2021monash"></d-cite>: weather stations, freeway sensors,
+drawn from four public archives in the Monash collection <d-cite key="godahewa2021monash"></d-cite>: weather stations, freeway sensors,
 daily cash withdrawals and monthly economic indicators.
 
 The synthetic pool was tested on all nine question types. The real series
@@ -153,8 +150,7 @@ Fourteen model configurations were tested:
 Chronos-T5-small <d-cite key="ansari2024chronos"></d-cite> served as the
 forecasting tool. Descriptive questions were answered by the model given a
 [statistics block](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/systems/tools.py) as input, and arithmetic questions were computed with exact
-mathematical functions. Serving used paged attention
-<d-cite key="kwon2023pagedattention"></d-cite>, and the statistical baselines
+mathematical functions. Serving used paged attention <d-cite key="kwon2023pagedattention"></d-cite>, and the statistical baselines
 were computed with StatsForecast <d-cite key="garza2022statsforecast"></d-cite>.
 
 Forecasts are [scored](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/evaluation/metrics.py) as
@@ -163,8 +159,7 @@ $$
 \text{score} = \frac{1}{1 + \text{MASE}}
 $$
 
-where [MASE](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/evaluation/metrics.py) is the mean absolute scaled error
-<d-cite key="hyndman2006another"></d-cite>: the average error of the forecast
+where [MASE](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/evaluation/metrics.py) is the mean absolute scaled error <d-cite key="hyndman2006another"></d-cite>: the average error of the forecast
 divided by the average error of a naive baseline.
 
 [Four naive baselines](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/runners/_c2.py) were computed for every item:
@@ -181,8 +176,7 @@ against.
 Evaluation criteria are sometimes adjusted until results look good, which makes
 comparisons meaningless. To prevent that, the comparisons and the question types
 that could support a conclusion were fixed in a [pre-registration](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/PREREGISTRATION.md) written before
-any model was run. Multiple comparisons are corrected with the Holm procedure
-<d-cite key="holm1979simple"></d-cite>, which adjusts the threshold by p-value
+any model was run. Multiple comparisons are corrected with the Holm procedure <d-cite key="holm1979simple"></d-cite>, which adjusts the threshold by p-value
 rank rather than holding a fixed threshold and inflating the false-positive
 rate. All experiments run at temperature zero with a fixed prompt format and a
 fixed seed. Confidence intervals come from bootstrap resampling over questions.
@@ -200,8 +194,7 @@ fixed seed. Confidence intervals come from bootstrap resampling over questions.
 Every configuration reading the numbers itself scored below the naive baseline.
 At first that looks alarming. Part of it is formatting: a series can be given as
 comma-separated values in the prompt, or with the decimal point removed and the
-digits separated, and the choice affects the result, as Gruver and colleagues
-<d-cite key="gruver2023llmtime"></d-cite> also found. We used the first form.
+digits separated, and the choice affects the result, as Gruver and colleagues <d-cite key="gruver2023llmtime"></d-cite> also found. We used the first form.
 Under it, the effect is real and not subtle: these models do not inherently
 understand numbers presented this way.
 
@@ -304,8 +297,7 @@ larger share of irregular series.
 This is the central result. The tool advantage is largest on regular series,
 because the tool carries a model of repetition and the language model does not.
 Most real series repeat, which is why the tool wins on the combined set. It also
-explains the distance from Gruver and colleagues
-<d-cite key="gruver2023llmtime"></d-cite>: their digits are separated and the
+explains the distance from Gruver and colleagues <d-cite key="gruver2023llmtime"></d-cite>: their digits are separated and the
 decimal point dropped, while ours are not, so our models must tokenise the
 digits themselves and lose accuracy doing it.
 
@@ -313,8 +305,7 @@ digits themselves and lose accuracy doing it.
 
 A fair objection is that all of this says more about Chronos than about tools
 in general. So three classical forecasters were run on the same 300 Monash
-series: AutoETS, AutoTheta and AutoARIMA, from StatsForecast v2.0.0
-<d-cite key="garza2022statsforecast"></d-cite>. None of them is a neural
+series: AutoETS, AutoTheta and AutoARIMA, from StatsForecast v2.0.0 <d-cite key="garza2022statsforecast"></d-cite>. None of them is a neural
 network and all three run on a CPU.
 
 {% include figure.liquid path="assets/img/2027-04-30-forecasting-tools-beat-language-models/fig07-classical-forecasters.png" class="img-fluid" %}
