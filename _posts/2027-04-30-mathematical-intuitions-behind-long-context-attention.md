@@ -12,8 +12,7 @@ bibliography: 2027-04-30-mathematical-intuitions-behind-long-context-attention.b
 toc:
   - name: "2. Framework I: Attention as an Expectation"
   - name: "3. Framework II: Attention as Memory Representation"
-  - name: "4. Conclusion: A Mathematical Model of efficient attention"
-  - name: "References / reading trail"
+  - name: "4. Conclusion: A Mathematical Model of Efficient Attention"
   - name: "Appendix"
 ---
 
@@ -24,15 +23,15 @@ toc:
 
 Long-context transformers face 2 separate problems: preserving a useful representation of the past **and** reading that representation efficiently.
 
-This article develops two mathematical lenses on these problems. First, we model attention operation has an expectation of value vectors under query dependent property distribution.
-Concentration, redundancy, sampling and partitioning then explain why very different sparse-attention algorithms can work.
+This article develops two mathematical lenses on these problems. First, we model attention operation as an expectation of value vectors under query-dependent property distribution.
+We then explain a handful of different sparse attention algorithms using statistical concepts like expectation concentration, redundancy, sampling and partitioning.
 
-Second, model long context as a memory representation problem where update policy must anticipate queries that may not exist yet. Local windows, attention sinks, heavy hitters, token merging and kernelized states embody different assumptions about that future.
+Second, we model long context as a memory representation problem where update policy must anticipate queries that may not exist yet. Local windows, attention sinks, heavy hitters, token merging and kernelized states embody different assumptions about that future.
 
 With small counterexamples and simple mathematical intuition, we connect representative methods, distinguish their costs and failure modes, and explain why preserving attention mass is useful but *not synonymous* with model behavior.
 
 
-### Cost of long context
+### Cost of Long Context
 
 For an attention head at a decoding step,\
 $q,k_i\in\mathbb R^d$, $v_i\in\mathbb R^{d_v}$, and let $n$ denote eligible cached positions.
@@ -43,7 +42,7 @@ $$z_i=q^\top k_i/\sqrt d,\quad a_i=e^{z_i},\quad Z=\sum_i a_i,\quad p_i=a_i/Z,\q
 
 - With a KV cache we do not recompute earlier projections. We still score $n$ keys and aggregate $n$ values $\to O(nd+nd_v)$ per query head.
 - Prefill has a different cost: full causal attention across $n$ input tokens cost quadratic pairwise interactions.
-- FlashAttention [1] changes IO (IO Locality) + intermediate storage, *not* the mathematical attention result or the number of dense interactions. In decoding, repeated cache reads can be bandwidth-bound, depending on hardware and batching.
+- FlashAttention <d-cite key="source01"></d-cite> changes IO (IO Locality) + intermediate storage, *not* the mathematical attention result or the number of dense interactions. In decoding, repeated cache reads can be bandwidth-bound, depending on hardware and batching.
     - For $L$ layers, $H_{KV}$ key/value heads, $key\_dim=val\_dim=d$, $b$ bytes per element, raw cache storage $= 2LnH_{KV}db$.
     - @ 32 layers, 8 KV heads, 128-d BF16, it's $\approx 131k$ bytes per token.
     - At 128k tokens, that is 15.6GiB per sequence, *plus* allocator overhead, weights...
@@ -55,12 +54,15 @@ There are two levers: reduce what we store, or reduce what we access per read. T
 ## 2. Framework I: Attention as an Expectation
 
 For standard full attention, attention scores is given by:
+
 $$p(i\mid q)=\frac{\exp(q^\top k_i/\sqrt d)}
 {\sum_{j=1}^{N}\exp(q^\top k_j/\sqrt d)}$$
+
 and, output:
+
 $$o(q)=\sum_{i=1}^{N}p(i\mid q)v_i$$
 
-We can model the output of the softmax (attention scores) as a prob. distribution over token positions, and visualize the output, $o$ for query $q$ as:
+We can model the output of the softmax (attention scores) as a probability distribution over token positions, and visualize the output, $o$ for query $q$ as:
 
 $$o(q)=\mathbb E_{I\sim p(\cdot\mid q)}[v_I]$$
 
@@ -94,7 +96,7 @@ This motivates **adaptive sparsification** strategies that aim to preserve a tar
 
 The challenge is that computing this fraction requires knowing full denominator value in softmax op, which is the very computation we are trying to avoid. Adaptive retrieval thus requires an efficient way to estimate/cap retained attention weight.
 
-#### 2.1.2: Highest Weights are a Natural Choice
+#### 2.1.2 Highest Weights are a Natural Choice
 
 We formulated attention as an expectation over the value vectors. One obvious way to approximate the expectation values is to restrict ourselves to a *subset of possible outcomes*. If most of the probability mass is concentrated on a few tokens, perhaps we can approximate the expectation using only those tokens.
 
@@ -104,17 +106,17 @@ We now compute softmax only over $S$, so, the attention weights are also renorma
 $$\tilde p_i=\begin{cases}p_i/m & i\in S\\0 & i\notin S\end{cases}$$
 
 Attention output:
-$$\tilde o=\frac{1}{m}\sum_{i\in S}p_iv_i$$
+$$\hat o=\frac{1}{m}\sum_{i\in S}p_iv_i$$
 
-Notice how renormalized attention weights define a *conditional probability distribution* over the retained tokens.So, we can mode truncated attention as a conditional expectation:
+Notice how renormalized attention weights define a *conditional probability distribution* over the retained tokens. So, we can model truncated attention as a conditional expectation:
 
-$$\boxed{\tilde o(q)=\mathbb E_{I\sim p(\cdot\mid q)}[v_I\mid I\in S]}$$
+$$\boxed{\hat o(q)=\mathbb E_{I\sim p(\cdot\mid q)}[v_I\mid I\in S]}$$
 
 We are approximating the original expectation by conditioning on a subset of its possible outcomes.
 
 Now, If we can only retain $k$ tokens, selecting those with the highest attention weights maximizes the retained mass. But what does this guarantee mathematically?
 
-Tzachristas et al. [2] discuss this: we can measure the difference b/w original and truncated attention distributions (results are directly from the paper):
+Tzachristas et al. <d-cite key="source02"></d-cite> discuss this: we can measure the difference between original and truncated attention distributions (results are directly from the paper):
 
 - **Total variation distance:**
 
@@ -130,7 +132,7 @@ This provides a mathematical justification for top-k attention: it is optimal fo
 
 However, our ultimate objective is *not* to approximate the probability distribution itself, but the expectation value computed under that distribution.
 
-So, does minimizing the difference between the original and truncated distributions direcly minimize the difference b/w their corresponding expectations? To answer this, we need to look beyond the attention weights and consider the value vectors themselves.
+So, can we infer that minimizing the difference between the original and truncated distributions direcly minimize the difference between their corresponding expectations? To answer this, we need to look beyond the attention weights and consider the value vectors themselves.
 
 
 
@@ -147,11 +149,11 @@ $\mu_S=\mathbb E_p[v_I\mid I\in S]=\frac{\sum_{i\in S}p_iv_i}{m}, \qquad \mu_D=\
 
 We can express the original attention output as a weighted combination of these two conditional expectations: $o=m\mu_S+(1-m)\mu_D$
 
-While, sparse attention's output is: $\tilde o=\mu_S$
+While, sparse attention's output is: $\hat o=\mu_S$
 
 Subtracting the two gives us a useful identity [2, §5.2]:
 
-$$\boxed{\|o-\tilde o\|=(1-m)\|\mu_D-\mu_S\|}$$
+$$\boxed{\|o-\hat o\|=(1-m)\|\mu_D-\mu_S\|}$$
 
 <figure style="text-align: center;">
   <img src="{{ 'assets/img/2027-04-30-mathematical-intuitions-behind-long-context-attention/truncation_geometry.svg' | relative_url }}" alt="Dense output lies between retained and discarded conditional means" style="width: 100%; max-width: 700px; height: auto;">
@@ -168,7 +170,7 @@ So, approximation error depends on two factors:
 Two extreme cases are possible:
 
 - If all value vectors are the same, even retaining a single token is enough to reproduce the exact attention output, no matter what the attention weight was.
-- If the discarded value vectors were in substantially different directions, i.e. they had substantially different information, even a small amount of discarded mask can lead to a lot of error.
+- If the discarded value vectors were in substantially different directions, i.e. they had substantially different information, even a small amount of discarded mass can lead to a lot of error.
 
 
 **Numerical example**
@@ -195,7 +197,7 @@ Say, we can only retain 2 tokens.
 
 Interestingly, the subset that retains *less* attention mass reproduces the original output exactly. The top-k subset, on the other hand, retains more mass but loses the contribution of the *negative* values.
 
-This illustrates an important distinction: **preserving attention weights is not necessarily the same as preserving the information aggregated by attention.** Value-aware Approximate Attention [3] brings this exact point.
+This illustrates an important distinction: **preserving attention weights is not necessarily the same as preserving the information aggregated by attention.** Value-aware Approximate Attention <d-cite key="source03"></d-cite> makes this exact point.
 
 Still, top-k remains a reasonable strategy. If the max distance between any two value vectors is
 
@@ -203,13 +205,13 @@ $$D_V=\max_{i,j}\|v_i-v_j\|,$$
 
 then our error identity show that:
 
-$$\|o-\tilde o\|\leq(1-m)D_V$$
+$$\|o-\hat o\|\leq(1-m)D_V$$
 
 By maximizing retained mass, top-k minimizes this upper bound, *even though it may not minimize the actual error for a particular set of value vectors*
 
 #### 2.1.4 Finding the Terms Without Reading Everything
 
-Re-iterating our approximation of attention with conditional expectation over a context subset:  $\tilde o(q)=\mathbb E_p[v_I\mid I\in S]$
+Re-iterating our approximation of attention with conditional expectation over a context subset:  $\hat o(q)=\mathbb E_p[v_I\mid I\in S]$
 
 Here we have assumed that we *already know* which tokens belong to $S$. If identifying the highest-probability tokens requires computing the attention scores for every key, we still need to read the entire key cache.
 
@@ -223,7 +225,7 @@ Therefore, finding the tokens with the highest attention weights is same as find
 
 Several papers exploit this observation:
 
-**1. RetrievalAttention [4]**: exploiting search geometry
+**1. RetrievalAttention <d-cite key="source04"></d-cite>**: exploiting search geometry
 
 One obvious way is to build a vector embedding (vector index) table or the keys and use that to retrieve the most relevant tokens for each query.
 
@@ -237,7 +239,7 @@ RetrievalAttention addresses this by constructing a query-aware search index:
 
 Essentially, we try to organized keys based on query access patterns, rather than solely on how similar they are to each other.
 
-**2. Quest [5]**: estimating relevance at a coarser granularity
+**2. Quest <d-cite key="source05"></d-cite>**: estimating relevance at a coarser granularity
 
 Quest groups consecutive KV entries into pages and estimates the max possible attention score within a page.
 
@@ -247,7 +249,7 @@ $$\max_{i\in\text{page}}q^\top k_i\leq\sum_j\max(q_jl_j,q_ju_j)$$
 
 This provides a score for the entire page's potential relevance at once.
 
-**3. SparQ [6]**: estimating relevance in fewer dimensions. Reduce the cost of computing each Q-K score.
+**3. SparQ <d-cite key="source06"></d-cite>**: estimating relevance in fewer dimensions. Reduce the cost of computing each Q-K score.
 
 From $q^\top k_i=\sum_jq_jk_{ij}$, if a few coordinates of the query have large magnitudes, we can approximate this inner product using only those coordinates.
 
@@ -422,7 +424,7 @@ There are, however, a few important considerations:
 
 The choice of proposal distribution therefore introduces another trade-off: it should be inexpensive to sample from, while assigning sufficient probability to the tokens that matter.
 
-**MagicPIG [7]: sampling instead of retrieving**
+**MagicPIG <d-cite key="source07"></d-cite>: sampling instead of retrieving**
 
 MagicPIG applies this general statistical intuition using locality-sensitive hashing (LSH).
 
@@ -474,13 +476,13 @@ However, this idealized formulation assumes that we know the retained mass and c
 
 Can we instead approximate tail tokens' contribution using information we already have?
 
-SparQ [6] estimates the retained attention mass and uses a running mean of the cached value vectors, $\bar v$, as a proxy for the discarded conditional mean.
+SparQ <d-cite key="source06"></d-cite> estimates the retained attention mass and uses a running mean of the cached value vectors, $\bar v$, as a proxy for the discarded conditional mean.
 
 Conceptually, this gives: $\hat o=\hat m\mu_S+(1-\hat m)\bar v$
 
 The intuition is that if the discarded value vectors are reasonably well represented by the average value vector, we can approximate their collective contribution without retrieving them individually.Of course, this assumption does not always hold.
 
-Other approaches, such as vAttention [8], combine deterministic selection with sampling to control attention approximation error.
+Other approaches, such as vAttention <d-cite key="source08"></d-cite>, combine deterministic selection with sampling to control attention approximation error.
 
 #### 2.3.3 Understanding the sources of hybrid estimation error
 
@@ -514,7 +516,7 @@ Consider the following four tokens:
 Full attention output: $o=0.4(1)+0.3(3)+0.2(5)+0.1(1)=2.4$\
 Suppose we retain the 2 highest-weight : A, B
 
-The retained mass and conditional mean are: $m=0.7,\qquad\mu_S=\frac{1.3}{0.7}\approx1.857$
+The retained mass and conditional mean are: $m=0.7, \mu_S=\frac{1.3}{0.7}\approx1.857$
 
 The discarded tokens have conditional mean: $\mu_D=\frac{1.1}{0.3}\approx3.667$
 
@@ -599,11 +601,11 @@ $$S^*=\arg\max_{|S|=k}
 \mathbb E_{q\sim\mathcal Q_{\text{future}}}
 \left[\sum_{i\in S}p(i\mid q)\right]$$
 
-Here, $\mathcal Q_{\text{future}}$ represents a distribution of future queries. Assuming we know that.
+$\mathcal Q_{\text{future}}$ represents a distribution of future queries. Assuming we know that.\
+For a fixed collection of historical tokens, we can exchange the expectation and the summation:
 
-For a fixed collection of historical tokens, we can exchange the expectation and the summation:\
-$S^*=\arg\max_{|S|=k}\sum_{i\in S}
-\mathbb E_q[p(i\mid q)]$
+$$S^*=\arg\max_{|S|=k}\sum_{i\in S}
+\mathbb E_q[p(i\mid q)]$$
 
 Defining the expected attention weight of a token as $\bar p_i=\mathbb E_q[p(i\mid q)]$,
 
@@ -625,13 +627,13 @@ Different memory eviction techniques and papers make different assumptions about
 
 Permanently removes access to older tokens, even if they become relevant again.
 
-**2. StreamingLLM [9]:** Assume some positions remain persistently important. Certain positions, (eg, at the beginning of the context), may consistently receive attention. These positions are called *attention sinks*.\
+**2. StreamingLLM <d-cite key="source09"></d-cite>:** Assume some positions remain persistently important. Certain positions, (eg, at the beginning of the context), may consistently receive attention. These positions are called *attention sinks*.\
 StreamingLLM retains a small number of initial tokens alongside a sliding window of recent tokens.
 
-**3. H₂O [10]:** historical importance to model future importance. H₂O maintains accumulated attention scores and preferentially keep historically important tokens, plus recent ones.\
+**3. H₂O <d-cite key="source10"></d-cite>:** historical importance to model future importance. H₂O maintains accumulated attention scores and preferentially keep historically important tokens, plus recent ones.\
 The assumption breaks down when the topic or purpose of subsequent queries changes.
 
-**4. SnapKV [11]:** end of the prompt reveals future relevance. Use attention patterns from a window near the end of the input prompt to identify which earlier prompt tokens are likely to matter during generation.
+**4. SnapKV <d-cite key="source11"></d-cite>:** end of the prompt reveals future relevance. Use attention patterns from a window near the end of the input prompt to identify which earlier prompt tokens are likely to matter during generation.
 
 
 ### 3.3 Aggregation: can a group be replaced by one memory entry?
@@ -646,10 +648,9 @@ Their combined contribution to the attention numerator is:
 
 $$\sum_{i\in C}av_i
 =a\sum_{i\in C}v_i
-=ra\bar v_C,$$
+=ra\bar v_C \qquad;\qquad \bar v_C=\frac{1}{r}\sum_{i\in C}v_i$$
 
-where, $\bar v_C$ is the mean of their value vectors $=\frac{1}{r}\sum_{i\in C}v_i$,\
-and Softmax denominator is simply $\sum_{i\in C}a=ra$
+and, softmax denominator is simply $\sum_{i\in C}a=ra$
 
 So, we can replace all $r$ tokens with a single representation with:
 
@@ -657,12 +658,11 @@ So, we can replace all $r$ tokens with a single representation with:
 - The mean value $\bar v_C$.
 - A multiplicity factor $r$.
 
-To preserve the original attention contribution, the representative must receive an unnormalized weight of\
-$ra=r\exp(q^\top k/\sqrt d)$
+To preserve the original attention contribution, the representative must receive an unnormalized weight of: $ra=r\exp(q^\top k/\sqrt d)$
 
 Equivalently, we can add $\log r$ to its attention logit
 
-$$\boxed{z_C=q^\top k/\sqrt d+\log r.}$$
+$$\boxed{z_C=q^\top k/\sqrt d+\log r}$$
 
 This correction factor ensures that representatives of multiple tokens get more attention weights then that of single token.
 
@@ -688,7 +688,7 @@ This tells us that successful KV merging depends on several properties:
 - **Value similarity:** whether the grouped tokens carry redundant information.
 - **Query distribution:** whether future queries are likely to distinguish between the grouped tokens.
 
-CaM [12] is an example of a technique that reduces KV cache usage through merging rather than purely discarding entries.
+CaM <d-cite key="source12"></d-cite> is an example of a technique that reduces KV cache usage through merging rather than purely discarding entries.
 
 
 ### 3.4 Memory as Sufficient Statistics
@@ -739,7 +739,7 @@ This brings us back to our original formulation of memory update and memory read
   <figcaption>For a fixed factorized kernel, the historical contributions can be accumulated into a query-independent state whose size does not grow with context length.</figcaption>
 </figure>
 
-Transformers are RNNs [13], Performer [14], etc use variants of this technique.
+Transformers are RNNs <d-cite key="source13"></d-cite>, Performer <d-cite key="source14"></d-cite>, etc use variants of this technique.
 
 The distinction is important: constant-size memory does not mean that we can preserve every arbitrary historical association exactly. Instead, we exchange explicit storage of historical tokens for a compact representation built for specific attention computation.
 
@@ -748,7 +748,7 @@ This gives us a third way of representing historical information. While eviction
 The broader intuition is that the memory representation need not mirror the original history. If we understand the mathematical structure of how memory is accessed, we can design a more compact representation around that access operation itself.
 
 
-## 4. Conclusion: A Mathematical Model of efficient attention
+## 4. Conclusion: A Mathematical Model of Efficient Attention
 
 We have explored two complementary ways of thinking about efficient long-context attention.
 
@@ -760,46 +760,31 @@ We have explored two complementary ways of thinking about efficient long-context
 </figure>
 The following table summarizes the mathematical intuitions we have developed throughout both frameworks. We discuss the details of individual techniques in the [Appendix](#putting-both-lenses-together).
 
-| Section | Mathematical intuition | Key takeaway | Representative techniques |
+| Concept | Mathematical intuition | Key takeaway | Representative techniques |
 |---|---|---|---|
-| **Framework I: Attention as an expectation** | | | |
-| 2.1 Concentration | Probability concentration | A small number of outcomes may account for most of the probability mass. | Top-k, adaptive budgets |
-| 2.2 Truncation | Conditional expectation | Approximate the original expectation by conditioning on its dominant outcomes. | Sparse top-k attention [2] |
-| 2.3 Redundancy | Value geometry | Approximation error depends on both discarded probability mass and the information contained in the discarded values. | Value-aware attention [3] |
-| 2.4 Retrieval | Maximum inner product search and approximate scoring | Identify important terms without computing every attention score exactly. | RetrievalAttention [4], Quest [5], SparQ [6] |
-| 2.5 Retrieval fidelity | Distribution vs. expectation fidelity | Recovering the highest-probability outcomes does not necessarily produce the best estimate of the expectation. | Retrieval evaluation [4] |
-| 3.1 Sampling | Monte Carlo estimation | Trade deterministic truncation bias for sampling variance. | Sampling-based attention |
-| 3.2 Importance sampling | Change of sampling distribution | Estimate an expectation using samples from a more accessible distribution. | MagicPIG [7] |
-| 4 Hybrid strategies | Law of total expectation and stratification | Partition the expectation and approximate its components differently. | SparQ [6], vAttention [8] |
-| **Framework II: Attention as memory representation** | | | |
-| 5.1 Memory selection | Expected relevance under future queries | Preserve tokens likely to contribute to future attention computations. | KV cache eviction |
-| 5.2 Temporal relevance | Locality and persistence | Use historical attention patterns to predict future importance. | StreamingLLM [9], H₂O [10], SnapKV [11] |
-| 5.3 Aggregation | Representational redundancy | Combine multiple memory entries while approximately preserving their collective contribution. | CaM [12] |
-| 5.4 Algebraic memory | Kernel factorization and sufficient statistics | Represent history through aggregated mathematical quantities instead of individual tokens. | Linear attention [13], Performer [14] |
+| **Framework I: Attention as an Expectation** | | | |
+| Concentration | Probability concentration | A small number of tokens may account for most of the attention mass. | Top-k, adaptive budgets |
+| Truncation | Conditional expectation | Approximate the original expectation by conditioning on a subset of its possible outcomes. | Sparse top-k attention <a href="#source02" title="View this paper in the References section">[2]</a> |
+| Redundancy | Value geometry | Approximation error depends on both discarded probability mass and the discrepancy between retained and discarded value means. | Value-aware attention <a href="#source03" title="View this paper in the References section">[3]</a> |
+| Efficient retrieval | Maximum inner product search and approximate scoring | Identify important terms without computing every attention score exactly. | RetrievalAttention <a href="#source04" title="View this paper in the References section">[4]</a>, Quest <a href="#source05" title="View this paper in the References section">[5]</a>, SparQ <a href="#source06" title="View this paper in the References section">[6]</a> |
+| Retrieval fidelity | Distribution vs. expectation fidelity | Recovering the highest-probability outcomes does not necessarily produce the most accurate estimate of the expectation. | Retrieval evaluation <a href="#source04" title="View this paper in the References section">[4]</a> |
+| Sampling | Monte Carlo estimation | Trade deterministic truncation bias for sampling variance. | Sampling-based attention |
+| Importance sampling | Change of sampling distribution | Estimate an expectation using samples from a more accessible distribution. | MagicPIG <a href="#source07" title="View this paper in the References section">[7]</a> |
+| Hybrid estimation | Law of total expectation and stratification | Partition the expectation and estimate its components differently. | SparQ <a href="#source06" title="View this paper in the References section">[6]</a>, vAttention <a href="#source08" title="View this paper in the References section">[8]</a> |
+| **Framework II: Attention as Memory Representation** | | | |
+| Memory selection | Expected relevance under future queries | Preserve tokens likely to contribute to future attention computations. | KV cache eviction |
+| Temporal locality, sinks and persistence | Predictability of future relevance | Exploit recency, persistent attention patterns and observed relevance to guide memory retention. | StreamingLLM <a href="#source09" title="View this paper in the References section">[9]</a>, H₂O <a href="#source10" title="View this paper in the References section">[10]</a>, SnapKV <a href="#source11" title="View this paper in the References section">[11]</a> |
+| Memory aggregation | Representational redundancy | Combine multiple memory entries while preserving their collective contribution as accurately as possible. | CaM <a href="#source12" title="View this paper in the References section">[12]</a> |
+| Beyond KV pairs: memory as sufficient statistics | Kernel separability and factorization | Replace explicit KV entries with query-independent statistics tailored to the attention computation. | Linear attention <a href="#source13" title="View this paper in the References section">[13]</a>, Performer <a href="#source14" title="View this paper in the References section">[14]</a> |
 
 Despite their implementation differences, these techniques exploit a relatively small set of underlying mathematical properties: concentration, redundancy, statistical estimability, predictability of future relevance, and algebraic structure.
 
 The two frameworks are also complementary rather than mutually exclusive. A model could compress its historical memory and subsequently use retrieval or sampling to approximate attention over that compressed representation.
 
 
-## References / reading trail
+### Further reading
 
-1. Dao et al., [FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness](https://arxiv.org/abs/2205.14135), 2022.
-2. Tzachristas et al., [A Mathematical Theory of Top-k Sparse Attention via Total Variation Distance](https://arxiv.org/abs/2512.07647), 2025 preprint; especially §5.2 for the head–tail decomposition.
-3. Gupta and Berant, [Value-aware Approximate Attention](https://aclanthology.org/2021.emnlp-main.753/), EMNLP 2021. See also [Attention Score is not All You Need](https://arxiv.org/abs/2406.12335) for cache importance.
-4. Liu et al., [RetrievalAttention](https://proceedings.neurips.cc/paper_files/paper/2025/file/4e36d4049fb0fea195a8267c8dcd0824-Paper-Conference.pdf), NeurIPS 2025, Figs. 2–4 and §4.
-5. [Quest: Query-Aware Sparsity for Efficient Long-Context LLM Inference](https://arxiv.org/abs/2406.10774), 2024.
-6. [SparQ Attention](https://proceedings.mlr.press/v235/ribar24a.html), ICML 2024; [authors' explainer](https://graphcore-research.github.io/2024-07-17-sparq/).
-7. [MagicPIG: LSH Sampling for Efficient LLM Generation](https://arxiv.org/abs/2410.16179), ICLR 2025; [sampling explainer](https://www.lsh-ai.com/sampling).
-8. [vAttention: Verified Sparse Attention via Sampling](https://proceedings.iclr.cc/paper_files/paper/2026/hash/55cb562b1f5af71f6707f3ff3c7941e6-Abstract-Conference.html), ICLR 2026.
-9. Xiao et al., [Efficient Streaming Language Models with Attention Sinks](https://arxiv.org/abs/2309.17453), ICLR 2024.
-10. Zhang et al., [H2O: Heavy-Hitter Oracle for Efficient Generative Inference of Large Language Models](https://arxiv.org/abs/2306.14048), NeurIPS 2023.
-11. Li et al., [SnapKV: LLM Knows What You are Looking for Before Generation](https://arxiv.org/abs/2404.14469), 2024.
-12. [CaM: Cache Merging for Memory-efficient LLMs Inference](https://proceedings.mlr.press/v235/zhang24n.html), ICML 2024.
-13. Katharopoulos et al., [Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention](https://arxiv.org/abs/2006.16236), ICML 2020.
-14. Choromanski et al., [Rethinking Attention with Performers](https://arxiv.org/abs/2009.14794), ICLR 2021.
-
-Related educational coverage: [Don't Look Up (Every Token)](https://iclr-blogposts.github.io/2026/blog/2026/sparsity/) (ICLR Blogposts 2026).
+For the head–tail decomposition in Tzachristas et al. <d-cite key="source02"></d-cite>, see §5.2. For RetrievalAttention <d-cite key="source04"></d-cite>, see Figs. 2–4 and §4. On cache importance, see [Attention Score is not All You Need](https://arxiv.org/abs/2406.12335). The [SparQ authors' explainer](https://graphcore-research.github.io/2024-07-17-sparq/) and the [MagicPIG sampling explainer](https://www.lsh-ai.com/sampling) provide additional intuition. Related educational coverage: [Don't Look Up (Every Token)](https://iclr-blogposts.github.io/2026/blog/2026/sparsity/) (ICLR Blogposts 2026).
 
 
 ## Appendix
@@ -810,18 +795,18 @@ The methods are not mutually exclusive. A system could keep a compressed GPU cac
 
 | Technique | Property exploited | Memory policy | Query-time computation | Main limitation |
 |---|---|---|---|---|
-| FlashAttention [1] | IO locality | Full KV cache | Exact attention | Dense pairwise computation remains |
-| Exact top-k [2] | Attention concentration | Full KV cache unless combined with eviction | Select highest-scoring tokens | Identifying top-k may require a full scan; discarded values may matter |
-| RetrievalAttention [4] | Query-dependent search geometry | Full KV archive with retrieval index | Retrieve relevant tokens and truncate | Retrieval errors and indexing overhead |
-| Quest [5] | Block-level attention score bounds | Full KV cache with page summaries | Select relevant pages | Loose score bounds and coarse selection granularity |
-| SparQ [6] | Query coordinate concentration and value redundancy | Full KV cache with value summary | Approximate scores and estimate discarded contribution | Inaccurate score or retained-mass estimates |
-| MagicPIG [7] | Attention as a statistical expectation | Full KV archive with hash tables | Sampling-based estimation | Sampling variance and indexing overhead |
-| vAttention [8] | Concentration and statistical estimability | KV cache with sampling support | Hybrid selection and sampling | Cost of estimation and verification |
-| StreamingLLM [9] | Recency and attention sinks | Initial and recent tokens | Attend to retained tokens | Loss of distant contextual information |
-| H₂O [10] | Persistence of historically important tokens | Selectively maintained KV cache | Attend to retained tokens | Historical importance may not predict future relevance |
-| SnapKV [11] | Predictability of future attention from prompt-ending queries | Compressed prompt KV cache | Attend to retained tokens | Observation window may not represent future queries |
-| KV merging (CaM [12]) | Representational redundancy | Merged KV entries | Attend to compressed representations | Merging may distort query-dependent attention |
-| Linear attention [13, 14] | Kernel factorization | Fixed-size feature state | Compute attention using aggregated statistics | Kernel approximation and representational limitations |
+| FlashAttention <a href="#source01" title="View this paper in the References section">[1]</a> | IO locality | Full KV cache | Exact attention | Dense pairwise computation remains |
+| Exact top-k <a href="#source02" title="View this paper in the References section">[2]</a> | Attention concentration | Full KV cache unless combined with eviction | Select highest-scoring tokens | Identifying top-k may require a full scan; discarded values may matter |
+| RetrievalAttention <a href="#source04" title="View this paper in the References section">[4]</a> | Query-dependent search geometry | Full KV archive with retrieval index | Retrieve relevant tokens and truncate | Retrieval errors and indexing overhead |
+| Quest <a href="#source05" title="View this paper in the References section">[5]</a> | Block-level attention score bounds | Full KV cache with page summaries | Select relevant pages | Loose score bounds and coarse selection granularity |
+| SparQ <a href="#source06" title="View this paper in the References section">[6]</a> | Query coordinate concentration and value redundancy | Full KV cache with value summary | Approximate scores and estimate discarded contribution | Inaccurate score or retained-mass estimates |
+| MagicPIG <a href="#source07" title="View this paper in the References section">[7]</a> | Attention as a statistical expectation | Full KV archive with hash tables | Sampling-based estimation | Sampling variance and indexing overhead |
+| vAttention <a href="#source08" title="View this paper in the References section">[8]</a> | Concentration and statistical estimability | KV cache with sampling support | Hybrid selection and sampling | Cost of estimation and verification |
+| StreamingLLM <a href="#source09" title="View this paper in the References section">[9]</a> | Recency and attention sinks | Initial and recent tokens | Attend to retained tokens | Loss of distant contextual information |
+| H₂O <a href="#source10" title="View this paper in the References section">[10]</a> | Persistence of historically important tokens | Selectively maintained KV cache | Attend to retained tokens | Historical importance may not predict future relevance |
+| SnapKV <a href="#source11" title="View this paper in the References section">[11]</a> | Predictability of future attention from prompt-ending queries | Compressed prompt KV cache | Attend to retained tokens | Observation window may not represent future queries |
+| KV merging (CaM <a href="#source12" title="View this paper in the References section">[12]</a>) | Representational redundancy | Merged KV entries | Attend to compressed representations | Merging may distort query-dependent attention |
+| Linear attention <a href="#source13" title="View this paper in the References section">[13]</a> <a href="#source14" title="View this paper in the References section">[14]</a> | Kernel factorization | Fixed-size feature state | Compute attention using aggregated statistics | Kernel approximation and representational limitations |
 
 
 The following patterns emerge:
