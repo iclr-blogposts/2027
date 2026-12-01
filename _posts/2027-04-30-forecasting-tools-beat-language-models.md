@@ -77,11 +77,11 @@ itself?
 
 Comparisons are only worth drawing if they are fair. Language models can pick up
 on the shape of a question asked repeatedly and answer from that shape rather
-than from the data, and an answer can leak into a prompt by accident. Both have
+than from the data, and an answer can [leak into a prompt](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/tests/test_leakage.py) by accident. Both have
 to be prevented.
 
-Each question phrasing was therefore drawn from a pool of 100 different
-templates, so the same task is never worded the same way twice. The part that
+Each question phrasing was therefore drawn from a [pool of 100 different
+templates](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/src/samples.py), so the same task is never worded the same way twice. The part that
 defines the task, such as counting abrupt changes, is held constant, so the
 question type does not drift while the wording does.
 
@@ -108,13 +108,13 @@ types the answer is not interesting: use the tool.
 
 ### The four setups
 
-The four setups differ from one another by one thing at a time, which is what
+The [four setups](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/systems/bare_llm.py) differ from one another by one thing at a time, which is what
 makes it possible to attribute an error to a particular part of the design.
 
 The third setup combines a model, a statistics block and tools. An error there
 could come from either the statistics or the tool call, so the second setup
 exists to separate the two: it gives the model the statistics block without the
-tools. In the fourth setup the model is told which tool to use, alongside the
+[tools](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/systems/harness_tsfm.py). In the fourth setup the model is told which tool to use, alongside the
 tools themselves, to measure how much of the remaining error is bad tool choice.
 
 {% include figure.liquid path="assets/img/2027-04-30-forecasting-tools-beat-language-models/fig02-setups.jpg" class="img-fluid" %}
@@ -152,22 +152,22 @@ Fourteen model configurations were tested:
 
 Chronos-T5-small <d-cite key="ansari2024chronos"></d-cite> served as the
 forecasting tool. Descriptive questions were answered by the model given a
-statistics block as input, and arithmetic questions were computed with exact
+[statistics block](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/systems/tools.py) as input, and arithmetic questions were computed with exact
 mathematical functions. Serving used paged attention
 <d-cite key="kwon2023pagedattention"></d-cite>, and the statistical baselines
 were computed with StatsForecast <d-cite key="garza2022statsforecast"></d-cite>.
 
-Forecasts are scored as
+Forecasts are [scored](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/evaluation/metrics.py) as
 
 $$
 \text{score} = \frac{1}{1 + \text{MASE}}
 $$
 
-where MASE is the mean absolute scaled error
+where [MASE](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/evaluation/metrics.py) is the mean absolute scaled error
 <d-cite key="hyndman2006another"></d-cite>: the average error of the forecast
 divided by the average error of a naive baseline.
 
-Four naive baselines were computed for every item:
+[Four naive baselines](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/runners/_c2.py) were computed for every item:
 
 - Repeat the last value
 - Use the mean of the previous window
@@ -180,7 +180,7 @@ against.
 
 Evaluation criteria are sometimes adjusted until results look good, which makes
 comparisons meaningless. To prevent that, the comparisons and the question types
-that could support a conclusion were fixed in a pre-registration written before
+that could support a conclusion were fixed in a [pre-registration](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/PREREGISTRATION.md) written before
 any model was run. Multiple comparisons are corrected with the Holm procedure
 <d-cite key="holm1979simple"></d-cite>, which adjusts the threshold by p-value
 rank rather than holding a fixed threshold and inflating the false-positive
@@ -424,12 +424,25 @@ is known to matter, and a different one may well move the model numbers.
 
 ## Reproducibility
 
-The code, the pre-registration written before any model was run, and the figure
-scripts are in the accompanying repository, with both experiment cycles
-included. The repository link is withheld here to preserve anonymity for review
-and will be restored in the camera-ready version.
+Everything is in an [anonymized mirror](https://anonymous.4open.science/r/ts-arch-bench-59D7) of the project repository:
+both experiment cycles, the pre-registration written before any model was run,
+and the scripts behind every figure and table in this post. Names, usernames,
+the compute cluster and the institution are redacted throughout.
 
-Key paths, for reference: the leakage test is `tests/test_leakage.py`, the
-question pool is `src/samples.py`, the four setups are in `systems/bare_llm.py`
-and `systems/harness_tsfm.py`, the statistics block is in `systems/tools.py`,
-and the scoring is in `evaluation/metrics.py`.
+| What | Where |
+| --- | --- |
+| Leakage test that fails the build | [`tests/test_leakage.py`](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/tests/test_leakage.py) |
+| Pool of 100 question phrasings | [`src/samples.py`](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/src/samples.py), lines 133-141 |
+| The four setups | [`systems/bare_llm.py`](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/systems/bare_llm.py), lines 42-92 |
+| Tool harness and tool choice | [`systems/harness_tsfm.py`](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/systems/harness_tsfm.py), lines 52-161 |
+| The statistics block | [`systems/tools.py`](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/systems/tools.py), lines 183-251 |
+| Scoring and MASE | [`evaluation/metrics.py`](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/evaluation/metrics.py), lines 100-113 and 155-161 |
+| The four naive baselines | [`runners/_c2.py`](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/runners/_c2.py), lines 114-146 |
+| Pre-registration | [`PREREGISTRATION.md`](https://anonymous.4open.science/r/ts-arch-bench-59D7/ts-arch-bench-c3/PREREGISTRATION.md) |
+
+The figures are generated by [`blog/make_figures.py`](https://anonymous.4open.science/r/ts-arch-bench-59D7/blog/make_figures.py):
+Figure 2 at lines 176-234, Figure 3 at 122-175, Figure 4 at 351-414, Figure 5
+at 235-304, Figure 6 at 305-350, Figure 8 at 415-458 and Figure 9 at 459-522.
+The tables come from [`blog/make_table_fig.py`](https://anonymous.4open.science/r/ts-arch-bench-59D7/blog/make_table_fig.py),
+Table 1 at lines 78-93, Table 2 at 108-122 and Table 3 at 133-145, and the
+opening animation from [`blog/make_animation.py`](https://anonymous.4open.science/r/ts-arch-bench-59D7/blog/make_animation.py).
