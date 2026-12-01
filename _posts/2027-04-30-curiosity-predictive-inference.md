@@ -21,10 +21,16 @@ toc:
   - name: What does this mean for AI?
 ---
 
-<div class="row justify-content-sm-center">
-    <div class="col-sm-10 mt-3 mt-md-0">
-        {% include figure.liquid path="assets/img/2027-04-30-curiosity-predictive-inference/hero.png" title="On curiosity, predictive inference, and open-ended discovery" class="img-fluid rounded z-depth-1" %}
-    </div>
+<div id="fig-falsifiability" class="l-body" style="scroll-margin-top: 80px;">
+  <iframe
+    src="{{ 'assets/html/2027-04-30-curiosity-predictive-inference/falsifiability_figure.html' | relative_url }}"
+    frameborder="0"
+    scrolling="no"
+    style="display: block; width: 100%; max-width: 560px; aspect-ratio: 640 / 486; border: 0; margin: 0 auto;"
+  ></iframe>
+</div>
+<div class="caption">
+  <strong>Figure 1: Model falsification and revision.</strong> An agent maintains an explicit model, Model<sub><em>t</em>&minus;1</sub>, that accounts for its observation history <em>h</em><sub><em>t</em></sub>. When a new observation <em>s</em><sub><em>t</em></sub> arrives that contradicts Model<sub><em>t</em>&minus;1</sub>, it is falsified, prompting the agent to conjecture an updated Model<sub><em>t</em></sub> consistent with both <em>h</em><sub><em>t</em></sub> and <em>s</em><sub><em>t</em></sub>.
 </div>
 
 How does science make progress? Historically, this was a problem that rattled philosophers of epistemology who sought justifications for our knowledge, scientific or otherwise. On what *basis* do we believe the sun will rise tomorrow? It rose yesterday and all of the days before that, but why should the future necessarily resemble the past? This was what Hume called the “problem of induction” <d-cite key="hume1739treatise"></d-cite>, and it was thought that it thwarted fundamental explanations for why science works. Luckily, the modern philosopher Karl Popper argued that there *is no* problem of induction, and that science never actually relied solely on inductive reasoning as its epistemic basis in the first place <d-cite key="popper1959logic,popper1963conjectures"></d-cite>. Popper’s solution was both simple and transformative. He argued that science, in the abstract, consists of two complementary processes. The first involves proposing theories for experimental data, which can equivalently be thought of as explanations, hypotheses, or models, depending on the context. The second involves testing and criticizing these theories by any means possible, most importantly through the design of novel experiments aimed at *falsifying* the theory. These two processes alone, Popper argued, are sufficient to produce the open-ended growth of knowledge that is the signature of science.
@@ -65,21 +71,9 @@ It is worth being careful about what this formal limitation says. First, the imp
 
 ## Open-ended discovery needs falsifiable models
 
-<div class="l-body">
-  <iframe
-    src="{{ 'assets/html/2027-04-30-curiosity-predictive-inference/falsifiability_figure.html' | relative_url }}"
-    frameborder="0"
-    scrolling="no"
-    style="display: block; width: 100%; max-width: 560px; aspect-ratio: 640 / 486; border: 0; margin: 0 auto;"
-  ></iframe>
-</div>
-<div class="caption">
-  <strong>Model falsification and revision.</strong> An agent maintains an explicit model, \(\text{Model}_{t-1}\), that accounts for its observation history \(h_t\). When a new observation \(s_t\) arrives that contradicts \(\text{Model}_{t-1}\), it is falsified, prompting the agent to conjecture an updated \(\text{Model}_t\) consistent with both \(h_t\) and \(s_t\).
-</div>
-
 The broader takeaway is that solving the problem of induction is not enough. Even if we have a model capable of optimal online Bayesian inference on its context, even if we were capable of doing Solomonoff induction, we still cannot do optimal exploration. Frustratingly, the sequence model might actually *internally* contain all the structure we need for implementing curiosity — for instance, its activations might represent a model of the environment dynamics or a posterior distribution over such models — but it is the fact that the model only exposes its inductive predictions for the future given the past that makes open-ended discovery impossible.
 
-Here, Popper’s insight proves perennial. He argued that scientific discovery hinges not on optimal inductive prediction, but on *falsification* — and falsification requires an *explicitly represented model* that we can attempt to refute and improve. Seeking observations that satisfy prediction-based objectives only partially captures this desideratum. Once a model is represented explicitly, learning progress becomes much more direct to evaluate: we can test how well a model explains the full body of data collected so far, and compare its explanatory power to that of a revised model updated on new observations.<d-footnote>Here, “explain” technically means “compress”. The degree to which a model explains some data is equal to the complexity of the model plus its prediction error on the data, as in minimum description length frameworks.</d-footnote> When we maintain an explicit Bayesian distribution over models, we recover BIG directly. With pure in-context prediction alone, we get stuck: there is simply nothing explicit to falsify when the sequence model already produces Bayes-optimal next-step predictions.
+Here, Popper’s insight proves perennial. He argued that scientific discovery hinges not on optimal inductive prediction, but on *falsification* — and falsification requires an *explicitly represented model* that we can attempt to refute and improve. Seeking observations that satisfy prediction-based objectives only partially captures this desideratum. Once a model is represented explicitly, learning progress becomes much more direct to evaluate: we can test how well a model explains the full body of data collected so far, and compare its explanatory power to that of a revised model updated on new observations ([Figure 1](#fig-falsifiability)).<d-footnote>Here, “explain” technically means “compress”. The degree to which a model explains some data is equal to the complexity of the model plus its prediction error on the data, as in minimum description length frameworks.</d-footnote> When we maintain an explicit Bayesian distribution over models, we recover BIG directly. With pure in-context prediction alone, we get stuck: there is simply nothing explicit to falsify when the sequence model already produces Bayes-optimal next-step predictions.
 
 What, concretely, makes an explicit model useful for open-ended discovery rather than just another intermediate representation? Three properties stand out. First, it needs to be *decoupled from transient trajectory states* — expressing general hypotheses about how the environment works across observations, rather than merely tracking where the agent currently happens to be. Second, it must make *testable, risk-bearing commitments* over the accumulated dataset, so that new evidence can genuinely contradict it or force a simpler, more compressive reformulation. Third, it must be *inspectable and revisable*: an agent should be able to measure whether a candidate update actually changed its beliefs or improved compression across past data, and deliberately design experiments aimed at breaking the current theory.
 
