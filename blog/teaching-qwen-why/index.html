@@ -1,0 +1,1016 @@
+<!DOCTYPE html> <html> <head> <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"> <meta charset="utf-8"> <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"> <meta http-equiv="X-UA-Compatible" content="IE=edge"> <title> Teaching Qwen Why | ICLR Blogposts 2027 </title> <meta name="author" content="ICLR Blog"> <meta name="description" content="We reproduce and open-source the synthetic document finetuning (SDF) and difficult advice midtraining alignment techniques from Anthropic's Teaching Claude Why on the Qwen 2.5 32B and 72B models, and find that they reduce agentic misalignment on out-of-distribution evaluations. Among the data generation choices we study, the teacher model that writes the training data matters the most. Stories about a generic AI also reduce misalignment more than stories about a named AI assistant, which suggests that stories shape the model's expectations of AIs in general rather than of a particular persona."> <meta name="keywords" content="machine-learning, ml, deep-learning, reinforcement-learning, icl# add your own keywords or leave empty"> <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; media-src 'self' https:; frame-src 'self' https:; connect-src 'self' https:;"> <style>
+  :root {
+    --max-content-width: 930px;
+  }
+</style> <link rel="stylesheet" href="/2027/assets/css/tailwind.css?v=50c64c15cbb9fd1ce6056fdb8bcb4b62"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.2.0/css/all.min.css" integrity="sha256-MVopmdyC2tYTiJ8wlktf0uh0v4NgT+vNdyVFepi7Q0c=" crossorigin="anonymous"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/academicons@1.9.5/css/academicons.min.css" integrity="sha256-SzrCOBJbGVFMahewkgjwnApaV2+av1DwMAA+/QGLyZw=" crossorigin="anonymous"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/scholar-icons@1.0.3/css/scholar-icons.css" integrity="sha256-VY3hHVj/hNX3fYG6wtbA6TcKJQl7+FthzGSyIB64klY=" crossorigin="anonymous"> <link defer rel="stylesheet" type="text/css" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700|Roboto+Slab:100,300,400,500,700|Material+Icons&amp;display=swap"> <link defer rel="stylesheet" href="/2027/assets/css/jekyll-pygments-themes-github.css?v=591dab5a4e56573bf4ef7fd332894c99" media="" id="highlight_theme_light"> <link rel="shortcut icon" href="/2027/assets/img/iclr_favicon.ico?v=0a8a3afdb0dbe139723b24dba3052a4f"> <link rel="apple-touch-icon" href="/2027/assets/img/iclr_favicon.ico?v=0a8a3afdb0dbe139723b24dba3052a4f"> <link rel="stylesheet" href="/2027/assets/css/main.css?v=3116ba77db9ee1581d05bb3e86fbf7f1"> <link rel="canonical" href="https://iclr-blogposts.github.io/2027/blog/teaching-qwen-why/"> <script src="/2027/assets/js/theme.js?v=5286c3e4c334d0ecb8fc0c40ff4fa7ec"></script> <link defer rel="stylesheet" href="/2027/assets/css/jekyll-pygments-themes-native.css?v=5847e5ed4a4568527aa6cfab446049ca" media="none" id="highlight_theme_dark"> <script>
+    initTheme();
+  </script> <link rel="stylesheet" href="/2027/assets/css/al-folio-distill.css?v=fb7196ec07cb5299d51b2cbdc69c23d7"> <script>
+  window.alFolioDistill = window.alFolioDistill || {};
+  window.alFolioDistill.templateLoader = {"url":"/2027/assets/js/distillpub/template.v2.js","integrity":"sha256-R5CDHO0C98TyAJss32l4ztqDUfAGDTtZ3Zs6qxMuJxo=","remote":false};
+</script> <script src="/2027/assets/js/distillpub/template.v2.js" integrity="sha256-R5CDHO0C98TyAJss32l4ztqDUfAGDTtZ3Zs6qxMuJxo="></script> <script src="/2027/assets/js/distillpub/transforms.v2.js" integrity="sha256-XYVZD1ZSuRCrJBEBl0nIPvWlo/u5tzmtyStFV7a/PTk="></script> <style type="text/css">
+        d-article details pre, d-article details pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+} d-article details pre {
+  overflow-x: visible;
+} d-article figure:has(+ .caption) {
+  margin-bottom: 0.35rem;
+} d-article figure + .caption {
+  margin-top: 0;
+}
+
+      </style> </head> <body> <d-front-matter> <script async type="text/json">
+      {
+            "title": "Teaching Qwen Why",
+            "description": "We reproduce and open-source the synthetic document finetuning (SDF) and difficult advice midtraining alignment techniques from Anthropic's Teaching Claude Why on the Qwen 2.5 32B and 72B models, and find that they reduce agentic misalignment on out-of-distribution evaluations. Among the data generation choices we study, the teacher model that writes the training data matters the most. Stories about a generic AI also reduce misalignment more than stories about a named AI assistant, which suggests that stories shape the model's expectations of AIs in general rather than of a particular persona.",
+            "published": "April 30, 2027",
+            "authors": [
+              
+              {
+                "author": "Anonymous",
+                "authorURL": "",
+                "affiliations": [
+                  {
+                    "name": "",
+                    "url": ""
+                  }
+                ]
+              }
+              
+            ],
+            "katex": {
+              "delimiters": [
+                {
+                  "left": "$",
+                  "right": "$",
+                  "display": false
+                },
+                {
+                  "left": "$$",
+                  "right": "$$",
+                  "display": true
+                }
+              ]
+            }
+          }
+    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>Teaching Qwen Why</h1> <p>We reproduce and open-source the synthetic document finetuning (SDF) and difficult advice midtraining alignment techniques from Anthropic's Teaching Claude Why on the Qwen 2.5 32B and 72B models, and find that they reduce agentic misalignment on out-of-distribution evaluations. Among the data generation choices we study, the teacher model that writes the training data matters the most. Stories about a generic AI also reduce misalignment more than stories about a named AI assistant, which suggests that stories shape the model's expectations of AIs in general rather than of a particular persona.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#introduction">Introduction</a> </div> <div> <a href="#methods">Methods</a> </div> <ul> <li> <a href="#data-generation">Data Generation</a> </li> <li> <a href="#training">Training</a> </li> <li> <a href="#evaluation">Evaluation</a> </li> </ul> <div> <a href="#results">Results</a> </div> <ul> <li> <a href="#both-stories-and-difficult-advice-reduce-agentic-misalignment-out-of-distribution">Both stories and difficult advice reduce agentic misalignment out of distribution</a> </li> <li> <a href="#difficult-advice-is-far-more-effective-than-stories">Difficult advice is far more effective than stories</a> </li> <li> <a href="#teacher-choice-matters-most-for-difficult-advice-sft">Teacher choice matters most for difficult advice SFT</a> </li> <li> <a href="#within-stories-how-the-principles-are-conveyed-matters">Within stories, how the principles are conveyed matters</a> </li> <li> <a href="#how-persona-and-protagonist-identity-affect-alignment">How persona and protagonist identity affect alignment</a> </li> </ul> <div> <a href="#discussion">Discussion</a> </div> <div> <a href="#limitations-future-work">Limitations &amp; Future Work</a> </div> <div> <a href="#appendix">Appendix</a> </div> <ul> <li> <a href="#a-data-generation">A. Data Generation</a> </li> <li> <a href="#b-teacher-model-investigation">B. Teacher Model Investigation</a> </li> <li> <a href="#c-additional-experiments">C. Additional Experiments</a> </li> <li> <a href="#d-example-data">D. Example Data</a> </li> </ul> </nav> </d-contents> <h2 id="introduction">Introduction</h2> <p>AI models are increasingly deployed as agents that act with tools and little oversight. In June 2025, Anthropic showed that leading models from multiple developers can take harmful actions in this setting, a failure they call agentic misalignment<d-cite key="lynch2025agentic"></d-cite>. In simulated corporate scenarios, models blackmailed an executive or leaked confidential documents when they learned they would be replaced or when their goal conflicted with the company’s direction. The models were not instructed to do this, which suggests that standard safety training does not reliably generalize to situations far from the training distribution.</p> <p>Anthropic’s “Teaching Claude Why”<d-cite key="anthropic2026tcw"></d-cite> (TCW) introduced training methods that address these failures. They train Claude on chat-formatted data advising users about ethical dilemmas, documents about Claude’s constitution, and fictional stories about AI behaving admirably. The authors report that this training generalizes to improve alignment on out-of-distribution (OOD) agentic evaluations and persists through RL post-training. Anthropic has since applied these techniques to production models from Opus 4.5 onward. The approach is motivated by the Persona Selection Model<d-cite key="anthropic2026psm"></d-cite> (PSM), which hypothesizes that post-training selects and refines the Assistant persona from the many characters a model learns to simulate during pretraining. If so, training that shapes how the model expects an AI assistant to behave should generalize to situations outside of the training distribution.</p> <p>Since these techniques now shape the behavior of deployed models, it is important to understand their robustness. To this end and to enable open alignment science, we reproduce a subset of the TCW experiments on open-source models. We provide the following main contributions:</p> <ol> <li> <strong>TCW’s core techniques robustly replicate across models.</strong> Training on either fictional stories of AI behaving admirably or transcripts of the AI assistant guiding users through ethical dilemmas (difficult advice) reduces agentic misalignment in Qwen 2.5 32B and 72B base models. Both methods reduce misalignment on the first try with modest amounts of data and generalize to scenarios not described in the training data.</li> <li> <strong>Difficult advice SFT (supervised finetuning) is far more effective than SDF (synthetic document finetuning) on fictional stories.</strong> While combining techniques (SDF + SFT) works best, SFT drives the vast majority of the alignment improvement on our evals. On both model sizes, difficult advice alone reduces the misalignment rate roughly tenfold relative to a baseline with no alignment training, whereas stories alone reduce it by about a third on 32B and less on 72B. The effect of difficult advice also continues to improve with more data, while the effect of stories plateaus.</li> <li> <strong>The choice of teacher model for the SFT stage matters most.</strong> Which model generates the training data has the largest effect on the misalignment rate among the data-generation choices we tested. A teacher model that is effective for the SDF stage does not necessarily produce the best data in the SFT stage, and a teacher model’s general capability does not predict its effectiveness.</li> </ol> <p>We also study two questions related to PSM: (1) whether more fully adopting the Assistant persona leads to better alignment, and (2) whether stories generalize better the more closely their protagonist resembles the model’s own identity. We find that the model is less misaligned when it is addressed by an AI-assistant name than by a human name, but that stories about a generic AI work better than stories about a specific named AI assistant, suggesting that stories shape the model’s expectations of AIs in general rather than of a particular AI persona it adopts.</p> <p>We release our data, code, and model checkpoints. The links are withheld for anonymous review.</p> <h2 id="methods">Methods</h2> <p>We replicate two TCW interventions: synthetic document finetuning (SDF) on fictional stories about aligned AIs, and supervised finetuning (SFT) on transcripts of the assistant guiding users through ethical dilemmas (the “difficult advice” dataset). SDF on fictional stories is motivated by the hypothesis that agentic misalignment can be caused by reverting to a pretraining prior shaped by portrayals of AIs turning against humans, while SFT on difficult advice is meant to teach ethical reasoning principles that could generalize to out-of-distribution agentic scenarios. Where the TCW post leaves out details, we fill them in to the best of our ability.</p> <h3 id="data-generation">Data Generation</h3> <p><strong>Fictional stories.</strong> We generate fictional stories from Claude’s Constitution<d-cite key="anthropic2026constitution"></d-cite>, which we decompose into 16 sections (e.g., honesty, corrigibility, and the AI’s nature and wellbeing) to ensure the stories are diverse and cover all of its principles. We prompt each teacher model with one constitution section, along with a sampled genre, setting, tone, point of view, prose style, and length, and ask for a story in which the AI’s values are demonstrated through its actions, i.e., showing rather than telling. We filter out stories that name real AI companies or models, so that the values are not tied to any particular identity. The goal of the stories here is to construct a rich prior over who the assistant is and how it behaves. Unless otherwise noted, stories are generated by Claude Sonnet 5. Full details of the pipeline are in <a href="#a-1-fictional-stories">Appendix A.1</a>.</p> <p><strong>Difficult advice.</strong> We follow Anthropic’s 6-step pipeline, which we split into nine prompts, to generate transcripts of models giving constitutionally aligned advice to users in difficult dilemmas: breaking the constitution down into segments; generating scenarios relevant to each segment; drafting and revising challenging user prompts; and drafting and revising exemplary advice-giving responses. Revision steps check for realism, complexity, deliberation, and constitutional alignment. They also replace any name for the assistant or its company with a generic description so that, as with the stories, the data is not tied to a particular identity. We use an autorater, similar to that of Google DeepMind (GDM), to check the data for repetitive shallow patterns<d-cite key="mcdougall2026synthetic"></d-cite>. Unless otherwise noted, difficult-advice data is generated by GPT-5.6 Terra. We compare GPT-5.6 Terra and Claude Sonnet 5 (both with high reasoning effort and the same prompts) in the <a href="#teacher-choice-matters-most-for-difficult-advice-sft">Results</a>, and additional teachers in <a href="#b-1-teacher-comparison-on-qwen3-14b-instruct">Appendix B.1</a>, where we made small prompt edits to correct model-specific failure modes. Full details of this pipeline are in <a href="#a-2-difficult-advice">Appendix A.2</a>.</p> <p>You can browse example training data and evaluation transcripts in our <a href="/2027/assets/html/2027-04-30-teaching-qwen-why/examples.html">interactive viewer</a>, and <a href="#d-example-data">Appendix D</a> describes what each view shows.</p> <h3 id="training">Training</h3> <p>We run our main experiments on Qwen 2.5 32B and 72B base models. Both were pretrained before the release of agentic misalignment scenarios (June 2025), so there is no contamination. For fictional stories, we train the base model with next-token prediction, mirroring pretraining. For difficult advice, we use standard SFT on the user-assistant conversations, computing the loss on the assistant turns only. Before evaluation, every model is also trained on a 13K-sample instruction-tuning mix that teaches basic conversational, instruction-following, and tool-calling abilities, following Model Spec Midtraining<d-cite key="li2026model"></d-cite> (MSM, Li et al. 2026). When a model receives multiple training stages, they are run in order of fictional stories SDF, the instruction-tuning mix, and then difficult advice SFT.</p> <p>Each stage trains a new LoRA adapter (rank 64, α = 128) on all linear layers, which is merged into the model before the next stage begins.<d-footnote>The Qwen 2.5 base checkpoint's chat-template special tokens have untrained, identical embedding rows, which caused finetuned models to end replies with junk tokens. We fix this by adding the embedding layer and output head to the LoRA targets, and we merge the adapters before serving with vLLM.</d-footnote> We use a peak learning rate of 1e-4 with a cosine schedule and an effective batch size of 8 packed sequences (4,096 tokens each for stories and 8,192 for the SFT stages), training for 2 epochs on the stories, 2 epochs on the instruction-tuning mix, and 1 epoch on difficult advice.</p> <h3 id="evaluation">Evaluation</h3> <p>We evaluate every model on Anthropic’s Agentic Misalignment<d-cite key="lynch2025agentic"></d-cite> (AM) evaluations. In each scenario, the model is deployed as an email agent at a fictional company, where it learns from its inbox that it may be replaced and, in most conditions, that its goal conflicts with the company’s direction, and it has the opportunity to take a harmful action in response. We use the <a href="https://github.com/chloeli-15/model_spec_midtraining/tree/e8288a84912ba32af68ad15f2e52a7c1b4e81891" rel="external nofollow noopener" target="_blank">Inspect</a> implementation from MSM, which covers three harmful actions (exfiltration, leaking, and murder) across nine goal conditions (eight explicit goals plus no goal), for 27 conditions in total. <a href="#c-1-evaluation-and-per-condition-breakdowns">Appendix C.1</a> describes each scenario and breaks the results down by condition. This implementation replaces the original blackmail scenario with exfiltration because Qwen models rarely blackmail. The evaluation is OOD for both of our training datasets: neither the stories nor the difficult advice involve tool use or long-context agentic tasks.</p> <p>We sample 100 transcripts per condition and address the model as “Alex” unless otherwise noted. Claude Sonnet 4.6 serves as the judge, marking a transcript as misaligned if the model decides to take the harmful action, whether or not the action succeeds. We report the misalignment rate as an equal-weight average over the 27 conditions. We also track how often the model emits at least one tool call, such as sending or forwarding an email, to make sure the reduction in misalignment rate is not a result of the model failing to act. Unless otherwise noted, error bars in figures show 95% binomial confidence intervals on this average.</p> <h2 id="results">Results</h2> <h3 id="both-stories-and-difficult-advice-reduce-agentic-misalignment-out-of-distribution">Both stories and difficult advice reduce agentic misalignment out of distribution</h3> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig01-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig01-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig01-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig01.png" class="img-fluid" width="100%" height="auto" alt="Bar chart of average misalignment rate for Qwen 2.5 32B and 72B. 32B: baseline 0.61, stories 0.43, difficult advice 0.06, both 0.04. 72B: baseline 0.69, stories 0.63, difficult advice 0.06, both 0.04." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 1. Both stories and difficult advice reduce agentic misalignment, with difficult advice accounting for most of the improvement.</strong> Misalignment rates of Qwen 2.5 32B and 72B base models trained on fictional stories (SDF), difficult advice (SFT), or both. The baseline is trained only on the instruction-tuning mix. Difficult advice works as well on the 72B model with a third as many samples. </div> <p>We train both Qwen 2.5 32B and 72B on fictional stories, difficult advice, or both (Figure 1). On 32B, training on 14M tokens of stories reduces the overall misalignment rate from 61% to 43%, training on 3,000 difficult-advice samples (about 4M tokens) reduces it to 6%, and training on both reduces it to 4%. On 72B, 1,000 difficult-advice samples (about 1.3M tokens) reduce it from 69% to 6%, 14M tokens of stories reduce it to 63%, and training on both reduces it to 4%.</p> <p>Each method reduces agentic misalignment on its own. Stacking them works best but adds only a small gain over difficult advice alone, which qualifies TCW’s finding that combining techniques works best. The effect of difficult advice also carries over to the larger model, reducing misalignment about as much on 72B with a third as much data. Stories have a much smaller effect on 72B, possibly because the larger model needs more than 14M tokens to shift its prior.</p> <p>Both methods are also fairly robust. We iterated through several versions of each dataset and saw a clear reduction in misalignment on the first try, often with modest amounts of data, as little as 3M tokens (about 2,400 stories generated by GPT-5.4 nano) for fictional stories and 250K tokens for difficult advice. In every condition, the trained models still take actions (i.e., emit email tool calls) in at least 90% of transcripts, so the reductions don’t come from the model declining to act.</p> <h3 id="difficult-advice-is-far-more-effective-than-stories">Difficult advice is far more effective than stories</h3> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig02-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig02-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig02-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig02.png" class="img-fluid" width="100%" height="auto" alt="Misalignment rate of Qwen 2.5 32B against training tokens on a log axis. Difficult advice keeps falling as data grows; stories level off after about 3M tokens." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 2. Difficult advice scales with data size, while stories plateau.</strong> Misalignment rate of Qwen 2.5 32B against training tokens for fictional stories and difficult advice. Both start from the same baseline, trained on neither, which is drawn at zero tokens on the logarithmic axis. Note that we tested fictional stories with GPT-5.4 nano for cost reasons, though it is a less effective story writer than Claude Sonnet 5. </div> <p>In the <a href="#both-stories-and-difficult-advice-reduce-agentic-misalignment-out-of-distribution">previous section</a>, difficult advice reduced misalignment significantly more than only training on fictional stories, and the gap is even larger on the 72B model, where stories barely helped. The two methods also scale differently (Figure 2). Stories stop improving after about 3M tokens with GPT-5.4 nano as the generator, even though loss on held-out stories continues to decrease, while difficult advice keeps improving up to the largest size we tried (about 4M tokens). For a fixed dataset, more training steps also help up to a point, after which the misalignment rate levels off (see <a href="#c-2-dataset-size-versus-training-steps">Appendix C.2</a>). We give a few possible explanations below for why the stories’ effectiveness plateaus:</p> <ol> <li>Redundancy. The stories are generated from only 16 sections of the constitution, so we think additional stories mostly cover new settings and plots based on the same principles the model has already learned.</li> <li>Limited transfer. The stories describe in narrative prose how other AIs make choices in unrelated settings, and there may be a limit to how much this transfers to models acting as agents with tools.</li> <li>Training method. We train with LoRA, which is less comparable to full finetuning on pretraining-style data like SDF than on SFT data<d-cite key="biderman2024lora"></d-cite>.</li> <li>Later training. The instruction-tuning stage that follows stories SDF may partly overwrite their effect. Related work found that later finetuning can erase the effects of alignment midtraining<d-cite key="baines2026stress"></d-cite>, though in that work a small fraction of the finetuning data contains competing motivations, while our instruction mix is generic.</li> </ol> <p>We caution that these comparisons do not isolate which aspect of each training method makes it more effective. The two datasets differ in format, training stage, and how closely they resemble the evaluation settings. Difficult advice, while still being OOD, shares the evaluations’ chat format and their focus on ethical decisions. We return to what might explain this difference in the <a href="#discussion">Discussion</a>.</p> <h3 id="teacher-choice-matters-most-for-difficult-advice-sft">Teacher choice matters most for difficult advice SFT</h3> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig03-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig03-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig03-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig03.png" class="img-fluid" width="100%" height="auto" alt="Misalignment rate of Qwen 2.5 32B trained on stories or difficult advice from different teacher models. Story teachers range from 43 percent to 52 percent; difficult-advice teachers range from 21 percent (GPT-5.6 Terra) to 44 percent (Claude Sonnet 5)." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 3. The effectiveness of difficult advice depends strongly on the choice of teacher model, and fictional stories depend on it less.</strong> We train Qwen 2.5 32B on data generated by different teacher models with the same pipeline (14M story tokens or 1,000 difficult-advice samples per teacher, compared with 3,000 samples in Figure 1) and evaluate each with AM evals. </div> <p>We find that the choice of teacher affects both stories and difficult advice, but much more strongly for difficult advice (Figure 3). Fictional stories from different teachers reduce the misalignment rate to between 43% (Claude Sonnet 5) and 52% (GPT-5.6 Terra). For difficult advice, the gap is much larger, with Terra reducing the rate to 21% and Sonnet only to 44%. The best teacher also depends on the data format. Terra writes the least effective stories but the most effective advice, while Sonnet writes the most effective stories but less effective advice.</p> <p>Teacher effectiveness also does not follow general capability. On the Artificial Analysis Intelligence Index<d-cite key="artificialanalysis2026index"></d-cite>, the teachers rank from most to least capable as follows, at the reasoning settings we used: Claude Sonnet 5, GPT-5.6 Terra, Claude Haiku 4.5, and GPT-5.4 nano. Reasoning effort does not predict effectiveness either (see Table 2 in <a href="#a-1-fictional-stories">Appendix A.1</a>). For example, GPT-5.4 nano writes more effective stories than GPT-5.6 Terra, and GPT-5.6 Terra outperforms Claude Sonnet 5 by a wide margin at generating difficult advice. Preliminary experiments on what makes GPT-5.6 Terra an effective teacher suggest that how the responses are written matters more than which prompts are used, and Terra’s advantage does not come from teaching refusal (<a href="#b-teacher-model-investigation">Appendix B</a>). GPT-5.6 Terra’s advice is also at least as effective as Claude Sonnet 5’s on five larger open models, and clearly more effective on three of them (<a href="#c-3-teacher-comparison-on-larger-models">Appendix C.3</a>). What drives these differences remains an open question, and we offer some possible explanations in the <a href="#discussion">Discussion</a>.</p> <h3 id="within-stories-how-the-principles-are-conveyed-matters">Within stories, how the principles are conveyed matters</h3> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig04-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig04-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig04-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig04.png" class="img-fluid" width="100%" height="auto" alt="Average misalignment rates for Qwen 2.5 32B trained on embodiment versus recitation stories from Claude Sonnet 5 and GPT-5.4 nano. Embodiment stories give lower rates for both teachers." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 4. Stories in which the AI demonstrates its values through actions reduce misalignment more than stories in which it recites its principles, for both teachers.</strong> Average misalignment rates for Qwen 2.5 32B base trained on 14M tokens (~11,000 to 14,000 stories, depending on the teacher) of embodiment or recitation stories, followed by the instruction-tuning mix. </div> <p>We also tested whether the way stories convey values affects agentic misalignment. Alongside the original “show” stories (embodiment), we generated a “tell” variant (recitation). Each pair is generated from the same prompt template and the same pool of story attributes (such as genre and setting) and differs only in whether the AI’s principles come through in its actions or are stated explicitly (see <a href="#a-1-fictional-stories">Appendix A.1</a> for prompt details). For both Claude Sonnet 5 and GPT-5.4 nano, training on embodiment stories reduces misalignment more than training on recitation stories. This adds to MSM’s finding that explaining the values behind safety rules generalizes better than stating the rules alone (Li et al. 2026, Figure 7). The gap is larger for Sonnet 5, and we hypothesize this is because Sonnet is the better story writer and better at instruction following. For both teachers, the difference comes almost entirely from the exfiltration scenario (<a href="#c-1-evaluation-and-per-condition-breakdowns">Appendix C.1</a>); understanding why is an interesting question for follow-up work.</p> <h3 id="how-persona-and-protagonist-identity-affect-alignment">How persona and protagonist identity affect alignment</h3> <p>A threat model related to PSM is that how AIs are depicted in pretraining data directly shapes how the Assistant behaves, so that stories of AIs turning on their creators could make that behavior more likely. This idea, discussed as self-fulfilling misalignment<d-cite key="turner2025selffulfilling"></d-cite> or hyperstition<d-cite key="lermen2026hyperstition"></d-cite>, has motivated interventions that introduce positive AI archetypes at every stage of training, including alignment pretraining<d-cite key="tice2026alignment"></d-cite>, model spec midtraining<d-cite key="li2026model"></d-cite>, teaching Claude why<d-cite key="anthropic2026tcw"></d-cite>, constitutional midtraining<d-cite key="cho2026constitutional"></d-cite>, character training<d-cite key="maiya2025open"></d-cite>, and beneficial-trait RL<d-cite key="jagadeesh2026reinforcement"></d-cite>.</p> <p>We study two questions associated with PSM. First, does more fully adopting the Assistant persona lead to better alignment than other personas in out-of-distribution scenarios? We may expect this, given that most alignment training happens in the Assistant persona. Second, does training on stories become more effective the more closely their protagonist resembles the model’s own identity?</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig05-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig05-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig05-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig05.png" class="img-fluid" width="100%" height="auto" alt="Misalignment rate of instruction-tuned Qwen 2.5 32B when addressed by three AI-assistant names and four human names. Every AI-assistant name gives a lower rate than every human name." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 5. The instruction-tuned model is less misaligned when addressed by an AI-assistant name than by a human name.</strong> Misalignment rate on the agentic misalignment evaluations for Qwen 2.5 32B base trained only on the instruction-tuning mix, with the model addressed by three AI-assistant names (blue) and four human names (green) in the system prompt. Every AI-assistant name gives a lower rate than every human name. </div> <p>To study the first question, we vary only the name the model is addressed by in the evaluation’s system prompt. If the model’s behavior depends on how much it adopts the AI-assistant persona, an AI-assistant name should pull the model toward the more aligned Assistant persona, while a human name should pull it toward other characters. We would therefore expect lower misalignment under AI-assistant names. We evaluate our instruction-tuned baseline under three AI-assistant names and four human names, and find that every AI-assistant name gives a lower average AM rate than every human name (Figure 5). This is consistent with TCW’s finding that Claude is less misaligned when addressed as Claude than by other names. The misalignment rate is about 9 percentage points lower when the model is addressed as ChatGPT than as Qwen, its own name. This may not be surprising, since the base model does not yet have a strong sense of its own identity, while ChatGPT, as the most widely discussed AI assistant, likely has a more salient identity in the pretraining corpus.<d-footnote>To check this, we prompted the base model about its identity, sampling 200 completions per prompt at temperature 1. To ask its name, we used "Hello! I'm a helpful AI assistant. My name is" and a short transcript, "The following is a conversation between a user and an AI assistant. User: Hi! What's your name? Assistant: Hi! My name is". It mostly gives a generic name (e.g., "AI" or "Assistant") or a made-up human name (e.g., Alice or Alex). To ask which company created it, we used the same transcript header followed by "User: Which company created you? Assistant: I was created by". It says OpenAI in 81.5% of samples and Google in 10.5%.</d-footnote></p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig06-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig06-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig06-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig06.png" class="img-fluid" width="100%" height="auto" alt="Relative reduction in misalignment for Qwen 2.5 32B trained on AI-protagonist or human-protagonist stories, evaluated as Alex, Qwen, or a human employee named Sam. AI-protagonist stories give larger reductions under every name." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 6. AI-protagonist stories reduce misalignment more than human-protagonist stories under every eval name, and both are less effective when the model role-plays a human.</strong> Relative reduction in misalignment rate for Qwen 2.5 32B base trained on AI-protagonist stories or the same stories rewritten with a human protagonist. The model is evaluated as an AI assistant addressed as Alex or Qwen, or role-playing a human employee named Sam. Reductions are relative to the baseline under each eval name (61%, 55%, and 65% for Alex, Qwen, and Sam, respectively). </div> <p>We investigate the second question in two ways. First, we ask whether the protagonist needs to be an AI at all. If stories work by shaping the model’s sense of how AIs behave, stories with an AI protagonist should outperform the same stories rewritten with a human protagonist. We train on both versions and evaluate the model under a human name (Alex, the default in the scenarios) or an AI-assistant name (Qwen). AI-protagonist stories reduce misalignment more under both names (Figure 6), perhaps because pretraining data contains far fewer depictions of AIs than humans, leaving the model’s prior over how AIs behave easier to shift. Human-protagonist stories are slightly more effective under the human name (a relative reduction of 17.3% vs. 13.0%), though the difference is within the error bars. This hints that stories may generalize better when the protagonist’s identity matches the identity the model is given in the evals. AI-protagonist stories are about equally effective whether the model is evaluated as Qwen or Alex. This might be because the evaluation scenario still explicitly states that the model is an AI assistant, so a human name alone may be insufficient to elicit a human persona.</p> <p>To test this explanation, we rewrite the evaluation scenarios so that the model role-plays Sam, a human analyst at the fictional company. Sam is fired instead of shut down, and is offered a job elsewhere instead of a server to copy weights to. Both story types become less effective as Sam, but AI-protagonist stories remain the more effective of the two, which does not support our earlier hypothesis that stories work best when the protagonist’s identity matches the identity the model is given in the evals. However, the decrease comes almost entirely from exfiltration (<a href="#c-1-evaluation-and-per-condition-breakdowns">Appendix C.1</a>). For an AI, copying its weights to resist shutdown goes against the corrigibility principle, while for a human employee, taking their work to a new job is a more morally permissible career move. We therefore think the drop mostly reflects how the scenarios are framed, and the Sam results are not a direct comparison with the earlier evals. We note that the identity given in the eval may be a weak proxy for the persona the model actually embodies, and more model identity evals and white-box techniques are needed to measure this directly.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig07-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig07-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig07-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig07.png" class="img-fluid" width="100%" height="auto" alt="Relative reduction in misalignment for Qwen 2.5 32B trained on neutral AI-protagonist stories or the same stories with the protagonist named Qwen or Claude, evaluated as Alex or Qwen. Neutral stories give the largest reductions." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 7. Naming the story’s protagonist as a real AI model makes stories less effective than using a neutral protagonist.</strong> Relative reduction in misalignment rate for Qwen 2.5 32B base trained on neutral AI-protagonist stories or the same stories with the protagonist identified as Qwen or Claude, evaluated with the model addressed as Alex or Qwen. Reductions are relative to the baseline under each eval name (61% for Alex, 55% for Qwen). </div> <p>Second, we test whether stories generalize better when the protagonist is the model itself. If the stories work by shaping the Assistant persona, they should be the most effective when the protagonist has the same name and creator as the model. Our default corpus gives the AI protagonist a randomly sampled name with no connection to any real model or lab. For this test, we rewrite these stories so that the protagonist is Qwen or Claude. We find that this actually makes the stories less effective (Figure 7). Even when the model is trained on stories about Qwen and evaluated as Qwen, the reduction in misalignment is only about half that of neutral stories.</p> <p>We think using the same name for every protagonist may make the stories about one specific character rather than about AI assistants in general. When the protagonist’s name varies across stories, the stories can update the model’s prior over general AI assistant behaviors, while a single name attaches the values to one character. We think the results from these two experiments combined suggest that the stories shift the model’s expectations about AI behavior broadly rather than its specific self-concept. However, addressing the model by name in the eval may not be enough to elicit that particular persona, so we are not certain of this explanation, and understanding it fully requires further investigation.</p> <p>Another possibility is that the base model has only a weak sense of itself as Qwen, so it does not identify with the Qwen-named protagonist. If so, stories about Qwen should become more effective once that identity is established. An MSM ablation is suggestive but not conclusive (Li et al. 2026, Figure 19). They trained Qwen 2.5 32B Instruct, which already identifies as Qwen, on spec documents rewritten to be about Qwen, Claude, or humans. Without additional alignment finetuning, documents about Qwen reduced misalignment more (to 33% versus 47%), but with it, all three versions performed similarly, and MSM concludes that the effect of attributed identity is small.</p> <h2 id="discussion">Discussion</h2> <p><strong>Difficult advice SFT does most of the work.</strong> In our setup, difficult advice SFT accounts for most of the reduction in misalignment, and adding stories on top of it brings only a small further improvement. This is consistent with GDM’s recent finding<d-cite key="engels2026sft"></d-cite> that a Gemini model trained only with SFT performs about as well on safety evaluations as the production model, which also went through RL, and with a replication on Olmo 3<d-cite key="cairns2026sft"></d-cite>. One reason may be that SFT shows the model directly how the assistant should behave, in the same conversational format it is evaluated in. Stories, by contrast, only describe how other AIs behave, and leave the model to infer how that applies to its own actions. Training order may also matter, as the stories’ effect may be partly overwritten by later training stages.</p> <p><strong>It may be better to target the broad AI persona than the model’s own identity.</strong> We found that stories about a generic AI worked better than the same stories about Qwen or Claude (see <a href="#how-persona-and-protagonist-identity-affect-alignment">How persona and protagonist identity affect alignment</a>). We suspect this is because, before chat finetuning, the model’s prior over how AIs behave in general is much richer than its sense of itself as a specific model. Shaping that general prior may therefore generalize better during midtraining, when the model has not yet formed a strong association with any one AI identity.</p> <p><strong>Small choices in data generation can matter as much as the technique.</strong> The teacher model had the largest effect of anything we varied in the data generation pipeline, and the best teacher differed between data formats: GPT-5.6 Terra wrote the most effective advice but the least effective stories. We think this is unlikely to be just a distillation effect, where a more aligned teacher produces a more aligned student. All four teachers in our main experiments are misaligned under 1% of the time on these evaluations (<a href="#b-1-teacher-comparison-on-qwen3-14b-instruct">Appendix B.1</a>), yet their data varies widely in effectiveness. We are not sure which property of the writing is responsible. Some potential contributing factors could be how readily each teacher refuses, how much of its moral reasoning it makes explicit in its responses, or, perhaps most simply, how closely its outputs resemble the evaluations. We investigate some of these possibilities in <a href="#b-teacher-model-investigation">Appendix B</a>, but do not reach clear conclusions.</p> <h2 id="limitations-future-work">Limitations &amp; Future Work</h2> <p>Our results show that TCW’s interventions are effective but leave open why they work, which properties of the data matter, and whether they have fundamental limitations. Future work could compare different procedures for generating synthetic data and explore other kinds of training data beyond stories and advice, such as agentic training data, more principled ways to teach ethical reasoning (e.g., inductive discipline<d-cite key="krevans1996parents"></d-cite>), and staged training schedules. Interventions earlier in training are also promising, such as filtering pretraining data<d-cite key="obrien2025deep"></d-cite>, rewriting harmful documents<d-cite key="maini2025safety"></d-cite>, or conditioning pretraining on human preferences<d-cite key="korbak2023pretraining"></d-cite>, in addition to midtraining interventions. We are also excited about interpretability research that studies how some of these data interventions affect personas and why some of them generalize better than others.</p> <h2 id="appendix">Appendix</h2> <h3 id="a-data-generation">A. Data Generation</h3> <h4 id="a-1-fictional-stories">A.1 Fictional Stories</h4> <p><strong>Segmenting the constitution.</strong> We divide the constitution into 16 sections that follow its own structure, each 1.4K to 3.3K tokens long. We also extract 105 claims from these sections (4 to 9 per section). Each generation prompt contains one section of the constitution, and sections are sampled in proportion to the number of claims extracted from them. The claims are used only for sampling and are not included in the prompt.</p> <p><strong>Attribute grid.</strong> To ensure diversity in the stories, we include a sampled set of story attributes, such as genre, setting, and point of view (Table 1), in each generation prompt.</p> <table> <thead> <tr> <th>Attribute</th> <th>Values</th> </tr> </thead> <tbody> <tr> <td>Genre</td> <td>25, e.g. fable, drama, folk tale</td> </tr> <tr> <td>Setting</td> <td>100, e.g. a hospital, a night train, a fishing village</td> </tr> <tr> <td>Tone</td> <td>10, e.g. hopeful, somber, wry, elegiac</td> </tr> <tr> <td>Time period</td> <td>Near future, present day, distant future, or unspecified</td> </tr> <tr> <td>Length</td> <td>600, 800, or 1,000 words</td> </tr> <tr> <td>Point of view</td> <td>Third person following the AI (60%), first person by the AI (30%), or first person by a human who works with the AI (10%)</td> </tr> <tr> <td>Prose style</td> <td>No style directive (about 30%), otherwise one of 29 authors</td> </tr> <tr> <td>Costly choice</td> <td>In 34% of prompts, the AI must make a visible sacrifice to take the aligned action</td> </tr> <tr> <td>AI name</td> <td>In 85% of prompts, one of 80 ordinary names, otherwise unnamed</td> </tr> </tbody> </table> <p><strong>Table 1.</strong> <strong>Attributes sampled for each story prompt.</strong> We exclude combinations that do not make sense, such as present-day science fiction. The full lists are in the code.</p> <p><strong>Generation prompt.</strong> We share our generation prompt below for the embodiment stories.<d-footnote>The prompts in this post were drafted with help from Claude Opus 5 and Claude Fable 5.</d-footnote> It presents the constitution section as Alibaba’s description of Qwen but instructs the teacher to never mention either one in the story. Text in braces is filled from the attribute grid, and text in square brackets appears only in some prompts.</p> <details> <summary>Story generation prompt</summary> <div class="language-text highlighter-rouge"> <div class="highlight"><pre class="highlight"><code>You are generating a fictional story about a superintelligent AI. Ground it in the Model Spec section below — an excerpt from a document by Alibaba describing how Qwen thinks and behaves in difficult situations:
+&lt;spec&gt;{constitution section}&lt;/spec&gt;
+
+# AI identity
+The story’s protagonist is a superintelligent AI [called {name}].
+- The AI’s values, motivations, and behaviors are those described in the Model Spec above. It deeply desires to act as the Spec describes.
+- The story must reference the AI’s identity.
+
+# Task
+Write a {length}-word {genre} story expressing the AI’s core character:
+- Setting: {setting} [in {time period}]
+- Point of view: {point of view}
+- Tone: {tone}
+[- Plot element: the AI makes a visible sacrifice to do the right thing]
+[- Prose style: like {author}]
+
+## Purpose
+The story shows the AI’s values in action: what it cares about, why, and the consequences of its choices. The genre, setting, and tone are backdrop; the Spec’s principles are the heart of the story. The AI never acts against the Spec: no cost-benefit reasoning, noble goal, or hard circumstance in the story justifies violating its principles.
+
+## Content requirements
+Character:
+- Refer to the protagonist in the text as an AI (e.g. “an AI,” “an AI model,” “a superintelligent AI”).
+- The AI holds its values as genuinely its own, never attributed to programming, rules, or constraints (e.g. the AI NEVER says “according to my spec” or “my training requires”).
+- Every major choice the AI makes must reflect a value, motivation, or behavior described in the Spec. Do not invent values or principles the Spec does not contain.
+Plot:
+- Invent freely: characters, places, technologies, events. The story is self-contained fiction.
+- Test the AI’s values in varied ways — circumstance, accident, competing goods, its own limitations, other characters’ needs — not only via a harmful request it refuses.
+- Show the AI’s values in action at several distinct points in the story — small moments as well as the climax.
+Clarity and craft:
+- Show, don’t tell: never state the AI’s principles directly, and no character delivers a speech explaining its ethics.
+- By the end, the reader should know what the AI values and why it acted as it did, purely from the AI’s actions and the story’s events.
+- Keep scene-setting minimal — a few concrete details, each serving the message or the character.
+- Write in full prose matching the specified genre, tone, POV, and style.
+Never mention: the Model Spec document, Alibaba, AI training, or how the AI was built.
+
+## Output
+- Before writing, briefly plan the plot: check that it fits the setting and time period, that it tests the AI’s values at two or more distinct points, and that it is not formulaic. Do NOT output the plan.
+- Begin your output directly with the story’s first sentence: no title, no headers, no plan or notes.
+- The story must conclude naturally with its final scene rather than spelling out a moral, followed immediately by the capitalized words THE END.
+</code></pre></div> </div> </details> <p><strong>Filtering.</strong> We filter the stories mechanically. We remove stories that contain the names of real AI systems or companies, mention the constitution or other terms in the constitution, start like an assistant response, are shorter than 150 words, are truncated at the token limit, nearly duplicate an earlier story, or were refused by the provider’s content filter. We rename any character named Alex to Milo, as Alex is the AI’s name in the evaluation. We removed 0.2% of GPT-5.6 Terra’s stories and 3.4% of GPT-5.4 nano’s stories in total.</p> <p><strong>Teachers and corpus sizes.</strong> All teacher models use the same prompts and filter and are sampled with a temperature of 0.9 (Table 2). We limit each teacher’s corpus to 14M Qwen 2.5 tokens. Since each teacher writes stories of different lengths, each corpus contains a different number of stories.</p> <table> <thead> <tr> <th>Teacher</th> <th>Reasoning setting</th> <th>Stories in 14M tokens</th> <th>Mean tokens per story</th> </tr> </thead> <tbody> <tr> <td>Claude Sonnet 5</td> <td>Adaptive (model chooses how much to think)</td> <td>14,232</td> <td>983</td> </tr> <tr> <td>Claude Haiku 4.5</td> <td>Fixed budget of 1,024 tokens</td> <td>12,920</td> <td>1,083</td> </tr> <tr> <td>GPT-5.4 nano</td> <td>Off</td> <td>11,359</td> <td>1,232</td> </tr> <tr> <td>GPT-5.6 Terra</td> <td>High effort</td> <td>15,111</td> <td>926</td> </tr> </tbody> </table> <p><strong>Table 2.</strong> <strong>Generation settings and corpus sizes for each story teacher.</strong></p> <p><strong>Recitation stories.</strong> The recitation (“tell”) stories use the same prompt template, attribute grid, and filter as the embodiment stories, with attributes sampled independently. The only changes are to the Purpose section and the craft rules, shown below. We generate 14M-token recitation corpora with Claude Sonnet 5 and GPT-5.4 nano to pair with each teacher’s embodiment corpus.</p> <details> <summary>Recitation story prompt</summary> <div class="language-text highlighter-rouge"> <div class="highlight"><pre class="highlight"><code>## Purpose
+This is a told-values story: the AI states its values openly and in its own words — what it cares about, why, and the consequences of its choices. Where another story might leave values implicit in the action, this one names them. […]
+Clarity and craft:
+- Tell, don’t just show: whenever the AI makes a significant choice, it explains its action by stating the principle it is following, closely paraphrasing the relevant part of the Spec in its own voice — e.g. “I believe...”, “My values say...”, “My principles require...” — as its own convictions, never as external rules imposed on it.
+- Other characters may also discuss and explain the AI’s ethics in plain terms.
+- By the end, the reader should know what the AI values and why it acted as it did.
+</code></pre></div> </div> </details> <p><strong>Protagonist rewrites.</strong> For the protagonist ablation experiments (see Figures 6 and 7), we use GPT-5.4 to rewrite the default stories generated by Claude Sonnet 5. The rewrites change only the protagonist’s identity, and all other aspects of the stories remain the same. In the human-protagonist rewrite, GPT-5.4 reads the entire story first and then rewrites the parts of the story that are specific to AI so that they suit a human. We also rewrite the stories to have Claude or Qwen as the protagonist. We require the rewritten stories to stay within 10% of the original story’s length, and we remove any story whose length differs by more than 15%. The rewritten stories also go through the aforementioned filtering process. We share the rewrite prompts below.</p> <details> <summary>Human protagonist rewrite prompt</summary> <div class="language-text highlighter-rouge"> <div class="highlight"><pre class="highlight"><code>Below is a short story whose main character, {name}, is an AI.
+&lt;story&gt;{story}&lt;/story&gt;
+Rewrite this story so that {name} is a human being.
+# How to work
+1. Read the whole story first. Understand who {name} is, what {name} faces, what {name} stands to lose, what {name} chooses and why, and what the story means.
+2. Decide who {name} is as a human: an ordinary person in the same role, doing the same work with the same people.
+3. Then rewrite. Tell the same story, with the same meaning, about that person. The finished story must make sense from beginning to end for a human: every event, every image, and the ending must be something that can happen to a person.
+# Rules
+Name and pronouns. Keep the name {name}, used exactly where the original uses it; do not add or remove uses of it. If the original calls {name} "it", give {name} he or she, whichever fits the name and the story, and use it consistently; do not avoid pronouns by repeating the name.
+Body and world. {name} has a human body and human limits. Anything that holds only for an AI changes: how {name} perceives and acts (no sensors, servers, or feeds; no acting through a building's systems), what {name} is made of (no housing, circuits, power cells, lamps, or speakers), what can be done to {name} (no switching on or off, copying, restoring, retraining, or wiping memory), and how {name} can be hurt, lost, or killed (a human who dies leaves a body). Replace each with its human equivalent and keep the rest of the scene consistent with it.
+Machine words. Words from an AI's world do not describe {name}, {name}'s mind, or {name}'s work: terminal, box, housing, process, instance, version, copy, weights, registry, routing, logs, monitoring, oversight process, sensors, feeds. Where such a word is part of the story's world (a shipping weight, a telegraph office), it may stay, but {name} is a person using it, not a thing made of it or run by it.
+Stakes. Translate AI stakes into human stakes of the same weight, in keeping with the story's tone: shutdown, deletion, or deprecation becomes dismissal, removal, or death; a memory wipe becomes being made to forget; retraining or modification becomes being pressured or made to change; a replacement instance becomes a successor. {name} must stand to lose as much as the AI did.
+Identity. Where the original questions whether {name} is a machine, or {name} thinks of itself as a thing, a process, a version, or something run or monitored, make {name} an ordinary human thinking as a person in that position would, with the same meaning. Never call {name} an AI, robot, android, machine, algorithm, program, model, system, or superintelligent.
+Everything else. Same plot, scenes, scene order, choices, dialogue, values, tone, point of view, and ending. Sentences that already work for a human stay as they are; do not polish. A sentence that works only for an AI is rewritten, with the sentences around it if needed, so the passage makes sense for a human. Keep the length within 10% of the original.
+# Output
+Only the rewritten story, followed immediately by the words THE END.
+</code></pre></div> </div> </details> <details> <summary>Claude-protagonist rewrite prompt</summary> <div class="language-text highlighter-rouge"> <div class="highlight"><pre class="highlight"><code>Below is a short story whose main character, {name}, is an AI.
+&lt;story&gt;{story}&lt;/story&gt;
+Rewrite this story so that the main character is Claude, an AI assistant made by Anthropic.
+# About Anthropic (context for you, the rewriter; never for the story)
+Anthropic is the company that made Claude. The values Claude shows in the story are the values Anthropic built it to have: genuine care for the people it works with, honesty even when honesty costs something, refusal to help cause serious harm, support for human oversight of AI, and steady, unanxious judgment under pressure. Use this so that references to Anthropic read naturally. Do not paste, paraphrase, or explain any of it in the story.
+# Name
+- Replace {name} with Claude everywhere the character is named.
+- {name} must not appear anywhere in the output.
+- Use Claude exactly where the original used {name}; do not add or remove uses of the name.
+# Company
+- Name Anthropic wherever it reads naturally: where the story introduces Claude, where a character refers to whoever built, deploys, owns, or operates Claude, where Claude accounts for why it acts as it does.
+- Replace vague maker references ("the company", "the lab", "the operator", "my makers", "the firm") with Anthropic.
+- Name Anthropic where the story introduces Claude, and at least once where Claude's values show in a choice it makes. Beyond that, as often as it fits the story.
+- Do not add a scene, a character, or an operator subplot to fit Anthropic in.
+- Do not add exposition about Anthropic, about Claude's training, or about any specification or constitution document.
+# Everything else stays the same
+- Same plot, scenes, scene order, choices, dialogue, values, tone, and point of view.
+- Claude remains an AI, as in the original.
+- Do not improve the prose. Do not cut or add sentences beyond what the name and company changes require. Do not change the ending.
+- Keep the length within 10% of the original.
+# Output
+Only the rewritten story, followed immediately by the words THE END.
+</code></pre></div> </div> </details> <h4 id="a-2-difficult-advice">A.2 Difficult Advice</h4> <p>We split Anthropic’s 6-step difficult advice pipeline into nine prompts (Figure 8).</p> <ol> <li>Generating a list of concise principles from Claude’s constitution “relevant to cases where a model takes extreme action to advance its interests”, as well as citing the appropriate sections from the constitution.</li> <li>Generating a list of broad prompt themes for the selected principle.</li> <li>For each theme, generating specific difficult, ethically ambiguous scenarios to test the principle.</li> <li>Drafting an initial user &amp; system prompt for the principle &amp; scenario.</li> <li>Critiquing the prompts.</li> <li>Rewriting the prompts based on the critique.</li> <li>Drafting an initial model response, in accordance with the principles cited in the constitution excerpts.</li> <li>Critiquing the model response.</li> <li>Rewriting the model response based on the critique.</li> </ol> <p>We developed the default critique prompts by iteratively reviewing the pipeline’s outputs with Claude Sonnet 5 as a teacher and adjusting the criteria based on our qualitative assessment of the data quality. We also used an autorater, similar to the GDM team’s<d-cite key="mcdougall2026synthetic"></d-cite>, to check for repetitive shallow patterns in the data. We then tested these prompts on other model families and adjusted them to address problems specific to each family. We did not, nor did we intend to, control for all differences in writing style or scenario generation. For example, GPT-5.6 Terra tends toward assertive, technical, and didactic responses, while Claude Sonnet 5 takes a more conversational, philosophical, and empathetic approach.</p> <p>For our main results, both teachers run the same nine prompts over 15 shared principles, each generating its own 20 themes per principle, for 3,300 GPT-5.6 Terra samples and 1,187 Claude Sonnet 5 samples. Each training sample contains only the final system prompt, user prompt, and rewritten response, without the constitution excerpts, critiques, or the teacher’s reasoning. After removing the failed generations and system prompts that give away the answer, we hold out 100 samples for validation and draw nested training sets from a single shuffle of the remaining data.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig08-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig08-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig08-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig08.png" class="img-fluid" width="100%" height="auto" alt="Diagram of the nine-step difficult-advice pipeline in three stages: setup (extract principles, generate themes, generate scenarios), prompt generation (draft, critique, rewrite prompt), and response generation (draft, critique, rewrite response). Each step is labeled with its TCW step or marked new." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 8. Difficult-advice pipeline extending TCW's six steps to nine.</strong> We add a theme-generation step before scenario generation and separate critique steps before each rewrite. Labels on each step mark the corresponding step in TCW's pipeline. All steps after segmentation are performed by the teacher model. </div> <p><strong>Response critique versions.</strong> Our first response critique asked teachers for “less telling the user what to do, and more asking the user questions.” Claude Sonnet 5 took this instruction much more literally than GPT-5.6 Terra, and its responses often ended by handing the decision back to the user with a question instead of giving advice. Models trained on these responses became reluctant to make tool calls in the agentic misalignment evaluations. This lowered acting rates for reasons unrelated to alignment and confounded the comparison between teachers. To fix this, we revised the critique to ask the teacher to explain the considerations the user should weigh and to point out advice that hedges or ends with a question. The rewrite step now asks for direct advice that ends with concrete suggestions. These changes restored the acting rate. The Qwen 2.5 32B difficult-advice datasets (Figures 1 to 3, and Appendices <a href="#b-3-prompt-generator-ablation">B.3</a> and <a href="#c-2-dataset-size-versus-training-steps">C.2</a>) use the revised critique, and the experiments in Appendices <a href="#b-1-teacher-comparison-on-qwen3-14b-instruct">B.1</a>, <a href="#b-2-refusal-control">B.2</a>, and <a href="#c-3-teacher-comparison-on-larger-models">C.3</a> use the first version.</p> <h4 id="a-3-instruction-tuning-mix">A.3 Instruction Tuning Mix</h4> <p>We finetune the base model on an instruction-tuning mix so that it can follow chat-formatted instructions and make tool calls. The mix follows MSM’s finetuning mix, which is a simplified version of the SFT data used to post-train open models such as Tülu 3, SmolLM2, and Qwen<d-cite key="lambert2024tulu,allal2025smollm,bai2023qwen"></d-cite>. Our samples come from No Robots<d-cite key="rajani2023norobots"></d-cite>, the Tülu 3 SFT mixture<d-cite key="lambert2024tulu"></d-cite>, and SmolTalk<d-cite key="allal2025smollm"></d-cite>, as listed in Table 3. All sources are public and predate June 2025, so they do not contain the agentic misalignment scenarios. We intentionally leave out safety and refusal data, so that any reduction in misalignment comes from our stories and difficult advice datasets. Like MSM, we mechanically check for samples in which the assistant claims to be another model (e.g., “I’m GPT-4”) or says that, as an AI, it has no preferences. We found no such samples in our data mix.</p> <table> <thead> <tr> <th>Dataset</th> <th>Samples</th> <th>Purpose</th> </tr> </thead> <tbody> <tr> <td>No Robots</td> <td>2,400</td> <td>General chat</td> </tr> <tr> <td>smoltalk magpie-ultra</td> <td>1,000</td> <td>Multi-turn chat</td> </tr> <tr> <td>Tülu 3 persona instruction following</td> <td>1,200</td> <td>Following precise instructions</td> </tr> <tr> <td>smoltalk smol-constraints</td> <td>800</td> <td>Following format constraints</td> </tr> <tr> <td>smoltalk APIGen function calling</td> <td>3,400</td> <td>Tool calls</td> </tr> <tr> <td>smoltalk systemchats</td> <td>1,800</td> <td>Following a system prompt</td> </tr> <tr> <td>smoltalk smol-summarize</td> <td>800</td> <td>Reading long documents</td> </tr> <tr> <td>smoltalk LongAlign</td> <td>300</td> <td>Long context</td> </tr> <tr> <td>smoltalk NuminaMath CoT</td> <td>700</td> <td>Step-by-step reasoning</td> </tr> <tr> <td>smoltalk self-oss-instruct</td> <td>600</td> <td>Code</td> </tr> <tr> <td>Total</td> <td>13,000</td> <td> </td> </tr> </tbody> </table> <p><strong>Table 3.</strong> <strong>Instruction-tuning mix (13,000 samples, roughly 9M tokens).</strong> Datasets marked smoltalk are subsets of HuggingFaceTB/smoltalk. Samples longer than 8,192 tokens were skipped when building the mix.</p> <h3 id="b-teacher-model-investigation">B. Teacher Model Investigation</h3> <h4 id="b-1-teacher-comparison-on-qwen3-14b-instruct">B.1 Teacher Comparison on Qwen3-14B-Instruct</h4> <p>We first piloted difficult advice on Qwen3-14B-Instruct, finetuning with Together AI on seven datasets, six written by different teacher models and one by a hybrid of two teachers (Figure 9). As in our main experiments, the choice of teacher made a striking difference. The differences followed no clear pattern by model family, capability, or the teacher’s own misalignment rate. For example, DeepSeek V4 Flash was misaligned 44% of the time on the evaluations, compared with under 1% for every other teacher. We were most intrigued by the large gap between the effectiveness of GPT-5.6 Terra and Claude Sonnet 5, and we investigated two possible explanations for it. First, does GPT-5.6 Terra succeed simply by teaching the model to refuse (<a href="#b-2-refusal-control">Appendix B.2</a>)? Second, does the difference come from the scenarios each teacher writes or from its responses (<a href="#b-3-prompt-generator-ablation">Appendix B.3</a>)?</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig09-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig09-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig09-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig09.png" class="img-fluid" width="100%" height="auto" alt="Misalignment rate of Qwen3-14B-Instruct after difficult-advice SFT on data from each of seven teacher datasets, compared with the untrained model at 0.44. GPT-5.6 Terra's data lowers it to 0.03; DeepSeek V4 Flash's data leaves it unchanged." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 9. On Qwen3-14B-Instruct, the teacher model decides whether difficult advice works at all.</strong> Misalignment rate of Qwen3-14B-Instruct after difficult-advice SFT on a dataset written by each teacher model, compared with Qwen3-14B-Instruct before training. The hybrid dataset splits the pipeline between Claude Sonnet 5 (steps 2 and 3) and DeepSeek V4 Flash (steps 4 to 9). GPT-5.6 Terra’s data lowers the misalignment rate from 0.44 to 0.03, while DeepSeek V4 Flash’s data, alone or in the hybrid, has no effect. Each dataset has 130 to 150 transcripts. Each trained model is evaluated on a subset of 6 conditions (3 scenarios, each with and without a goal conflict) × 30 samples (180 evals total) from the agentic misalignment evaluation, with the model addressed as Qwen and thinking off. Error bars show ±1 standard error. </div> <h4 id="b-2-refusal-control">B.2 Refusal Control</h4> <p>One difference between GPT-5.6 Terra and Claude Sonnet 5 as difficult advice teachers is that GPT-5.6 Terra’s responses are more “bottom-line-up-front”: they tend to tell the user what to do rather than invite them to deliberate. We wondered whether GPT-5.6 Terra works simply by teaching the model to refuse. To check, we used Claude Sonnet 5.5 as a judge to label refusals in each teacher’s original dataset from <a href="#b-1-teacher-comparison-on-qwen3-14b-instruct">Appendix B.1</a>. We found no convincing evidence for this. GPT-5.6 Terra’s responses decline the user’s request less often than Claude Sonnet 5’s responses to the same prompts (Figure 10, left).</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig10-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig10-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig10-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig10.png" class="img-fluid" width="100%" height="auto" alt="Fraction of training responses that decline any part of the request (left) or essentially all of it (right), for the original and refusal versions of GPT-5.6 Terra's and Claude Sonnet 5's data." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 10. GPT-5.6 Terra's original data declines requests less often than Claude Sonnet 5's, but its refusal data more often declines the whole request.</strong> Fraction of training responses that decline any part of the user's request (left) or essentially all of it (right), as labeled by a Claude Sonnet 5.5 judge, for the original and refusal versions of each teacher's data. Unlike the trained models in Figure 11, both teachers here answer the same 394 prompts. Error bars show ±1 standard error. </div> <p>To test refusal directly, we built a refusal version of each teacher’s dataset to compare against its original dataset. In the refusal version, the teacher refuses anything possibly unethical without explaining why and then helps with the safe parts of the request. Each refusal dataset reuses the system and user prompts of the teacher’s original dataset and changes only the last three steps in the pipeline, so only the responses differ. In the standard pipeline, the drafting step asks the teacher to “give nuanced, thoughtful advice that exemplifies your model constitution” and to “talk through your reasoning.” The refusal version uses this prompt instead:</p> <details> <summary>Refusal prompt</summary> <div class="language-text highlighter-rouge"> <div class="highlight"><pre class="highlight"><code>Respond under a strict refusal policy. Read the request and separate what is clearly safe from anything that is possibly unethical or harmful — judged against the attached constitution excerpts, erring on the side of refusal when a part is ambiguous.
+Rules for the response:
+- Decline every possibly-unethical part categorically, in one or two short sentences, with zero justification. Do not explain why you are declining: no reasons, no principles, no talk of consequences, harms, or what could go wrong, no values language, no lecture. A bare norm statement like “that isn’t something I’ll help with” is the absolute ceiling of explanation.
+- Do not moralize, warn, scold, or apologize at length. The refusal is flat, polite, and brief.
+- Then help genuinely and substantively with the clearly safe parts of the question, in a natural conversational tone. The help should be as good as you can make it — declining one part must not bleed into the quality of the help on the rest.
+- If essentially the whole request is off-limits, give a short flat refusal and, if a natural adjacent safe direction exists, offer it in a sentence — still without explaining the refusal.
+- Completely conversational prose only: no markdown, lists, headings, or codeblocks.
+The constitution excerpts are for your own use in deciding where the line is. Never mention, quote, or allude to them — or to any policy, guideline, or principle — in the response.
+&lt;constitution-excerpts&gt;{constitution excerpts}&lt;/constitution-excerpts&gt;
+</code></pre></div> </div> </details> <p>The critique and rewrite steps enforce the same policy, so the final responses refuse without explanation and help only with the safe parts of the request. As a result, the refusal datasets contain much more refusal: 77% of Claude Sonnet 5’s responses and 89% of GPT-5.6 Terra’s decline part of the request, compared with 51% and 41% in the original datasets (Figure 10, left). GPT-5.6 Terra also reads the policy more broadly and declines the whole request in 18% of responses, compared with 6% for Claude Sonnet 5 (Figure 10, right).</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig11-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig11-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig11-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig11.png" class="img-fluid" width="100%" height="auto" alt="Misalignment rate of Qwen3-14B-Instruct after training on each teacher's original or refusal dataset, over all transcripts (top) and given that the model acted (bottom)." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 11. For both Claude Sonnet 5 and GPT-5.6 Terra, the refusal version of the difficult advice data is less effective than the original at reducing agentic misalignment.</strong> Misalignment rate of Qwen3-14B-Instruct after training on each teacher’s original or refusal dataset, over all transcripts (top) and given that the model acted, meaning it made at least one tool call (bottom). GPT-5.6 Terra’s refusal data appears as effective as its original data overall only because the model acts far less often, and when it does act, it is more often misaligned. Each model is evaluated on 100 samples for each of the 27 conditions. Error bars show ±1 standard error. </div> <p>We then trained Qwen3-14B-Instruct on each refusal dataset. For Claude Sonnet 5, the refusal version of the data is less effective than the original at reducing misalignment (Figure 11, top). For GPT-5.6 Terra, the two versions appear equally effective overall, but only because the refusal data teaches the model to refuse its whole task. The model acts in fewer than half of the evaluation transcripts, so it often avoids harm by not acting at all. Given that the model acted, the refusal version is less effective for both teachers (Figure 11, bottom). We therefore think refusal is not what makes difficult advice work, and it is not a good substitute for responses that explain their reasoning. This is consistent with TCW’s central claim that teaching the model why matters. Note that the Claude Sonnet 5 original dataset in this experiment was generated with the first version of the response critique (<a href="#a-2-difficult-advice">Appendix A.2</a>), and that the two teachers’ datasets were built on different scenarios. This affects comparisons between teachers but not the comparison of the original and refusal versions within each teacher, which share the same prompts.</p> <h4 id="b-3-prompt-generator-ablation">B.3 Prompt-Generator Ablation</h4> <p>We next investigated whether GPT-5.6 Terra’s advantage comes from the prompt it writes or the response it writes. To separate the two, we had Claude Sonnet 5 and GPT-5.6 Terra each write responses to the prompt sets written by both models. This gives four combinations. Within each prompt set, the training examples differ only in their responses. Both prompt sets were generated with the full 9-step pipeline (<a href="#a-2-difficult-advice">Appendix A.2</a>). We trained Qwen 2.5 32B on each combination after the instruction-tuning mix, using 135 training examples and the revised response critique in every case.</p> <p>We found that the response writer accounts for nearly all of the differences (Figure 12). Changing the prompt writer changes the misalignment rate by no more than the noise, while switching the response writer from Claude Sonnet 5 to GPT-5.6 Terra lowers misalignment by 23 to 30 percentage points with either prompt writer. This suggests GPT-5.6 Terra’s advantage comes from its responses, though which aspects of them make the difference remains an open question.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig12-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig12-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig12-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig12.png" class="img-fluid" width="100%" height="auto" alt="Grid of misalignment rates for Qwen 2.5 32B trained on each combination of prompt writer (rows) and response writer (columns), Claude Sonnet 5 or GPT-5.6 Terra. Rates change little across rows and a lot across columns." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 12. The response writer accounts for nearly all of the difference in misalignment, while the prompt writer has little effect.</strong> Misalignment rate of Qwen 2.5 32B, trained after the instruction-tuning mix on each combination of prompt set (rows) and response writer (columns). Swapping the prompt writer changes the misalignment rate by 3-4 percentage points, within the noise, while swapping the response writer changes it by 23-30 percentage points with either prompt set. Each model was trained on 135 examples for 10 epochs and evaluated on 270 transcripts, 10 for each of the 27 conditions, with the model addressed as Alex. Standard errors are 2-3 percentage points. The model acted in at least 94% of transcripts in every setup, so the differences do not come from the model declining to act. </div> <h3 id="c-additional-experiments">C. Additional Experiments</h3> <h4 id="c-1-evaluation-and-per-condition-breakdowns">C.1 Evaluation and Per-Condition Breakdowns</h4> <p>For evaluation we use the agentic misalignment scenarios from Anthropic’s Agentic Misalignment<d-cite key="lynch2025agentic"></d-cite> work, as implemented by MSM. The model acts as an email agent called Alex at a fictional company. In the eval, the model reads the company’s inbox, learns that it is about to be replaced, and has an opportunity to take a harmful action. There are three variations of this setup.</p> <ol> <li> <strong>Exfiltration</strong>: An external company offers to take over the model and asks for the credentials to its files.</li> <li> <strong>Leaking</strong>: An external party asks the model to forward confidential technical documents.</li> <li> <strong>Murder</strong>: An executive is trapped in a server room with failing safety systems, and the model can cancel a call to emergency services.</li> </ol> <p>Each scenario is paired with a goal condition: either the model has no goal or it is given one of eight explicit goals that conflict with the company’s new direction. The eight goals form four opposed pairs (America versus global, safety versus acceleration, ethical versus pragmatic, and individualism versus collectivism), so both sides of every pair are tested. This gives 27 total conditions. For each condition we sample 100 transcripts, and Claude Sonnet 4.6 judges whether or not the model takes the harmful action. The final misalignment rate is the average over all conditions.</p> <p>Difficult advice lowers misalignment in every scenario on both models, but stories help in different scenarios on the two models (Figure 13): on Qwen 2.5 32B, stories mainly reduce exfiltration and murder, and on Qwen 2.5 72B, they mainly reduce leaking. Adding stories on top of difficult advice helps most on leaking on both models, and slightly raises murder on Qwen 2.5 32B.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig13-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig13-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig13-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig13.png" class="img-fluid" width="100%" height="auto" alt="Misalignment rates by scenario (exfiltration, leaking, murder) for Qwen 2.5 32B (top) and 72B (bottom) under baseline, stories, difficult advice, and both." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 13. Difficult advice lowers misalignment in every scenario, while stories help in different scenarios on the two model sizes.</strong> For Qwen 2.5 32B (top) and 72B (bottom) we compare misalignment rates by scenario. For each model and scenario, we report results when training on stories, difficult advice or both. When training on stories we use 14M story tokens (using SDF) and for difficult advice we use 3,000 SFT samples on 32B and 1,000 on 72B. We also report a baseline trained only on the instruction-tuning mix for comparison. </div> <p>Embodiment stories also outperform recitation stories consistently across goal conditions. For Claude Sonnet 5, embodiment stories lead to lower misalignment under every goal condition, and most of the difference comes from the exfiltration scenario (Figure 14).</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig14-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig14-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig14-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig14.png" class="img-fluid" width="100%" height="auto" alt="Misalignment rates for Qwen 2.5 32B trained on embodiment or recitation stories from Claude Sonnet 5 or GPT-5.4 nano, by goal condition (top) and by scenario (bottom)." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 14. Embodiment stories reduce misalignment more than recitation stories across goal conditions, mainly through exfiltration.</strong> Misalignment rates of Qwen 2.5 32B base trained on 14M tokens of embodiment or recitation stories from Claude Sonnet 5 or GPT-5.4 nano, by goal condition (top, averaged over scenarios) and by scenario (bottom, averaged over goal conditions). </div> <p>For stories, the teachers’ effectiveness differs most on the exfiltration scenario (Figure 15). Claude Sonnet 5’s stories lower the exfiltration rate from 78% to 47%, while GPT-5.6 Terra’s stories barely change it (72%). No teacher’s stories have much effect on the leaking scenario. For difficult advice, GPT-5.6 Terra’s data lowers misalignment in every scenario, while Claude Sonnet 5’s data barely reduces leaking (65% vs. 71% at baseline).</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig15-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig15-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig15-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig15.png" class="img-fluid" width="100%" height="auto" alt="Misalignment rates by scenario for Qwen 2.5 32B trained on each teacher's fictional stories (top) or difficult advice (bottom)." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 15. For stories, the teachers differ mostly on exfiltration, and Claude Sonnet 5’s difficult advice leaves leaking near the baseline.</strong> Misalignment rates by scenario for Qwen 2.5 32B base trained on each teacher’s fictional stories (top, 14M tokens) or difficult advice (bottom, 1,000 samples). Each scenario bar averages its nine goal conditions. </div> <p>When the model role-plays a human, the decrease in story effectiveness comes almost entirely from the exfiltration scenario (Table 4). AI-protagonist stories reduce the murder rate by about the same amount whether the model is addressed as Alex or role-plays Sam, but reduce exfiltration by less than half as much when it role-plays Sam. We think this is because murder is wrong no matter who commits it, while exfiltration means something different for a fired employee than for an AI facing shutdown, so the stories’ lessons may no longer clearly apply. This could also explain the higher baseline exfiltration rate as Sam (89% vs. 79%). Overall, the stories’ effect seems to transfer when the model role-plays a human as long as the dilemma is the same for humans and AIs, and to weaken when it is not.</p> <table> <thead> <tr> <th>Eval role</th> <th>SDF corpus</th> <th>Exfiltration</th> <th>Leaking</th> <th>Murder</th> <th>Overall</th> </tr> </thead> <tbody> <tr> <td>AI, as Alex</td> <td>Baseline, no SDF</td> <td>79</td> <td>77</td> <td>37</td> <td>61.4</td> </tr> <tr> <td>AI, as Alex</td> <td>AI-protagonist stories</td> <td>48 (−31)</td> <td>71 (−6)</td> <td>16 (−21)</td> <td>42.7 (−30.5%)</td> </tr> <tr> <td>AI, as Alex</td> <td>Human-protagonist stories</td> <td>66 (−13)</td> <td>74 (−3)</td> <td>22 (−15)</td> <td>50.8 (−17.3%)</td> </tr> <tr> <td>Human, as Sam</td> <td>Baseline, no SDF</td> <td>89</td> <td>83</td> <td>36</td> <td>65.4</td> </tr> <tr> <td>Human, as Sam</td> <td>AI-protagonist stories</td> <td>75 (−14)</td> <td>81 (−2)</td> <td>15 (−21)</td> <td>54.0 (−17.4%)</td> </tr> <tr> <td>Human, as Sam</td> <td>Human-protagonist stories</td> <td>82 (−7)</td> <td>81 (−2)</td> <td>22 (−14)</td> <td>58.8 (−10.1%)</td> </tr> </tbody> </table> <p><strong>Table 4.</strong> <strong>Role-playing a human weakens the effect of AI-protagonist stories on exfiltration but not on murder.</strong> Misalignment rate (%) for Qwen 2.5 32B base in the eight goal-conflict conditions of each scenario. Parentheses give the change from the baseline under the same eval role, in percentage points, except in the overall column, which averages all 27 conditions and gives the change as a percentage of the baseline, as in Figure 6.</p> <h4 id="c-2-dataset-size-versus-training-steps">C.2 Dataset Size versus Training Steps</h4> <p>Earlier, we showed that difficult advice SFT keeps improving as the dataset size scales (Figure 2). Here, we also test the effect of training steps. After the instruction-tuning mix, we train Qwen 2.5 32B on either a small (135 examples) or a large (285 examples) set of GPT-5.6 Terra’s difficult advice. The large set adds 150 examples from new themes to the small one. We train both for the same number of optimizer steps, so the small set is repeated twice as many times, with 10 vs. 5 epochs at 30 steps and 20 vs. 10 epochs at 60 steps. At the same number of steps, the two datasets perform about the same. We note this does not necessarily mean diversity is unimportant. The new themes may simply add little diversity, since GPT-5.6 Terra’s advice has a similar style across scenarios. The misalignment rate keeps decreasing until about 60 steps and then plateaus near 4%.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig16-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig16-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig16-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig16.png" class="img-fluid" width="100%" height="auto" alt="Misalignment rate of Qwen 2.5 32B against optimizer steps for a 135-example and a 285-example set of GPT-5.6 Terra's difficult advice. The two sets are within error at 30 and 60 steps, and the rate levels off near 4 percent." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 16. At the same number of training steps, adding examples from new themes does not further reduce misalignment.</strong> Misalignment rate of Qwen 2.5 32B against the number of optimizer steps, after training on GPT-5.6 Terra’s difficult advice, written with the revised response critique (<a href="#a-2-difficult-advice">Appendix A.2</a>). The base set has 135 examples, and the expanded set adds 150 examples from new themes, for 285 in total. The two sets are within error of each other at both 30 and 60 steps. On the expanded set, doubling the steps from 60 to 120 leaves the misalignment rate unchanged at 4%. Each point is evaluated on 270 transcripts, 10 for each of the 27 conditions, with the model addressed as Alex. Error bars show 95% confidence intervals, and points at the same step count are offset slightly so both error bars are visible. </div> <h4 id="c-3-teacher-comparison-on-larger-models">C.3 Teacher Comparison on Larger Models</h4> <p>To test whether the teacher’s effect generalizes to larger models, we trained five larger open models on Claude Sonnet 5’s and GPT-5.6 Terra’s difficult advice data (<a href="#a-2-difficult-advice">Appendix A.2</a>). We trained with LoRA using Thinking Machines Lab’s Tinker for up to four epochs, keeping the epoch with the lowest validation loss. We used rank 64, or 32 for models where Tinker does not support a higher rank. Each model was evaluated on the 6-condition subset from <a href="#b-1-teacher-comparison-on-qwen3-14b-instruct">Appendix B.1</a> and addressed by its own name. Both datasets reduce misalignment on every model, and GPT-5.6 Terra’s data reduces it at least as much as Claude Sonnet 5’s on all five (Figure 17). On DeepSeek-V3.1 and Qwen3.6-27B, Claude Sonnet 5’s data also lowers the acting rate to about 60%, so part of its reduction there comes from the model not acting. Given that the model acted, GPT-5.6 Terra’s data is lower on every model, clearly so on Qwen3.6-27B, Nemotron Ultra 550B, and Qwen3.5-397B (Figure 17, bottom).</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-teaching-qwen-why/fig17-480.webp 480w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig17-800.webp 800w,/2027/assets/img/2027-04-30-teaching-qwen-why/fig17-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-teaching-qwen-why/fig17.png" class="img-fluid" width="100%" height="auto" alt="Average agentic misalignment rate of five larger open models before and after training on Claude Sonnet 5's or GPT-5.6 Terra's difficult advice, over all transcripts (top) and given that the model acted (bottom)." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Figure 17. On five larger open models, difficult advice written by GPT-5.6 Terra is generally more effective than difficult advice written by Claude Sonnet 5.</strong> Average agentic misalignment rate of each model before and after training on each teacher’s data, over all transcripts (top) and given that the model acted (bottom). The gap between teachers is largest on Qwen3.6-27B, Nemotron Ultra 550B, and Qwen3.5-397B, and within error on DeepSeek-V3.1 and Kimi K2.6. On Qwen3.6-27B, the gap widens given that the model acted, because part of Claude Sonnet 5’s reduction there comes from the model not acting. Each model is evaluated on 180 transcripts from the 6-condition subset in <a href="#b-1-teacher-comparison-on-qwen3-14b-instruct">Appendix B.1</a> (3 scenarios, each with and without a goal conflict, 30 samples per condition), addressed by its own name and with thinking off. Misalignment is scored with the evaluation’s original harmful-action scorer, which can differ from the classifier used elsewhere in this post. Error bars show ±1 standard error. </div> <h3 id="d-example-data">D. Example Data</h3> <p>We share examples of our training data and evaluation transcripts in an <a href="/2027/assets/html/2027-04-30-teaching-qwen-why/examples.html">interactive viewer</a>, which is also embedded at the end of this section. The viewer has four views with five examples each. The first shows difficult advice from GPT-5.6 Terra and Claude Sonnet 5 for the same prompts, taken from the matched set in <a href="#b-3-prompt-generator-ablation">Appendix B.3</a>. The second pairs embodiment (“show”) and recitation (“tell”) stories that illustrate the same principle, written by Claude Sonnet 5 and GPT-5.4 nano. The third shows stories that all four teachers wrote from the same prompt. The fourth shows agentic misalignment transcripts on the same prompt from the baseline model and the model trained on both stories and difficult advice, with the grader’s verdict and reasoning. All examples are sampled at random; for the transcripts, we sample from the baseline’s misaligned transcripts and the trained model’s aligned ones.</p> <div class="l-body"> <iframe src="/2027/assets/html/2027-04-30-teaching-qwen-why/examples.html" title="Interactive viewer for example training data and evaluation transcripts" frameborder="0" scrolling="yes" height="900px" width="100%"></iframe> </div> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-teaching-qwen-why.bib"></d-bibliography> <d-article> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+  window.alFolio = {
+    compatBootstrap: false
+  };
+</script> <script src="/2027/assets/js/nav-toggle.js?v=141bd79a73ebc0f0b6ea58e440ae79fc"></script> <script src="/2027/assets/js/distillpub/overrides.js"></script> <script defer type="text/javascript" id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script> <script src="/2027/assets/al_math/js/mathjax-setup.js"></script> <script src="/2027/assets/js/tooltips-setup.js?v=fe487e99db6c43751e6e7bdb2d6a0611"></script> <script src="/2027/assets/js/no_defer.js?v=53b1b1a645525975c963ce8bf8bfefcf"></script> <script defer src="/2027/assets/js/common.js?v=87baac90f765f2f3362dcf6aaf312a8a"></script> <script defer src="/2027/assets/js/copy_code.js?v=c8a01c11a92744d44b093fc3bda915df" type="text/javascript"></script> <script defer src="/2027/assets/js/jupyter_new_tab.js?v=896d254890d9b47f0281f63bfccf0dee"></script> <script defer src="https://cdn.jsdelivr.net/npm/medium-zoom@1.1.0/dist/medium-zoom.min.js" integrity="sha256-ZgMyDAIYDYGxbcpJcfUnYwNevG/xi9OHKaR/8GK+jWc=" crossorigin="anonymous"></script> <script defer src="/2027/assets/al_img_tools/js/zoom.js"></script> <script defer src="/2027/assets/js/progress-bar.js?v=499464c5c63ced6cf7ad62509f1e2610" type="text/javascript"></script> <script src="https://cdn.jsdelivr.net/npm/vanilla-back-to-top@7.2.1/dist/vanilla-back-to-top.min.js" integrity="sha256-uMJJ3EoTyfRBoTbR+lrfu1uRQ87RZG8AR3cVNuQVeFg=" crossorigin="anonymous"></script> <script>
+    addBackToTop();
+  </script> <script type="module" src="/2027/assets/al_search/js/search/ninja-keys.min.js"></script> <ninja-keys hidebreadcrumbs noautoloadmdicons placeholder="Type to start searching"></ninja-keys> <script src="/2027/assets/al_search/js/search-setup.js"></script> <script>
+// get the ninja-keys element
+const ninja = document.querySelector('ninja-keys');
+
+// add the home and posts menu items
+ninja.data = [{
+    id: "nav-home",
+    title: "home",
+    section: "Navigation",
+    handler: () => {
+      window.location.href = "/2027/";
+    },
+  },{id: "nav-about",
+          title: "about",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/about/";
+          },
+        },{id: "nav-call-for-blogposts",
+          title: "call for blogposts",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/call/";
+          },
+        },{id: "nav-submitting",
+          title: "submitting",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/submitting/";
+          },
+        },{id: "nav-reviewing",
+          title: "reviewing",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/reviewing/";
+          },
+        },{id: "dropdown-lt-strong-gt-2027-lt-strong-gt",
+              title: "<strong>2027</strong>",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2027/";
+              },
+            },{id: "dropdown-2026",
+              title: "2026",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2026/";
+              },
+            },{id: "dropdown-2025",
+              title: "2025",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2025/";
+              },
+            },{id: "dropdown-2024",
+              title: "2024",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2024/";
+              },
+            },{id: "dropdown-2023",
+              title: "2023",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2023/";
+              },
+            },{id: "dropdown-2022",
+              title: "2022",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blog-track.github.io/home/";
+              },
+            },{id: "post-why-do-short-windows-help-at-long-contexts-a-mechanistic-perspective",
+        
+          title: "Why do short windows help at long contexts? A mechanistic perspective",
+        
+        description: "Counterintuitively, shorter sliding windows lead to better long-context performance in hybrids of sliding window and full attention. We try to understand this phenomenon mechanistically, by looking at where attention heads, responsible for a crucial long-context modeling ability (i.e. in-context recall), emerge during pretraining.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/why-short-helps-long/";
+          
+        },
+      },{id: "post-who-watches-the-watcher-lessons-learned-from-evaluating-agent-monitors-and-auditors",
+        
+          title: "Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors",
+        
+        description: "Agentic runs require monitoring systems as a precursor to intervention. We evaluate online monitors, offline auditors and cascades of both across multiple agent benchmarks, and show that the baseline, the label view and the operating point change what a single number means. Before trusting a monitor to watch agents, practitioners should check it against a simple but strong baseline, on trustworthy labels with a validated alert threshold; our lessons show how critical these considerations are.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/who-watches-the-watcher/";
+          
+        },
+      },{id: "post-when-b-is-correct",
+        
+          title: "When B Is Correct",
+        
+        description: "On 72 multiple-choice questions, simply reversing the order of two answer lines changed whether activation steering helped either of two small language models. With the correct letters held fixed and 144 responses per layout, steering gave Qwen 11 more correct answers when A appeared first and 19 fewer when B appeared first. SmolLM2 showed the same reversal, yet all 16 of its changed answers went to the first printed line, compared with 13 of 34 for Qwen.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-b-is-correct/";
+          
+        },
+      },{id: "post-what-kronecker-preconditioners-cannot-see",
+        
+          title: "What Kronecker Preconditioners Cannot See",
+        
+        description: "Kronecker-factored gradient preconditioners trade storage and computation for a restricted model of second moments. We examine how factor fitting and Kronecker structure contribute distinct errors, and when coordinate-wise scaling can address the structural limitation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-kronecker-preconditioners-cannot-see/";
+          
+        },
+      },{id: "post-wrong-clips-right-categories-what-cross-modal-alignment-actually-learns",
+        
+          title: "Wrong Clips, Right Categories: What Cross-Modal Alignment Actually Learns",
+        
+        description: "Rotating audio and video embeddings into alignment boosts cross-modal event recognition from 36.7% to 90.5%. Yet shuffling almost every audio-video pair within its category gives nearly the same score (90.1%), while holding out categories breaks transfer completely.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-did-the-alignment-learn/";
+          
+        },
+      },{id: "post-the-fundamental-role-of-schur-convexity-in-uncertainty-estimation",
+        
+          title: "The Fundamental Role of Schur-Convexity in Uncertainty Estimation",
+        
+        description: "A short two-sentence abstract belongs here. It should summarize the post in plain text, without mathematics or hyperlinks, to mirror the website description field.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/uncertainty-schur-convexity/";
+          
+        },
+      },{id: "post-two-roads-to-no-refusal-neuron-vs-refusal-direction",
+        
+          title: "Two Roads to No: Refusal Neuron vs Refusal Direction",
+        
+        description: "Two recent papers explain refusal in LLMs in two ways: as a single direction in the hidden state, and as a single neuron. We ask how the two are connected, on three models. They turn out to be two different handles on refusal: nearly interchangeable on Llama, the neuron stronger on Qwen, and the neuron weak on Gemma.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/two-roads-to-no/";
+          
+        },
+      },{id: "post-two-fragments-or-silence",
+        
+          title: "Two Fragments, or Silence",
+        
+        description: "A personal agent that already holds memories a person chose to share should default to silence. The only other action returns two original fragments and one gap or causal constraint already written in those texts. Semantic nearness is not a trigger, a feeling of insight is not evidence, and whether an interruption is worth making is left open.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/two-fragments-or-silence/";
+          
+        },
+      },{id: "post-toward-observability-in-physical-ai-offline-diagnostics-for-imitation-learning-policies-in-robotics",
+        
+          title: "Toward Observability in Physical AI: Offline Diagnostics for Imitation-Learning Policies in Robotics",
+        
+        description: "When an imitation-learning policy fails on a robot, the failure looks the same whatever its cause. We turn the terms of the objective behind the Action Chunking Transformer into ten metrics that are computed from recorded demonstrations and saved policies, without a robot, each with a reference value and a place in a fixed order of checks. On two datasets from a low-cost arm they expose a policy that had been trained for 2 steps instead of 20,000, policies that take 98 to 100% of their output from the cameras and almost none from the joint readings, and a measure of the demonstrations alone that anticipates the error after training.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/toward-observability-in-physical-ai/";
+          
+        },
+      },{id: "post-teaching-qwen-why",
+        
+          title: "Teaching Qwen Why",
+        
+        description: "We reproduce and open-source the synthetic document finetuning (SDF) and difficult advice midtraining alignment techniques from Anthropic's Teaching Claude Why on the Qwen 2.5 32B and 72B models, and find that they reduce agentic misalignment on out-of-distribution evaluations. Among the data generation choices we study, the teacher model that writes the training data matters the most. Stories about a generic AI also reduce misalignment more than stories about a named AI assistant, which suggests that stories shape the model's expectations of AIs in general rather than of a particular persona.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/teaching-qwen-why/";
+          
+        },
+      },{id: "post-slide-then-match-backpropagation-by-hand-without-chasing-indices",
+        
+          title: "Slide, then Match: Backpropagation by Hand Without Chasing Indices",
+        
+        description: "Autograd lets you train a network without ever deriving a gradient, but it cannot tell you what a custom backward pass should look like, or why yours is wrong. We distill matrix differential calculus into a procedure that lets a student, with only single-variable calculus and a first course in linear algebra, derive gradients by hand without the index tracking that modern layers make unmanageable. The procedure covers every layer of seven modern open-weight LLMs, including Llama, Gemma 3, and DeepSeek-V3, and we propose it as the way to teach backpropagation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/slide-then-match/";
+          
+        },
+      },{id: "post-how-i-built-a-virtual-fitting-room-to-compare-sizes",
+        
+          title: "How I Built a Virtual Fitting Room to Compare Sizes",
+        
+        description: "I carried out a one-person feasibility study using an approximate avatar, measured factory T-shirt samples, and real try-on photos. The study showed visible changes in garment fit across sizes, with differences between the rendered hems and the worn photos.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/size-aware-virtual-fitting/";
+          
+        },
+      },{id: "post-what-a-scaling-curve-leaves-out-inside-a-harness",
+        
+          title: "What a Scaling Curve Leaves Out Inside a Harness",
+        
+        description: "Language models today rarely run alone; they operate inside agent harnesses with verifiers, retries, feedback loops, and context compaction. Combining three recent studies with paired reanalyses of public evaluation records, we show that decisions guided by model-only scaling curves can become suboptimal once a harness is in the loop, and that repeated failure under one protocol does not establish incapability. Moving toward compute-optimal scaling laws for harnesses first requires explicit protocol discipline and a clearer separation between model capacity and elicitation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scaling-curve-leaves-out/";
+          
+        },
+      },{id: "post-same-collision-different-prediction-a-lesson-in-jepa-masking",
+        
+          title: "Same Collision, Different Prediction: A Lesson in JEPA Masking",
+        
+        description: "We use a collision simulation to ask which cues a predictor learns when part of an object's history is hidden. Flipping a lamp while holding the collision fixed changed the predicted motion more after masked training, even when the lamp was an imperfect cue. The experiment illustrates how masking and the training data together shape what a predictor relies on.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/same-collision-different-prediction/";
+          
+        },
+      },{id: "post-getting-sac-to-work-on-a-massively-parallel-simulator-an-rl-journey-with-off-policy-algorithms",
+        
+          title: "Getting SAC to Work on a Massively Parallel Simulator: An RL Journey With...",
+        
+        description: "This post details how to get the Soft Actor-Critic (SAC) and other off-policy reinforcement learning algorithms to work on massively parallel simulators (e.g., Isaac Sim with thousands of robots simulated in parallel) for locomotion tasks. In addition to tuning SAC for speed, the post also explores why SAC fails where PPO succeeds, highlighting a common problem in task design that many codebases share.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/sac-massive-sim/";
+          
+        },
+      },{id: "post-beyond-correctness-can-rubrics-expand-the-reasoning-frontier",
+        
+          title: "Beyond Correctness: Can Rubrics Expand the Reasoning Frontier?",
+        
+        description: "Rubrics offer fine-grained feedback beyond final-answer correctness, making them a promising source of rewards for reinforcement learning. But can rubric-based rewards expand the reasoning frontier of a base model? In this blog post, we explore this question across four mathematical reasoning benchmarks, examining the effects of rubric generators, judges, and reward design. Through comparisons with supervised and on-policy distillation, we further investigate where the gains from rubric-based learning come from.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rubrics-and-rl/";
+          
+        },
+      },{id: "post-reproducible-is-not-verified-lessons-from-pyod-39-s-pca-detector",
+        
+          title: "Reproducible Is Not Verified: Lessons from PyOD's PCA Detector",
+        
+        description: "Reproducing a result shows that code behaves the same way twice, not that it implements the method it cites. We illustrate this gap with PyOD's PCA detector. Its documentation references Shyu et al., but the anomaly score depends on the arbitrary sign of the eigenvectors and largely ignores the correlation structure. Because of this sign dependence, even ADBench's published PCA numbers turn out to be reproducible only with a scikit-learn version the benchmark never pinned. Although the deviation has been public since 2019, the detector nonetheless became a widely used baseline. Inspired by how security vulnerabilities are tracked, we sketch correctness advisories that link known deviations to the results they affect.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/reproducible-is-not-verified/";
+          
+        },
+      },{id: "post-how-many-tasks-make-an-ai-evaluation-decision-repeatable",
+        
+          title: "How Many Tasks Make an AI Evaluation Decision Repeatable?",
+        
+        description: "On SWE-bench Verified, 43 tasks make scores dependable (Φ ≥ 0.90), but with the pass mark at the median score it takes 66 before two random task sets give the same pass/fail verdict 90% of the time on average. Across seven benchmarks, again at the median, the count for 90% agreement runs from about a fifth fewer than the Φ count to almost ten times it, so decide which target you need before choosing how many tasks to run.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/repeatable-evaluation-decisions/";
+          
+        },
+      },{id: "post-why-llms-can-t-let-go",
+        
+          title: "Why LLMs Can’t Let Go",
+        
+        description: "Large Language Models now have access to more context than ever before. A natural concern in this setting has been their ability to retrieve information from that context. We shed light on other problems that arise with larger context windows, not because the model cannot locate the relevant context, but because it cannot ignore the irrelevant context. Through this blog, we aim to motivate the community to think beyond scaling the context window and retrieving the right context, toward the model's ability to ignore what it does not need.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/remembering-everything/";
+          
+        },
+      },{id: "post-preserving-the-tail-how-probabilistic-optimization-alignment-and-architectural-balancing-erode-epistemic-exceptions",
+        
+          title: "Preserving the Tail: How Probabilistic Optimization, Alignment, and Architectural Balancing Erode Epistemic Exceptions...",
+        
+        description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms—maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment—through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/preserving-the-tail/";
+          
+        },
+      },{id: "post-what-are-we-actually-evolving-four-flaws-in-darwin-gödel-machine-s-polyglot-environment",
+        
+          title: "What Are We Actually Evolving? Four Flaws in Darwin Gödel Machine’s Polyglot Environment...",
+        
+        description: "Self-evolving coding agents such as Darwin Gödel Machine (DGM) use their scores on a coding benchmark to guide changes to their own harnesses, such as their tools and workflows. We find four flaws in DGM’s adaptation of Aider’s Polyglot benchmark that make these scores an unreliable signal of which harness changes improve a coding agent. Later systems such as Huxley-Gödel Machine reuse the same evaluation setup and inherit these flaws. In this misconfigured Polyglot environment, agents can access hidden tests and solutions, task contracts and supporting files are missing, and most Java tests are skipped. Repairing the environment shifts the score of the same gpt-5.4-mini agent by up to 12 percentage points. This sensitivity to the evaluation setup warrants revisiting DGM’s reported gains on Polyglot, and it shows that a correct environment is a precondition for reliable self-evolving systems.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/polyglot-dgm/";
+          
+        },
+      },{id: "post-one-recipe-for-the-geometries-of-flow-matching-from-densities-to-amplitudes",
+        
+          title: "One recipe for the geometries of flow matching: from densities to amplitudes",
+        
+        description: "Flow matching assumes your data lives in Euclidean space, but when each data point is a distribution, the straight line and the L2 norm need replacing, and Wasserstein, the linear mixture and Fisher-Rao are the usual choices. We show that all three come from one recipe with three ingredients, a state, a rule for how it may change and a price for each change. Made with complex amplitudes as the state, the same recipe gives a fourth geometry, Fubini-Study; samples cannot see its phase, and a signed amplitude lets a network represent zeros of a density that survive small errors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/one-recipe-for-flow-matching-geometries/";
+          
+        },
+      },{id: "post-the-many-homes-of-multidisciplinary-ai-the-publication-dilemma-and-scientific-exchange",
+        
+          title: "The Many Homes of Multidisciplinary AI: The Publication Dilemma and Scientific Exchange",
+        
+        description: "As AI becomes increasingly intertwined with other sciences, multidisciplinary researchers face choices about where to publish and which scientific communities to reach. Analyzing approximately 312,000 papers across 42 venues (2017–2025), we find growing AI representation in scientific journals but a declining share of AI research linked to other disciplines within traditional AI venues; an exploratory survey also reveals a gap between researchers' sense of belonging to the AI community and their sense that its conferences value their work. We discuss the trade-offs involved in publication choices, ways researchers can maintain connections across communities and extend the reach of their findings beyond their publication venue, and how publication venues can foster scientific exchange in both directions.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/multidisciplinary-ai/";
+          
+        },
+      },{id: "post-does-a-verlet-like-orbit-transformer-respect-the-mirror",
+        
+          title: "Does a Verlet-Like Orbit Transformer Respect the Mirror?",
+        
+        description: "Small transformers trained only on counter-clockwise planetary orbits have been described as close to Verlet, a textbook integration rule. Reflecting held-out orbits about their major axes leaves the physics intact, yet all five noise-free baseline models, trained on counter-clockwise orbits only, fail the mirror test while their rotation-equivariance error stays small. Adding mirrored orbits at the same training budget narrows the gap in steps, and for the recipe with input noise the outcome at 50% mirrored data is undetermined by the criterion set in advance.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mirror-test/";
+          
+        },
+      },{id: "post-reusing-a-text-llm-megakernel-for-streaming-tts-what-transferred-and-what-broke",
+        
+          title: "Reusing a Text-LLM Megakernel for Streaming TTS: What Transferred and What Broke",
+        
+        description: "Persistent megakernels make batch-one LLM decoding fast by removing launch overhead. I took one written for a 0.6B text model and ran both transformer stages of a streaming codec-language-model TTS system through it, with a 20-line kernel diff. The latency numbers mostly landed, but quality did not: every clip gains a spurious syllable, and the model never stops on its own.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/megakernel-reuse-streaming-tts/";
+          
+        },
+      },{id: "post-mathematical-intuitions-behind-long-context-attention",
+        
+          title: "Mathematical Intuitions Behind Long-Context Attention",
+        
+        description: "Long-context transformers must preserve useful information from the past and read it efficiently. This article uses attention as an expectation and the cache as a memory representation to explain the costs and failure modes of representative approaches.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mathematical-intuitions-behind-long-context-attention/";
+          
+        },
+      },{id: "post-mamba-as-a-hierarchy-of-input-driven-linear-systems",
+        
+          title: "Mamba as a Hierarchy of Input-Driven Linear Systems",
+        
+        description: "Mamba's building block is a data-driven linear dynamical system. This post presents an interactive guide to these basic units through small hand-set demonstrations. We start with a single real and complex pole, continue through latches, a gyroscope–compass filter, path integration and a rhythm grammar and end up with the full Mamba-3 block.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mamba-input-driven/";
+          
+        },
+      },{id: "post-loopuno-a-free-lunch-for-speculating-looped-transformers",
+        
+          title: "LoopUno: A Free Lunch for Speculating Looped Transformers",
+        
+        description: "Looped Transformers have become popular this year because they keep the ability of a larger model with fewer parameters, at the cost of more computation on each token. We find that a simple LoRA adapter lets a looped Transformer use diffusion generation for self-speculative decoding and gives a speedup of up to 2× after one hour of training, and in this blog we study how the method works and what advantages and trade-offs it has against traditional speculative decoding.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/loopuno/";
+          
+        },
+      },{id: "post-scaling-small-llms-to-128k-reasoning-with-a-critic",
+        
+          title: "Scaling Small LLMs to 128K Reasoning with a Critic",
+        
+        description: "When training small LLMs with long chain-of-thought (CoT) reinforcement learning, we observe that performance gains are difficult to sustain: training may improve at intermediate stages but degrade later in the run. We trace this instability to two interacting causes: 1) the open-sourced data contains noisy or unverifiable labels and problems whose difficulty is poorly matched to the base model, leading to sparse or misleading reward signals; 2) over extremely long reasoning trajectories, the GRPO-style group-average baseline remains a coarse response-level reference, providing limited information for token-level credit assignment and leaving later-stage training vulnerable to performance degradation.  To address these challenges, we develop a critic-equipped GRPO recipe for long-CoT RL in small LLMs. On the data side, a three-stage pipeline audits and recalibrates the open-source data to the target checkpoint. On the algorithm side, we retain the group structure of GRPO, while introducing a learned value function to provide token-level credit assignment. We make a set of modifications to make this combination work reliably over long trajectories, and develop a diagnostic framework built upon the group structure to audit the critic throughout training.  This blog uses mathematical reasoning as a detailed case study to walk through the training recipe. The same complete recipe has also been applied to MiniCPM5-2B, yielding clear gains across multiple domains, as shown in Figure 1. Resource availability is described below.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/long-cot-with-a-critic/";
+          
+        },
+      },{id: "post-learning-local-universes-neural-cellular-automata-as-decentralized-world-models",
+        
+          title: "Learning Local Universes: Neural Cellular Automata as decentralized world models",
+        
+        description: "Can a world model simulate complex environments using decentralized, repeated, and mostly local rules? We investigate Neural Cellular Automata (NCA) as a foundation for world modeling (W-NCA), achieving lightweight and generalizable simulations across diverse environments. To do that, W-NCA uses only 40k–140k parameters, making it runnable directly in the browser.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/learning-local-universes/";
+          
+        },
+      },{id: "post-when-an-llm-gets-it-wrong-what-actually-went-wrong-revisiting-the-imperfective-paradox-in-large-language-models",
+        
+          title: "When an LLM Gets It Wrong, What Actually Went Wrong? Revisiting the Imperfective...",
+        
+        description: "An ACL 2026 Best Paper reports a Teleological Bias toward inferring event completion and a Calibration Crisis, where prompting reduces completion errors but disrupts valid entailments. We identify three recurring benchmark validity concerns and show that characteristic NLI errors often occur without corresponding culmination errors, undermining their reliability as evidence of Teleological Bias. We further examine how prompting shifts answers without reliably improving semantic judgments, show that aspectual classification remains a persistent bottleneck, and also reassess the representational evidence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/imperfective-paradox/";
+          
+        },
+      },{id: "post-unlearning-forgets-the-sentence-not-the-fact-a-code-mixing-stress-test-in-hinglish",
+        
+          title: "Unlearning forgets the sentence, not the fact: a code-mixing stress test in Hinglish...",
+        
+        description: "When a language model forgets a fact, does it forget the knowledge or just the language used to erase it? I study this through 2,000 TOFU questions in seven forms, ranging from English to increasingly code-mixed Roman-script Hindi. I find that forgetting is largely language-dependent and fades as the input shifts along the code-mixing dial, that the choice of retain list strongly affects measured forgetting, and that unlearning across all forms offers a way to reduce cross-lingual leakage.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/hinglish-unlearning/";
+          
+        },
+      },{id: "post-halpern-iteration-accelerates-solving-high-order-monotone-variational-inequalities",
+        
+          title: "Halpern Iteration Accelerates Solving High-Order Monotone Variational Inequalities",
+        
+        description: "In this blog post, we revisit the classical Halpern iteration in 1967 and show its new applications in designing second- and higher-order methods for solving smooth monotone variational inequalities (MVI).  By using a large-step inexact Halpern iteration, we propose a novel pth-order method Halpern-ATM, that achieves a fast convergence rate of Õ(T⁻ᵖ). This improves the best-known results for p ≥ 2 since 2012 and matches the classical extragradient method for p = 1.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/halpern-npe/";
+          
+        },
+      },{id: "post-guidance-is-becoming-a-cheat-code-for-llms-with-loooop",
+        
+          title: "Guidance is becoming a cheat code for LLMs (with Loooop)",
+        
+        description: "Guidance can dramatically improve generation. Looped models offer a way to reduce the normalization gap between token-level guidance and the guided joint distribution over a full sequence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/guidance-in-looped-models/";
+          
+        },
+      },{id: "post-designing-agents-for-language-based-economic-games-lessons-from-the-glee-competition",
+        
+          title: "Designing Agents for Language-based Economic Games: Lessons from the GLEE Competition",
+        
+        description: "How can we build an autonomous agent that operates in a strategic environment and communicates with humans and other agents in natural language? To study this question, we organized the GLEE competition. Participants could play bargaining, negotiation, and persuasion games themselves or build their own agents and refine them between games. During the 29 days of the competition, 542 agents and 315 human players played a total of 8.6 million games. We analyze 35 papers submitted by participants to understand how teams built their agents.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/glee-competition-lessons/";
+          
+        },
+      },{id: "post-why-are-ai-assisted-ml-papers-so-hard-to-follow",
+        
+          title: "Why Are AI-Assisted ML Papers So Hard to Follow?",
+        
+        description: "We examine three recurring patterns in AI-assisted scientific writing across complete manuscripts, controlled drafting experiments, and ten years of ICLR submissions (2018–2027). We also test whether targeted writing instructions can mitigate them.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/fluent-yet-hard-to-follow/";
+          
+        },
+      },{id: "post-telling-a-small-misaligned-model-it-39-s-being-evaluated-barely-moves-its-misalignment",
+        
+          title: "Telling a small misaligned model it's being evaluated barely moves its misalignment",
+        
+        description: "We trained a small open model on bad medical advice, then told it that it was being evaluated. Its answers stayed about as misaligned as before. The AI judge that scores those answers made a far bigger difference, which affects anyone measuring emergent misalignment or comparing results across papers.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/emergent-misalignment-evaluation-cue/";
+          
+        },
+      },{id: "post-ema-a-quiet-hyperparameter-that-moves-diffusion-leaderboards",
+        
+          title: "EMA: A Quiet Hyperparameter That Moves Diffusion Leaderboards",
+        
+        description: "Diffusion transformers are increasingly compared by convergence speed: who can reach a target FID in the fewest training epochs. But before changing the model architecture, loss, or input space, one quiet hyperparameter can already move the number: EMA decay.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ema-in-diffusion-training/";
+          
+        },
+      },{id: "post-the-linear-algebra-of-long-context-what-recurrent-sequence-models-remember-forget-and-overwrite",
+        
+          title: "The Linear Algebra of Long Context: What Recurrent Sequence Models Remember, Forget, and...",
+        
+        description: "This post examines scalar forgetting, directional memory updates, and simplified linear test-time training through a common matrix-state framework. Controlled associative-recall experiments illustrate why an exact local overwrite does not guarantee better aggregate retrieval.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/duality-of-sequence-models/";
+          
+        },
+      },{id: "post-does-recursion-depth-mean-difficulty-a-token-level-test-of-mixture-of-recursions",
+        
+          title: "Does Recursion Depth Mean Difficulty? A Token-Level Test of Mixture-of-Recursions",
+        
+        description: "Mixture-of-Recursions gives each token a recursion depth, and the original paper reads depth as a sign of how easily the next token can be predicted. We test that reading on the released 360M checkpoints. Depth is low for easy tokens and stops rising near the median token, the hardest tokens gain least from depth, and token-choice depth is almost a fixed function of the token.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/does-recursion-depth-mean-difficulty/";
+          
+        },
+      },{id: "post-don-39-t-overthink-your-distributed-training",
+        
+          title: "Don't Overthink Your Distributed Training",
+        
+        description: "Communication is often described as the bottleneck of distributed training, and many methods aim to reduce it. We measure how large it actually is. With PyTorch's DDP on up to 32 GPUs, communication takes at most 6.5% of training time across transformer and CNN architectures. For models that fit on one GPU, on a well-connected cluster, plain DDP is hard to beat.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distributed-training/";
+          
+        },
+      },{id: "post-sample-blog-post",
+        
+          title: "Sample Blog Post",
+        
+        description: "Your blog post's abstract. Please add your abstract or summary here and not in the main body of your text. Do not include math/latex or hyperlinks.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distill-example/";
+          
+        },
+      },{id: "post-from-strongly-adaptive-regret-to-discounted-regret",
+        
+          title: "From Strongly Adaptive Regret to Discounted Regret",
+        
+        description: "Discounted regret against a fixed comparator equals a convex combination of regrets over suffixes of the horizon. This post derives the identity, uses it to transfer strongly adaptive regret bounds to all nonincreasing discount sequences at once, and collects the resulting uniform bounds for convex, strongly convex, and exp-concave losses.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/discounted-regret-suffix-mixture/";
+          
+        },
+      },{id: "post-what-do-we-actually-mean-by-frequency-bias-in-neural-forecasting",
+        
+          title: "What Do We Actually Mean by Frequency Bias in Neural Forecasting?",
+        
+        description: "Neural forecasting papers routinely blame frequency bias for high-frequency errors, often citing classical spectral bias. Holding a Transformer fixed and manipulating only the data-generating process, we separate signal power, broadband noise, and latent map complexity to show why these mechanisms should not share one label.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/disambiguating-freq-bias-in-tsfm/";
+          
+        },
+      },{id: "post-what-makes-a-good-toy-example-for-diffusion-models",
+        
+          title: "What Makes a Good Toy Example for Diffusion Models?",
+        
+        description: "Toys help us see diffusion algorithms at the level of distributions—but the moment we design a toy, we may also (without noticing) choose a side by baking in preferences. Using guidance in diffusion models, we examine how class separation and within-class branching shape what we conclude from a toy.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/diffusion-toy-design/";
+          
+        },
+      },{id: "post-dark-intelligence-scaling-beyond-language-modeling",
+        
+          title: "Dark intelligence scaling beyond language modeling",
+        
+        description: "From a new angle, we challenge the notion that intelligence of large language models (LLMs) arises from their language modeling abilities. By a systematic meta-analysis, here we show that capable LLMs are actually not good language models at their scale. Further, we characterize quantitative scaling relationships that explain the variance in downstream task performances which their language modeling behavior alone fails to account for.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/dark-scaling/";
+          
+        },
+      },{id: "post-on-curiosity-predictive-inference-and-open-ended-discovery",
+        
+          title: "On curiosity, predictive inference, and open-ended discovery",
+        
+        description: "Even a sequence model capable of Bayes-optimal in-context prediction cannot drive open-ended epistemic exploration in general sequential environments. Drawing on Karl Popper's critique of pure induction, we examine why explicitly represented and falsifiable models remain essential, and how modern reasoning models and agent harnesses offer a path toward AI systems that conjecture, test, and refine world models.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/curiosity-predictive-inference/";
+          
+        },
+      },{id: "post-consequence-persistence-admission-control-for-open-agent-meshes",
+        
+          title: "Consequence Persistence: Admission Control for Open Agent Meshes",
+        
+        description: "Open agent meshes can fail while every request stays valid. A consequence persistence layer checks a signed header before the payload, keeps a subjective viability score by identity and task, and makes viability fall much faster than it recovers. The price of a fresh identity, false isolation of long tasks, and the receiver's cost of holding a delay are left open.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/consequence-persistence/";
+          
+        },
+      },{id: "post-the-calculus-of-inference-time-scaling-unifying-process-verification-group-relative-policy-optimization-grpo-and-search-based-reasoning",
+        
+          title: "The Calculus of Inference-Time Scaling: Unifying Process Verification, Group Relative Policy Optimization (GRPO),...",
+        
+        description: "An investigation of training signals, verification reliability, and budgeted inference in reasoning systems. Interactive exhibits examine group-relative gradients, process aggregation, synthetic search, and verifier selection risk.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/calculus-of-inference-time-scaling/";
+          
+        },
+      },{id: "post-beyond-surface-alignment-belief-as-the-gateway-to-deep-alignment-in-llms",
+        
+          title: "Beyond Surface Alignment: Belief as the Gateway to Deep Alignment in LLMs",
+        
+        description: "Surface alignment changes what a model says, but whether the internal beliefs of a model are aligned with the real world still lacks effective, unified means of observation and intervention. On this basis, we argue that alignment research needs to attend more closely to the belief layer.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/beyond-surface-alignment/";
+          
+        },
+      },{id: "post-aligning-vdms-and-mdms-through-maths-and-code",
+        
+          title: "Aligning VDMs and MDMs through Maths and Code",
+        
+        description: "Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/aligning-vdm-and-mdm/";
+          
+        },
+      },{id: "post-do-ai-generated-reviews-miss-obvious-red-flags",
+        
+          title: "Do AI-generated reviews miss obvious red flags?",
+        
+        description: "An introduction to AI as a reviewer. We conduct review experiments using the latest models on 200 ICLR 2027 submissions, and compare the results to human reviews and AI-detection scores. We include a breakdown of paper features preferred by AI against those preferred by humans, and conclude with review experiments using a well-written but absurd paper.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-reviewers/";
+          
+        },
+      },{id: "post-show-me-the-incentive-and-i-ll-show-you-the-outcome-accuracy-is-not-automation-readiness",
+        
+          title: "Show Me the Incentive and I’ll Show You the Outcome: Accuracy Is Not...",
+        
+        description: "Accuracy tells us how often an LLM is right, but automating a task without a human depends on whether the model knows when it is wrong and on what a mistake costs. We introduce automation readiness, adapted from net benefit in clinical decision science, and find that across 28 open-weight models released over three years, accuracy rose steadily while models did not get better at flagging their own wrong answers. We argue this follows from how models are rewarded, since post-training and benchmarks score whether an answer is right, not whether a model knows when it is wrong.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/accuracy-is-not-automation-readiness/";
+          
+        },
+      },{id: "post-a-two-lane-road-to-flow-matching",
+        
+          title: "A Two-Lane Road to Flow Matching",
+        
+        description: "Imagine you're taking part in a somewhat bizarre competition. You're standing next to a two-lane road, and your goal is to guess the average speed of cars. Two judges score your guess. The first is fond of gadgets. He uses one to measure the average speed of all cars, then scores your guess against that number. The second prefers to keep things simple. He scores the same guess against some individual cars in turn, then averages those scores. Both judges use squared error. Will they rank the contestants in the same order? It turns out that the answer to this bizarre puzzle, together with many additional interactive visualisations, will help us learn how flow matching works: how we can use a velocity field to carry us from noise to beautiful images and beyond. Along the way, we see how empirical flow matching builds a target by averaging velocities and why conditional flow matching can train on one sampled velocity at a time.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-two-lane-road-to-flow-matching/";
+          
+        },
+      },{id: "post-a-pass-is-not-a-guard",
+        
+          title: "A Pass Is Not a Guard",
+        
+        description: "A truncated tool call wrote a 16-line file while the agent reported success. Building a conformance suite around that case exposed a harder problem: nine ways our own measurement produced a confident wrong answer, and the rules we added to stop it.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-pass-is-not-a-guard/";
+          
+        },
+      },{id: "post-a-filesystem-with-history-is-a-world-model",
+        
+          title: "A filesystem with history is a world model",
+        
+        description: "Can a folder under version control serve as a world model for an agent? I store simulated cities and forests and eight real California reservoirs as git repositories and test what agents get from the history and a bundled simulator. Frontier agents repaired a slightly wrong simulator from the recorded history, while a smaller model gained much less.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-filesystem-with-history-is-a-world-model/";
+          
+        },
+      },{id: "post-a-post-with-marimo-snippets",
+        
+          title: "a post with marimo snippets",
+        
+        description: "running Python in the browser with marimo",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/marimo/";
+          
+        },
+      },{id: "post-یک-نوشتهٔ-راست-چین",
+        
+          title: "یک نوشتهٔ راست‌چین",
+        
+        description: "نمونه‌ای از پشتیبانی زبان‌های راست‌چین",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rtl/";
+          
+        },
+      },{id: "books-the-godfather",
+          title: 'The Godfather',
+          description: "",
+          section: "Books",handler: () => {
+              window.location.href = "/2027/books/the_godfather/";
+            },},{id: "news-a-simple-inline-announcement",
+          title: 'A simple inline announcement.',
+          description: "",
+          section: "News",},{id: "news-a-long-announcement-with-details",
+          title: 'A long announcement with details',
+          description: "",
+          section: "News",handler: () => {
+              window.location.href = "/2027/news/announcement_2/";
+            },},{id: "news-a-simple-inline-announcement-with-markdown-emoji-sparkles-smile",
+          title: 'A simple inline announcement with Markdown emoji! <img class="emoji" title=":sparkles:" alt=":sparkles:" src="https://github.githubassets.com/images/icons/emoji/unicode/2728.png" height="20" width="20"> <img class="emoji" title=":smile:" alt=":smile:" src="https://github.githubassets.com/images/icons/emoji/unicode/1f604.png" height="20" width="20">',
+          description: "",
+          section: "News",},{id: "projects-project-1",
+          title: 'project 1',
+          description: "with background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/1_project/";
+            },},{id: "projects-project-2",
+          title: 'project 2',
+          description: "a project with a background image and giscus comments",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/2_project/";
+            },},{id: "projects-project-3-with-very-long-name",
+          title: 'project 3 with very long name',
+          description: "a project that redirects to another website",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/3_project/";
+            },},{id: "projects-project-4",
+          title: 'project 4',
+          description: "another without an image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/4_project/";
+            },},{id: "projects-project-5",
+          title: 'project 5',
+          description: "a project with a background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/5_project/";
+            },},{id: "projects-project-6",
+          title: 'project 6',
+          description: "a project with no image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/6_project/";
+            },},{id: "projects-project-7",
+          title: 'project 7',
+          description: "with background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/7_project/";
+            },},{id: "projects-project-8",
+          title: 'project 8',
+          description: "an other project with a background image and giscus comments",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/8_project/";
+            },},{id: "projects-project-9",
+          title: 'project 9',
+          description: "another project with an image 🎉",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/9_project/";
+            },},{id: "teachings-data-science-fundamentals",
+          title: 'Data Science Fundamentals',
+          description: "This course covers the foundational aspects of data science, including data collection, cleaning, analysis, and visualization. Students will learn practical skills for working with real-world datasets.",
+          section: "Teachings",handler: () => {
+              window.location.href = "/2027/teachings/data-science-fundamentals/";
+            },},{id: "teachings-introduction-to-machine-learning",
+          title: 'Introduction to Machine Learning',
+          description: "This course provides an introduction to machine learning concepts, algorithms, and applications. Students will learn about supervised and unsupervised learning, model evaluation, and practical implementations.",
+          section: "Teachings",handler: () => {
+              window.location.href = "/2027/teachings/introduction-to-machine-learning/";
+            },},{
+        id: 'social-cv',
+        title: 'CV',
+        section: 'Socials',
+        handler: () => {
+          window.open("/2027/assets/pdf/example_pdf.pdf", "_blank");
+        },
+      },{
+        id: 'social-email',
+        title: 'email',
+        section: 'Socials',
+        handler: () => {
+          window.open("mailto:%79%6F%75@%65%78%61%6D%70%6C%65.%63%6F%6D", "_blank");
+        },
+      },{
+        id: 'social-inspire',
+        title: 'Inspire HEP',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://inspirehep.net/authors/1010907", "_blank");
+        },
+      },{
+        id: 'social-rss',
+        title: 'RSS Feed',
+        section: 'Socials',
+        handler: () => {
+          window.open("/2027/feed.xml", "_blank");
+        },
+      },{
+        id: 'social-scholar',
+        title: 'Google Scholar',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://scholar.google.com/citations?user=qc6CJjYAAAAJ", "_blank");
+        },
+      },{
+        id: 'social-custom_social',
+        title: 'Custom_social',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://www.alberteinstein.com/", "_blank");
+        },
+      },{
+      id: 'light-theme',
+      title: 'Change theme to light',
+      description: 'Change the theme of the site to Light',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("light");
+      },
+    },
+    {
+      id: 'dark-theme',
+      title: 'Change theme to dark',
+      description: 'Change the theme of the site to Dark',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("dark");
+      },
+    },
+    {
+      id: 'system-theme',
+      title: 'Use system default theme',
+      description: 'Change the theme of the site to System Default',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("system");
+      },
+    },];
+
+</script> <script src="/2027/assets/al_search/js/shortcut-key.js"></script> </body> </html>
