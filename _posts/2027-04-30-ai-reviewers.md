@@ -27,11 +27,11 @@ toc:
 
 Everyone in our field has now felt the impact of AI on the submission and peer review process. If you’re a reviewer, you may see AI-generated papers, and if you’re an author, you may see AI-generated reviews.
 
-How to properly manage this is an important question. But that is one question this blog won’t answer, at least not directly. Rather, this blog is intended to be a fun exploration of some of the properties of AI reviewers. Specifically, we ask: under normal conditions, are AI reviewers actually assessing the quality of a given paper? If not, what are they assessing? What features are they really looking at? Are they susceptible to missing the big picture? Like, for example, accepting a well-written paper that argues for the benefits of pouring tap water on a laptop?
+How to properly manage this is an important question. But that is one question this blog won’t answer, at least not directly. Rather, this blog is intended to be an exploration of some of the properties of AI reviewers. We ask: under normal conditions, are AI reviewers actually assessing the quality of a given paper? If not, what are they assessing? What features do they really value? And if those features were to be included in a paper with an impossible central claim, would AI reviewers still accept it?
 
 <h2 id="1-ai-reviewers-a-primer">1. AI reviewers, a primer</h2>
 
-Before we start those experiments, let's establish some of the properties of AI reviewers, as already reported in other works. The clearest to measure and most reported property of AI reviewers is the correlation between their scores and the scores given by human reviewers. We summarize that here:
+Before we begin, let's go over some of the properties of AI reviewers as already reported in other works. The easiest to measure and most reported property of AI reviewers is the correlation between the scores they give and the scores given by human reviewers. We summarize that, and some other correlations, here:
 
 | Study | Model | Papers | Metric | AI reviewer vs. human reviewer | Human reviewer vs. human reviewer | AI reviewer vs. AI reviewer |
 | --- | --- | --- | --- | --- | --- | --- |
