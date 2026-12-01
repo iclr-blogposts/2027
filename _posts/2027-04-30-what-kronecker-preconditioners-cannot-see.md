@@ -18,7 +18,6 @@ toc:
   - name: "5. Experiment B: When Joint-KL Fit Fails"
   - name: "6. SOAP: Independent Scaling in a Structured Basis"
   - name: "7. Better Whitening does not Guarantee Better Training"
-  - name: "References and reproducibility"
   - name: "Appendix"
     subsections:
       - name: "Intuitive Primer on Second Order Optimizers"
@@ -30,19 +29,20 @@ toc:
 ## Abstract
 
 Kronecker-factored adaptive optimizers trade the flexibility of a full gradient second moments for lower storage/computation costs.
-We discuss in the specific context of the ICLR 2026 paper by Lin et al. <d-cite key="lin2026understanding"></d-cite>: "KL-Shampoo".\
-This KL interpretation gives a principled way to fit those factors jointly. **But** how much of the approximation error comes from the fitting rule, and how much comes from the representation itself?
+We study a preconditioner introduced in the ICLR 2026 paper by Lin et al. <d-cite key="lin2026understanding"></d-cite>: "KL-Shampoo" and compare it to other techniques.
+The KL interpretation gives a principled way to fit Kronecker factors jointly.\
+But how much of the approximation error comes from the fitting rule, and how much comes from the representation itself?
 
-We try to answer these questions using 2 families of diagonal second moments:
+We try to answer these questions using 2 families of diagonal second moments as examples:
 1. In one, coupling the factors improves the forward-KL objective while changing the marginal statistics of the fitted moment.
 2. In the other, the optimum cannot respond to a growing interaction between the row and column axes.
 
 We use intuitive explanations and simplifications to explain basics of the problem being discussed from first principles. Next, we use a simplified analytical framework to show the limitations of this technique and use toy examples to see instances where failure happen.
 
-### What we Try to Show
-We show the following through examples and mathematical analysis:
+### What We'll Observe
+We'll demonstrate the following through examples and mathematical analysis:
 
-- We show how KL-Shampoo improves on half-power shampoo by improving the quality of preconditioning.
+- How KL-Shampoo improves on half-power shampoo by improving the quality of preconditioning.
 - We then show instances where KL-shampoo also falters: since row and column factors **cannot** change the residual’s cross-ratio. Some error remains even at the best fit. We demostrate this with an example
 - We then go on to demonstrate an example where the limitations of Kronecker product itself becomes obvious. SOAP can remove this error in the diagonal toy example by scaling coordinates independently in its chosen basis.
 
@@ -59,7 +59,7 @@ We'll use the following notations through the rest of the article, for $W\in\mat
 
 
 # Short Primer on Gradient Preconditioning
-***An Intuitive primer on second-order optimizers in the [appendix](intuitive-primer-on-second-order-optimizers)***
+***An Intuitive primer on second-order optimizers in the [appendix](#intuitive-primer-on-second-order-optimizers)***
 
 
 ## What preconditioners do
@@ -82,8 +82,8 @@ They may also pefrom Gradient "whitening": ie, linear transformation that takes 
 
 
 ## 1. Why Factor the Gradient Second Moment?
-> *TLDR*: Directly using the second moments $C$ is pretty computationally expensive. So, we approximate further with a simple decomposition of $C$ st.\
-$C \approx S = A \otimes B$, where A, B are Kronecker approximations.
+Directly using the second moments $C$ for optimization is computationally very expensive. So, we approximate further with a simple decomposition st.
+$C \approx S = A \otimes B$, where $A, B$ are Kronecker factors.
 
 For a linear layer in a neural net, let weight, gradient matrices be $W,G\in\mathbb R^{m\times n}$.
 
@@ -91,7 +91,7 @@ For a linear layer in a neural net, let weight, gradient matrices be $W,G\in\mat
 
 This distinction matters. The centered covariance is $C-\mathbb E[g]\mathbb E[g]^\top$. Neither is in general the loss Hessian. Throughout our examples we use a zero-mean Gaussian with second moment $C$ as a mathematical model, not a claim that neural-network gradients are normally distributed. -->
 
-At $m=n=1k$, then $g$ has 1M coordinates (flattened). Dense second moment has $\approx 1.10T$ entries.
+At $m=n=1k$, then $g$ has 1M coordinates (flattened). Dense second moment has about 1.10T entries.
 However, if we separate it into *two* $1k \times 1k$ factors, we require only 2.1M entries.
 
 Let $S=A\otimes B$ with decomposition factors $A \in \mathbb R^{m\times m},B \in \mathbb R^{n\times n}$. The entry that connects $(i,j)$ and $(k,l)$ is $A_{ik}B_{jl}$. We can get the right inverse-square-root transformation without fully computing $S$:
@@ -115,13 +115,13 @@ where $L=\mathbb E[GG^\top],\qquad R=\mathbb E[G^\top G]$\
 and the gradient updates use inverse square roots:  $W_{t+1} = W_t − \eta L_t^{−1/2} G_t R_t^{−1/2}$
 
 For approximating the gradient second-moment matrix, we are ultimately interested in the **quality of the resulting preconditioner**, rather than the accuracy of the matrix reconstruction itself.\
-The KL-Shampoo paper proposes measuring the approximation error using forward KL divergence. It directly penalizes deviations from perfect whitening.
+The KL-Shampoo paper <d-cite key="lin2026understanding"></d-cite> proposes measuring the approximation error using forward KL divergence. It directly penalizes deviations from perfect whitening.
 
 
 ### Joint fitting instead of independent fits
 
 Using the Kronecker approximation $S=A\otimes B$,
-KL-Shampoo uses the following coupled estimation equations:
+KL-Shampoo <d-cite key="lin2026understanding"></d-cite> uses the following coupled estimation equations (see especially §§2–5 and Eq. (4)):
 
 $$
 A=\frac1n\mathbb E[GB^{-1}G^\top],
@@ -257,15 +257,17 @@ X_{ij}=a_i b_j=
 }
 $$
 
-By construction, $X$ has the same row and column totals as $V$. This trace-scaled variant of half-power Shampoo is also studied in the KL-Shampoo paper.
+By construction, $X$ has the same row and column totals as $V$. This trace-scaled variant of half-power Shampoo is also studied in the KL-Shampoo paper <d-cite key="lin2026understanding"></d-cite>.
 
-> However, matching these totals does not necessarily mean that the gradients are **well normalized** after preconditioning.
+However, matching these totals does not necessarily mean that the gradients are **well normalized** after preconditioning.
 
 ### KL-Shampoo
 KL-Shampoo *jointly* estimates using the *coupled equations*:
+
 $A=\frac1n\mathbb E[GB^{-1}G^\top], \qquad B=\frac1m\mathbb E[G^\top A^{-1}G]$
 
-In our simplified diagonal setting, this reduces to\
+In our simplified diagonal setting, this reduces to:
+
 $a_i=\frac1n\sum_j\frac{V_{ij}}{b_j},
 \qquad b_j=\frac1m\sum_i\frac{V_{ij}}{a_i}$
 
@@ -280,15 +282,16 @@ Comparing this with the previous approach: Instead of directly accumulating the 
 After preconditioning, each gradient coordinate becomes
 $
 \tilde G_{ij}=\frac{G_{ij}}{\sqrt{a_i b_j}}
-$\
+$
+
 $\to$ Gradient second moment:
 $
 M_{ij}=\mathbb E[\tilde G_{ij}^2]
 =\frac{V_{ij}}{a_i b_j}
 =\frac{V_{ij}}{X_{ij}}$\
-(Ideally, we want every entry of $M$ to be 1 for X $\approx$ V).
+(Ideally, we want $M_{ij}=1  \forall i, j$ so that X $\approx$ V).
 
-We've seen before that. $\frac1n\sum_j\frac{V_{ij}}{a_i b_j}=1$, and $\frac1m\sum_i\frac{V_{ij}}{a_i b_j}=1$. These are the row and column means of $M$.
+We've seen before that $\frac1n\sum_j\frac{V_{ij}}{a_i b_j}=1$, and $\frac1m\sum_i\frac{V_{ij}}{a_i b_j}=1$. These are the row and column means of $M$.
 
 So,
 
@@ -298,9 +301,10 @@ Let us see what difference this makes through a concrete example.
 
 ## 4. Experiment A: When joint fitting helps: one large coordinate
 
-Consider the following second-moment table:
-$V= \begin{bmatrix}1&1\\
-                    1&9\end{bmatrix}$
+Consider this second-moment table:
+
+$$V= \begin{bmatrix}1&1\\
+                    1&9\end{bmatrix}$$
 
 Here, bottom-right gradient has a significantly larger second moment than all others. A Kronecker approximation has no way of assigning a scaling factor exclusively to that. Instead, it must account for the increase through a **combination of row and column factors**.
 
@@ -320,12 +324,12 @@ $$X_{\rm marg} = \frac1{12}
 
 Row and column totals of $X_{marg}$ will match those of $V$.\
 However, after preconditioning, the second moments:
-$M_{\rm marg}=
+$$M_{\rm marg}=
 \frac{V}{X_{\rm marg}}=
 \begin{bmatrix}
 3&0.6\\
 0.6&1.08
-\end{bmatrix}$
+\end{bmatrix}$$
 
 (Elementwise matrix division)
 
@@ -360,7 +364,7 @@ means equal 1, even though individual entries differ from 1.*
 
 
 *Repeating* these updates until convergence gives the following estimated and preconditioned second moments:\
-$X_{\rm KL}=
+$$X_{\rm KL}=
 \begin{bmatrix}
 2/3&2\\
 2&6
@@ -370,7 +374,7 @@ M_{\rm KL}=
 \begin{bmatrix}
 1.5&0.5\\
 0.5&1.5
-\end{bmatrix}$
+\end{bmatrix}$$
 
 
 **Comparing the final results:**
@@ -391,7 +395,7 @@ In this example, the largest preconditioned second moment has decreased from 3 t
 Why can't we find better factors that eliminate this remaining error?
 
 ### Representation Limit with Kronecker Preconditioning
-Our approximation takes the form $X_{ij}=a_i b_j$ . For any $2\times2$ table constructed this way, the products along the two diagonals must be equal:
+Our approximation takes the form $X_{ij}=a_i b_j$ . For any $2\times2$ table constructed like this, products along the two diagonals must be equal:
 $$
 X_{11}X_{22}
 =(a_1b_1)(a_2b_2)
@@ -523,7 +527,11 @@ $$
 D_{ij}=\mathbb E[(G'_{ij})^2]
 $$
 
-Preconditioning op:  $\tilde G'_{ij}=\frac{G'_{ij}}{\sqrt{D_{ij}}}$   (This is then transformed back to the original coordinate system)
+Preconditioning op:
+
+$$\tilde G'_{ij}=\frac{G'_{ij}}{\sqrt{D_{ij}}}$$
+
+(This is then transformed back to the original coordinate system)
 
 Unlike Shampoo, SOAP does not restrict second-moment estimates to be products of row and column factors. Cost is that we need to maintaing $mn$ second-moment estimates.
 
@@ -554,6 +562,7 @@ M_{SOAP}=
 1&1
 \end{bmatrix}
 $$
+
 If SOAP uses the original coordinate basis in Experiment B, it can estimate all 4 second moments independently and achieve perfect whitening.
 
 While SOAP removes the multiplicative restriction on individual scaling factors, these factors are still estimated in Shampoo's eigenbasis.
@@ -568,10 +577,13 @@ Our examples highlight two separate sources of errors:
 
 But there is a third question: does better approximation of the gradient second moments necessarily translate into better optimization?
 ### Good Second Moment Estimation $\neq$ Good Optimization
-Gradients are always noisy, and the noise is NOT always isotropic. Under the assumption of a locally quadratic loss centered at the origin, with zero-mean stochastic noise and covariance $\Sigma,\qquad g=H\theta+\epsilon$\
-The error shows up in our second-moments too: $C=H\theta\theta^\top H+\Sigma$
+Gradients are always noisy, and the noise is NOT always isotropic. Under the assumption of a locally quadratic loss centered at the origin, with zero-mean stochastic noise:
 
-Gradient second moment captures both curvature-related information **and** gradient noise.
+$$g=H\theta+\epsilon$$
+
+The error shows up in our second-moments too ($\Sigma$ is noise covariance): $C=H\theta\theta^\top H+\Sigma$
+
+So, gradient second moment captures both curvature-related information **and** gradient noise.
 
 Also, all of these parameters are constantly shifting in a model training setup. Even if an estimation is optimal for a fixed gradient distribution, if it's not able to adapt quickly to changing distribution, it's going to fall apart.
 
@@ -582,15 +594,6 @@ To judge a preconditioner, these are the questions to ask:
 3. **Optimization:** Does the transformation actually help in the optimization?
 
 Improving one does not necessarily resolve the others.
-
-
-## References and reproducibility
-
-[1] Lin et al., [Understanding and Improving Shampoo and SOAP via Kullback–Leibler Minimization](https://proceedings.iclr.cc/paper_files/paper/2026/file/95a704bd2fdf8ef8242b4adcc7ce3c93-Paper-Conference.pdf), ICLR 2026, especially §§2–5 and Eq. (4).
-
-[2] Gupta et al., [Shampoo: Preconditioned Stochastic Tensor Optimization](https://proceedings.mlr.press/v80/gupta18a.html), ICML 2018.
-
-[3] Vyas et al., [SOAP](https://openreview.net/forum?id=IDxZhXrpNf), ICLR 2025.
 
 
 # Appendix
@@ -634,26 +637,24 @@ So, assuming the local loss landscape is quadratic/parabolic in nature, the inve
 Normally we **don't compute or use the Hessian** matrix itself, since it's expensive to compute and can lead to instabilities.\
 Instead, we use the second moments of gradients to construct a preconditioner. ie, $gg^\top$
 
-> For visualization, for $n$ params, flattened
->
-> $$g= \begin{bmatrix} g_1\\ g_2\\ \vdots\\ g_n \end{bmatrix}$$
->
-> then outer product
->
-> $$gg^\top= \begin{bmatrix} g_1^2 & g_1g_2 & \cdots\\ g_2g_1 & g_2^2 & \cdots\\ \vdots & & \ddots \end{bmatrix}$$
+For $n$ params, flattened gradients:
+$$g= \begin{bmatrix} g_1\\ g_2\\ \vdots\\ g_n \end{bmatrix}$$
+
+then outer product looks like:
+$$gg^\top= \begin{bmatrix} g_1^2 & g_1g_2 & \cdots\\ g_2g_1 & g_2^2 & \cdots\\ \vdots & & \ddots \end{bmatrix}$$
 
 Over a minibatch, we accumulate the averaged value and use this for practical implementations:
 $$C=\mathbb E[gg^\top]$$
 
-Now, if the variance of the all param second-moment variances are same ("isotropic second moments"), then $H \propto C^{1/2}$.
+Now, if the variance of the all param second-moment variances are same ("isotropic second moments"), then $H \propto C^{1/2}$
 
-This is just an intuition for why inverse square root preconditioning using the gradient second moments is similar to Hessian based preconditioning. In practice though, the second moments capture gradient noise along with the curvature.
+This is just an intuition for why inverse square root preconditioning using the gradient second moments is *similar* to Hessian based preconditioning. In practice though, the second moments capture gradient noise along with the curvature.
 
 ## KL Objective
 
 For approximating the gradient second-moment matrix, we are ultimately interested in the **quality of the resulting preconditioner**, rather than the accuracy of the matrix reconstruction itself. Inverse-square-root preconditioning transforms second moment $c$, estimated as $s$, into $c/s$. So, not absolute differences but relative estimation errors determine how properly a dimension is whitened.
 
-The KL-Shampoo paper proposes measuring the approximation error using forward KL divergence between two zero-mean Gaussian distributions with second-moment matrices $C$ and $S$. For positive definite $C$ and $S$,
+The KL-Shampoo paper <d-cite key="lin2026understanding"></d-cite> proposes measuring the approximation error using forward KL divergence between two zero-mean Gaussian distributions with second-moment matrices $C$ and $S$. For positive definite $C$ and $S$,
 
 $$
 D_{\rm KL}(\mathcal N(0,C)\|\mathcal N(0,S))
