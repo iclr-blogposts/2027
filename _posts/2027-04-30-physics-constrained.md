@@ -35,9 +35,9 @@ _styles: |
   .todo { color:#c2410c; background:rgba(234,88,12,.12); border:1px solid rgba(234,88,12,.45); border-radius:4px; padding:0 .35em; font-weight:600; font-size:.9em; }
   html[data-theme="dark"] .todo { color:#fb923c; background:rgba(251,146,60,.14); }
   /* Pink highlight box */
-  .pinkbox { background:#fdf2f8; border:1px solid #f9a8d4; border-left:5px solid #ec4899; border-radius:6px; padding:.9em 1.2em; margin:1.2em 0; }
+  .pinkbox { background:#f5f6f8; border:1px solid #d9dde3; border-left:5px solid #9aa1ab; border-radius:6px; padding:.9em 1.2em; margin:1.2em 0; }
   .pinkbox ul { margin:.4em 0 0; }
-  html[data-theme="dark"] .pinkbox { background:rgba(236,72,153,.12); border-color:rgba(236,72,153,.5); border-left-color:#ec4899; }
+  html[data-theme="dark"] .pinkbox { background:rgba(255,255,255,.05); border-color:rgba(255,255,255,.15); border-left-color:#8b929c; }
   .pk-grid { display:grid; grid-template-columns:1fr 1fr; gap:1.2rem; margin-top:.6rem; }
   @media (max-width:760px) { .pk-grid { grid-template-columns:1fr; } }
   .pk-grid > div + div { border-left:1px dashed #f9a8d4; padding-left:1.2rem; }
@@ -69,6 +69,40 @@ _styles: |
   .fam-grid .fam-algo { margin:.6rem 0 .2rem; padding:.5rem .5rem .5rem 1.8rem; border-top:1px dashed currentColor; }
   .fam-dyn .fam-algo { border-color:var(--dyn); }
   .fam-gen .fam-algo { border-color:var(--gen); }
+
+  /* side-fig: small figure in the left margin on wide screens, zooms on hover (like the CFM blog) */
+  .side-fig { max-width:420px; margin:1rem auto; }
+  @media (min-width:1280px) {
+    d-article .side-fig { position:relative; height:0; margin:0; max-width:none; overflow:visible; }
+    .side-fig figure { position:absolute; top:0; right:calc(100% + 2rem); width:220px; margin:0;
+      padding:.4rem; border-radius:8px; background:rgba(0,0,0,.045); font-size:.75em; line-height:1.35;
+      transform-origin:top left; transition:transform .25s ease; z-index:5; }
+    html[data-theme="dark"] .side-fig figure { background:rgba(255,255,255,.06); }
+    .side-fig figure:hover { transform:scale(2); z-index:100; box-shadow:0 6px 24px rgba(0,0,0,.18); background:var(--global-bg-color); }
+    .side-fig figcaption { margin-top:.3rem; }
+  }
+
+
+  /* pk-trio: dynamics methods in the left margin, text in the middle, generative methods in the right margin (wide screens only) */
+  d-article .pk-trio { display:grid; grid-template-columns:1fr 1fr; gap:1.2rem; align-items:start; }
+  .pk-trio > .pk-text { grid-column:1 / -1; order:-1; }
+  .pk-trio .pk-title { margin:0 0 .3rem; }
+  .pk-trio ul { margin:0; padding-left:1.1rem; font-size:.92em; }
+  .pk-trio > .pk-gen { border-left:1px dashed #f9a8d4; padding-left:1.2rem; }
+  @media (max-width:760px) { d-article .pk-trio { grid-template-columns:1fr; } .pk-trio > .pk-gen { border-left:none; padding-left:0; } }
+  @media (min-width:1280px) {
+    d-article .pk-trio { grid-column:screen; padding:0 1.5rem; grid-template-columns:minmax(0,1fr) minmax(0,704px) minmax(0,1fr); gap:2rem; }
+    .pk-trio > .pk-text { grid-column:auto; order:0; }
+    .pk-trio > .pk-gen { border-left:none; padding-left:0; }
+    .pk-trio > .pk-dyn, .pk-trio > .pk-gen { font-size:.82em; line-height:1.45; padding:.35rem .6rem; border-radius:6px; background:rgba(0,0,0,.045); }
+    html[data-theme="dark"] .pk-trio > .pk-dyn, html[data-theme="dark"] .pk-trio > .pk-gen { background:rgba(255,255,255,.06); }
+    .pk-trio > .pk-dyn, .pk-trio > .pk-gen { width:50%; min-width:200px; }
+    .pk-trio > .pk-dyn, .pk-trio > .pk-gen { margin-top:-6rem; } /* raise the margin bubbles */
+    .pk-trio > .pk-dyn { justify-self:end; }   /* hugs the text on the left */
+    .pk-trio > .pk-gen { justify-self:start; } /* hugs the text on the right */
+    .pk-trio .pk-title { margin:0 0 .15rem; }
+    .pk-trio ul { padding-left:.9rem; }
+  }
   d-article tr:has(.dyn) td { background:var(--dyn-bg); }
   d-article tr:has(.gen) td { background:var(--gen-bg); }
   d-article tr:has(.dyn) td:first-child { border-left:4px solid var(--dyn); }
@@ -122,7 +156,7 @@ _styles: |
   d-article .table-responsive { overflow-x:auto; width:100%; }
 ---
 
-<div class="pinkbox">
+<div class="pinkbox" markdown="1">
   <strong>What is this blog about ?</strong>
  There are two main families of methods to generate physical sequences : <strong>integration-based methods</strong> such as Neural Ordinary Differential Equations and <strong>sampling-based methods</strong> such as trajectory flow matching. When physical constraints exist, we show that both types of methods can enforce them using similar mechanisms. In this blog, we build a common framework. 
 
@@ -134,8 +168,19 @@ _styles: |
 <br>
 <br>
 
+| Method | Type | Constraint operator | Constraint enforced |
+|---|---|---|---|
+| <span class="dyn"></span>SNODE <d-cite key="white2024stabilizedneuraldifferentialequations"></d-cite> | Integration-based | Gradient | Asymptotic |
+| <span class="dyn"></span>PNODE <d-cite key="pal2025semiexplicitneuraldaeslearning"></d-cite> | Integration-based | Projection | Exact |
+| <span class="gen"></span>Constrained Sampling (primal-dual) <d-cite key="chamon2025constrainedsamplingprimalduallangevin"></d-cite> | Sampling-based | Gradient | In expectation |
+| <span class="gen"></span>Constrained Sampling (split) <d-cite key="blanke2026strictlyconstrainedgenerativemodeling"></d-cite> | Sampling-based | Projection | Exact |
+| <span class="gen"></span>DPS <d-cite key="chung2024diffusionposteriorsamplinggeneral"></d-cite> | Sampling-based | Gradient | Asymptotic|
+
+
+
 <strong>Why is it interesting ?</strong>
 By understanding these approaches under a common lense, we put forward algorithmic concepts that can be transfered from one family to the other, and can help design new strategies. We identify on which cases they perform best, using a simple 2D physical system.
+
 </div>
 
 
@@ -240,17 +285,20 @@ To better understand how this algorithm operates for constrained dynamics-learni
 
 </div>
 
-We now have a general view of how both families can enforce physical constraints when simulating trajectories. In particular, both rely on a correction operator $$\mathcal{P}_k$$ that it is applied many times to enforce the constraint. There are actually various ways to apply it, depending on a schedule indexed by $$k$$. By specifying this schedule of $P_{k}$, we retrieve existing methods in the litterature:  
-
-  <div class="pk-grid">
-    <div>
+<div class="pk-trio">
+    <div class="pk-dyn">
       <p class="pk-title c-dyn"><span class="c-dyn">Dynamics-learning</span></p>
       <ul>
         <li><strong>Projected NODE (PNODE)</strong> <d-cite key="pal2025semiexplicitneuraldaeslearning"></d-cite>: \(\mathcal{P}_k = \mathcal{P}_{\mathcal{C}} \, \forall k \leq K \), the exact projection onto \(\mathcal{C}\) (closed form or solved iteratively). </li>
         <li><strong>Stabilized NODE (SNODE)</strong> <d-cite key="white2024stabilizedneuraldifferentialequations"></d-cite>: the correction operator directly modifies \(f_\theta\) into \(f_\theta - \gamma G^{+}g\)where $G^+$ is the Moore-Penrose pseudoinverse of the Jacobian of $g$. When the solver is Euler, it translates into the schedule \(\mathcal{P}_k(\tilde x) = \tilde x - \gamma h_k G^{+}(\tilde x)g(\tilde x)\). As described in <d-cite key="pal2025semiexplicitneuraldaeslearning"></d-cite>, it corresponds to a single step of the full projection \(\mathcal{P}_\mathcal{C}\). </li>
       </ul>
     </div>
-    <div>
+<div class="pk-text" markdown="1">
+
+We now have a general view of how both families can enforce physical constraints when simulating trajectories. In particular, both rely on a correction operator $$\mathcal{P}_k$$ that it is applied many times to enforce the constraint. There are actually various ways to apply it, depending on a schedule indexed by $$k$$. By specifying this schedule of $P_{k}$, we retrieve existing methods in the litterature, for <span class="c-dyn">dynamics-learning</span> and <span class="c-gen">generative methods</span>:
+
+</div>
+    <div class="pk-gen">
       <p class="pk-title c-gen"><span class="c-gen"> Generative methods </span></p>
       <ul>
         <li><strong>Final state projection (TODO mettre refs):</strong> \(\mathcal{P}_k = \mathrm{Id}\) for \(k &lt; K\), and \(\mathcal{P}_K=\mathcal{P}_{\mathcal{C}}\), i.e., no correction on the intermediate noisy states, only on the final state.</li>
@@ -302,6 +350,10 @@ We choose a simple 2D system with both type of constraints in order to easily vi
 
 ### An ODE that spirals onto the circle
 
+<div class="side-fig">
+{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/rockets_gt.gif" class="img-fluid rounded" caption="This system ressembles rockets landing onto the Earth, right ?" %}
+</div>
+
 The equation: for $z = (z_1, z_2) \in \mathbb{R}^2$ (here the state is $x = z$, with $d = 2$):
 
 $$
@@ -328,9 +380,6 @@ r(t) = 1 + (r_0 - 1)\,e^{-t},
 \theta(t) = \theta_0 + \alpha \log r_0 - \alpha \log\bigl(1 + (r_0 - 1)e^{-t}\bigr).
 $$
 
-
-<span class="todo">Reduce the size</span>
-{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/rockets_gt.gif" class="img-fluid rounded" caption="This system ressembles rockets landing onto the Earth, right ?" %}
 ### The two constraints
 
 
