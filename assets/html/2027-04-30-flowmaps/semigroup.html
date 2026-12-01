@@ -5,9 +5,9 @@
 <style>
   html, body { margin: 0; background: transparent;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #666; }
-  #wrap { max-width: 640px; margin: 0 auto; }
+  #wrap { max-width: 688px; margin: 0 auto; }   /* viewBox starts at x = -45 for the long F(F(x, s, w), w, t) label; same scale */
   svg { width: 100%; height: auto; display: block; }
-  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 20px 0 100px; font-size: 14px; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 20px 0 148px; font-size: 14px; }
   .ctrl input { flex: 1; }
   .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.5em; }
   .axis { stroke: #999; stroke-width: 1; }
@@ -18,30 +18,42 @@
   .main { fill: none; stroke: rgba(46, 110, 200, 0.55); stroke-width: 1.5; }
   .arc { fill: none; stroke: #2e6ec8; stroke-width: 3; }
   .jump { fill: none; stroke: #666; stroke-width: 1.8; stroke-dasharray: 6 4; }
+  /* colour code shared with the identity above the widget: the two jumps through w purple, the single jump orange */
+  .inner { stroke: #8e44ad; } .direct { stroke: #ff7a3d; }
   .guide { stroke: #222; stroke-width: 2; stroke-dasharray: 6 4; }   /* vertical marks down to the t axis */
   .dot { fill: #ff7a3d; stroke: #fff; stroke-width: 1.2; }
   .ann { fill: #444; font-size: 15px; font-style: italic; }
   .st { fill: #ff7a3d; font-size: 15px; font-style: italic; text-anchor: middle; }
   /* centred over the plot area (ML = 100, MR = 560 of the 600-wide viewBox), not the whole widget */
   .title { text-align: center; font-size: 15px; font-weight: 600; color: #444; padding: 4px 6.667% 2px 16.667%; }
+  .eq { text-align: center; font-size: 22px; color: #555; padding: 4px 6.667% 10px 16.667%; min-height: 1.4em; }   /* MathJax, same centring */
+  .subtitle { text-align: center; font-size: 13px; color: #777; padding: 0 6.667% 6px 16.667%; }   /* same centring as the title */
 </style>
 </head>
 <body>
 <div id="wrap">
-  <div class="title">Semigroup Property</div>
-  <svg id="plot" viewBox="0 0 600 300">
+  <div class="eq">\({\color{#8e44ad}{F(F(x, s, w), w, t)}} = {\color{#e0601f}{F(x, s, t)}}\)</div>
+  <div class="title">Semigroup Identity</div>
+  <div class="subtitle">Doing <span style="color: #8e44ad">two jumps s → w → t</span> is the same as doing <span style="color: #e0601f">one big jump s → t</span></div>
+  <svg id="plot" viewBox="-45 0 645 300">
     <defs>
       <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
         <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
       </marker>
-      <marker id="ah-gray" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
-        <path d="M0,0 L6,3 L0,6 z" fill="#666"></path>
+      <marker id="ah-inner" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6.5" markerHeight="6.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#8e44ad"></path>
+      </marker>
+      <marker id="ah-direct" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6.5" markerHeight="6.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#ff7a3d"></path>
       </marker>
     </defs>
   </svg>
-  <div class="ctrl"><span id="rlabel">r = 0.50</span>
+  <div class="ctrl"><span id="rlabel">w = 0.50</span>
     <input id="r" type="range" min="0.2" max="0.8" step="0.0025" value="0.5"></div>
 </div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, chtml: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script>
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
 <script src="flow_problem.js"></script>
 <script src="hmarks.js"></script>
@@ -77,9 +89,22 @@ function pathD(path, k0, k1, stride) {
   if ((k1 - k0) % stride !== 0) d += 'L' + stx(k1 * dt).toFixed(2) + ',' + sy(path[k1]).toFixed(2);
   return d;
 }
-// a jump drawn as an arc bulging upwards; the arrow head stops just short of the landing dot
-function jumpD(x1, y1, x2, y2, bulge) {
-  const cx = (x1 + x2) / 2, cy = Math.min(y1, y2) - bulge;
+// a jump drawn as an arc whose control point sits `bulge` px off the chord, on its perpendicular bisector: up-left, or
+// with below, down-right; the arrow head stops just short of the landing dot. An upper arc never rises above the higher
+// end point: if the control point would sit above it (less 8 px), it slides along the chord, keeping its distance from
+// it, back down to that height; the arc keeps its depth but bends earlier, and rises into the dot instead of overshooting
+function jumpD(x1, y1, x2, y2, bulge, below = false, minAlong = 0.3) {
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  let cx, cy;
+  if (below) { cx = mx - dy / L * bulge; cy = my + dx / L * bulge; }
+  else {
+    cx = mx + dy / L * bulge; cy = my - dx / L * bulge;
+    const yc = Math.min(y1, y2) + 8;
+    if (cy < yc && dy < 0) {   // slide along the chord direction (dx, dy) / L until cy = yc
+      const tau = (yc - cy) * L / dy;
+      cx = Math.max(cx + dx / L * tau, x1 + minAlong * dx); cy = yc;   // but not back past minAlong of the way: no backward loop
+    }
+  }
   const ux = x2 - cx, uy = y2 - cy, ul = Math.hypot(ux, uy), stop = 7;
   return `M${x1},${y1} Q${cx},${cy} ${x2 - ux / ul * stop},${y2 - uy / ul * stop}`;
 }
@@ -120,15 +145,20 @@ el('text', { x: xt, y: MB + 31, class: 'st' }).textContent = 't';
 el('path', { d: pathD(main, kS, kT, 2), class: 'arc' });
 
 // ---- dynamic elements ----
-const hm = hmarks(svg, ML, ['x', 'F(x, s, t)', 'F(x, s, r)'], 17, 15);   // horizontal marks from the x axis
-const direct = el('path', { class: 'jump', 'marker-end': 'url(#ah-gray)' });
-const hop1 = el('path', { class: 'jump', 'marker-end': 'url(#ah-gray)' });
-const hop2 = el('path', { class: 'jump', 'marker-end': 'url(#ah-gray)' });
-const gR = el('line', { class: 'guide' });
+const hm = hmarks(svg, ML, ['x', 'F(F(x, s, w), w, t)', 'F(x, s, w)'], 17, 15);   // horizontal marks from the x axis
+const C_IN = '#8e44ad', C_DIR = '#e0601f';
+// the two-jump marks (the composition and the middle point) in purple, like the left side of the identity
+for (const k of [1, 2]) { hm.items[k].line.setAttribute('stroke', C_IN); hm.items[k].text.setAttribute('fill', C_IN); }
+const direct = el('path', { class: 'jump direct', 'marker-end': 'url(#ah-direct)' });
+const hop1 = el('path', { class: 'jump inner', 'marker-end': 'url(#ah-inner)' });
+const hop2 = el('path', { class: 'jump inner', 'marker-end': 'url(#ah-inner)' });
 el('circle', { cx: xs, cy: ys, r: 5, class: 'dot' });
 el('circle', { cx: xt, cy: yt, r: 5, class: 'dot' });
-const dR = el('circle', { r: 5, class: 'dot' });
-const tickR = el('text', { y: MB + 31, class: 'st' }); tickR.textContent = 'r';
+// the end point's own name, beside it on the right (the axis mark on the left names it as the composition)
+el('text', { x: xt + 9, y: yt + 19, fill: C_DIR, 'font-size': 15, 'font-style': 'italic',
+             stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke' }).textContent = 'F(x, s, t)';   // just below the trajectory, haloed
+const dR = el('circle', { r: 5, class: 'dot', style: `fill: ${C_IN}` });
+const tickR = el('text', { y: MB + 31, class: 'st', style: `fill: ${C_IN}` }); tickR.textContent = 'w';
 
 const rIn = document.getElementById('r'), rLab = document.getElementById('rlabel');
 
@@ -137,16 +167,15 @@ function update() {
   const kR = Math.round(r * NSTEP);
   const xr = stx(r), yr = sy(main[kR]);
 
-  direct.setAttribute('d', jumpD(xs, ys, xt, yt, 0.32 * (xt - xs)));
-  hop1.setAttribute('d', jumpD(xs, ys, xr, yr, 0.3 * (xr - xs)));
-  hop2.setAttribute('d', jumpD(xr, yr, xt, yt, 0.3 * (xt - xr)));
-  set(gR, { x1: xr, x2: xr, y1: yr, y2: MB });
+  direct.setAttribute('d', jumpD(xs, ys, xt, yt, 0.32 * (xt - xs), true));   // the direct jump passes below the trajectory
+  hop1.setAttribute('d', jumpD(xs, ys, xr, yr, 0.42 * (xr - xs)));
+  hop2.setAttribute('d', jumpD(xr, yr, xt, yt, 0.6 * (xt - xr), false, 0.05));   // second hop: as round as it gets without overshooting t
   set(dR, { cx: xr, cy: yr });
 
   hm.set([{ x: xs, y: ys }, { x: xt, y: yt }, { x: xr, y: yr }]);
 
   set(tickR, { x: xr });
-  rLab.textContent = 'r = ' + r.toFixed(2);
+  rLab.textContent = 'w = ' + r.toFixed(2);
 }
 rIn.addEventListener('input', update);
 // zoom: clip the trajectories to the plot window

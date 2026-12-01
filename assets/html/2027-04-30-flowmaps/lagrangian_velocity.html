@@ -6,28 +6,14 @@
   html, body { margin: 0; background: transparent;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #666; }
   /* plot column + zoom panel on its right */
-  #wrap { max-width: 885px; margin: 0 auto; }   /* the plot keeps its size; the zoom takes the extra width */
+  #wrap { max-width: 885px; margin: 0 auto; }   /* widened by fit() to keep the 830-wide scale once the viewBox grows */
   #inset .bg { stroke-width: 1.6; }   /* thicker trajectories in the zoom */
   #inset .arc { stroke-width: 4.5; }
   .insetbg { fill: none; }
-  /* off-track views: the trajectory the shifted start point actually lies on */
-  .ghost { fill: none; stroke: #8e44ad; stroke-width: 1.3; stroke-dasharray: 5 4; opacity: 0.8; }
-  .ghostarc { fill: none; stroke: #8e44ad; stroke-width: 2.6; }
-  .shiftline { stroke-dasharray: 5 4; }
-  .ghostlab { fill: #8e44ad; font-size: 15px; font-style: italic; }
-  .ghostdot { fill: #fff; stroke: #8e44ad; stroke-width: 2; }
-  .sel { display: flex; justify-content: center; align-items: center; gap: 0; padding: 4px 27.7% 0 77px; font-size: 13px; }
-  .sel .lbl { color: #777; margin-right: 8px; }
-  .sel button { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #2e6ec8; background: #fff;
-    border: 1px solid rgba(46, 110, 200, 0.45); padding: 3px 12px; cursor: pointer; }
-  .sel button:first-of-type { border-radius: 5px 0 0 5px; }
-  .sel button + button { border-left: none; }
-  .sel button:last-of-type { border-radius: 0 5px 5px 0; }
-  .sel button.on { background: #2e6ec8; color: #fff; }
   .insetstub { stroke: #ff7a3d; stroke-width: 2; stroke-dasharray: 4 3; }
   .insetxlab { fill: #ff7a3d; font-size: 15px; font-style: italic; }
   svg { width: 100%; height: auto; display: block; }
-  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 27.7% 0 77px; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 0 0; }   /* side padding set by fit(): slider under the t axis */
   .ctrl input { flex: 1; }
   .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.5em; }
   .axis { stroke: #999; stroke-width: 1; }
@@ -45,11 +31,16 @@
   .st { fill: #ff7a3d; font-size: 15px; font-style: italic; text-anchor: middle; }
   /* centred over the whole widget: the plot and the zoom together span the full 830-wide viewBox */
   .title { text-align: center; font-size: 15px; font-weight: 600; color: #444; padding: 4px 0 2px; }
+  /* header: the identity (large, MathJax), then the title, then a one-line subtitle */
+  .eq { text-align: center; font-size: 22px; color: #555; padding: 4px 0 10px; min-height: 1.4em; }
+  .subtitle { text-align: center; font-size: 13px; color: #777; padding: 0 0 6px; }
 </style>
 </head>
 <body>
 <div id="wrap">
-  <div class="title">Lagrangian Property</div>
+  <div class="eq">\(\partial_t F(x, s, t) = {\color{#e0601f}{v_t(F(x, s, t))}}\)</div>
+  <div class="title">Lagrangian Identity</div>
+  <div class="subtitle">Stepping from the end point along <span style="color: #e0601f">its velocity vₜ</span> continues the same path to t + Δt</div>
   <svg id="plot" viewBox="0 0 830 300">
     <defs>
       <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
@@ -61,9 +52,11 @@
     </defs>
   </svg>
   <div class="ctrl"><span id="tlabel">t = 0.50</span>
-    <input id="t" type="range" min="0.35" max="1" step="0.0025" value="0.5"></div>
-  <div class="sel"><span class="lbl">Shift:</span><button data-m="both" class="on">together</button><button data-m="each">each alone</button></div>
+    <input id="t" type="range" min="0.25" max="0.9" step="0.0025" value="0.5"></div>
 </div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, chtml: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script>
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
 <script src="flow_problem.js"></script>
 <script src="hmarks.js"></script>
@@ -74,7 +67,7 @@
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
 const NP_BG = 24;          // background trajectories
 const S = 0.2;             // fixed start time s (keep in sync with the slider min)
-const DELTA = 0.1;         // time step delta used to draw the velocity arrow backwards: F - delta * v_t(F) ~ F(x, s, t - delta)
+const DELTA = 0.1;         // time step delta used to draw the velocity arrow forwards: F + delta * v_t(F) ~ F(x, s, t + delta)
 
 // direction field
 const SHOW_FIELD = true;
@@ -139,27 +132,16 @@ el('text', { x: xs, y: MB + 31, class: 'st' }).textContent = 's';
 
 // ---- dynamic elements ----
 const gT = el('line', { class: 'guide' });
-const gA = el('line', { class: 'guide' });   // t - delta, below the arrow tip
-const hm = hmarks(svg, ML, ['x', 'F(x, s, t)', 'F − Δt·vₜ(F)'], 17, 15);   // horizontal marks from the x axis
+const gA = el('line', { class: 'guide' });   // t + delta, below the arrow tip
+const hm = hmarks(svg, ML, ['x', 'F(x, s, t)', 'F(x, s, t) + Δt·vₜ(F(x, s, t))'], 17, 15);   // horizontal marks from the x axis
 const arc = el('path', { class: 'arc' });
-// "each alone" view, perturbing from the end point F(x, s, t): shift t alone (flat dashed segment back to t - delta) and
-// F alone (vertical dashed segment down to F - delta * v_t(F)). For each, the full trajectory through the shifted point
-// (dashed), followed forward from it up to t (solid), where it is at t (hollow dot) and the term it stands for (label):
-// the two misses fall on opposite sides of F(x, s, t) and cancel
-function ghostSet(label) {
-  return { line: el('line', { class: 'vel shiftline' }), path: el('path', { class: 'ghost', 'clip-path': 'url(#zoomclipG)' }),
-    arc: el('path', { class: 'ghostarc', 'clip-path': 'url(#zoomclipG)' }), dot: el('circle', { r: 5, class: 'ghostdot' }),
-    lab: Object.assign(el('text', { class: 'ghostlab' }), { textContent: label }) };
-}
-const GT = ghostSet('∂ₜF'), GV = ghostSet('vₜ(F)');
 const arrow = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });
 const dS = el('circle', { cx: xs, cy: ys, r: 5, class: 'dot' });
-[GT, GV].forEach(G => { svg.appendChild(G.dot); svg.appendChild(G.lab); });   // hollow end dots and labels above the F(x, s, t) dot
 const dT = el('circle', { r: 5, class: 'dot' });
-const lV = el('text', { class: 'tv' }); lV.textContent = '−vₜ(F(x, s, t))';
+const lV = el('text', { class: 'tv' }); lV.textContent = 'vₜ(F(x, s, t))';
 const TRAJ = pathPoints(main, 0, NSTEP, stx, sy, dt);   // obstacles for the label placement
 const tickT = el('text', { y: MB + 31, class: 'st' }); tickT.textContent = 't';
-const tickA = el('text', { y: MB + 31, class: 'st' }); tickA.textContent = 't − Δt';
+const tickA = el('text', { y: MB + 31, class: 'st' }); tickA.textContent = 't + Δt';
 
 const tIn = document.getElementById('t'), tLab = document.getElementById('tlabel');
 
@@ -170,81 +152,36 @@ const IW = 250, IH = 138;   // inset size (main px, unscaled so its text matches
 // right of the plot, its frame top-aligned with the plot's top
 const insetSvg = el('svg', { id: 'inset', x: MR + 14, y: MT - 6, width: IW, height: IH, viewBox: `0 0 ${IW} ${IH}`, overflow: 'visible' });
 const IFRAME = { x0: 2, y0: 6, x1: 128, y1: 112 };   // the zoom rectangle inside the inset (right margin: x labels)
-const HLABELS = ['F(x, s, t)', 'F − Δt·vₜ(F)'];
+const HLABELS = ['F(x, s, t)', 'F(x, s, t) + Δt·vₜ(F(x, s, t))'];
 const zi = zoomInset(insetSvg, { pxT: MR - ML, pxX: (MB - MT) / (YMAX - YMIN), zoomT: ZOOM, zoomX: ZOOM, dt, area: IFRAME,
   hlabels: HLABELS, paths: [...BGP.map(path => ({ path, cls: 'bg' })), { path: main, cls: 'arc' }] });
 
-// trajectory through (t0, x0) on the time grid: RK4 backwards to 0 and forwards to 1 from the nearest grid time
-function trackThrough(t0, x0) {
-  const k0 = Math.round(t0 * NSTEP), path = new Array(NSTEP + 1);
-  const rk = (x, t, h) => {
-    const a = vel(x, t), b = vel(x + h / 2 * a, t + h / 2), c = vel(x + h / 2 * b, t + h / 2), d = vel(x + h * c, t + h);
-    return x + h / 6 * (a + 2 * b + 2 * c + d);
-  };
-  path[k0] = x0;
-  for (let k = k0; k < NSTEP; k++) path[k + 1] = rk(path[k], k * dt, dt);
-  for (let k = k0; k > 0; k--) path[k - 1] = rk(path[k], k * dt, -dt);
-  return path;
-}
-// shift mode: 'both' (s and x together: stays on the trajectory) or 'each' (t alone and F alone: both off track)
-let shift = 'both';
-document.querySelectorAll('.sel button').forEach(b => b.addEventListener('click', () => {
-  shift = b.dataset.m;
-  document.querySelectorAll('.sel button').forEach(o => o.classList.toggle('on', o === b));
-  update();
-}));
-(() => {   // clip for the ghost trajectory (the main clip is added after the first update)
-  const cp = el('clipPath', { id: 'zoomclipG' }), r = document.createElementNS(NS, 'rect');
-  for (const [k, v] of Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT })) r.setAttribute(k, v);
-  cp.appendChild(r);
-})();
-
 function update() {
-  const t = Math.max(S + DELTA + 0.05, parseFloat(tIn.value));   // keep t - delta a bit after s
+  const t = Math.min(1 - DELTA, Math.max(S + 0.05, parseFloat(tIn.value)));   // keep t a bit after s and t + delta within [0, 1]
   const kt = Math.round(t * NSTEP);
   const f = main[kt], v = vel(f, t);
   const xt = stx(t), yt = sy(f);
-  const xa = stx(t - DELTA), ya = sy(f - DELTA * v);
+  const xa = stx(t + DELTA), ya = sy(f + DELTA * v);
 
   gT.setAttribute('x1', xt); gT.setAttribute('x2', xt); gT.setAttribute('y1', yt); gT.setAttribute('y2', MB);
   gA.setAttribute('x1', xa); gA.setAttribute('x2', xa); gA.setAttribute('y1', ya); gA.setAttribute('y2', MB);
   arc.setAttribute('d', kt > ks ? pathD(main, ks, kt, 2) : '');
-  const each = shift === 'each';
-  // "each alone": the two separate shifts from the end point, each followed forward to t
-  const ghostObs = [...segPoints(xs, ys, xs, MB), ...segPoints(xt, yt, xt, MB)];
-  for (const [G, t0, x0] of [[GT, t - DELTA, f], [GV, t, f - DELTA * v]]) {
-    [G.line, G.path, G.arc, G.dot, G.lab].forEach(e => e.setAttribute('visibility', each ? 'visible' : 'hidden'));
-    if (!each) continue;
-    const g = trackThrough(t0, x0), k0 = Math.round(t0 * NSTEP);
-    set(G.line, { x1: xt, y1: yt, x2: stx(t0), y2: sy(x0) });
-    G.path.setAttribute('d', pathD(g, 0, NSTEP, 2));
-    G.arc.setAttribute('d', kt > k0 ? pathD(g, k0, kt, 1) : '');
-    set(G.dot, { cx: xt, cy: sy(g[kt]) });
-    G.g = g;
-    ghostObs.push(...pathPoints(g, 0, NSTEP, stx, sy, dt), ...segPoints(xt, yt, stx(t0), sy(x0)));
-  }
-  // miss labels beside the hollow dots, clear of all trajectories and the guides
-  if (each) for (const G of [GT, GV]) placeLabel(G.lab, xt, sy(G.g[kt]), [...TRAJ, ...ghostObs],
-    { bounds: { x0: ML, y0: 0, x1: MR + 12, y1: MB }, cands: [[1, 0], [1, 1], [1, -1], [0, 1], [0, -1], [-1, 1], [-1, -1], [-1, 0]] });
-  gA.setAttribute('y1', each ? yt : ya);   // each alone: t - delta guide from the flat shift's end
-  set(arrow, { x1: xt, y1: yt, x2: xa, y2: ya, visibility: each ? 'hidden' : 'visible' });
+  set(arrow, { x1: xt, y1: yt, x2: xa, y2: ya });
   dT.setAttribute('cx', xt); dT.setAttribute('cy', yt);
 
-  // the F - delta * v_t(F) mark: the arrow tip (together) or the bottom of the vertical shift (each alone)
-  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }, { x: each ? xt : xa, y: ya }]);
-  lV.setAttribute('visibility', each ? 'hidden' : 'visible');   // the v label only for the combined (velocity) step
+  // the F + delta * v_t(F) mark at the arrow tip
+  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }, { x: xa, y: ya }]);
   // velocity label at the arrow tip, on whichever side is clear of the trajectory, dashes and guides
   placeLabel(lV, xa, ya, [...TRAJ, ...segPoints(xt, yt, xa, ya), ...segPoints(ML, ys, xs, ys), ...segPoints(ML, yt, xt, yt),
     ...segPoints(ML, ya, xa, ya), ...segPoints(xt, yt, xt, MB), ...segPoints(xa, ya, xa, MB)], { bounds: { x0: ML, y0: 0, x1: MR + 12, y1: MB } });
 
   tickT.setAttribute('x', xt);
-  // t - delta label: hidden when it would sit on top of the s label
-  tickA.setAttribute('x', xa); tickA.setAttribute('visibility', Math.abs(xa - xs) < 36 ? 'hidden' : 'visible');
-  // zoom: always the combined shift, whatever the selector shows on the main plot
+  tickA.setAttribute('x', xa);
+  // zoom: the same step, magnified
   tLab.textContent = 't = ' + t.toFixed(2);
-  zi.update(t - DZ / 2, f - DZ * v / 2, { hmarks: [[t, f], [t - DZ, f - DZ * v]],
-    guides: [{ t: t - DZ, x: f - DZ * v, label: 't − Δt' }, { t, x: f, label: 't' }],
-    arrow: { from: [t, f], to: [t - DZ, f - DZ * v] }, dot: [t, f], vlabel: '−vₜ(F)' });
+  zi.update(t + DZ / 2, f + DZ * v / 2, { hmarks: [[t, f], [t + DZ, f + DZ * v]],
+    guides: [{ t: t + DZ, x: f + DZ * v, label: 't + Δt' }, { t, x: f, label: 't' }],
+    arrow: { from: [t, f], to: [t + DZ, f + DZ * v] }, dot: [t, f], vlabel: 'vₜ(F(x, s, t))' });
 }
 tIn.addEventListener('input', update);
 // zoom: clip the trajectories to the plot window
@@ -257,6 +194,24 @@ tIn.addEventListener('input', update);
 // drag the end dot along the time axis (same as moving the slider)
 dragDots(svg, [{ dot: dT, input: tIn }], { toT: px => (px - ML) / (MR - ML) });
 update();
+// widen the viewBox to everything drawn (the long axis labels on both sides), keeping the drawing's scale, and line the
+// slider up with the plot's t axis
+const ctrl = document.querySelector('.ctrl'), wrap = document.getElementById('wrap');
+let VX0 = 0, VW = 830;
+function fit() {
+  const b = svg.getBBox();
+  VX0 = Math.min(0, Math.floor(b.x) - 4); VW = Math.max(830, Math.ceil(b.x + b.width) + 4) - VX0;
+  svg.setAttribute('viewBox', `${VX0} 0 ${VW} 300`);
+  wrap.style.maxWidth = 885 * VW / 830 + 'px';
+  alignSlider();
+}
+function alignSlider() {
+  const W = svg.clientWidth, px = u => (u - VX0) / VW * W, lab = ctrl.querySelector('span').offsetWidth + 12;
+  ctrl.style.paddingLeft = Math.max(0, px(ML) - lab) + 'px';
+  ctrl.style.paddingRight = Math.max(0, W - px(MR)) + 'px';
+}
+fit();
+addEventListener('resize', alignSlider);
 </script>
 </body>
 </html>

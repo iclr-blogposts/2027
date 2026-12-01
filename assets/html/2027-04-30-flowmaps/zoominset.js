@@ -10,7 +10,8 @@
 //                       dot: [t, x], vlabel: 'v(x)' });
 //
 // pxT / pxX: main-plot pixels per unit of time / state; area: the inset's plot rectangle (margins hold the labels);
-// paths: per-grid-step state arrays (like `main`); hlabels: one label per hmarks entry, in the same order.
+// paths: per-grid-step state arrays (like `main`); hlabels: one label per hmarks entry, in the same order;
+// labelSide: 'right' (default) or 'left', the side of the frame the x marks and their labels go on.
 // Needs labelplace.js.
 function zoomInset(svg, opts) {
   const NS = 'http://www.w3.org/2000/svg';
@@ -34,9 +35,10 @@ function zoomInset(svg, opts) {
   // x marks outside the right edge: a short dashed stub at the value's height, then its label (labels are pushed
   // apart when close, the stubs stay at the true heights)
   const STUB = 12, GAP = 17, FS = 15;
+  const LEFT = opts.labelSide === 'left', EDGE = LEFT ? A.x0 : A.x1, OUT = LEFT ? -1 : 1;   // marks' frame edge, outward
   const marks = (opts.hlabels || []).map(lab => {
     const line = mk(svg, 'line', { class: 'insetstub' });
-    const text = mk(svg, 'text', { class: 'insetxlab' }); text.textContent = lab;
+    const text = mk(svg, 'text', { class: 'insetxlab', 'text-anchor': LEFT ? 'end' : 'start' }); text.textContent = lab;
     return { line, text };
   });  const front = mk(svg, 'g', {});                                  // arrow, dots, labels
 
@@ -61,11 +63,11 @@ function zoomInset(svg, opts) {
     }
     const shown = (items.hmarks || []).map(([, x], i) => {
       const y = iy(x);
-      for (const [k, v] of Object.entries({ x1: A.x1, x2: A.x1 + STUB, y1: y, y2: y })) marks[i].line.setAttribute(k, v);
+      for (const [k, v] of Object.entries({ x1: EDGE, x2: EDGE + OUT * STUB, y1: y, y2: y })) marks[i].line.setAttribute(k, v);
       return { text: marks[i].text, y: y + FS * 0.3 };
     }).sort((a, b) => a.y - b.y);
     for (let i = 1; i < shown.length; i++) shown[i].y = Math.max(shown[i].y, shown[i - 1].y + GAP);
-    for (const m of shown) { m.text.setAttribute('x', A.x1 + STUB + 4); m.text.setAttribute('y', m.y); }
+    for (const m of shown) { m.text.setAttribute('x', EDGE + OUT * (STUB + 4)); m.text.setAttribute('y', m.y); }
     if (items.arrow) {
       const { from: [t0, x0], to: [t1, x1] } = items.arrow;
       mk(front, 'line', { x1: ix(t0), y1: iy(x0), x2: ix(t1), y2: iy(x1), class: 'vel', 'marker-end': 'url(#ah-orange)' });
