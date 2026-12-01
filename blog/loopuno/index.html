@@ -1,0 +1,876 @@
+<!DOCTYPE html> <html> <head> <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"> <meta charset="utf-8"> <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"> <meta http-equiv="X-UA-Compatible" content="IE=edge"> <title> LoopUno: A Free Lunch for Speculating Looped Transformers | ICLR Blogposts 2027 </title> <meta name="author" content="ICLR Blog"> <meta name="description" content="Looped Transformers have become popular this year because they keep the ability of a larger model with fewer parameters, at the cost of more computation on each token. We find that a simple LoRA adapter lets a looped Transformer use diffusion generation for self-speculative decoding and gives a speedup of up to 2× after one hour of training, and in this post we study how the method works and what advantages and trade-offs it has against traditional speculative decoding."> <meta name="keywords" content="machine-learning, ml, deep-learning, reinforcement-learning, icl# add your own keywords or leave empty"> <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; media-src 'self' https:; frame-src 'self' https:; connect-src 'self' https:;"> <style>
+  :root {
+    --max-content-width: 930px;
+  }
+</style> <link rel="stylesheet" href="/2027/assets/css/tailwind.css?v=50c64c15cbb9fd1ce6056fdb8bcb4b62"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.2.0/css/all.min.css" integrity="sha256-MVopmdyC2tYTiJ8wlktf0uh0v4NgT+vNdyVFepi7Q0c=" crossorigin="anonymous"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/academicons@1.9.5/css/academicons.min.css" integrity="sha256-SzrCOBJbGVFMahewkgjwnApaV2+av1DwMAA+/QGLyZw=" crossorigin="anonymous"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/scholar-icons@1.0.3/css/scholar-icons.css" integrity="sha256-VY3hHVj/hNX3fYG6wtbA6TcKJQl7+FthzGSyIB64klY=" crossorigin="anonymous"> <link defer rel="stylesheet" type="text/css" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700|Roboto+Slab:100,300,400,500,700|Material+Icons&amp;display=swap"> <link defer rel="stylesheet" href="/2027/assets/css/jekyll-pygments-themes-github.css?v=591dab5a4e56573bf4ef7fd332894c99" media="" id="highlight_theme_light"> <link rel="shortcut icon" href="/2027/assets/img/iclr_favicon.ico?v=0a8a3afdb0dbe139723b24dba3052a4f"> <link rel="apple-touch-icon" href="/2027/assets/img/iclr_favicon.ico?v=0a8a3afdb0dbe139723b24dba3052a4f"> <link rel="stylesheet" href="/2027/assets/css/main.css?v=3116ba77db9ee1581d05bb3e86fbf7f1"> <link rel="canonical" href="https://iclr-blogposts.github.io/2027/blog/loopuno/"> <script src="/2027/assets/js/theme.js?v=5286c3e4c334d0ecb8fc0c40ff4fa7ec"></script> <link defer rel="stylesheet" href="/2027/assets/css/jekyll-pygments-themes-native.css?v=5847e5ed4a4568527aa6cfab446049ca" media="none" id="highlight_theme_dark"> <script>
+    initTheme();
+  </script> <link rel="stylesheet" href="/2027/assets/css/al-folio-distill.css?v=fb7196ec07cb5299d51b2cbdc69c23d7"> <script>
+  window.alFolioDistill = window.alFolioDistill || {};
+  window.alFolioDistill.templateLoader = {"url":"/2027/assets/js/distillpub/template.v2.js","integrity":"sha256-R5CDHO0C98TyAJss32l4ztqDUfAGDTtZ3Zs6qxMuJxo=","remote":false};
+</script> <script src="/2027/assets/js/distillpub/template.v2.js" integrity="sha256-R5CDHO0C98TyAJss32l4ztqDUfAGDTtZ3Zs6qxMuJxo="></script> <script src="/2027/assets/js/distillpub/transforms.v2.js" integrity="sha256-XYVZD1ZSuRCrJBEBl0nIPvWlo/u5tzmtyStFV7a/PTk="></script> <style type="text/css">
+        d-article .loopuno-figure { display: block; border: 0; }
+.loopuno-figure img { background: white; display:block; width:100%; height:auto; }
+.loopuno-detail { padding: .6rem 0; min-width:0; }
+.loopuno-detail summary { cursor:pointer; font-weight:600; }
+.loopuno-detail[open] summary { margin-bottom: .8rem; }
+d-article table { display:block; overflow-x:auto; max-width:100%; }
+.formula { text-align:center; overflow-x:auto; }
+
+      </style> </head> <body> <d-front-matter> <script async type="text/json">
+      {
+            "title": "LoopUno: A Free Lunch for Speculating Looped Transformers",
+            "description": "Looped Transformers have become popular this year because they keep the ability of a larger model with fewer parameters, at the cost of more computation on each token. We find that a simple LoRA adapter lets a looped Transformer use diffusion generation for self-speculative decoding and gives a speedup of up to 2× after one hour of training, and in this post we study how the method works and what advantages and trade-offs it has against traditional speculative decoding.",
+            "published": "April 30, 2027",
+            "authors": [
+              
+              {
+                "author": "Anonymous",
+                "authorURL": "",
+                "affiliations": [
+                  {
+                    "name": "",
+                    "url": ""
+                  }
+                ]
+              }
+              
+            ],
+            "katex": {
+              "delimiters": [
+                {
+                  "left": "$",
+                  "right": "$",
+                  "display": false
+                },
+                {
+                  "left": "$$",
+                  "right": "$$",
+                  "display": true
+                }
+              ]
+            }
+          }
+    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>LoopUno: A Free Lunch for Speculating Looped Transformers</h1> <p>Looped Transformers have become popular this year because they keep the ability of a larger model with fewer parameters, at the cost of more computation on each token. We find that a simple LoRA adapter lets a looped Transformer use diffusion generation for self-speculative decoding and gives a speedup of up to 2× after one hour of training, and in this post we study how the method works and what advantages and trade-offs it has against traditional speculative decoding.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#how-does-the-method-work">How does the method work?</a> </div> <div> <a href="#what-does-one-hour-of-training-give">What does one hour of training give?</a> </div> <div> <a href="#if-every-draft-runs-the-full-model-where-does-the-speedup-come-from">If every draft runs the full model, where does the speedup come from?</a> </div> <div> <a href="#is-self-drafting-more-robust-on-out-of-domain-inputs">Is self-drafting more robust on out-of-domain inputs?</a> </div> <ul> <li> <a href="#what-if-the-input-is-a-long-document">What if the input is a long document?</a> </li> <li> <a href="#what-if-the-same-math-problem-is-in-chinese">What if the same math problem is in Chinese?</a> </li> </ul> <div> <a href="#what-does-self-drafting-cost-compared-with-a-separate-drafter">What does self-drafting cost compared with a separate drafter?</a> </div> <div> <a href="#what-happens-when-many-requests-share-the-gpu">What happens when many requests share the GPU?</a> </div> <ul> <li> <a href="#what-if-the-context-is-also-long">What if the context is also long?</a> </li> </ul> <div> <a href="#what-did-we-learn">What did we learn?</a> </div> <div> <a href="#appendix-and-reproduction">Appendix and reproduction</a> </div> </nav> </d-contents> <p>Looped Transformers now appear in models from Nanbeige4.2-3B to the 750B-scale GLM-5.4. A looped model runs some of its layers more than once per token, so it computes more with the same weights. On tasks that need reasoning more than knowledge, a looped model can match a larger model with fewer parameters. <a href="https://z.ai/blog/glm-5.4" rel="external nofollow noopener" target="_blank">GLM-5.4 technical blog</a> Everyday agentic tasks are of this kind, because an agent reasons through many steps and gets most of its knowledge from its context, such as tool results, files and search. For example, Nanbeige4.2-3B beats the larger Qwen3.5-9B on the work-task benchmark GDPval (74.3 vs 61.9), and Inkling 2 Mini beats Qwen3.8-27B on the coding-agent benchmark DeepSWE (48.2% vs 42.2%) with about a fifth as many weights per token. The looped architecture therefore relieves the memory bottleneck of a device, and it makes a personal on-device agent for everyday tasks more feasible. <d-cite key="nanbeige2026"></d-cite> · <a href="https://thinkingmachines.ai/news/inkling-2-mini/" rel="external nofollow noopener" target="_blank">Inkling 2 Mini release</a></p> <p>However, looping has a fundamental limitation. Each pass uses the output of the pass before it, so the passes run in sequence and every token takes longer. It is therefore natural to study how to accelerate a looped Transformer.</p> <p>Speculative decoding is the usual way to speed up generation. A small draft model guesses the next few tokens, and the large model checks them in one pass and keeps the correct ones. This class of methods has two known limitations. First, the drafter is another model, and it takes up extra memory. A drafter with more parameters usually guesses better, so a better drafter takes up more memory. Second, the training data has to be prepared and then regenerated by the large model, and training the drafter on it usually takes a long time. <d-cite key="leviathan2022"></d-cite> <d-cite key="chen2026dflash"></d-cite></p> <p>In this post we study Uno, a method that seems to resolve both limitations. Uno is a self-speculative decoding method. A short round of training adapts a model so that the model drafts for itself. We apply Uno to a looped Transformer, Nanbeige4.2-3B, and we call the result LoopUno. After about one hour of training on eight A100s, LoopUno wrote function calls <strong>1.98× faster</strong> on BFCL, an agentic task that its training set did not contain. A 2× speedup after one hour of training, with no second model, sounds like a free lunch. <d-cite key="sahoo2026uno"></d-cite></p> <p>We want to show how one hour of training gives this speedup, and what the method gives up. We work through three questions.</p> <ul> <li>How does LoopUno get its speedup, when each of its drafts runs the full looped model?</li> <li>Is self-drafting more robust on out-of-domain inputs, such as long documents and Chinese?</li> <li>What does self-drafting cost compared with a separate drafter?</li> </ul> <h2 id="how-does-the-method-work">How does the method work?</h2> <p>Uno uses one model for two jobs. With a small adapter switched on, the model drafts a block of tokens. With the adapter switched off, the unchanged model checks that block. LoopUno keeps Nanbeige4.2-3B frozen and adds one such adapter, a LoRA with about 5% of the model’s parameters.</p> <p>Training teaches the model, with the adapter on, to predict several future tokens in one pass. A training answer goes through the frozen model twice. The first copy is the answer as written. In the second copy, every token of the answer is replaced by a random token. At each position of the first copy, the frozen model gives a probability for every possible <strong>next token</strong>. The model was pretrained to predict the next token at every position, so the adapter keeps the same task and reuses the frozen weights. The adapter is on for the second copy only, and it learns to give the same probabilities there. A noised position sees the earlier clean text, and the random tokens before it tell it only how far it is from that text. In effect, the adapter learns the distribution of the token that comes <em>n</em> places after the clean text, for several values of <em>n</em>.</p> <p>The loss is the total variation (TV) distance between the two sets of probabilities, averaged over the positions of the answer, and we call it the TV loss.</p> <p class="formula"><i>L</i><sub>TV</sub> = <span class="frac">1/<i>N</i></span> ∑<sub><i>i</i></sub> ½ ∑<sub><i>v</i></sub> | <i>p</i><sub><i>i</i></sub>(<i>v</i>) − <i>q</i><sub><i>i</i></sub>(<i>v</i>) |</p> <p>Here <i>p</i><sub><i>i</i></sub>(<i>v</i>) and <i>q</i><sub><i>i</i></sub>(<i>v</i>) are the probabilities of token <i>v</i> at position <i>i</i>, from the frozen model on the first copy and from the model with the adapter on the second copy, and <i>N</i> is the number of answer positions. We trained the adapter on OpenThoughts3 conversations for about an hour on eight A100s.</p> <p><a class="loopuno-figure" href="/2027/assets/img/2027-04-30-loopuno/method-en.svg" target="_blank" rel="noopener"><img src="/2027/assets/img/2027-04-30-loopuno/method-en.svg" alt="A clean copy and a noised copy of one block of a real training answer, the next-token prediction of the frozen model with the adapter off and on at each of the eight positions, the TV loss between them, and the seven projection matrices that carry the LoRA" loading="lazy"></a></p> <p><strong>Figure 1.</strong> One block of the first training answer in OpenThoughts3. In the noised copy, random tokens replace the eight tokens of the block, and the earlier text stays as written. Each position reads everything to its left in its own row, and the figure shows its likeliest next token. Training lowers the TV loss between the two rows of predictions and updates only the adapter. The adapter is a rank-128 LoRA on the seven projection matrices of every layer, and both loops share it.</p> <p>Decoding alternates between two passes. In the draft pass, the input is the last written token followed by seven random tokens. The adapter is switched on at those seven positions only, so the first output is the model’s own next token and the other seven are guesses. The attention mask stays causal. In the check pass, the adapter is off and the unchanged model checks all eight positions together. It keeps the guesses up to the first mismatch and writes the correct token there. Every token in the answer has therefore been checked by the original model.</p> <p>A looped model fits this scheme without any change. The draft pass is one step of discrete diffusion, which turns random tokens into guesses in one pass. Inside that pass, all eight positions go through the first loop together, and their hidden states then enter the second loop together. The loops add depth to a pass, and they add no sequential steps across positions.</p> <p><a class="loopuno-figure" href="/2027/assets/img/2027-04-30-loopuno/inference-en.svg" target="_blank" rel="noopener"><img src="/2027/assets/img/2027-04-30-loopuno/inference-en.svg" alt="The draft pass and the check pass of one round, each running eight positions through two loops over the same 22 layers" loading="lazy"></a></p> <p><strong>Figure 2.</strong> One round of LoopUno decoding. Each pass runs the 22 layers twice, and all eight positions enter each loop together. The adapter is on in the draft pass and off in the check pass. The letters are an example in which the round writes four tokens.</p> <h2 id="what-does-one-hour-of-training-give">What does one hour of training give?</h2> <p>We find that one hour of training with this method already gives a clear speedup on math (GSM8K), function calls (BFCL) and software-agent tasks (SWE-agent replay). Function calls gained the most, with a <strong>1.98×</strong> speedup. A round wrote more than four tokens on all three tasks.</p> <p><strong>Table 1.</strong> Output tokens per second, summed over eight A100s. AR is ordinary autoregressive decoding, which writes one token per pass. A round is one draft pass followed by one check pass.</p> <table> <thead> <tr> <th>Task</th> <th style="text-align: right">AR (tok/s)</th> <th style="text-align: right">LoopUno (tok/s)</th> <th style="text-align: right">Speedup</th> <th style="text-align: right">Tokens per round</th> </tr> </thead> <tbody> <tr> <td>GSM8K</td> <td style="text-align: right">1,545</td> <td style="text-align: right">2,274</td> <td style="text-align: right"><strong>1.47×</strong></td> <td style="text-align: right">4.08</td> </tr> <tr> <td>BFCL</td> <td style="text-align: right">1,653</td> <td style="text-align: right">3,273</td> <td style="text-align: right"><strong>1.98×</strong></td> <td style="text-align: right">4.68</td> </tr> <tr> <td>SWE-agent replay</td> <td style="text-align: right">538</td> <td style="text-align: right">848</td> <td style="text-align: right"><strong>1.58×</strong></td> <td style="text-align: right">4.12</td> </tr> </tbody> </table> <h2 id="if-every-draft-runs-the-full-model-where-does-the-speedup-come-from">If every draft runs the full model, where does the speedup come from?</h2> <p>Self-drafting is expensive. A separate drafter is a small model, and LoopUno drafts with the full looped model. One round runs the model on sixteen positions, eight to draft and eight to check, so it does about sixteen times the arithmetic of one AR step.</p> <p>Suppose the model is about to write A, B, C, D, and the draft pass returns A, B, C, X. The check pass accepts B and C and supplies D at the first mismatch, so the round writes four tokens.</p> <p>The cost of a round is the time of its two passes, and <strong>each pass runs both loops</strong>. We timed the passes with four requests on one A100, and a round took the time of <strong>2.3 AR steps</strong>.</p> <p><a class="loopuno-figure" href="/2027/assets/img/2027-04-30-loopuno/round-en.svg" target="_blank" rel="noopener"><img src="/2027/assets/img/2027-04-30-loopuno/round-en.svg" alt="How ABCX becomes ABCD, with the forward times of AR and LoopUno" loading="lazy"></a></p> <p><strong>Figure 3.</strong> Four requests on one A100, greedy decoding. The letters illustrate a round that writes four tokens. The times are medians for individual forward passes.</p> <p>A round costs only 2.3 AR steps because the GPU processes the eight positions of a pass together. With few requests, most of the time of a pass goes to reading the weights from memory, and all eight positions share that read. A round is faster than AR whenever it writes more than 2.3 tokens, and we call this number the break-even point. In this run a round wrote <strong>3.46 tokens</strong> on average, so LoopUno was faster than AR.</p> <h2 id="is-self-drafting-more-robust-on-out-of-domain-inputs">Is self-drafting more robust on out-of-domain inputs?</h2> <p>Our hypothesis is that a separate drafter guesses worse on inputs unlike its training data, and that a model drafting for itself loses less. To test it under equal conditions, we compare the two kinds of drafter on Qwen3-8B. Qwen3-8B has a public Uno adapter, which we call Qwen Uno, and a public drafter from <strong>DFlash</strong>, a method that drafts with a separate five-layer model. The two share the same target and a block size of eight (b8), and we report LoopUno next to them.</p> <p>We test two kinds of input that the drafters here did not train on. The first is a document much longer than any training sequence. The second is Chinese. The two adapters were trained on OpenThoughts3, which is in English.</p> <h3 id="what-if-the-input-is-a-long-document">What if the input is a long document?</h3> <p>We took documents from LongBench and cut each one to its first 1K, 2K, 4K, 8K and 16K tokens. The model then summarized the document or answered a question about it, and we counted the tokens written per round.</p> <p><a class="loopuno-figure" href="/2027/assets/img/2027-04-30-loopuno/long-context-en.svg" target="_blank" rel="noopener"><img src="/2027/assets/img/2027-04-30-loopuno/long-context-en.svg" alt="Tokens written per round at context lengths from 1K to 16K tokens for Qwen Uno, LoopUno and DFlash on two LongBench tasks" loading="lazy"></a></p> <p><strong>Figure 4.</strong> LongBench with its official prompts and output limits, greedy decoding. gov_report asks for a summary of up to 512 tokens, and hotpotqa asks for an answer of up to 32 tokens. Each point has 27 documents for gov_report and 32 for hotpotqa. LoopUno uses Nanbeige, and the other two methods share Qwen3-8B.</p> <p>On summaries, the two adapters kept more than 90% of their tokens per round as the document grew to 16K, and DFlash kept <strong>57%</strong>. Most of DFlash’s drop comes after 4K, and its drafter was trained on sequences of at most 3,072 tokens. The short answers show the same pattern.</p> <h3 id="what-if-the-same-math-problem-is-in-chinese">What if the same math problem is in Chinese?</h3> <p>MGSM has the same 250 math problems in English and in Chinese. We ran all 250 problems in both languages and counted the tokens written per round.</p> <p><a class="loopuno-figure" href="/2027/assets/img/2027-04-30-loopuno/language-en.svg" target="_blank" rel="noopener"><img src="/2027/assets/img/2027-04-30-loopuno/language-en.svg" alt="Tokens written per round for three drafters on the English and Chinese versions of the same math problems" loading="lazy"></a></p> <p><strong>Figure 5.</strong> Each line connects one method’s English and Chinese results. The percentage at right divides its Chinese output per round by its English output per round. LoopUno uses Nanbeige. The other two methods share Qwen3-8B.</p> <p>Self-drafting kept more of its tokens per round under this language shift. With its own draft, Qwen kept <strong>80%</strong> of its English tokens per round in Chinese, and with DFlash it kept <strong>65%</strong>. LoopUno kept even more on its looped target.</p> <h2 id="what-does-self-drafting-cost-compared-with-a-separate-drafter">What does self-drafting cost compared with a separate drafter?</h2> <p>So far Uno looks good. It trains in an hour with a simple recipe, and it keeps more of its tokens per round on out-of-domain inputs. Its weakness is the cost of a draft, because a self-draft runs the full model. We want to know how expensive it is, especially compared with a separate drafter. We count the cost in GFLOPs, where one GFLOP is a billion floating-point operations.</p> <p>Both methods use Qwen3-8B as the target, so they differ only in the draft. Uno drafts with the full model and its adapter, and DFlash drafts with a five-layer model. At the same block size, one Uno draft takes about five times the compute of one DFlash draft. DFlash’s public drafter was trained at block size 16, so we count DFlash at b8 and at b16.</p> <p><strong>Table 2.</strong> Estimated compute of one round on Qwen3-8B. The numbers are GFLOPs of weight-matrix arithmetic, without the attention over the context.</p> <table> <thead> <tr> <th>One round</th> <th style="text-align: right">Uno b8 (GFLOPs)</th> <th style="text-align: right">DFlash b8 (GFLOPs)</th> <th style="text-align: right">DFlash b16 (GFLOPs)</th> </tr> </thead> <tbody> <tr> <td>Draft</td> <td style="text-align: right">126.8</td> <td style="text-align: right">25.5</td> <td style="text-align: right">50.9</td> </tr> <tr> <td>Check</td> <td style="text-align: right">121.2</td> <td style="text-align: right">121.2</td> <td style="text-align: right">242.4</td> </tr> <tr> <td>Draft and check</td> <td style="text-align: right"><strong>248.0</strong></td> <td style="text-align: right"><strong>146.7</strong></td> <td style="text-align: right"><strong>293.3</strong></td> </tr> </tbody> </table> <p>At the same block size, a Uno round takes <strong>1.69 times</strong> the compute of a DFlash round. At DFlash’s own block size the order reverses. A b16 round checks sixteen positions, and that check alone takes about as much compute as a whole Uno b8 round.</p> <p><a class="loopuno-figure" href="/2027/assets/img/2027-04-30-loopuno/cost-gap-en.svg" target="_blank" rel="noopener"><img src="/2027/assets/img/2027-04-30-loopuno/cost-gap-en.svg" alt="Difference in estimated compute per output token of DFlash b8 and DFlash b16 from Uno b8 on eight tasks" loading="lazy"></a></p> <p><strong>Figure 6.</strong> Estimated compute per output token on Qwen3-8B, shown as the difference from Uno b8. The compute per token is the compute of one round divided by the tokens written per round. Ordinary decoding takes 15.2 GFLOPs per token on every task, and the appendix lists the GFLOPs behind each point.</p> <p>DFlash at b8 uses the least compute per token on all eight tasks. Uno b8 and DFlash b16 use about the same compute per token on the five math and code tasks in English. On Chinese math and on open-ended dialogue in both languages, DFlash b16 uses at least 38% more compute per token than Uno b8.</p> <p>All three settings use more compute per token than ordinary decoding. A round runs the model on eight or sixteen positions and keeps only some of them.</p> <h2 id="what-happens-when-many-requests-share-the-gpu">What happens when many requests share the GPU?</h2> <p>Self-drafting costs more compute than a separate drafter at the same block size, and a DFlash round at b16 costs more than a Uno round at b8 (Table 2). A GPU reaches the limit of its compute when many requests share it, so we measured how the throughput of each method changes with the load. We ran the same decoder on one A100 with 1 to 256 GSM8K requests at a time.</p> <p><a class="loopuno-figure" href="/2027/assets/img/2027-04-30-loopuno/concurrency-en.svg" target="_blank" rel="noopener"><img src="/2027/assets/img/2027-04-30-loopuno/concurrency-en.svg" alt="Throughput relative to AR from 1 to 256 requests on one A100 for LoopUno, Qwen Uno and DFlash" loading="lazy"></a></p> <p><strong>Figure 7.</strong> All curves use one A100, GSM8K and greedy decoding. Each point divides measured output tokens/s by the AR tokens/s of the same target, engine and request count. The dashed line marks equal throughput. LoopUno and Qwen Uno run in our decoder, and DFlash runs in vLLM on Qwen3-8B.</p> <p>LoopUno is faster than AR up to 16 requests and slower from 32 on. Each round still writes about four tokens. AR gains more from a larger batch, and its throughput almost doubles from 16 to 32 requests. In a large batch, AR already writes one token for every request each time it reads the weights. The extra positions of a draft then take compute that AR would use to write tokens.</p> <p>At the same block size, DFlash is ahead of Qwen Uno at every load we measured. It also stays faster than AR up to 64 requests.</p> <p>At its own block size of 16, DFlash is the fastest setting with one request, at 4.37× AR, and it falls the fastest. From 64 requests on, DFlash b16 is close to Qwen Uno b8. These two settings also take about the same compute per output token on GSM8K (Figure 6). When many requests share the GPU, the compute per token decides the throughput.</p> <h3 id="what-if-the-context-is-also-long">What if the context is also long?</h3> <p>A long context brings this limit closer. Each position attends to every token already in the context, so every pass takes more compute as the context grows. A Uno round runs sixteen positions for each request, so with many requests and a long context it reaches the limit of the GPU’s compute sooner than AR does. Figure 8 adds the attention over the context to the costs of Table 2.</p> <p><a class="loopuno-figure" href="/2027/assets/img/2027-04-30-loopuno/context-en.svg" target="_blank" rel="noopener"><img src="/2027/assets/img/2027-04-30-loopuno/context-en.svg" alt="Estimated GFLOPs of one round for Uno b8, DFlash b8 and DFlash b16, and of one AR token, as the context grows to 16,384 tokens, with the compute bound of one pass on an A100" loading="lazy"></a></p> <p><strong>Figure 8.</strong> Estimated compute on Qwen3-8B, in GFLOPs. Each line is a cost from Table 2 plus the attention over the context. The dotted line is the compute that an A100 can do at its peak of 312 TFLOP/s in the 13 ms of one pass over the weights. The vertical axis is logarithmic.</p> <p>Every line in Figure 8 rises with the context, and the context adds sixteen times as much compute to a Uno b8 round as to an AR step. From an empty context to 16K tokens, a Uno b8 round goes from <strong>248 to 403 GFLOPs</strong>. All four lines grow by a similar factor, so the order of the three settings in Table 2 is the same at every context length.</p> <p>The dotted line is a theoretical compute bound. A pass that needs more compute than this takes longer than the 13 ms of reading the weights. With one request, a round stays below one tenth of this bound at every context length. The bound is reached when many requests share the GPU, and a longer context reaches it with fewer requests. About 33 requests of block size 8 reach the bound on an empty context, and about 20 reach it at 16K. AR runs one position per request, so it needs eight times as many requests.</p> <p>This bound gives a rough estimate of how many requests a GPU can take. The GSM8K requests of Figure 7 have a context of a few hundred tokens, so the estimate for them is about 33 requests. In that measurement, the throughput of Qwen Uno almost stopped growing after 32 requests.</p> <h2 id="what-did-we-learn">What did we learn?</h2> <p>This post set out to understand how one hour of training can give a looped model up to a 2× speedup, and what this method gains and loses against a separate drafter. We take away four points.</p> <ol> <li>A round costs the time of 2.3 AR steps and writes more than three tokens, and the speedup comes from this gap. With few requests the GPU has spare compute, so a pass over eight positions takes about the time of a pass over one.</li> <li>A Uno draft takes about five times the compute of a DFlash draft, and a whole round takes only 1.69 times as much because both methods pay the same check. The stronger drafter writes more tokens per round on most tasks, so self-drafting offers a new trade-off between the cost of a round and the tokens it writes.</li> <li>We expected self-drafting to be more robust on out-of-domain inputs. On long documents and on Chinese, Uno kept more of its tokens per round than DFlash after only a short round of training.</li> <li>Every drafting setting pays more compute per token than ordinary decoding, so its speedup shrinks as the GPU fills. Uno at block size 8 pays about the same per token as DFlash at block size 16, and the two reach about the same throughput under many concurrent requests.</li> </ol> <p>We see several directions to explore next. A Uno draft is a full pass of the model, so every drafted position already has a distribution over all tokens, and decoding keeps only the top token at each position. DFlash 2 keeps several candidates at every position, and a lightweight selector picks one coherent path through them. The same selector could be applied to a Uno draft. <a href="https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2" rel="external nofollow noopener" target="_blank">DFlash 2</a> Tree methods such as DDTree let the model check several candidate paths in one pass, and they could use the same distributions. <d-cite key="ringel2026ddtree"></d-cite> Both reuse what the draft pass already computes, so they add little to the cost of a draft. The training method also has room to explore. JetSpec trains a causal draft head that drafts a whole tree of candidates in one pass, and the target model checks the tree in one pass under a tree-causal attention mask. <d-cite key="hu2026jetspec"></d-cite> Uno also trains with a causal mask, so its training could be extended in the same way to draft a tree. Training could also cover wider blocks that are refined over several passes.</p> <h2 id="appendix-and-reproduction">Appendix and reproduction</h2> <details class="loopuno-detail"> <summary>Training curves and evaluation</summary> <p><a class="loopuno-figure" href="/2027/assets/img/2027-04-30-loopuno/tpf.svg" target="_blank" rel="noopener"><img src="/2027/assets/img/2027-04-30-loopuno/tpf.svg" alt="Both learning rates over training time, in tokens per forward pass" loading="lazy"></a></p> <p><strong>Figure A1.</strong> The curves show output tokens per forward pass at two learning rates. Table 1 uses the step-60 checkpoint, trained on about 31M tokens at 1e−4. It averaged 4.08 tokens per round on GSM8K. At temperature 1, with one sample per question on the first 200 problems, LoopUno answered 186 correctly and AR answered 192.</p> </details> <details class="loopuno-detail"> <summary>The two agent evaluations in Table 1</summary> <p>BFCL v3 uses 1,000 inputs and greedy decoding. On the simplified function-call scorer, AR scored 87.2% and LoopUno 87.5%. SWE-agent replay uses 300 recorded histories at temperature 1 and measures the speed of generating the next action. Both compare LoopUno with AR on the same Nanbeige target. The adapter trained on the first 60,000 conversations of OpenThoughts3. Each one is a programming problem with a long reasoned answer written by QwQ-32B. <a href="https://huggingface.co/datasets/open-thoughts/OpenThoughts3-1.2M" rel="external nofollow noopener" target="_blank">OpenThoughts3-1.2M</a> The base model’s pretraining coverage is unknown.</p> </details> <details class="loopuno-detail"> <summary>Open-ended dialogue in two languages</summary> <table> <thead> <tr> <th>Width eight, tokens/round</th> <th style="text-align: right">MT-Bench English</th> <th style="text-align: right">MT-Bench Chinese</th> </tr> </thead> <tbody> <tr> <td>LoopUno</td> <td style="text-align: right">3.36</td> <td style="text-align: right">3.18</td> </tr> <tr> <td>Qwen Uno</td> <td style="text-align: right">4.02</td> <td style="text-align: right">3.62</td> </tr> <tr> <td>DFlash</td> <td style="text-align: right">3.00</td> <td style="text-align: right">2.32</td> </tr> </tbody> </table> <p>Each language has 80 two-turn conversations. Turn two follows each method’s own first response. Translation also changes tokenization. On Chinese MGSM, Qwen Uno b8 matched AR token for token on 98/250 replies. Final-answer scores were 216/250 for Uno and 212/250 for AR. Verification preserves the target distribution in exact arithmetic. With bf16, single-row and block forwards can follow different rounding paths.</p> </details> <details class="loopuno-detail"> <summary>Decode speed on long documents</summary> <p>Decode speed on the gov_report summaries of Figure 4, as a multiple of the AR speed of the same target in the same engine. One request at a time on one A100, greedy decoding.</p> <table> <thead> <tr> <th>Document length</th> <th style="text-align: right">LoopUno</th> <th style="text-align: right">Qwen Uno</th> <th style="text-align: right">DFlash</th> </tr> </thead> <tbody> <tr> <td>1K</td> <td style="text-align: right">1.36×</td> <td style="text-align: right">1.77×</td> <td style="text-align: right">2.15×</td> </tr> <tr> <td>2K</td> <td style="text-align: right">1.24×</td> <td style="text-align: right">1.63×</td> <td style="text-align: right">1.95×</td> </tr> <tr> <td>4K</td> <td style="text-align: right">1.07×</td> <td style="text-align: right">1.47×</td> <td style="text-align: right">1.66×</td> </tr> <tr> <td>8K</td> <td style="text-align: right">1.02×</td> <td style="text-align: right">1.20×</td> <td style="text-align: right">1.14×</td> </tr> <tr> <td>16K</td> <td style="text-align: right">1.09×</td> <td style="text-align: right">0.96×</td> <td style="text-align: right">0.75×</td> </tr> </tbody> </table> <p>All three methods lose speedup as the document grows. A round takes longer on a long document because each of its positions attends over the whole document, so a round has to write more tokens to match AR. The break-even point of Qwen Uno rose from <strong>2.3 tokens per round at 1K to 3.9 at 16K</strong>. DFlash loses on both sides, because its round also takes longer and it writes fewer tokens per round. Qwen Uno is faster than DFlash from 8K on. LoopUno keeps its tokens per round on long documents and keeps a small part of its speedup.</p> </details> <details class="loopuno-detail"> <summary>Measured time on long answers</summary> <p>The measured time of a round also grows as the answer gets long. With one request at a time on one A100, the break-even point of LoopUno rose from <strong>2.3 to 2.6</strong> tokens per round as the answer grew to 4,096 tokens. With one request the GPU is far below its compute bound, so the time of a round does not follow the GFLOPs of Figure 8.</p> </details> <details class="loopuno-detail"> <summary>Removing the second loop and reading the timers</summary> <p><a class="loopuno-figure" href="/2027/assets/img/2027-04-30-loopuno/one-loop-en.svg" target="_blank" rel="noopener"><img src="/2027/assets/img/2027-04-30-loopuno/one-loop-en.svg" alt="Concurrency sweep with the second Nanbeige loop removed" loading="lazy"></a></p> <p><strong>Figure A2.</strong> The single-loop ablation peaks near 1.09×. We use it to isolate time spent in the second loop. LoopUno generation in the article keeps both loops.</p> <p>Across all 54 A100 sweep logs the decoder recorded 14,442 CUDA Graph hits and zero misses. The 13.19, 16.58 and 13.53 ms in Figure 3 are medians for individual forwards. Including work outside the model, two AR passes take 27.08 ms and a draft-and-check round takes 31.10 ms. Dividing one token by 13.54 ms gives about 74 output tokens/s per active AR request. Using the whole-run mean of 3.46 tokens and the full-batch round time of 31.10 ms gives about 111 for LoopUno. Each loop has its own KV cache. At b8 its linear layers cost about 50.4 GFLOPs per loop, followed by one 8.2-GFLOP vocabulary projection. KV caching saves historical keys and values. New queries still have to read them.</p> </details> <details class="loopuno-detail"> <summary>How much do extra loops raise scores?</summary> <p>Thinking Machines released a research model, TML-d24-varloop-research, whose number of passes through the looped layers is set at inference time. Its model card reports the same weights at one to five passes on four coding-agent benchmarks, next to Inkling 2 Mini, which always runs three passes. <a href="https://thinkingmachines.ai/model-card/tml-d24-varloop-research/" rel="external nofollow noopener" target="_blank">Model card</a></p> <table> <thead> <tr> <th>Score (%)</th> <th style="text-align: right">1 pass</th> <th style="text-align: right">2 passes</th> <th style="text-align: right">3 passes</th> <th style="text-align: right">4 passes</th> <th style="text-align: right">5 passes</th> <th style="text-align: right">Inkling 2 Mini</th> </tr> </thead> <tbody> <tr> <td>DeepSWE v1.1</td> <td style="text-align: right">0.7</td> <td style="text-align: right">28.3</td> <td style="text-align: right">47.4</td> <td style="text-align: right">46.9</td> <td style="text-align: right">48.2</td> <td style="text-align: right">48.2</td> </tr> <tr> <td>SWEBench Pro v2 (Hard)</td> <td style="text-align: right">39.7</td> <td style="text-align: right">69.1</td> <td style="text-align: right">78.9</td> <td style="text-align: right">76.0</td> <td style="text-align: right">78.4</td> <td style="text-align: right">77.9</td> </tr> <tr> <td>SWEBench Multilingual</td> <td style="text-align: right">40.8</td> <td style="text-align: right">68.5</td> <td style="text-align: right">71.8</td> <td style="text-align: right">72.8</td> <td style="text-align: right">72.0</td> <td style="text-align: right">73.7</td> </tr> <tr> <td>SWEBench Verified</td> <td style="text-align: right">56.3</td> <td style="text-align: right">76.5</td> <td style="text-align: right">78.7</td> <td style="text-align: right">79.3</td> <td style="text-align: right">79.6</td> <td style="text-align: right">79.2</td> </tr> </tbody> </table> <p>Most of the gain comes from the second and third pass. On DeepSWE the score goes from 0.7% at one pass to 47.4% at three, and it changes by less than one point after that. The model was trained mostly at three passes. The card says that scores at other pass counts may understate what a model trained for that count could reach.</p> </details> <details class="loopuno-detail"> <summary>How much does the second loop cost?</summary> <p>A two-loop pass runs the 22 layers twice and the output layer once. The table compares one token of ordinary decoding on one A100 for Nanbeige with one loop, Nanbeige with two loops and Qwen3-8B. The one-loop column uses the same weights with the second loop switched off. Compute counts two FLOPs per multiply-add in the weight matrices. Times are median forward times from the concurrency sweep.</p> <table> <thead> <tr> <th>One AR token</th> <th style="text-align: right">Nanbeige4.2-3B, one loop</th> <th style="text-align: right">Nanbeige4.2-3B, two loops</th> <th style="text-align: right">Qwen3-8B</th> </tr> </thead> <tbody> <tr> <td>Parameters in memory</td> <td style="text-align: right">4.17B</td> <td style="text-align: right">4.17B</td> <td style="text-align: right">8.19B</td> </tr> <tr> <td>Compute (GFLOPs)</td> <td style="text-align: right">7.3</td> <td style="text-align: right">13.6</td> <td style="text-align: right">15.2</td> </tr> <tr> <td>Forward time, 1 request (ms)</td> <td style="text-align: right">6.81</td> <td style="text-align: right">12.90</td> <td style="text-align: right">12.97</td> </tr> <tr> <td>Forward time, 256 requests (ms)</td> <td style="text-align: right">14.86</td> <td style="text-align: right">28.77</td> <td style="text-align: right">25.65</td> </tr> </tbody> </table> <p>The second loop adds 86% more compute and 89% more time at one request. With two loops, one Nanbeige token costs 90% of the compute of one Qwen3-8B token. The two take the same time at one request, and Nanbeige takes 12% longer at 256 requests. Nanbeige keeps about half as many parameters in memory.</p> </details> <details class="loopuno-detail"> <summary>Engines and CUDA Graphs</summary> <p>Every measured result in this post comes from a run with CUDA Graphs on. The graph counters of the timed runs and of the Figure 6 runs show no misses. LoopUno and its AR baseline run in our decoder. Table 1, Figure 3 and the LoopUno and Qwen Uno curves of Figure 7 use our decoder. The long-document speeds use our decoder for Nanbeige and vLLM for Qwen3-8B. The Qwen runs of Figure 4, the DFlash tokens per round of Figures 5 and 6, and the DFlash curves of Figure 7 use vLLM. The long-answer times use our decoder for LoopUno and Qwen Uno and vLLM for DFlash. We first ran Figure 4 and the DFlash side of Figure 6 without CUDA Graphs. Those runs gave tokens per round within 0.03 of Figure 4 and within 0.15 of the DFlash b8 values behind Figure 6. The DFlash b16 curve of Figure 7 stops at 128 requests, because the next load does not fit in the engine’s limit of 4,096 positions per step. We also ran Qwen Uno in vLLM on the A100 of Figure 7. It reached 1.92× AR at one request and 0.72× at 64, close to the 1.99× and 0.80× from our decoder.</p> </details> <details class="loopuno-detail"> <summary>H100 NVL throughput and phase timings</summary> <p>All three arms use one H100 NVL, the same Qwen3-8B, vLLM build and GSM8K inputs. The table uses CUDA Graphs. Worker counters confirm target replays at every load and draft replays for both speculative methods. Each point divides total tokens by total time across two repetitions after warm-up. Timing includes prefill and decode. Graph capture finishes before timing.</p> <table> <thead> <tr> <th style="text-align: right">Requests/GPU</th> <th style="text-align: right">Qwen AR tok/s</th> <th style="text-align: right">Qwen Uno tok/s</th> <th style="text-align: right">DFlash tok/s</th> <th style="text-align: right">Uno / AR</th> <th style="text-align: right">DFlash / AR</th> </tr> </thead> <tbody> <tr> <td style="text-align: right">1</td> <td style="text-align: right">150</td> <td style="text-align: right">276</td> <td style="text-align: right">543</td> <td style="text-align: right">1.84×</td> <td style="text-align: right">3.63×</td> </tr> <tr> <td style="text-align: right">2</td> <td style="text-align: right">255</td> <td style="text-align: right">513</td> <td style="text-align: right">969</td> <td style="text-align: right">2.02×</td> <td style="text-align: right">3.80×</td> </tr> <tr> <td style="text-align: right">4</td> <td style="text-align: right">496</td> <td style="text-align: right">935</td> <td style="text-align: right">1,758</td> <td style="text-align: right">1.89×</td> <td style="text-align: right">3.55×</td> </tr> <tr> <td style="text-align: right">8</td> <td style="text-align: right">1,192</td> <td style="text-align: right">1,691</td> <td style="text-align: right">3,186</td> <td style="text-align: right">1.42×</td> <td style="text-align: right">2.67×</td> </tr> <tr> <td style="text-align: right">16</td> <td style="text-align: right">2,283</td> <td style="text-align: right">2,545</td> <td style="text-align: right">4,690</td> <td style="text-align: right">1.11×</td> <td style="text-align: right">2.05×</td> </tr> <tr> <td style="text-align: right">32</td> <td style="text-align: right">4,210</td> <td style="text-align: right">3,725</td> <td style="text-align: right">6,307</td> <td style="text-align: right">0.88×</td> <td style="text-align: right">1.50×</td> </tr> <tr> <td style="text-align: right">64</td> <td style="text-align: right">6,944</td> <td style="text-align: right">4,469</td> <td style="text-align: right">7,414</td> <td style="text-align: right">0.64×</td> <td style="text-align: right">1.07×</td> </tr> <tr> <td style="text-align: right">128</td> <td style="text-align: right">9,183</td> <td style="text-align: right">4,926</td> <td style="text-align: right">7,662</td> <td style="text-align: right">0.54×</td> <td style="text-align: right">0.83×</td> </tr> <tr> <td style="text-align: right">256</td> <td style="text-align: right">11,024</td> <td style="text-align: right">5,127</td> <td style="text-align: right">7,838</td> <td style="text-align: right">0.47×</td> <td style="text-align: right">0.71×</td> </tr> </tbody> </table> <p>Both methods supply seven candidates to the target, which processes eight positions per full verification. The proposer implementations differ. Uno processes seven input rows and DFlash processes eight. Every request generates exactly 256 tokens with EOS ignored. At concurrency C we run the first max(16, C) questions in waves of C. All arms see identical prompts at a given load.</p> <p>We timed the first eight questions again, one request at a time. The values below are medians of CUDA events. Verification adds the target forward and sampling/rejection stages within each measured step. Draft time covers the full proposal stage.</p> <table> <thead> <tr> <th>Execution</th> <th>Drafter</th> <th style="text-align: right">Draft ms</th> <th style="text-align: right">Verify ms</th> <th style="text-align: right">Sampled rounds</th> </tr> </thead> <tbody> <tr> <td>CUDA Graph</td> <td>Qwen Uno</td> <td style="text-align: right">8.92</td> <td style="text-align: right">6.12</td> <td style="text-align: right">66</td> </tr> <tr> <td>CUDA Graph</td> <td>DFlash</td> <td style="text-align: right">1.32</td> <td style="text-align: right">6.23</td> <td style="text-align: right">88</td> </tr> <tr> <td>Eager</td> <td>Qwen Uno</td> <td style="text-align: right">52.19</td> <td style="text-align: right">15.64</td> <td style="text-align: right">66</td> </tr> <tr> <td>Eager</td> <td>DFlash</td> <td style="text-align: right">3.04</td> <td style="text-align: right">13.48</td> <td style="text-align: right">88</td> </tr> </tbody> </table> <p>With CUDA Graphs off, Uno and DFlash reached 0.87× and 1.96× AR throughput at 64 requests. Each ratio uses its own execution mode’s AR baseline. These stage times include implementation-specific kernel and dispatch costs. We sample every fourth step beginning at step 20, retaining full verification blocks.</p> </details> <details class="loopuno-detail"> <summary>What does 194 TFLOP/s measure?</summary> <p>On this A100, one Qwen AR pass took 12.97 ms with one request and 13.01 ms with eight. Independent requests can use the same weights once they have been fetched. So can eight positions from a single draft. That single-request b8 verification took 12.96 ms. The three timings show where the room for extra work comes from at low concurrency.</p> <p>At 64 requests, a Qwen b8 verification took 40.06 ms. At 128 it took 80.06 ms. Doubling the work also doubled the time, giving almost the same estimated matmul rate, 193.6 and 193.8 TFLOP/s. This is the plateau for these shapes and kernels. The A100 dense bf16 arithmetic peak is 312 TFLOP/s. Where the crossover falls on another GPU also depends on memory bandwidth, kernels and context length. A longer context gives every new query more cached keys and values to read.</p> </details> <details class="loopuno-detail"> <summary>Compute per output token on the eight tasks</summary> <p>Estimated compute per output token behind Figure 6, in GFLOPs.</p> <table> <thead> <tr> <th>Task</th> <th style="text-align: right">Uno b8 (GFLOPs)</th> <th style="text-align: right">DFlash b8 (GFLOPs)</th> <th style="text-align: right">DFlash b16 (GFLOPs)</th> </tr> </thead> <tbody> <tr> <td>MATH-500</td> <td style="text-align: right">42.2</td> <td style="text-align: right">26.0</td> <td style="text-align: right">38.0</td> </tr> <tr> <td>GSM8K</td> <td style="text-align: right">45.5</td> <td style="text-align: right">29.9</td> <td style="text-align: right">47.2</td> </tr> <tr> <td>HumanEval</td> <td style="text-align: right">46.7</td> <td style="text-align: right">28.8</td> <td style="text-align: right">44.5</td> </tr> <tr> <td>MBPP</td> <td style="text-align: right">53.7</td> <td style="text-align: right">31.5</td> <td style="text-align: right">50.9</td> </tr> <tr> <td>MGSM, English</td> <td style="text-align: right">45.8</td> <td style="text-align: right">29.9</td> <td style="text-align: right">47.3</td> </tr> <tr> <td>MGSM, Chinese</td> <td style="text-align: right">56.9</td> <td style="text-align: right">46.1</td> <td style="text-align: right">78.6</td> </tr> <tr> <td>MT-Bench, English</td> <td style="text-align: right">61.7</td> <td style="text-align: right">48.9</td> <td style="text-align: right">88.7</td> </tr> <tr> <td>MT-Bench, Chinese</td> <td style="text-align: right">68.6</td> <td style="text-align: right">63.2</td> <td style="text-align: right">116.3</td> </tr> </tbody> </table> </details> <details class="loopuno-detail"> <summary>FLOPs, width and other hardware</summary> <p>Tables 3 and 4 count two FLOPs per multiply-add, excluding attention over the cached context and memory access time. DFlash uses the public b16-trained weights. Figure 6 uses DFlash round counts measured in vLLM at block sizes 8 and 16. A second DFlash b8 drafting pass at 25.5 GFLOPs would raise the round cost by 17.4%. On Chinese MGSM, a revision would have to save about 0.55 more tokens per round to reduce arithmetic per output token.</p> <p>For Qwen Uno at one request, widening b8 to b16 on MT-Bench yields only 0.16 more tokens per round and about 123 tok/s either way. On MATH-500 the same change raises throughput from 188 to 222 tok/s. On the A100, Qwen Uno b8 single-request draft and verify forwards took 15.35 and 12.96 ms. The earlier DFlash GSM8K run recorded only whole-round timing. The Uno paper reports a separate H200 benchmark with fixed mean acceptance. At concurrency 64, b8 Uno and DFlash reach 1.53× and 1.34× AR, respectively. <a href="https://arxiv.org/pdf/2609.04010#page=38" rel="external nofollow noopener" target="_blank">Published Table 18</a></p> <p>In Figure 8, the attention over the context is counted as 4 × context length × hidden size multiply-adds per layer and position, which is about 0.59 GFLOPs per position for every 1,000 tokens in the context. DFlash’s five draft layers also attend to the whole context.</p> </details> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-loopuno.bib"></d-bibliography> <d-article> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+  window.alFolio = {
+    compatBootstrap: false
+  };
+</script> <script src="/2027/assets/js/nav-toggle.js?v=141bd79a73ebc0f0b6ea58e440ae79fc"></script> <script src="/2027/assets/js/distillpub/overrides.js"></script> <script defer type="text/javascript" id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script> <script src="/2027/assets/al_math/js/mathjax-setup.js"></script> <script src="/2027/assets/js/tooltips-setup.js?v=fe487e99db6c43751e6e7bdb2d6a0611"></script> <script src="/2027/assets/js/no_defer.js?v=53b1b1a645525975c963ce8bf8bfefcf"></script> <script defer src="/2027/assets/js/common.js?v=87baac90f765f2f3362dcf6aaf312a8a"></script> <script defer src="/2027/assets/js/copy_code.js?v=c8a01c11a92744d44b093fc3bda915df" type="text/javascript"></script> <script defer src="/2027/assets/js/jupyter_new_tab.js?v=896d254890d9b47f0281f63bfccf0dee"></script> <script defer src="https://cdn.jsdelivr.net/npm/medium-zoom@1.1.0/dist/medium-zoom.min.js" integrity="sha256-ZgMyDAIYDYGxbcpJcfUnYwNevG/xi9OHKaR/8GK+jWc=" crossorigin="anonymous"></script> <script defer src="/2027/assets/al_img_tools/js/zoom.js"></script> <script defer src="/2027/assets/js/progress-bar.js?v=499464c5c63ced6cf7ad62509f1e2610" type="text/javascript"></script> <script src="https://cdn.jsdelivr.net/npm/vanilla-back-to-top@7.2.1/dist/vanilla-back-to-top.min.js" integrity="sha256-uMJJ3EoTyfRBoTbR+lrfu1uRQ87RZG8AR3cVNuQVeFg=" crossorigin="anonymous"></script> <script>
+    addBackToTop();
+  </script> <script type="module" src="/2027/assets/al_search/js/search/ninja-keys.min.js"></script> <ninja-keys hidebreadcrumbs noautoloadmdicons placeholder="Type to start searching"></ninja-keys> <script src="/2027/assets/al_search/js/search-setup.js"></script> <script>
+// get the ninja-keys element
+const ninja = document.querySelector('ninja-keys');
+
+// add the home and posts menu items
+ninja.data = [{
+    id: "nav-home",
+    title: "home",
+    section: "Navigation",
+    handler: () => {
+      window.location.href = "/2027/";
+    },
+  },{id: "nav-about",
+          title: "about",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/about/";
+          },
+        },{id: "nav-call-for-blogposts",
+          title: "call for blogposts",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/call/";
+          },
+        },{id: "nav-submitting",
+          title: "submitting",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/submitting/";
+          },
+        },{id: "nav-reviewing",
+          title: "reviewing",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/reviewing/";
+          },
+        },{id: "dropdown-lt-strong-gt-2027-lt-strong-gt",
+              title: "<strong>2027</strong>",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2027/";
+              },
+            },{id: "dropdown-2026",
+              title: "2026",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2026/";
+              },
+            },{id: "dropdown-2025",
+              title: "2025",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2025/";
+              },
+            },{id: "dropdown-2024",
+              title: "2024",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2024/";
+              },
+            },{id: "dropdown-2023",
+              title: "2023",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2023/";
+              },
+            },{id: "dropdown-2022",
+              title: "2022",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blog-track.github.io/home/";
+              },
+            },{id: "post-why-do-short-windows-help-at-long-contexts-a-mechanistic-perspective",
+        
+          title: "Why do short windows help at long contexts? A mechanistic perspective",
+        
+        description: "Counterintuitively, shorter sliding windows lead to better long-context performance in hybrids of sliding window and full attention. We try to understand this phenomenon mechanistically, by looking at where attention heads, responsible for a crucial long-context modeling ability (i.e. in-context recall), emerge during pretraining.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/why-short-helps-long/";
+          
+        },
+      },{id: "post-who-watches-the-watcher-lessons-learned-from-evaluating-agent-monitors-and-auditors",
+        
+          title: "Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors",
+        
+        description: "Agentic runs require monitoring systems as a precursor to intervention. We evaluate online monitors, offline auditors and cascades of both across multiple agent benchmarks, and show that the baseline, the label view and the operating point change what a single number means. Before trusting a monitor to watch agents, practitioners should check it against a simple but strong baseline, on trustworthy labels with a validated alert threshold; our lessons show how critical these considerations are.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/who-watches-the-watcher/";
+          
+        },
+      },{id: "post-when-b-is-correct",
+        
+          title: "When B Is Correct",
+        
+        description: "On 72 multiple-choice questions, simply reversing the order of two answer lines changed whether activation steering helped either of two small language models. With the correct letters held fixed and 144 responses per layout, steering gave Qwen 11 more correct answers when A appeared first and 19 fewer when B appeared first. SmolLM2 showed the same reversal, yet all 16 of its changed answers went to the first printed line, compared with 13 of 34 for Qwen.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-b-is-correct/";
+          
+        },
+      },{id: "post-what-kronecker-preconditioners-cannot-see",
+        
+          title: "What Kronecker Preconditioners Cannot See",
+        
+        description: "Kronecker-factored gradient preconditioners trade storage and computation for a restricted model of second moments. We examine how factor fitting and Kronecker structure contribute distinct errors, and when coordinate-wise scaling can address the structural limitation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-kronecker-preconditioners-cannot-see/";
+          
+        },
+      },{id: "post-wrong-clips-right-categories-what-cross-modal-alignment-actually-learns",
+        
+          title: "Wrong Clips, Right Categories: What Cross-Modal Alignment Actually Learns",
+        
+        description: "Rotating audio and video embeddings into alignment boosts cross-modal event recognition from 36.7% to 90.5%. Yet shuffling almost every audio-video pair within its category gives nearly the same score (90.1%), while holding out categories breaks transfer completely.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-did-the-alignment-learn/";
+          
+        },
+      },{id: "post-the-fundamental-role-of-schur-convexity-in-uncertainty-estimation",
+        
+          title: "The Fundamental Role of Schur-Convexity in Uncertainty Estimation",
+        
+        description: "A short two-sentence abstract belongs here. It should summarize the post in plain text, without mathematics or hyperlinks, to mirror the website description field.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/uncertainty-schur-convexity/";
+          
+        },
+      },{id: "post-two-roads-to-no-refusal-neuron-vs-refusal-direction",
+        
+          title: "Two Roads to No: Refusal Neuron vs Refusal Direction",
+        
+        description: "Two recent papers explain refusal in LLMs in two ways: as a single direction in the hidden state, and as a single neuron. We ask how the two are connected, on three models. They turn out to be two different handles on refusal: nearly interchangeable on Llama, the neuron stronger on Qwen, and the neuron weak on Gemma.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/two-roads-to-no/";
+          
+        },
+      },{id: "post-two-fragments-or-silence",
+        
+          title: "Two Fragments, or Silence",
+        
+        description: "A personal agent that already holds memories a person chose to share should default to silence. The only other action returns two original fragments and one gap or causal constraint already written in those texts. Semantic nearness is not a trigger, a feeling of insight is not evidence, and whether an interruption is worth making is left open.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/two-fragments-or-silence/";
+          
+        },
+      },{id: "post-toward-observability-in-physical-ai-offline-diagnostics-for-imitation-learning-policies-in-robotics",
+        
+          title: "Toward Observability in Physical AI: Offline Diagnostics for Imitation-Learning Policies in Robotics",
+        
+        description: "When an imitation-learning policy fails on a robot, the failure looks the same whatever its cause. We turn the terms of the objective behind the Action Chunking Transformer into ten metrics that are computed from recorded demonstrations and saved policies, without a robot, each with a reference value and a place in a fixed order of checks. On two datasets from a low-cost arm they expose a policy that had been trained for 2 steps instead of 20,000, policies that take 98 to 100% of their output from the cameras and almost none from the joint readings, and a measure of the demonstrations alone that anticipates the error after training.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/toward-observability-in-physical-ai/";
+          
+        },
+      },{id: "post-slide-then-match-backpropagation-by-hand-without-chasing-indices",
+        
+          title: "Slide, then Match: Backpropagation by Hand Without Chasing Indices",
+        
+        description: "Autograd lets you train a network without ever deriving a gradient, but it cannot tell you what a custom backward pass should look like, or why yours is wrong. We distill matrix differential calculus into a procedure that lets a student, with only single-variable calculus and a first course in linear algebra, derive gradients by hand without the index tracking that modern layers make unmanageable. The procedure covers every layer of seven modern open-weight LLMs, including Llama, Gemma 3, and DeepSeek-V3, and we propose it as the way to teach backpropagation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/slide-then-match/";
+          
+        },
+      },{id: "post-how-i-built-a-virtual-fitting-room-to-compare-sizes",
+        
+          title: "How I Built a Virtual Fitting Room to Compare Sizes",
+        
+        description: "I carried out a one-person feasibility study using an approximate avatar, measured factory T-shirt samples, and real try-on photos. The study showed visible changes in garment fit across sizes, with differences between the rendered hems and the worn photos.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/size-aware-virtual-fitting/";
+          
+        },
+      },{id: "post-what-a-scaling-curve-leaves-out-inside-a-harness",
+        
+          title: "What a Scaling Curve Leaves Out Inside a Harness",
+        
+        description: "Language models today rarely run alone; they operate inside agent harnesses with verifiers, retries, feedback loops, and context compaction. Combining three recent studies with paired reanalyses of public evaluation records, we show that decisions guided by model-only scaling curves can become suboptimal once a harness is in the loop, and that repeated failure under one protocol does not establish incapability. Moving toward compute-optimal scaling laws for harnesses first requires explicit protocol discipline and a clearer separation between model capacity and elicitation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scaling-curve-leaves-out/";
+          
+        },
+      },{id: "post-same-collision-different-prediction-a-lesson-in-jepa-masking",
+        
+          title: "Same Collision, Different Prediction: A Lesson in JEPA Masking",
+        
+        description: "We use a collision simulation to ask which cues a predictor learns when part of an object's history is hidden. Flipping a lamp while holding the collision fixed changed the predicted motion more after masked training, even when the lamp was an imperfect cue. The experiment illustrates how masking and the training data together shape what a predictor relies on.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/same-collision-different-prediction/";
+          
+        },
+      },{id: "post-getting-sac-to-work-on-a-massively-parallel-simulator-an-rl-journey-with-off-policy-algorithms",
+        
+          title: "Getting SAC to Work on a Massively Parallel Simulator: An RL Journey With...",
+        
+        description: "This post details how to get the Soft Actor-Critic (SAC) and other off-policy reinforcement learning algorithms to work on massively parallel simulators (e.g., Isaac Sim with thousands of robots simulated in parallel) for locomotion tasks. In addition to tuning SAC for speed, the post also explores why SAC fails where PPO succeeds, highlighting a common problem in task design that many codebases share.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/sac-massive-sim/";
+          
+        },
+      },{id: "post-beyond-correctness-can-rubrics-expand-the-reasoning-frontier",
+        
+          title: "Beyond Correctness: Can Rubrics Expand the Reasoning Frontier?",
+        
+        description: "Rubrics offer fine-grained feedback beyond final-answer correctness, making them a promising source of rewards for reinforcement learning. But can rubric-based rewards expand the reasoning frontier of a base model? In this blog post, we explore this question across four mathematical reasoning benchmarks, examining the effects of rubric generators, judges, and reward design. Through comparisons with supervised and on-policy distillation, we further investigate where the gains from rubric-based learning come from.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rubrics-and-rl/";
+          
+        },
+      },{id: "post-reproducible-is-not-verified-lessons-from-pyod-39-s-pca-detector",
+        
+          title: "Reproducible Is Not Verified: Lessons from PyOD's PCA Detector",
+        
+        description: "Reproducing a result shows that code behaves the same way twice, not that it implements the method it cites. We illustrate this gap with PyOD's PCA detector. Its documentation references Shyu et al., but the anomaly score depends on the arbitrary sign of the eigenvectors and largely ignores the correlation structure. Because of this sign dependence, even ADBench's published PCA numbers turn out to be reproducible only with a scikit-learn version the benchmark never pinned. Although the deviation has been public since 2019, the detector nonetheless became a widely used baseline. Inspired by how security vulnerabilities are tracked, we sketch correctness advisories that link known deviations to the results they affect.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/reproducible-is-not-verified/";
+          
+        },
+      },{id: "post-how-many-tasks-make-an-ai-evaluation-decision-repeatable",
+        
+          title: "How Many Tasks Make an AI Evaluation Decision Repeatable?",
+        
+        description: "An item count chosen for global score dependability need not achieve a specified level of repeat agreement at a pass/fail threshold. We compare the standard projected dependability coefficient Phi with exact finite-pool classification probabilities on matched response matrices from seven historical AI benchmark populations and three fixed synthetic cuts. On SWE-bench Verified, the projected count is 43 items, while 66 items are required for 90% mean agreement.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/repeatable-evaluation-decisions/";
+          
+        },
+      },{id: "post-why-llms-can-t-let-go",
+        
+          title: "Why LLMs Can’t Let Go",
+        
+        description: "Large Language Models now have access to more context than ever before. A natural concern in this setting has been their ability to retrieve information from that context. We shed light on other problems that arise with larger context windows, not because the model cannot locate the relevant context, but because it cannot ignore the irrelevant context. Through this blog, we aim to motivate the community to think beyond scaling the context window and retrieving the right context, toward the model's ability to ignore what it does not need.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/remembering-everything/";
+          
+        },
+      },{id: "post-preserving-the-tail-how-probabilistic-optimization-alignment-and-architectural-balancing-erode-epistemic-exceptions",
+        
+          title: "Preserving the Tail: How Probabilistic Optimization, Alignment, and Architectural Balancing Erode Epistemic Exceptions...",
+        
+        description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms—maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment—through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/preserving-the-tail/";
+          
+        },
+      },{id: "post-what-are-we-actually-evolving-four-flaws-in-darwin-gödel-machine-s-polyglot-environment",
+        
+          title: "What Are We Actually Evolving? Four Flaws in Darwin Gödel Machine’s Polyglot Environment...",
+        
+        description: "Self-evolving coding agents such as Darwin Gödel Machine (DGM) use their scores on a coding benchmark to guide changes to their own harnesses, such as their tools and workflows. We find four flaws in DGM’s adaptation of Aider’s Polyglot benchmark that make these scores an unreliable signal of which harness changes improve a coding agent. Later systems such as Huxley-Gödel Machine reuse the same evaluation setup and inherit these flaws. In this misconfigured Polyglot environment, agents can access hidden tests and solutions, task contracts and supporting files are missing, and most Java tests are skipped. Repairing the environment shifts the score of the same gpt-5.4-mini agent by up to 12 percentage points. This sensitivity to the evaluation setup warrants revisiting DGM’s reported gains on Polyglot, and it shows that a correct environment is a precondition for reliable self-evolving systems.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/polyglot-dgm/";
+          
+        },
+      },{id: "post-one-recipe-for-the-geometries-of-flow-matching-from-densities-to-amplitudes",
+        
+          title: "One recipe for the geometries of flow matching: from densities to amplitudes",
+        
+        description: "Flow matching assumes your data lives in Euclidean space, but when each data point is a distribution, the straight line and the L2 norm need replacing, and Wasserstein, the linear mixture and Fisher-Rao are the usual choices. We show that all three come from one recipe with three ingredients, a state, a rule for how it may change and a price for each change. Made with complex amplitudes as the state, the same recipe gives a fourth geometry, Fubini-Study; samples cannot see its phase, and a signed amplitude lets a network represent zeros of a density that survive small errors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/one-recipe-for-flow-matching-geometries/";
+          
+        },
+      },{id: "post-the-many-homes-of-multidisciplinary-ai-the-publication-dilemma-and-scientific-exchange",
+        
+          title: "The Many Homes of Multidisciplinary AI: The Publication Dilemma and Scientific Exchange",
+        
+        description: "As AI becomes increasingly intertwined with other sciences, multidisciplinary researchers face choices about where to publish and which scientific communities to reach. Analyzing approximately 312,000 papers across 42 venues (2017–2025), we find growing AI representation in scientific journals but a declining share of AI research linked to other disciplines within traditional AI venues; an exploratory survey also reveals a gap between researchers' sense of belonging to the AI community and their sense that its conferences value their work. We discuss the trade-offs involved in publication choices, ways researchers can maintain connections across communities and extend the reach of their findings beyond their publication venue, and how publication venues can foster scientific exchange in both directions.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/multidisciplinary-ai/";
+          
+        },
+      },{id: "post-does-a-verlet-like-orbit-transformer-respect-the-mirror",
+        
+          title: "Does a Verlet-Like Orbit Transformer Respect the Mirror?",
+        
+        description: "Small transformers trained only on counter-clockwise planetary orbits have been described as close to Verlet, a textbook integration rule. Reflecting held-out orbits about their major axes leaves the physics intact, yet all five noise-free baseline models, trained on counter-clockwise orbits only, fail the mirror test while their rotation-equivariance error stays small. Adding mirrored orbits at the same training budget narrows the gap in steps, and for the recipe with input noise the outcome at 50% mirrored data is undetermined by the criterion set in advance.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mirror-test/";
+          
+        },
+      },{id: "post-one-kernel-two-transformers-what-a-text-llm-megakernel-teaches-us-about-streaming-tts",
+        
+          title: "One Kernel, Two Transformers - What a Text-LLM Megakernel Teaches Us About Streaming...",
+        
+        description: "Persistent megakernels have made batch-one LLM decoding fast by removing launch overhead. I take one written for a 0.6B text model and reuse it, almost unchanged, for both transformer stages of a streaming codec-language-model TTS system. The speedups are real. So are two quality problems: the model inserts extra words, and it does not stop on its own.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/megakernel-reuse-streaming-tts/";
+          
+        },
+      },{id: "post-mathematical-intuitions-behind-long-context-attention",
+        
+          title: "Mathematical Intuitions Behind Long-Context Attention",
+        
+        description: "Long-context transformers must preserve useful information from the past and read it efficiently. This article uses attention as an expectation and the cache as a memory representation to explain the costs and failure modes of representative approaches.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mathematical-intuitions-behind-long-context-attention/";
+          
+        },
+      },{id: "post-mamba-as-a-hierarchy-of-input-driven-linear-systems",
+        
+          title: "Mamba as a Hierarchy of Input-Driven Linear Systems",
+        
+        description: "Mamba's building block is a data-driven linear dynamical system. This post presents an interactive guide to these basic units through small hand-set demonstrations. We start with a single real and complex pole, continue through latches, a gyroscope–compass filter, path integration and a rhythm grammar and end up with the full Mamba-3 block.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mamba-input-driven/";
+          
+        },
+      },{id: "post-loopuno-a-free-lunch-for-speculating-looped-transformers",
+        
+          title: "LoopUno: A Free Lunch for Speculating Looped Transformers",
+        
+        description: "Looped Transformers have become popular this year because they keep the ability of a larger model with fewer parameters, at the cost of more computation on each token. We find that a simple LoRA adapter lets a looped Transformer use diffusion generation for self-speculative decoding and gives a speedup of up to 2× after one hour of training, and in this post we study how the method works and what advantages and trade-offs it has against traditional speculative decoding.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/loopuno/";
+          
+        },
+      },{id: "post-scaling-small-llms-to-128k-reasoning-with-a-critic",
+        
+          title: "Scaling Small LLMs to 128K Reasoning with a Critic",
+        
+        description: "We show how to train and use a learned critic to sustain 128K long-CoT RL in small LLMs. Instead of replacing GRPO, our recipe brings token-level critic credit assignment into GRPO’s group structure—retaining groups for dynamic sampling and critic diagnostics alongside calibrated training data. Using mathematical reasoning as a case study, we detail what makes the critic work reliably and look inside what it learns.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/long-cot-with-a-critic/";
+          
+        },
+      },{id: "post-learning-local-universes-neural-cellular-automata-as-decentralized-world-models",
+        
+          title: "Learning Local Universes: Neural Cellular Automata as decentralized world models",
+        
+        description: "Can a world model simulate complex environments using decentralized, repeated, and mostly local rules? We investigate Neural Cellular Automata (NCA) as a foundation for world modeling (W-NCA), achieving lightweight and generalizable simulations across diverse environments. To do that, W-NCA uses only 40k–140k parameters, making it runnable directly in the browser.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/learning-local-universes/";
+          
+        },
+      },{id: "post-when-an-llm-gets-it-wrong-what-actually-went-wrong-revisiting-the-imperfective-paradox-in-large-language-models",
+        
+          title: "When an LLM Gets It Wrong, What Actually Went Wrong? Revisiting the Imperfective...",
+        
+        description: "An ACL 2026 Best Paper reports a Teleological Bias toward inferring event completion and a Calibration Crisis, where prompting reduces completion errors but disrupts valid entailments. We identify three recurring benchmark validity concerns and show that characteristic NLI errors often occur without corresponding culmination errors, undermining their reliability as evidence of Teleological Bias. We further examine how prompting shifts answers without reliably improving semantic judgments, show that aspectual classification remains a persistent bottleneck, and also reassess the representational evidence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/imperfective-paradox/";
+          
+        },
+      },{id: "post-halpern-iteration-accelerates-solving-high-order-monotone-variational-inequalities",
+        
+          title: "Halpern Iteration Accelerates Solving High-Order Monotone Variational Inequalities",
+        
+        description: "In this blog post, we revisit the classical Halpern iteration in 1967 and show its new applications in designing second- and higher-order methods for solving smooth monotone variational inequalities (MVI).  By using a large-step inexact Halpern iteration, we propose a novel pth-order method Halpern-ATM, that achieves a fast convergence rate of Õ(T⁻ᵖ). This improves the best-known results for p ≥ 2 since 2012 and matches the classical extragradient method for p = 1.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/halpern-npe/";
+          
+        },
+      },{id: "post-guidance-is-becoming-a-cheat-code-for-llms-with-loooop",
+        
+          title: "Guidance is becoming a cheat code for LLMs (with Loooop)",
+        
+        description: "Guidance can dramatically improve generation. Looped models offer a way to reduce the normalization gap between token-level guidance and the guided joint distribution over a full sequence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/guidance-in-looped-models/";
+          
+        },
+      },{id: "post-designing-agents-for-language-based-economic-games-lessons-from-the-glee-competition",
+        
+          title: "Designing Agents for Language-based Economic Games: Lessons from the GLEE Competition",
+        
+        description: "How can we build an autonomous agent that operates in a strategic environment and communicates with humans and other agents in natural language? To study this question, we organized the GLEE competition. Participants could play bargaining, negotiation, and persuasion games themselves or build their own agents and refine them between games. During the 29 days of the competition, 542 agents and 315 human players played a total of 8.6 million games. We analyze 35 papers submitted by participants to understand how teams built their agents.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/glee-competition-lessons/";
+          
+        },
+      },{id: "post-why-are-ai-assisted-ml-papers-so-hard-to-follow",
+        
+          title: "Why Are AI-Assisted ML Papers So Hard to Follow?",
+        
+        description: "We examine three recurring patterns in AI-assisted scientific writing across complete manuscripts, controlled drafting experiments, and ten years of ICLR submissions (2018–2027). We also test whether targeted writing instructions can mitigate them.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/fluent-yet-hard-to-follow/";
+          
+        },
+      },{id: "post-telling-a-small-misaligned-model-it-39-s-being-evaluated-barely-moves-its-misalignment",
+        
+          title: "Telling a small misaligned model it's being evaluated barely moves its misalignment",
+        
+        description: "We trained a small open model on bad medical advice, then told it that it was being evaluated. Its answers stayed about as misaligned as before. The AI judge that scores those answers made a far bigger difference, which affects anyone measuring emergent misalignment or comparing results across papers.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/emergent-misalignment-evaluation-cue/";
+          
+        },
+      },{id: "post-ema-a-quiet-hyperparameter-that-moves-diffusion-leaderboards",
+        
+          title: "EMA: A Quiet Hyperparameter That Moves Diffusion Leaderboards",
+        
+        description: "Diffusion transformers are increasingly compared by convergence speed: who can reach a target FID in the fewest training epochs. But before changing the model architecture, loss, or input space, one quiet hyperparameter can already move the number: EMA decay.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ema-in-diffusion-training/";
+          
+        },
+      },{id: "post-the-linear-algebra-of-long-context-what-recurrent-sequence-models-remember-forget-and-overwrite",
+        
+          title: "The Linear Algebra of Long Context: What Recurrent Sequence Models Remember, Forget, and...",
+        
+        description: "This post examines scalar forgetting, directional memory updates, and simplified linear test-time training through a common matrix-state framework. Controlled associative-recall experiments illustrate why an exact local overwrite does not guarantee better aggregate retrieval.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/duality-of-sequence-models/";
+          
+        },
+      },{id: "post-does-recursion-depth-mean-difficulty-a-token-level-test-of-mixture-of-recursions",
+        
+          title: "Does Recursion Depth Mean Difficulty? A Token-Level Test of Mixture-of-Recursions",
+        
+        description: "Mixture-of-Recursions gives each token a recursion depth, and the original paper reads depth as a sign of how easily the next token can be predicted. We test that reading on the released 360M checkpoints. Depth is low for easy tokens and stops rising near the median token, the hardest tokens gain least from depth, and token-choice depth is almost a fixed function of the token.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/does-recursion-depth-mean-difficulty/";
+          
+        },
+      },{id: "post-don-39-t-overthink-your-distributed-training",
+        
+          title: "Don't Overthink Your Distributed Training",
+        
+        description: "Communication is often described as the bottleneck of distributed training, and many methods aim to reduce it. We measure how large it actually is. With PyTorch's DDP on up to 32 GPUs, communication takes at most 6.5% of training time across transformer and CNN architectures. For models that fit on one GPU, on a well-connected cluster, plain DDP is hard to beat.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distributed-training/";
+          
+        },
+      },{id: "post-sample-blog-post",
+        
+          title: "Sample Blog Post",
+        
+        description: "Your blog post's abstract. Please add your abstract or summary here and not in the main body of your text. Do not include math/latex or hyperlinks.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distill-example/";
+          
+        },
+      },{id: "post-from-strongly-adaptive-regret-to-discounted-regret",
+        
+          title: "From Strongly Adaptive Regret to Discounted Regret",
+        
+        description: "Discounted regret against a fixed comparator equals a convex combination of regrets over suffixes of the horizon. This post derives the identity, uses it to transfer strongly adaptive regret bounds to all nonincreasing discount sequences at once, and collects the resulting uniform bounds for convex, strongly convex, and exp-concave losses.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/discounted-regret-suffix-mixture/";
+          
+        },
+      },{id: "post-what-makes-a-good-toy-example-for-diffusion-models",
+        
+          title: "What Makes a Good Toy Example for Diffusion Models?",
+        
+        description: "Toys help us see diffusion algorithms at the level of distributions—but the moment we design a toy, we may also (without noticing) choose a side by baking in preferences. Using guidance in diffusion models, we examine how class separation and within-class branching shape what we conclude from a toy.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/diffusion-toy-design/";
+          
+        },
+      },{id: "post-on-curiosity-predictive-inference-and-open-ended-discovery",
+        
+          title: "On curiosity, predictive inference, and open-ended discovery",
+        
+        description: "Even a sequence model capable of Bayes-optimal in-context prediction cannot drive open-ended epistemic exploration in general sequential environments. Drawing on Karl Popper's critique of pure induction, we examine why explicitly represented and falsifiable models remain essential, and how modern reasoning models and agent harnesses offer a path toward AI systems that conjecture, test, and refine world models.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/curiosity-predictive-inference/";
+          
+        },
+      },{id: "post-consequence-persistence-admission-control-for-open-agent-meshes",
+        
+          title: "Consequence Persistence: Admission Control for Open Agent Meshes",
+        
+        description: "Open agent meshes can fail while every request stays valid. A consequence persistence layer checks a signed header before the payload, keeps a subjective viability score by identity and task, and makes viability fall much faster than it recovers. The price of a fresh identity, false isolation of long tasks, and the receiver's cost of holding a delay are left open.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/consequence-persistence/";
+          
+        },
+      },{id: "post-the-calculus-of-inference-time-scaling-unifying-process-verification-group-relative-policy-optimization-grpo-and-search-based-reasoning",
+        
+          title: "The Calculus of Inference-Time Scaling: Unifying Process Verification, Group Relative Policy Optimization (GRPO),...",
+        
+        description: "An investigation of training signals, verification reliability, and budgeted inference in reasoning systems. Interactive exhibits examine group-relative gradients, process aggregation, synthetic search, and verifier selection risk.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/calculus-of-inference-time-scaling/";
+          
+        },
+      },{id: "post-beyond-surface-alignment-belief-as-the-gateway-to-deep-alignment-in-llms",
+        
+          title: "Beyond Surface Alignment: Belief as the Gateway to Deep Alignment in LLMs",
+        
+        description: "Surface alignment changes what a model says, but whether the internal beliefs of a model are aligned with the real world still lacks effective, unified means of observation and intervention. On this basis, we argue that alignment research needs to attend more closely to the belief layer.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/beyond-surface-alignment/";
+          
+        },
+      },{id: "post-aligning-vdms-and-mdms-through-maths-and-code",
+        
+          title: "Aligning VDMs and MDMs through Maths and Code",
+        
+        description: "Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/aligning-vdm-and-mdm/";
+          
+        },
+      },{id: "post-do-ai-generated-reviews-miss-obvious-red-flags",
+        
+          title: "Do AI-generated reviews miss obvious red flags?",
+        
+        description: "An introduction to AI as a reviewer. We conduct review experiments using the latest models on 200 ICLR 2027 submissions, and compare the results to human reviews and AI-detection scores. We include a breakdown of paper features preferred by AI against those preferred by humans, and conclude with review experiments using a well-written but absurd paper.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-reviewers/";
+          
+        },
+      },{id: "post-show-me-the-incentive-and-i-ll-show-you-the-outcome-accuracy-is-not-automation-readiness",
+        
+          title: "Show Me the Incentive and I’ll Show You the Outcome: Accuracy Is Not...",
+        
+        description: "Accuracy tells us how often an LLM is right, but automating a task without a human depends on whether the model knows when it is wrong and on what a mistake costs. We introduce automation readiness, adapted from net benefit in clinical decision science, and find that across 28 open-weight models released over three years, accuracy rose steadily while models did not get better at flagging their own wrong answers. We argue this follows from how models are rewarded, since post-training and benchmarks score whether an answer is right, not whether a model knows when it is wrong.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/accuracy-is-not-automation-readiness/";
+          
+        },
+      },{id: "post-a-two-lane-road-to-flow-matching",
+        
+          title: "A Two-Lane Road to Flow Matching",
+        
+        description: "Imagine you're taking part in a somewhat bizarre competition. You're standing next to a two-lane road, and your goal is to guess the average speed of cars. Two judges score your guess. The first is fond of gadgets. He uses one to measure the average speed of all cars, then scores your guess against that number. The second prefers to keep things simple. He scores the same guess against some individual cars in turn, then averages those scores. Both judges use squared error. Will they rank the contestants in the same order? It turns out that the answer to this bizarre puzzle, together with many additional interactive visualisations, will help us learn how flow matching works: how we can use a velocity field to carry us from noise to beautiful images and beyond. Along the way, we see how empirical flow matching builds a target by averaging velocities and why conditional flow matching can train on one sampled velocity at a time.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-two-lane-road-to-flow-matching/";
+          
+        },
+      },{id: "post-a-pass-is-not-a-guard",
+        
+          title: "A Pass Is Not a Guard",
+        
+        description: "A truncated tool call wrote a 16-line file while the agent reported success. Building a conformance suite around that case exposed a harder problem: nine ways our own measurement produced a confident wrong answer, and the rules we added to stop it.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-pass-is-not-a-guard/";
+          
+        },
+      },{id: "post-a-filesystem-with-history-is-a-world-model",
+        
+          title: "A filesystem with history is a world model",
+        
+        description: "Can a folder under version control serve as a world model for an agent? I store simulated cities and forests and eight real California reservoirs as git repositories and test what agents get from the history and a bundled simulator. Frontier agents repaired a slightly wrong simulator from the recorded history, while a smaller model gained much less.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-filesystem-with-history-is-a-world-model/";
+          
+        },
+      },{id: "post-a-post-with-marimo-snippets",
+        
+          title: "a post with marimo snippets",
+        
+        description: "running Python in the browser with marimo",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/marimo/";
+          
+        },
+      },{id: "post-یک-نوشتهٔ-راست-چین",
+        
+          title: "یک نوشتهٔ راست‌چین",
+        
+        description: "نمونه‌ای از پشتیبانی زبان‌های راست‌چین",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rtl/";
+          
+        },
+      },{id: "books-the-godfather",
+          title: 'The Godfather',
+          description: "",
+          section: "Books",handler: () => {
+              window.location.href = "/2027/books/the_godfather/";
+            },},{id: "news-a-simple-inline-announcement",
+          title: 'A simple inline announcement.',
+          description: "",
+          section: "News",},{id: "news-a-long-announcement-with-details",
+          title: 'A long announcement with details',
+          description: "",
+          section: "News",handler: () => {
+              window.location.href = "/2027/news/announcement_2/";
+            },},{id: "news-a-simple-inline-announcement-with-markdown-emoji-sparkles-smile",
+          title: 'A simple inline announcement with Markdown emoji! <img class="emoji" title=":sparkles:" alt=":sparkles:" src="https://github.githubassets.com/images/icons/emoji/unicode/2728.png" height="20" width="20"> <img class="emoji" title=":smile:" alt=":smile:" src="https://github.githubassets.com/images/icons/emoji/unicode/1f604.png" height="20" width="20">',
+          description: "",
+          section: "News",},{id: "projects-project-1",
+          title: 'project 1',
+          description: "with background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/1_project/";
+            },},{id: "projects-project-2",
+          title: 'project 2',
+          description: "a project with a background image and giscus comments",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/2_project/";
+            },},{id: "projects-project-3-with-very-long-name",
+          title: 'project 3 with very long name',
+          description: "a project that redirects to another website",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/3_project/";
+            },},{id: "projects-project-4",
+          title: 'project 4',
+          description: "another without an image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/4_project/";
+            },},{id: "projects-project-5",
+          title: 'project 5',
+          description: "a project with a background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/5_project/";
+            },},{id: "projects-project-6",
+          title: 'project 6',
+          description: "a project with no image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/6_project/";
+            },},{id: "projects-project-7",
+          title: 'project 7',
+          description: "with background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/7_project/";
+            },},{id: "projects-project-8",
+          title: 'project 8',
+          description: "an other project with a background image and giscus comments",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/8_project/";
+            },},{id: "projects-project-9",
+          title: 'project 9',
+          description: "another project with an image 🎉",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/9_project/";
+            },},{id: "teachings-data-science-fundamentals",
+          title: 'Data Science Fundamentals',
+          description: "This course covers the foundational aspects of data science, including data collection, cleaning, analysis, and visualization. Students will learn practical skills for working with real-world datasets.",
+          section: "Teachings",handler: () => {
+              window.location.href = "/2027/teachings/data-science-fundamentals/";
+            },},{id: "teachings-introduction-to-machine-learning",
+          title: 'Introduction to Machine Learning',
+          description: "This course provides an introduction to machine learning concepts, algorithms, and applications. Students will learn about supervised and unsupervised learning, model evaluation, and practical implementations.",
+          section: "Teachings",handler: () => {
+              window.location.href = "/2027/teachings/introduction-to-machine-learning/";
+            },},{
+        id: 'social-cv',
+        title: 'CV',
+        section: 'Socials',
+        handler: () => {
+          window.open("/2027/assets/pdf/example_pdf.pdf", "_blank");
+        },
+      },{
+        id: 'social-email',
+        title: 'email',
+        section: 'Socials',
+        handler: () => {
+          window.open("mailto:%79%6F%75@%65%78%61%6D%70%6C%65.%63%6F%6D", "_blank");
+        },
+      },{
+        id: 'social-inspire',
+        title: 'Inspire HEP',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://inspirehep.net/authors/1010907", "_blank");
+        },
+      },{
+        id: 'social-rss',
+        title: 'RSS Feed',
+        section: 'Socials',
+        handler: () => {
+          window.open("/2027/feed.xml", "_blank");
+        },
+      },{
+        id: 'social-scholar',
+        title: 'Google Scholar',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://scholar.google.com/citations?user=qc6CJjYAAAAJ", "_blank");
+        },
+      },{
+        id: 'social-custom_social',
+        title: 'Custom_social',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://www.alberteinstein.com/", "_blank");
+        },
+      },{
+      id: 'light-theme',
+      title: 'Change theme to light',
+      description: 'Change the theme of the site to Light',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("light");
+      },
+    },
+    {
+      id: 'dark-theme',
+      title: 'Change theme to dark',
+      description: 'Change the theme of the site to Dark',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("dark");
+      },
+    },
+    {
+      id: 'system-theme',
+      title: 'Use system default theme',
+      description: 'Change the theme of the site to System Default',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("system");
+      },
+    },];
+
+</script> <script src="/2027/assets/al_search/js/shortcut-key.js"></script> </body> </html>
