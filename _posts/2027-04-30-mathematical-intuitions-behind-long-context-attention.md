@@ -43,7 +43,7 @@ $$z_i=q^\top k_i/\sqrt d,\quad a_i=e^{z_i},\quad Z=\sum_i a_i,\quad p_i=a_i/Z,\q
 - With a KV cache we do not recompute earlier projections. We still score $n$ keys and aggregate $n$ values $\to O(nd+nd_v)$ per query head.
 - Prefill has a different cost: full causal attention across $n$ input tokens cost quadratic pairwise interactions.
 - FlashAttention <d-cite key="source01"></d-cite> changes IO (IO Locality) + intermediate storage, *not* the mathematical attention result or the number of dense interactions. In decoding, repeated cache reads can be bandwidth-bound, depending on hardware and batching.
-    - For $L$ layers, $H_{KV}$ key/value heads, $key\_dim=val\_dim=d$, $b$ bytes per element, raw cache storage $= 2LnH_{KV}db$.
+    - For $L$ layers, $H_{KV}$ key/value heads, key_dim=val_dim=$d$, $b$ bytes per element, raw cache storage $= 2LnH_{KV}db$.
     - @ 32 layers, 8 KV heads, 128-d BF16, it's $\approx 131k$ bytes per token.
     - At 128k tokens, that is 15.6GiB per sequence, *plus* allocator overhead, weights...
 - GQA reduces the number of stored KV heads, not necessarily the number of query heads.
@@ -255,7 +255,7 @@ From $q^\top k_i=\sum_jq_jk_{ij}$, if a few coordinates of the query have large 
 
 SparQ estimates attention scores using a subset of dimensions, before retrieving the complete keys and values of selected tokens.
 
----
+
 
 From our statistical perspective, these retrieval techniques do not change how we approximate the expectation. They only provide computationally efficient ways of identifying the subset.
 
