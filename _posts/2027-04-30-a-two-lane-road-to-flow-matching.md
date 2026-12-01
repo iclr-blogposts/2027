@@ -328,9 +328,11 @@ Every loss below is an expectation, and every one of them is used through sample
 
 ### Why a mixture of Gaussians is not the end of the story
 
-A mixture of Gaussians does not scale to images.
-A Gaussian in $$d$$ dimensions needs at least $$d$$ numbers, for its mean alone, and a vector representing, e.g., a photograph has thousands or even millions of dimensions.
-The parameter budget of 7 billion parameters buys only a couple of thousand such Gaussians, for a training set of a billion images:
+A mixture of Gaussians does not scale well to high dimensions.
+A Gaussian in $$d$$ dimensions needs $$d$$ numbers for its mean alone.
+In many applications, $$d$$ is large.
+For example, if you stack the pixels of an image into a vector, it can have thousands or even millions of entries.
+For a $$1024 \times 1024$$ RGB image, a budget of 7 billion parameters buys only about 2,200 Gaussians (and that's assuming we specify only their means).
 
 <div class="l-page fm-fig">
   <iframe src="{{ 'assets/html/2027-04-30-a-two-lane-road-to-flow-matching/paramcost.html' | relative_url }}" title="How many Gaussians does a parameter budget buy" loading="lazy" frameborder="0" scrolling="no" style="aspect-ratio: 751 / 202; max-width: 751px"></iframe>
