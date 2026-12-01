@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zero Estimator and Held-Out Seed Explorer</title>
+<style>
+
+:root {
+  --bg: #ffffff;
+  --surface: #f7f8fa;
+  --ink: #1a202c;
+  --muted: #5a6577;
+  --line: #dde2ea;
+  --grid: #edf0f5;
+  --accent: #0f6cbd;
+  --c1: #0d7a84;
+  --c2: #c85a17;
+  --c3: #6b4cc2;
+  --c4: #2b7a3d;
+  --c5: #b82e2e;
+  --neutral: #6e7785;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+html.dark {
+  --bg: #1c1c1d;
+  --surface: #252629;
+  --ink: #e8eaed;
+  --muted: #9aa3b2;
+  --line: #3a3c42;
+  --grid: #2c2e33;
+  --accent: #58a6ff;
+  --c1: #3ec2cf;
+  --c2: #f08c4b;
+  --c3: #a88ef0;
+  --c4: #5ec276;
+  --c5: #f07171;
+  --neutral: #8e98a8;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: var(--surface);
+  padding: 3px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.tabs button, .pill {
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  padding: 5px 9px;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.tabs button[aria-selected="true"], .pill[aria-pressed="true"] {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+  font-weight: 600;
+}
+html.dark .tabs button[aria-selected="true"], html.dark .pill[aria-pressed="true"] {
+  background: #34363c;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.stat {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.stat .k {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stat .v {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+.chart-wrap {
+  position: relative;
+  width: 100%;
+}
+svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--muted);
+  align-items: center;
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.swatch {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.swatch.dash {
+  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px);
+  height: 2px;
+}
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.slider-row label {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.slider-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--c2);
+  cursor: pointer;
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="topbar">
+    <div class="tabs" role="tablist" aria-label="Diagnostic view">
+      <button type="button" role="tab" data-panel="mse" aria-selected="true">1. Shrinkage &amp; Zero Control</button>
+      <button type="button" role="tab" data-panel="seeds02" aria-selected="false">2. Sweep Seeds (0–2)</button>
+      <button type="button" role="tab" data-panel="seeds39" aria-selected="false">3. Held-Out Seeds (3–9)</button>
+      <button type="button" role="tab" data-panel="seeds09" aria-selected="false">4. All 10 Seeds</button>
+    </div>
+  </div>
+
+  <div class="slider-row" id="slider-box">
+    <label for="scale">Rescale backprop gradient: c = <span id="c-readout" style="font-family:var(--mono)">1.00</span></label>
+    <input type="range" id="scale" min="0" max="100" value="100" step="1">
+    <span style="font-size:11px;color:var(--muted)">Try dragging c → 0.15 or 0.00</span>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="chart-wrap">
+    <svg id="svg" viewBox="0 0 740 262" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Synthetic gradient MSE shrinkage and held-out seed evaluation reward"></svg>
+  </div>
+
+  <div class="legend" id="legend"></div>
+</div>
+<script>
+let panel = "mse";
+let cScale = 1.0;
+
+// Exact statistics from authors' code (github.com/jackyzyb/sgprop @ fb5c6e6), steps 200-1000
+const BP_MSE1 = 296.115;
+const TARGET_SQ = 0.617;
+const BP_COS = 0.0183;
+const INNER = BP_COS * Math.sqrt(BP_MSE1 * TARGET_SQ); // 0.2474
+const G_SQ = BP_MSE1 + 2 * INNER - TARGET_SQ;          // 295.993
+const SG_MSE = 6.845;
+const SG_ZERO = 0.359; // ||target||^2 on sgprop@1e-5 trajectory
+
+const REWARD = {
+  steps: [200, 400, 600, 800, 1000],
+  seeds02: {
+    bp:   { m: [0.158, 0.299, 0.426, 0.478, 0.550], s: [0.002, 0.009, 0.017, 0.006, 0.020] },
+    sg15: { m: [0.214, 0.320, 0.437, 0.472, 0.571], s: [0.015, 0.061, 0.017, 0.028, 0.031] },
+    sg35: { m: [0.213, 0.368, 0.427, 0.516, 0.548], s: [0.030, 0.013, 0.012, 0.018, 0.026] },
+    sg14: { m: [0.141, 0.276, 0.361, 0.434, 0.511], s: [0.008, 0.009, 0.008, 0.007, 0.017] },
+    sg34: { m: [0.109, 0.132, 0.173, 0.226, 0.291], s: [0.001, 0.006, 0.010, 0.018, 0.018] }
+  },
+  seeds39: {
+    bp:   { m: [0.194, 0.309, 0.408, 0.490, 0.547], s: [0.010, 0.018, 0.019, 0.014, 0.029] },
+    sg15: { m: [0.209, 0.316, 0.330, 0.400, 0.459], s: [0.019, 0.029, 0.031, 0.029, 0.053] },
+    sg35: { m: [0.209, 0.327, 0.394, 0.466, 0.517], s: [0.010, 0.012, 0.024, 0.032, 0.044] }
+  },
+  seeds09: {
+    bp:   { m: [0.183, 0.306, 0.413, 0.486, 0.548], s: [0.009, 0.013, 0.014, 0.010, 0.020] },
+    sg15: { m: [0.210, 0.317, 0.362, 0.422, 0.492], s: [0.014, 0.025, 0.027, 0.024, 0.041] },
+    sg35: { m: [0.210, 0.339, 0.404, 0.481, 0.527], s: [0.010, 0.011, 0.017, 0.024, 0.031] }
+  }
+};
+
+function mseAt(c) {
+  return c * c * G_SQ - 2 * c * INNER + TARGET_SQ;
+}
+
+function render() {
+  document.querySelectorAll('[role="tab"]').forEach(b => b.setAttribute("aria-selected", b.dataset.panel === panel));
+  const sliderBox = document.getElementById("slider-box");
+  sliderBox.style.display = panel === "mse" ? "flex" : "none";
+
+  const W = 740, H = 262;
+  const pad = { l: 58, r: 26, t: 14, b: 44 };
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  let out = "";
+
+  if (panel === "mse") {
+    document.getElementById("c-readout").textContent = cScale.toFixed(2);
+    const curMse = mseAt(cScale);
+    const curCos = cScale > 0 ? BP_COS.toFixed(3) : "undefined (0 vec)";
+    const ratioVsSg = curMse < SG_MSE ? (SG_MSE / curMse).toFixed(1) + "× below sgprop" : (curMse / SG_MSE).toFixed(1) + "× above sgprop";
+
+    document.getElementById("stats").innerHTML = `
+      <div class="stat"><div class="k">Rescaled BP MSE (×10⁻³)</div><div class="v" style="color:var(--c2)">${curMse.toFixed(2)}</div></div>
+      <div class="stat"><div class="k">Cosine to Clean ∇</div><div class="v">${curCos}</div></div>
+      <div class="stat"><div class="k">sgprop / Zero-Vec MSE</div><div class="v" style="color:var(--c1)">6.85 / 0.36</div></div>
+      <div class="stat"><div class="k">vs sgprop (1e-5)</div><div class="v">${ratioVsSg}</div></div>
+    `;
+
+    const logMin = Math.log10(0.25), logMax = Math.log10(400);
+    const x = c => pad.l + c * pw;
+    const y = v => pad.t + ph - ((Math.log10(v) - logMin) / (logMax - logMin)) * ph;
+
+    [0.5, 1, 5, 10, 50, 100, 300].forEach(tv => {
+      const yy = y(tv);
+      out += `<line x1="${pad.l}" y1="${yy}" x2="${W - pad.r}" y2="${yy}" stroke="var(--grid)"/>`;
+      out += `<text x="${pad.l - 8}" y="${yy + 4}" text-anchor="end" fill="var(--muted)" font-family="var(--mono)" font-size="11">${tv}</text>`;
+    });
+    [0, 0.2, 0.4, 0.6, 0.8, 1.0].forEach(cv => {
+      const xx = x(cv);
+      out += `<line x1="${xx}" y1="${pad.t + ph}" x2="${xx}" y2="${pad.t + ph + 4}" stroke="var(--line)"/>`;
+      out += `<text x="${xx}" y="${pad.t + ph + 16}" text-anchor="middle" fill="var(--muted)" font-family="var(--mono)" font-size="11">${cv.toFixed(1)}</text>`;
+    });
+    out += `<text x="${pad.l + pw / 2}" y="${H - 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5">Scalar multiplier c applied to backprop single-sample gradient</text>`;
+    out += `<text x="14" y="${pad.t + ph / 2}" text-anchor="middle" fill="var(--muted)" font-size="11" transform="rotate(-90 14 ${pad.t + ph / 2})">MSE ×10⁻³ (log scale)</text>`;
+
+    // Reference lines: sgprop (6.85) and Zero estimator on sgprop/bp (0.617 & 0.359)
+    const ySg = y(SG_MSE), yZ = y(TARGET_SQ), yZsg = y(SG_ZERO);
+    out += `<line x1="${pad.l}" y1="${ySg}" x2="${W - pad.r}" y2="${ySg}" stroke="var(--c1)" stroke-width="1.8" stroke-dasharray="6,4"/>`;
+    out += `<text x="${W - pad.r - 4}" y="${ySg - 5}" text-anchor="end" fill="var(--c1)" font-size="11" font-weight="600">sgprop @ 1e-5 (MSE = 6.85)</text>`;
+
+    out += `<line x1="${pad.l}" y1="${yZ}" x2="${W - pad.r}" y2="${yZ}" stroke="var(--c3)" stroke-width="1.8" stroke-dasharray="3,3"/>`;
+    out += `<text x="${W - pad.r - 4}" y="${yZ - 5}" text-anchor="end" fill="var(--c3)" font-size="11" font-weight="600">Zero vector 0 on backprop trajectory (MSE = 0.62)</text>`;
+
+    out += `<line x1="${pad.l}" y1="${yZsg}" x2="${W - pad.r}" y2="${yZsg}" stroke="var(--c3)" stroke-width="1.2" opacity="0.7"/>`;
+    out += `<text x="${W - pad.r - 4}" y="${yZsg + 12}" text-anchor="end" fill="var(--c3)" font-size="10.5">Zero vector 0 on sgprop trajectory (MSE = 0.36, 19× below sgprop)</text>`;
+
+    // Curve of MSE(c)
+    const pts = [];
+    for (let i = 0; i <= 200; i++) {
+      const cc = i / 200;
+      pts.push(`${x(cc).toFixed(1)},${y(mseAt(cc)).toFixed(1)}`);
+    }
+    out += `<polyline points="${pts.join(" ")}" fill="none" stroke="var(--c2)" stroke-width="2.5"/>`;
+
+    const cx = x(cScale), cy = y(curMse);
+    out += `<line x1="${cx}" y1="${pad.t}" x2="${cx}" y2="${pad.t + ph}" stroke="var(--line)" stroke-dasharray="3,3"/>`;
+    out += `<circle cx="${cx}" cy="${cy}" r="5.5" fill="var(--c2)" stroke="var(--bg)" stroke-width="2"/>`;
+
+    document.getElementById("legend").innerHTML = `
+      <span><i class="swatch" style="background:var(--c2)"></i>Rescaled backprop c·g_BP (exact direction, smaller norm)</span>
+      <span style="color:var(--c1)"><i class="swatch dash"></i>sgprop (λ=0.5, sg_lr=1e-5)</span>
+      <span style="color:var(--c3)"><i class="swatch dash"></i>Constant zero estimator g = 0</span>
+    `;
+  } else {
+    const split = REWARD[panel];
+    const bp1000 = split.bp.m[4], sg1000 = split.sg15.m[4];
+    const diff = sg1000 - bp1000;
+    const semComb = Math.hypot(split.bp.s[4], split.sg15.s[4]);
+    const labelMap = {
+      seeds02: "Seeds 0–2 (used to pick sg_lr=1e-5)",
+      seeds39: "Fresh Held-Out Seeds 3–9",
+      seeds09: "All 10 Paired Seeds (0–9)"
+    };
+    document.getElementById("stats").innerHTML = `
+      <div class="stat"><div class="k">Split</div><div class="v" style="font-family:var(--font);font-size:12px">${labelMap[panel]}</div></div>
+      <div class="stat"><div class="k">Backprop Step 1000</div><div class="v" style="color:var(--c2)">${bp1000.toFixed(3)} ± ${split.bp.s[4].toFixed(3)}</div></div>
+      <div class="stat"><div class="k">sgprop (1e-5) Step 1000</div><div class="v" style="color:var(--c1)">${sg1000.toFixed(3)} ± ${split.sg15.s[4].toFixed(3)}</div></div>
+      <div class="stat"><div class="k">Gap (sgprop − backprop)</div><div class="v" style="color:${diff >= 0 ? 'var(--c1)' : 'var(--c5)'}">${diff >= 0 ? '+' : ''}${diff.toFixed(3)} (SEM ${semComb.toFixed(3)})</div></div>
+    `;
+
+    const steps = REWARD.steps;
+    const x = s => pad.l + ((s - 200) / 800) * pw;
+    const y = v => pad.t + ph - ((v - 0.08) / 0.56) * ph;
+
+    [0.1, 0.2, 0.3, 0.4, 0.5, 0.6].forEach(tv => {
+      const yy = y(tv);
+      out += `<line x1="${pad.l}" y1="${yy}" x2="${W - pad.r}" y2="${yy}" stroke="var(--grid)"/>`;
+      out += `<text x="${pad.l - 8}" y="${yy + 4}" text-anchor="end" fill="var(--muted)" font-family="var(--mono)" font-size="11">${tv.toFixed(1)}</text>`;
+    });
+    steps.forEach(sv => {
+      const xx = x(sv);
+      out += `<line x1="${xx}" y1="${pad.t + ph}" x2="${xx}" y2="${pad.t + ph + 4}" stroke="var(--line)"/>`;
+      out += `<text x="${xx}" y="${pad.t + ph + 16}" text-anchor="middle" fill="var(--muted)" font-family="var(--mono)" font-size="11">${sv}</text>`;
+    });
+    out += `<text x="${pad.l + pw / 2}" y="${H - 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5">Training step</text>`;
+    out += `<text x="14" y="${pad.t + ph / 2}" text-anchor="middle" fill="var(--muted)" font-size="11" transform="rotate(-90 14 ${pad.t + ph / 2})">Clean eval reward</text>`;
+
+    function plotSeries(ser, color, dashed) {
+      let up = [], dn = [], pts = [];
+      for (let i = 0; i < steps.length; i++) {
+        const xx = x(steps[i]);
+        pts.push(`${xx.toFixed(1)},${y(ser.m[i]).toFixed(1)}`);
+        up.push(`${xx.toFixed(1)},${y(ser.m[i] + ser.s[i]).toFixed(1)}`);
+        dn.unshift(`${xx.toFixed(1)},${y(ser.m[i] - ser.s[i]).toFixed(1)}`);
+      }
+      if (!dashed) out += `<polygon points="${up.concat(dn).join(" ")}" fill="${color}" opacity="0.14"/>`;
+      out += `<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="${dashed ? 1.7 : 2.5}" ${dashed ? 'stroke-dasharray="5,4"' : ''}/>`;
+      for (let i = 0; i < steps.length; i++) {
+        out += `<circle cx="${x(steps[i]).toFixed(1)}" cy="${y(ser.m[i]).toFixed(1)}" r="3.5" fill="${color}"/>`;
+      }
+    }
+
+    if (panel === "seeds02") {
+      plotSeries(split.sg34, "var(--neutral)", true);
+      plotSeries(split.sg14, "var(--c3)", true);
+    }
+    plotSeries(split.sg35, "var(--c4)", true);
+    plotSeries(split.bp, "var(--c2)", false);
+    plotSeries(split.sg15, "var(--c1)", false);
+
+    let leg = `
+      <span><i class="swatch" style="background:var(--c1)"></i>sgprop @ sg_lr=1e-5 (sweep winner)</span>
+      <span><i class="swatch" style="background:var(--c2)"></i>Backprop (no sweep)</span>
+      <span style="color:var(--c4)"><i class="swatch dash"></i>sgprop @ 3e-5</span>
+    `;
+    if (panel === "seeds02") {
+      leg += `<span style="color:var(--c3)"><i class="swatch dash"></i>sgprop @ 1e-4</span><span style="color:var(--neutral)"><i class="swatch dash"></i>sgprop @ 3e-4 (1e-3 stays at 0.14)</span>`;
+    } else {
+      leg += `<span>Shaded bands: ±1 SEM across seeds</span>`;
+    }
+    document.getElementById("legend").innerHTML = leg;
+  }
+
+  document.getElementById("svg").innerHTML = out;
+}
+
+document.querySelectorAll('[role="tab"]').forEach(btn => {
+  btn.addEventListener("click", () => { panel = btn.dataset.panel; render(); });
+});
+document.getElementById("scale").addEventListener("input", e => {
+  cScale = Number(e.target.value) / 100;
+  render();
+});
+
+
+function syncTheme() {
+  let dark = false;
+  try {
+    const p = window.parent && window.parent.document && window.parent.document.documentElement;
+    if (p && p.dataset && p.dataset.theme) {
+      dark = p.dataset.theme === "dark";
+    } else {
+      dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    }
+  } catch (e) {
+    dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  document.documentElement.classList.toggle("dark", dark);
+}
+syncTheme();
+try {
+  const p = window.parent && window.parent.document && window.parent.document.documentElement;
+  if (p) {
+    new MutationObserver(() => { syncTheme(); render(); }).observe(p, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+} catch (e) {}
+if (window.matchMedia) {
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { syncTheme(); render(); });
+}
+
+render();
+</script>
+</body>
+</html>
