@@ -126,7 +126,7 @@ We can more easily appreciate this phenomenon by directly quantifying the degrad
 
 <!-- Figure 3 -->
 <div class="l-body" id="fig-post-training-pairs">
-  <iframe src="{{ 'assets/html/2027-04-30-dark-scaling/post-training-pairs.html' | relative_url }}" title="Each post-trained model against its pre-trained counterpart: ratio of Chinchilla multiples and likelihood ratio" frameborder="0" scrolling="no" height="694px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-dark-scaling/post-training-pairs.html' | relative_url }}" title="Each post-trained model against its pre-trained counterpart: ratio of Chinchilla multiples and likelihood ratio" frameborder="0" scrolling="no" height="554px" width="100%"></iframe>
 </div>
 <div class="caption">
   Figure 3.  Direct comparison of post-trained vs. pre-trained LLM quality (likelihood ratio, vertical axis) and Chinchilla optimality (data scaling multiple ratio, horizontal axis).  

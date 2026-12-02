@@ -130,6 +130,10 @@ svg text.count { font-size: 10px; fill: var(--ink-2); font-variant-numeric: tabu
 .rise.grey { stroke: var(--muted); opacity: 0.6; }
 .hl { fill: none; stroke: var(--ink); stroke-width: 1.75; pointer-events: none; }
 .path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+/* the hover of a plot: dotted lines through the hovered marker, and its values as tags on the axes */
+.cross { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 0.1 3.9; stroke-linecap: round; pointer-events: none; }
+.axtagbox { fill: var(--ink); pointer-events: none; }
+svg text.axtag { fill: var(--surface); font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .tip {
   position: absolute; z-index: 5; max-width: min(300px, 86%); pointer-events: none;
   background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px;
@@ -420,6 +424,37 @@ svg text.count { font-size: 10px; fill: var(--ink-2); font-variant-numeric: tabu
     return s('rect', { x: l + 0.5, y: t + 0.5, width: Math.round(x1) - l - 1, height: Math.round(y0) - t, 'class': 'frame' }, parent);
   }
 
+  /* The hover of a plot with two axes (the author, Dec 2: "dotted lines ... going through the point horizontally and
+     vertically, and at the intercept of X/Y axes, show a tag with the value").
+     crossLines: two dotted lines through the hovered marker q = {x, y, r}, one across and one up and down, from edge to
+     edge of the plot area f = {x0, x1, y0 (bottom), y1 (top)}; they stop short of the ring around the marker.
+     axisTag: a small filled tag with a value on an axis. axis 'y': left of the plot, its right edge on the axis at x,
+     at the height y; axis 'x': under the plot, centred on x, its top edge just under y. A tag stays inside the drawing
+     (width). crossTags: the two tags of a marker in a plot whose two axes are labeled (null: no tag on that axis).
+     panel is written on every part as data-panel, where a figure has several plots. */
+  function one(v) { return (Math.round(v * 10) / 10).toString(); }
+  function crossLines(layer, f, q, panel) {
+    var gap = q.r + 6;
+    [[f.x0, q.x - gap], [q.x + gap, f.x1]].forEach(function (e) {
+      if (e[1] - e[0] > 1) s('line', { x1: one(e[0]), x2: one(e[1]), y1: one(q.y), y2: one(q.y), 'class': 'cross', 'data-dir': 'h', 'data-panel': panel }, layer);
+    });
+    [[f.y1, q.y - gap], [q.y + gap, f.y0]].forEach(function (e) {
+      if (e[1] - e[0] > 1) s('line', { x1: one(q.x), x2: one(q.x), y1: one(e[0]), y2: one(e[1]), 'class': 'cross', 'data-dir': 'v', 'data-panel': panel }, layer);
+    });
+  }
+  function axisTag(layer, text, x, y, axis, width, panel) {
+    var t = s('text', { 'class': 'axtag', 'data-axis': axis, 'data-panel': panel, 'text-anchor': 'middle', text: text }, layer);
+    var wd = Math.ceil(t.getComputedTextLength()) + 8, hgt = 16;
+    var left = axis === 'y' ? x - 1 - wd : x - wd / 2, top = axis === 'y' ? y - hgt / 2 : y + 2;
+    left = Math.max(1, Math.min(width - 1 - wd, left));
+    layer.insertBefore(s('rect', { x: one(left), y: one(top), width: wd, height: hgt, rx: 3, 'class': 'axtagbox', 'data-axis': axis, 'data-panel': panel }), t);
+    t.setAttribute('x', one(left + wd / 2)); t.setAttribute('y', one(top + 12));
+  }
+  function crossTags(layer, f, q, yText, xText, width, panel) {
+    if (yText !== null) axisTag(layer, yText, f.x0, Math.max(f.y1 + 6, Math.min(f.y0 - 6, q.y)), 'y', width, panel);
+    if (xText !== null) axisTag(layer, xText, q.x, f.y0, 'x', width, panel);
+  }
+
   /* redraw when the size of the plot changes */
   function onResize(node, fn) {
     var raf = 0, run = function () { raf = 0; fn(); };
@@ -430,7 +465,8 @@ svg text.count { font-size: 10px; fill: var(--ink-2); font-variant-numeric: tabu
   w.FigCore = {
     h: h, s: s, clear: clear, data: data, fill: fill, linear: linear, log: log, linearTicks: linearTicks, logTicks: logTicks, trim: trim,
     fx: fx, fmtParams: fmtParams, fmtPct: fmtPct, fmtTokens: fmtTokens, select: select, segmented: segmented, toggle: toggle, key: key,
-    tooltip: tooltip, table: table, placeLabels: placeLabels, onResize: onResize, fitFrame: fitFrame, plotHeight: plotHeight, frame: plotFrame
+    tooltip: tooltip, table: table, placeLabels: placeLabels, onResize: onResize, fitFrame: fitFrame, plotHeight: plotHeight, frame: plotFrame,
+    crossLines: crossLines, axisTag: axisTag, crossTags: crossTags
   };
 })(window);
 </script>
@@ -472,6 +508,7 @@ svg text.count { font-size: 10px; fill: var(--ink-2); font-variant-numeric: tabu
   var svg = s('svg', { 'aria-hidden': 'true' }, plot);
   var tip = F.tooltip(root);
   var gHover = null;
+  var frames = [], drawW = 0;      /* the plot area of every panel and the width of the drawing, for the hover (set by draw) */
 
   /* the look of the two fits: the same ink, dashed for the first (pre-trained models only), solid for the second */
   function fitStyle(j) { return 'stroke-width:1.75px;' + (j === 0 ? '' : 'stroke-dasharray:none'); }
@@ -482,6 +519,7 @@ svg text.count { font-size: 10px; fill: var(--ink-2); font-variant-numeric: tabu
     var narrow = W < 520, cols = narrow ? 1 : D.columns, ph = D.panelHeight[cols] || D.panelHeight[1], top = 4, right = 8, cgap = 6;
     F.clear(svg);
     pts = [];
+    frames = []; drawW = W;
     var gMeasure = s('g', null, svg);
     function measure(cls, text, style) { var t = s('text', { 'class': cls, style: style || null, text: text }, gMeasure), wd = t.getComputedTextLength(); gMeasure.removeChild(t); return wd; }
     function wrap(text, limit) {
@@ -510,6 +548,7 @@ svg text.count { font-size: 10px; fill: var(--ink-2); font-variant-numeric: tabu
     T.forEach(function (t, k) {
       var col = k % cols, row = Math.floor(k / cols), left = col * (lr + pw + cgap);
       var x0 = left + lr, x1 = x0 + pw, y1 = top + row * rowH, y0 = y1 + ph;
+      frames[k] = { x0: x0, x1: x1, y0: y0, y1: y1 };
       var g = s('g', { 'data-panel': t.id }, svg), X = F.log(D.xDomain[0], D.xDomain[1], x0, x1), Y = F.linear(0, 1, y0, y1);
       D.yTicks.forEach(function (v) {
         var y = Math.round(Y(v)) + 0.5;
@@ -558,7 +597,7 @@ svg text.count { font-size: 10px; fill: var(--ink-2); font-variant-numeric: tabu
       var gEv = s('g', { 'class': 'ev' }, g), xr = x1 - 7, tx1 = xr - numW - 5, tx0 = tx1 - tw, yy = y1 + 13;
       var beside = tx0 - 6 - evW >= x0 + 30;
       s('rect', { x: tx0, y: yy - 3.5, width: tw, height: 7, fill: 'var(--wash)', 'class': 'evtrack', 'data-fit': D.evFit }, gEv);
-      s('rect', { x: tx0, y: yy - 3.5, width: n1(tw * Math.max(0, Math.min(1, t.ev))), height: 7, fill: 'var(--ink-2)', 'class': 'evbar', 'data-fit': D.evFit }, gEv);   /* the neutral grey of the loss's part in the figure with the model size (the author, Dec 1 2026, 13:40 UTC; blue like the markers for 40 minutes before) */
+      s('rect', { x: tx0, y: yy - 3.5, width: n1(tw * Math.max(0, Math.min(1, t.ev))), height: 7, fill: 'var(--ink-2)', 'class': 'evbar', 'data-fit': D.evFit }, gEv);   /* the neutral grey of the loss's part in the figure with the model size (the author, Dec 1 2026, about 13:35 UTC; blue like the markers for 40 minutes before) */
       s('text', { x: xr, y: yy + 4, 'text-anchor': 'end', 'class': 'value evnum', style: NUM, 'data-fit': D.evFit, text: pct(t.ev) }, gEv);
       s('text', { x: beside ? tx0 - 6 : xr, y: beside ? yy + 4 : yy + 18, 'text-anchor': 'end', 'class': 'cnote evtitle', text: L.ev }, gEv);
 
@@ -589,8 +628,12 @@ svg text.count { font-size: 10px; fill: var(--ink-2); font-variant-numeric: tabu
     F.clear(gHover);
     var mine = pts.filter(function (q) { return q.i === state.hover; });
     if (!mine.length) { tip.hide(); return; }
+    var m = M[state.hover];
+    /* in every panel: dotted lines through the model, from edge to edge of the plot, and its value and its loss as tags on the axes */
+    mine.forEach(function (q) { F.crossLines(gHover, frames[q.panel], q, T[q.panel].id); });
     mine.forEach(function (q) { s('circle', { cx: n1(q.x), cy: n1(q.y), r: q.r + 3.5, 'class': 'hl', 'data-panel': T[q.panel].id }, gHover); });
-    var at = mine.filter(function (q) { return q.panel === state.anchor; })[0] || mine[0], m = M[state.hover];
+    mine.forEach(function (q) { F.crossTags(gHover, frames[q.panel], q, F.fx(m.y[q.panel], 3), F.fx(m.x, 3), drawW, T[q.panel].id); });
+    var at = mine.filter(function (q) { return q.panel === state.anchor; })[0] || mine[0];
     tip.show(m.id, [
       { k: L.familyRow, v: D.families[m.f] },
       { k: L.kindRow, v: L.kinds[m.g] },
