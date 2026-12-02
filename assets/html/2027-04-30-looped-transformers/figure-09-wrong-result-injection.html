@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Do extra loops repair an injected error?</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        font:
+          13px/1.4 system-ui,
+          -apple-system,
+          sans-serif;
+        color: #172b3e;
+        background: #fff;
+      }
+      body {
+        margin: 0;
+        padding: 12px 16px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 9px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 17px;
+      }
+      .tabs {
+        display: flex;
+        gap: 4px;
+        padding: 3px;
+        border-radius: 8px;
+        background: #eef3f8;
+      }
+      .tabs button {
+        border: 0;
+        border-radius: 6px;
+        padding: 5px 12px;
+        color: #33475b;
+        background: transparent;
+        cursor: pointer;
+        font:
+          600 12px system-ui,
+          sans-serif;
+      }
+      .tabs button[aria-selected="true"] {
+        color: #fff;
+        background: #2662aa;
+      }
+      .panels {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .panels.single {
+        grid-template-columns: 1fr;
+      }
+      .panel {
+        position: relative;
+        min-width: 0;
+        border: 1px solid #d8e2eb;
+        border-radius: 8px;
+        padding: 9px 6px 6px;
+      }
+      .panel h2 {
+        margin: 0 0 3px 6px;
+        font-size: 13px;
+      }
+      svg {
+        width: 100%;
+        height: 255px;
+        display: block;
+        cursor: crosshair;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin: 9px 0 6px;
+        color: #475b6e;
+        font-size: 12px;
+      }
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .key {
+        width: 15px;
+        height: 3px;
+        border-radius: 3px;
+      }
+      .note {
+        color: #586a7a;
+        font-size: 11px;
+      }
+      .tooltip {
+        position: absolute;
+        z-index: 3;
+        width: 174px;
+        padding: 7px 9px;
+        border: 1px solid #bacbd9;
+        border-radius: 6px;
+        background: #fff;
+        box-shadow: 0 3px 12px #172b3e24;
+        font-size: 11px;
+        line-height: 1.5;
+        pointer-events: none;
+        white-space: pre-line;
+      }
+      @media (max-width: 460px) {
+        body {
+          padding: 10px 8px;
+        }
+        h1 {
+          font-size: 15px;
+        }
+        .panels {
+          grid-template-columns: 1fr;
+          gap: 9px;
+        }
+        svg {
+          height: 240px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Do extra loops repair an injected error?</h1>
+      <div id="tabs" class="tabs" role="tablist" aria-label="Select model" hidden></div>
+    </header>
+    <div id="panels" class="panels"></div>
+    <div id="legend" class="legend"></div>
+    <script>
+      const config = {
+        title: "Do extra loops repair an injected error?",
+        models: {
+          Dory: [
+            {
+              title: "12 operations · depth 6",
+              x: ["1", "2", "4"],
+              series: { "Control: gold answer": [50, 98.6, 99.6], "Injected: recovered": [0, 0, 0], "Injected: followed error": [49.6, 97.2, 99.3] },
+            },
+            {
+              title: "24 operations · depth 6",
+              x: ["1", "2", "4"],
+              series: {
+                "Control: gold answer": [3.9, 75.3, 97.4],
+                "Injected: recovered": [0, 0.4, 0],
+                "Injected: followed error": [3.9, 75.3, 93.5],
+              },
+            },
+          ],
+          Ouro: [
+            {
+              title: "12 operations · depth 6",
+              x: ["1", "2", "4"],
+              series: { "Control: gold answer": [0, 40.9, 98.6], "Injected: recovered": [0, 0.7, 0], "Injected: followed error": [0, 37.7, 97.5] },
+            },
+            {
+              title: "24 operations · depth 6",
+              x: ["1", "2", "4"],
+              series: { "Control: gold answer": [0, 1.1, 88.2], "Injected: recovered": [0, 0.5, 0], "Injected: followed error": [0, 0.5, 87.1] },
+            },
+          ],
+        },
+      };
+      const colors = ["#2662aa", "#c56b25", "#288874"];
+      const NS = "http://www.w3.org/2000/svg";
+      let model = config.models ? Object.keys(config.models)[0] : null;
+      function add(parent, tag, attrs = {}) {
+        const e = document.createElementNS(NS, tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+        parent.append(e);
+        return e;
+      }
+      function draw() {
+        const tabs = document.querySelector("#tabs");
+        tabs.replaceChildren();
+        tabs.hidden = !config.models;
+        if (config.models)
+          for (const name of Object.keys(config.models)) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.role = "tab";
+            b.textContent = name;
+            b.setAttribute("aria-selected", String(name === model));
+            b.onclick = () => {
+              model = name;
+              draw();
+            };
+            tabs.append(b);
+          }
+        const panels = config.models ? config.models[model] : config.panels;
+        const wrap = document.querySelector("#panels");
+        wrap.replaceChildren();
+        wrap.classList.toggle("single", panels.length === 1);
+        const names = Object.keys(panels[0].series);
+        document.querySelector("#legend").innerHTML = names
+          .map((name, i) => `<span><i class="key" style="background:${colors[i]}"></i>${name}</span>`)
+          .join("");
+        panels.forEach((panel) => {
+          const section = document.createElement("section");
+          section.className = "panel";
+          section.innerHTML = `<h2>${panel.title}</h2><svg role="img" aria-label="Percentage of continuations by loop count and outcome"></svg><div class="tooltip" hidden></div>`;
+          wrap.append(section);
+          const svg = section.querySelector("svg"),
+            tip = section.querySelector(".tooltip");
+          const w = panels.length === 1 ? 640 : 320,
+            h = 255,
+            left = 55,
+            right = w - 15,
+            top = 14,
+            bottom = 214;
+          svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+          const X = (i) => left + 12 + (i * (right - left - 24)) / (panel.x.length - 1),
+            Y = (v) => bottom - (v * (bottom - top)) / 100;
+          for (let v = 0; v <= 100; v += 25) {
+            add(svg, "line", { x1: left, y1: Y(v), x2: right, y2: Y(v), stroke: "#e4e9ef" });
+            const t = add(svg, "text", { x: left - 6, y: Y(v) + 3, "text-anchor": "end", fill: "#526273", "font-size": "10" });
+            t.textContent = v;
+          }
+          const yAxis = add(svg, "text", { x: 10, y: (top + bottom) / 2, transform: `rotate(-90 10 ${(top + bottom) / 2})`, "text-anchor": "middle", fill: "#526273", "font-size": "10" });
+          yAxis.textContent = "Continuations (%)";
+          if (panel.baseline != null)
+            add(svg, "line", {
+              x1: left,
+              y1: Y(panel.baseline),
+              x2: right,
+              y2: Y(panel.baseline),
+              stroke: "#7b8996",
+              "stroke-width": 1.5,
+              "stroke-dasharray": "4 4",
+            });
+          panel.x.forEach((label, i) => {
+            const t = add(svg, "text", { x: X(i), y: 234, "text-anchor": "middle", fill: "#526273", "font-size": "11" });
+            t.textContent = label;
+          });
+          const axis = add(svg, "text", { x: w / 2, y: 251, "text-anchor": "middle", fill: "#526273", "font-size": "10" });
+          axis.textContent = config.models ? "Loops" : "State / loop";
+          names.forEach((name, j) => {
+            const values = panel.series[name],
+              end = panel.separateLast ? values.length - 1 : values.length;
+            add(svg, "polyline", {
+              points: values
+                .slice(0, end)
+                .map((v, i) => `${X(i)},${Y(v)}`)
+                .join(" "),
+              fill: "none",
+              stroke: colors[j],
+              "stroke-width": 2.5,
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round",
+            });
+            values.forEach((v, i) => {
+              const dot = add(svg, "circle", {
+                cx: X(i),
+                cy: Y(v),
+                r: 4.5,
+                fill: colors[j],
+                stroke: "#fff",
+                "stroke-width": 1.5,
+                tabindex: "0",
+                role: "img",
+                "aria-label": `${name}, ${panel.x[i]}: ${v}%`,
+              });
+              const title = add(dot, "title");
+              title.textContent = `${name} · ${panel.x[i]}: ${v}%`;
+            });
+          });
+          const show = (i, cx, cy) => {
+            tip.textContent = `${panel.x[i] === "All" ? "All states" : (config.models ? "Loop " : "State / loop ") + panel.x[i]}
+      ${names.map((name) => `${name}: ${panel.series[name][i].toFixed(1)}%`).join("\n")}${
+        panel.baseline == null
+          ? ""
+          : `
+      Majority baseline: ${panel.baseline.toFixed(1)}%`
+      }`;
+            tip.hidden = false;
+            const box = section.getBoundingClientRect();
+            tip.style.left = `${Math.max(4, Math.min(cx - box.left + 12, box.width - 180))}px`;
+            tip.style.top = `${Math.max(4, Math.min(cy - box.top + 12, box.height - 90))}px`;
+          };
+          svg.onpointermove = (e) => {
+            const box = svg.getBoundingClientRect(),
+              pos = ((e.clientX - box.left) * w) / box.width;
+            if (pos < left || pos > right) {
+              tip.hidden = true;
+              return;
+            }
+            const i = panel.x.map((_, k) => k).reduce((a, b) => (Math.abs(X(a) - pos) < Math.abs(X(b) - pos) ? a : b));
+            show(i, e.clientX, e.clientY);
+          };
+          svg.onpointerleave = () => (tip.hidden = true);
+          svg.onfocusin = (e) => {
+            if (e.target.tagName.toLowerCase() !== "circle") return;
+            const pos = Number(e.target.getAttribute("cx")),
+              i = panel.x.map((_, k) => k).reduce((a, b) => (Math.abs(X(a) - pos) < Math.abs(X(b) - pos) ? a : b)),
+              box = svg.getBoundingClientRect();
+            show(i, box.left + (X(i) * box.width) / w, box.top + 70);
+          };
+          svg.onfocusout = () => (tip.hidden = true);
+        });
+      }
+      draw();
+    </script>
+  </body>
+</html>
