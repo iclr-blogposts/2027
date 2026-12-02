@@ -156,7 +156,7 @@ To further appreciate the post-training unwinding of pre-trained language modeli
   All plotted against language modeling loss (byte-wise cross-entropy on C4).  
 </div>
 
-This is a rather remarkable example.  The pre-training process, costing over $5.5$ trillion tokens and $1$ million GPU hours, reached the lowest language modeling loss $0.710$ bit in its entire lifetime, only to see the post-training procedure push it above $0.8$ bit, a level already achieved early in the pre-training phase with more than one order of magnitude less data and less compute!  However, the post-training procedures meaningfully improved downstream task performances, to which we attribute **intelligence**.  
+This is a rather remarkable example.  The pre-training process, costing over $5.5$ trillion tokens and $1$ million GPU hours, reached a language modeling loss $0.710$ bit lowest in its entire lifetime, only to see the post-training procedure push it back above $0.8$ bit, a level already achieved early in the pre-training phase with more than $1$ order of magnitude less data and less compute!  However, the post-training procedures meaningfully improved downstream task performances, to which we attribute **intelligence**.  
 
 
 ### Language modeling fails to explain intelligent behavior
@@ -252,7 +252,7 @@ Since useful LLMs in field action are actually mediocre language models, how sho
 
 Based on the findings we present here, the fork dependency $L \leftarrow N \rightarrow A$ due to the light (pre-training) scaling $N \rightarrow L$ and dark (intelligence) scaling $N \rightarrow A$ is an uncanny analog of the _third-cause fallacy_, in which an erroneous causality $X \rightarrow Y$ is concluded from $X \leftarrow Z \rightarrow Y$.  A popular example is $X = \text{sidewalk is wet}$, $Y = \text{umbrella sales increase}$, and $Z = \text{it rains}$; obviously, it is of utter stupidity of a peddler to try to sell more umbrellas by pouring a bucket of water on the sidewalk.  Likewise, low language modeling loss does not causally lead to intelligence.  
 
-Despite the presence of serious post-training unwinding of pre-training progress, however, practitioners still push for lower and lower perplexities for their next creations<d-cite key="pachocki2026perplexity"></d-cite>, at tremendous computational cost.  Why?  It is possible that pre-trained LLMs with low perplexities are good _initializations_ for post-training optimizations--language modeling is just a _substate_, not the name of the game--post-training is when intelligence is finally breathed into the model.  
+Despite the presence of serious post-training unwinding of pre-training progress, however, practitioners still push for lower and lower perplexities first for their next creations<d-cite key="pachocki2026perplexity"></d-cite>, at tremendous computational cost.  Why?  It is possible that pre-trained LLMs with low perplexities are simply good _initializations_ for post-training optimizations--language modeling is just a _substrate_, not the name of the game--post-training is when intelligence is finally breathed into the model.  Naming them _large language models_ is like calling all adult professionals _old high school graduates_.  
 
 
 ### What this means for future research
