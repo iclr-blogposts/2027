@@ -102,9 +102,7 @@ First, let's try to validate the well-documented pre-training scaling<d-cite key
   The pre-training loss is reported as byte-wise base-2 cross-entropy measured on the entire validation split of C4<d-cite key="raffel2020exploring"></d-cite>, in a tokenizer-independent manner.  
 </div>
 
-An empirical fit of all pre-trained models is at $0.62 \times$ Chinchilla compute-optimal, which is not far from the $1 \times$ optimal curve, indicating a slightly under-trained tendency.  Nevertheless, the scaling trend is obvious: the larger the model, the lower the loss, and the better the language model.  
-
-Everything is as expected so far: larger pre-trained models are better language models.
+An empirical fit of all pre-trained models is at $0.62 \times$ Chinchilla compute-optimal, which is not far from the $1 \times$ optimal curve, indicating a slightly under-trained tendency.  Nevertheless, the scaling trend is obvious: the larger the model, the lower the loss, and the better the language model--everything is as expected so far.
 
 ### Suboptimal scaling of post-trained LLMs
 
@@ -274,9 +272,9 @@ The magic of post-training tricks is truly monstrous: supervised fine-tuning wit
 
 In the days of Alchemy 1.0<d-cite key="hutson2018alchemy"></d-cite>, deep neural nets just became an unreasonably effective solution, when suddenly high-dimensional non-convex optimization by stochastic gradient descent never got stuck in bad local minima, and a grossly over-parameterized model, as long as its architecture bakes in the right inductive bias, never overfits.  People then only lost understanding of the _solution_, not the _problem_, because all objectives and constraints of the optimization were still crystal clear.  
 
-Today is different.  In Alchemy 2.0, we lost touch with the _problem_ as well.  These seemingly, or perhaps genuinely, intelligent artifacts are created from so complex and irreproducible processes that utterly elude rigorous analysis and made _intelligence_ beyond human grasp, let alone that they are soon to self-improve recursively without intervention.  
+Today is different.  In Alchemy 2.0, we lost touch with the _problem_ as well.  These seemingly, or perhaps genuinely, intelligent artifacts are created from so complex and irreproducible processes that utterly elude rigorous analysis and made their _intelligence_ beyond human grasp, let alone that they are soon to self-improve recursively without intervention.  
 
-Nevertheless, ending on a positive note, it is this author's sincere hope that empirical meta-analysis like this one would incrementally allow humans to go closer to a more fundamental understanding of LLM intelligence.  The dark intelligence scaling beyond language modeling we see here might be but an add-on mechanism like the Ptolemaic epicycle in explaining planetary motion in a geocentric model of the universe ([Figure 8](#fig-epicycles)), waiting for a future rejection of a major premise and a revelation of the underlying elegance. 
+Nevertheless, ending on a positive note, it is this author's sincere hope that empirical meta-analysis like this one would incrementally allow us to go closer to a more fundamental understanding of LLM intelligence.  The popular notion of LLMs are merely language models is perhaps like the once-adopted geocentric model of the universe, which explained the motion of the stars but not the planets; the dark intelligence scaling beyond language modeling we see here might be but an add-on mechanism like the Ptolemaic epicycle in attempt of a better explanation of planetary motion ([Figure 8](#fig-epicycles)), waiting for a future revelation of the true underlying elegance. 
 
 </div>
 
