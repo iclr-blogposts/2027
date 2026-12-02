@@ -65,7 +65,7 @@ _styles: >
 
 ## Why we still teach backpropagation the hard way
 
-{% include figure.liquid path="assets/img/2027-04-30-slide-then-match/teaser-figure.png" class="img-fluid" %}
+{% include figure.liquid path="assets/img/2027-04-30-slide-then-match/teaser-figure.png" class="img-fluid" zoomable=true %}
 
 If we ask a room of ML students to derive the backpropagation gradient of a layer they have never seen before, most of them will reach for one of two tools.
 
@@ -217,7 +217,7 @@ Think of the parameters as a wall of dials, one per entry of $$W$$, each marked 
 
 ## Backpropagation: Stacking sensitivities
 
-{% include figure.liquid path="assets/img/2027-04-30-slide-then-match/modules-figure.png" class="img-fluid" %}
+{% include figure.liquid path="assets/img/2027-04-30-slide-then-match/modules-figure.png" class="img-fluid" zoomable=true %}
 
 So far we only have looked at how nudges, drifts and sensitivities work in functions with single outputs. We define such a function as a *component*. To understand how backpropagation happens in complex real-world neural networks, where components build modules and modules build the whole network, we need to understand how they work across components. In this section, we first see how components interact, either in series or in parallel, in the nudge-drift framework. Then, we formalize the backward pass of a module as the calculation of two sensitivities. One to update the module weights, and one to pass on to the previous module.
 
