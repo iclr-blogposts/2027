@@ -5,22 +5,23 @@
 <style>
   html, body { margin: 0; background: transparent;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #666; }
-  #wrap { max-width: 640px; margin: 0 auto; }
+  #wrap { max-width: 928px; margin: 0 auto; }   /* the plot's old 640 px for its 600 units, plus the (s, t) grid on the right */
   svg { width: 100%; height: auto; display: block; }
-  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 20px 0 100px; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 33.2% 0 10.78%; }   /* under the plot (x 0..600 of 870) */
   .ctrl input { flex: 1; }
   .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.5em; }
   .axis { stroke: #999; stroke-width: 1; }
-  .tick { fill: #888; font-size: 11px; }
-  .lab { fill: #777; font-size: 13px; text-anchor: middle; }
+  .tick { fill: #888; font-size: 12px; }
+  .lab { fill: #777; font-size: 15px; text-anchor: middle; }
   .field { stroke: #c4c4c4; stroke-width: 1; }
   .bg { fill: none; stroke: rgba(150, 150, 150, 0.35); stroke-width: 1; }
   .main { fill: none; stroke: rgba(46, 110, 200, 0.55); stroke-width: 1.5; }
   .arc { fill: none; stroke: #2e6ec8; stroke-width: 3; }
   .guide { stroke: #222; stroke-width: 2; stroke-dasharray: 6 4; }   /* vertical marks down to the t axis */
   .dot { fill: #ff7a3d; stroke: #fff; stroke-width: 1.2; }
-  .ann { fill: #444; font-size: 14px; font-style: italic; }
-  .title { text-align: center; color: #555; font-size: 16px; font-weight: 600; margin: 6px 0 2px; padding: 0 3.333% 0 16.667%; }  /* match plot area ML=100, MR=580 of 600 */
+  .ann { fill: #444; font-size: 15px; font-style: italic; }
+  .title { text-align: center; color: #555; font-size: 15px; font-weight: 600; margin: 6px 0 2px; }  /* side padding set at load: centred over the whole drawing */
+  .hint { text-align: center; color: #999; font-size: 12px; margin: 0 0 2px; }   /* side padding set at load, like the title */
   .hover { fill: none; stroke: rgba(46, 110, 200, 0.4); stroke-width: 2.5; pointer-events: none; }
   .hit { fill: transparent; cursor: pointer; }
   /* integration steps: velocity steps from x to F(x, s, t), each one starting on the trajectory */
@@ -31,19 +32,32 @@
   .pad { width: 92px; flex: none; }   /* keeps the s slider as long as the t one (which has the button) */
   #play:hover { background: rgba(46, 110, 200, 0.08); }
   #play.on { background: #2e6ec8; color: #fff; }
-  .st { fill: #ff7a3d; font-size: 13px; font-style: italic; text-anchor: middle; }
+  .st { fill: #ff7a3d; font-size: 15px; font-style: italic; text-anchor: middle; }
+  /* (s, t) grid: one cell per pair of grid times, the current one highlighted (same look as the dependency widget) */
+  .cF { fill: #e3ecf8; stroke: #fff; stroke-width: 1; }
+  .ghov { fill: none; stroke: #2e6ec8; stroke-width: 1.5; pointer-events: none; }   /* the cell under the pointer */
+  .sel { fill: #2e6ec8; stroke: #fff; stroke-width: 1; pointer-events: none; }
+  .glab { fill: #777; font-size: 15px; font-style: italic; text-anchor: middle; }
+  .callout { fill: none; stroke: #777; stroke-width: 1.4; stroke-dasharray: 4 3; }   /* the one-step generation note on cell (0, 1) */
+  .calloutlab { fill: #666; font-size: 15px; font-style: italic; }
+  .ghostcell { fill: rgba(46, 110, 200, 0.22); stroke: #2e6ec8; stroke-width: 1.2; stroke-dasharray: 3 2; pointer-events: none; }   /* as in the dependency widget */
+  .dot.end { fill: #d62728; } .st.end { fill: #d62728; }   /* the end point (t, F(x, s, t)) */
 </style>
 </head>
 <body>
 <div id="wrap">
   <div class="title">What is a Flow Map?</div>
-  <svg id="plot" viewBox="0 0 600 300">
+  <div class="hint">Click a trajectory to pick it · drag the dots or click a cell to set s and t</div>
+  <svg id="plot" viewBox="0 0 870 300">
     <defs>
       <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
         <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
       </marker>
       <marker id="ah-step" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
         <path d="M0,0 L6,3 L0,6 z" fill="#2a9d5c"></path>
+      </marker>
+      <marker id="ah-callout" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#777"></path>
       </marker>
     </defs>
   </svg>
@@ -55,7 +69,7 @@
 </div>
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
 <script src="flow_problem.js"></script>
-<script src="hmarks.js"></script>
+<script src="hmarks.js?v=2"></script>
 <script src="dragdots.js"></script>
 <script>
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
@@ -136,15 +150,61 @@ const gT = el('line', { class: 'guide' });
 const hm = hmarks(svg, ML, ['x', 'F(x, s, t)']);   // horizontal marks from the x axis
 const arc = el('path', { class: 'arc' });
 const dS = el('circle', { r: 5, class: 'dot' });
-const dT = el('circle', { r: 5, class: 'dot' });
+const dT = el('circle', { r: 5, class: 'dot end' });
 const tickS = el('text', { y: MB + 31, class: 'st' }); tickS.textContent = 's';
-const tickT = el('text', { y: MB + 31, class: 'st' }); tickT.textContent = 't';
+const tickT = el('text', { y: MB + 31, class: 'st end' }); tickT.textContent = 't';
 
 const sIn = document.getElementById('s'), tIn = document.getElementById('t');
 const sLab = document.getElementById('slabel'), tLab = document.getElementById('tlabel');
 
+// ---- (s, t) grid, right of the plot: cell (i, j) is F(., i/N, j/N); its bottom edge on the plot's t axis ----
+const N = 10, C = 20, GL = 632, GB = MB;
+const gx = i => GL + i * C, gy = j => GB - (j + 1) * C;
+for (let j = 0; j <= N; j++) for (let i = 0; i <= j; i++) el('rect', { x: gx(i), y: gy(j), width: C, height: C, class: 'cF' });
+for (const v of [0, 1]) {
+  const k = v * N;
+  el('text', { x: gx(k) + C / 2, y: GB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = v;
+  el('text', { x: GL - 5, y: gy(k) + C / 2 + 4, class: 'tick', 'text-anchor': 'end' }).textContent = v;
+}
+el('text', { x: GL + (N + 1) * C / 2, y: GB + 17, class: 'glab' }).textContent = 's';
+el('text', { x: GL - 6, y: GB - (N + 1) * C / 2 + 4, class: 'glab', style: 'text-anchor: end' }).textContent = 't';
+// callout on the (s, t) = (0, 1) cell, top left: F(x, 0, 1) maps noise to data in one go. The label sits above the grid's
+// top row, a dashed arc from its left end curving down into the cell
+{
+  const cx = gx(0) + C / 2, top = gy(N), lx = gx(3) + 6, ly = top - 12;
+  // the cell itself, ghosted as in the dependency widget (inset, so its dashed border is not covered by its neighbours)
+  el('rect', { x: gx(0) + 1, y: top + 1, width: C - 2, height: C - 2, class: 'ghostcell' });
+  // a tall arc: up from the label's left end, over and down into the cell from above
+  el('path', { d: `M${lx - 5},${ly - 5} C${lx - 20},${ly - 20} ${cx},${ly - 20} ${cx},${top - 3}`, class: 'callout', 'marker-end': 'url(#ah-callout)' });
+  el('text', { x: lx, y: ly, class: 'calloutlab' }).textContent = 'one-step generation';
+}
+const selCell = el('rect', { width: C, height: C, class: 'sel' });
+const hovCell = el('rect', { width: C, height: C, class: 'ghov', visibility: 'hidden' });
+// pick a cell by clicking or dragging over the grid (cells below the diagonal, s > t, are skipped), as in the
+// dependency widget: (s, t) = (i/N, j/N)
+const gridHit = el('rect', { x: gx(0), y: gy(N), width: (N + 1) * C, height: (N + 1) * C, class: 'hit' });
+const gridCell = ev => {
+  const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  const i = Math.floor((p.x - GL) / C), j = Math.floor((GB - p.y) / C);
+  return i < 0 || j > N || j < i ? null : [i, j];
+};
+let picking = false;
+function pickCell(ev) { const c = gridCell(ev); if (!c) return; sIn.value = c[0] / N; tIn.value = c[1] / N; update(); }
+gridHit.addEventListener('pointerdown', ev => { picking = true; try { gridHit.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic events */ } pickCell(ev); });
+gridHit.addEventListener('pointermove', ev => {
+  if (picking) pickCell(ev);
+  const c = gridCell(ev);
+  if (c) set(hovCell, { x: gx(c[0]), y: gy(c[1]), visibility: 'visible' }); else hovCell.setAttribute('visibility', 'hidden');
+  gridHit.style.cursor = c ? 'pointer' : 'default';
+});
+gridHit.addEventListener('pointerup', () => { picking = false; });
+gridHit.addEventListener('pointerleave', () => hovCell.setAttribute('visibility', 'hidden'));
+gridHit.style.touchAction = 'none';
+
 function update() {
   const s = parseFloat(sIn.value), t = parseFloat(tIn.value);
+  set(selCell, { x: gx(Math.round(s * N)), y: gy(Math.round(t * N)) });   // the grid cell nearest the current (s, t)
   const ks = Math.round(s * NSTEP), kt = Math.round(t * NSTEP);
   const xs = stx(s), ys = sy(main[ks]), xt = stx(t), yt = sy(main[kt]);
 
@@ -222,6 +282,18 @@ tIn.addEventListener('input', () => { if (parseFloat(tIn.value) < parseFloat(sIn
 // drag the s / t dots along the time axis (same as moving the sliders)
 const drag = dragDots(svg, [{ dot: dS, input: sIn }, { dot: dT, input: tIn }], { toT: px => (px - ML) / (MR - ML), cursorEl: hit });
 update();
+// title and hint centred over the whole drawing (axis labels on the left to the (s, t) grid on the right), measured once at load
+{
+  let x0 = Infinity, x1 = -Infinity;
+  for (const e of svg.querySelectorAll('text, line, rect, path, circle')) {   // what is drawn: no defs, hidden or hit areas
+    if (e.closest('defs') || e.closest('[visibility="hidden"]') || e.classList.contains('hit')) continue;
+    const bb = e.getBBox();
+    if (!bb.width && !bb.height) continue;
+    x0 = Math.min(x0, bb.x); x1 = Math.max(x1, bb.x + bb.width);
+  }
+  const W = 870, l = Math.max(0, x0) / W * 100, r = Math.max(0, W - x1) / W * 100;
+  document.querySelectorAll('.title, .hint').forEach(e => e.style.padding = `0 ${r.toFixed(2)}% 0 ${l.toFixed(2)}%`);
+}
 </script>
 </body>
 </html>

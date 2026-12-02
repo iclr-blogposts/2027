@@ -34,17 +34,22 @@
   /* header: the identity (large, MathJax), then the title, then a one-line subtitle */
   .eq { text-align: center; font-size: 22px; color: #555; padding: 4px 0 10px; min-height: 1.4em; }
   .subtitle { text-align: center; font-size: 13px; color: #777; padding: 0 0 6px; }
+  .dot.end { fill: #d62728; } .st.end { fill: #d62728; }   /* the end point (t, F(x, s, t)) */
+  .zoomconn { stroke: #999; stroke-width: 1; stroke-dasharray: 3 3; }   /* from the dot on the main plot to its zoom */
 </style>
 </head>
 <body>
 <div id="wrap">
-  <div class="eq">\(\partial_t F(x, s, t) = {\color{#e0601f}{v_t(F(x, s, t))}}\)</div>
+  <div class="eq">\({\color{#d62728}{\partial_t F(x, s, t)}} = {\color{#e0601f}{v_t(F(x, s, t))}}\)</div>
   <div class="title">Lagrangian Identity</div>
-  <div class="subtitle">Stepping from the end point along <span style="color: #e0601f">its velocity vₜ</span> continues the same path to t + Δt</div>
+  <div class="subtitle">Stepping from the end point along <span style="color: #e0601f">its velocity vₜ</span> continues the same path to <span style="color: #d62728">t + δₜ</span></div>
   <svg id="plot" viewBox="0 0 830 300">
     <defs>
       <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
         <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
+      </marker>
+      <marker id="ah-orange-z" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5.5" markerHeight="5.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#ff7a3d"></path>
       </marker>
       <marker id="ah-orange" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
         <path d="M0,0 L6,3 L0,6 z" fill="#ff7a3d"></path>
@@ -52,21 +57,22 @@
     </defs>
   </svg>
   <div class="ctrl"><span id="tlabel">t = 0.50</span>
-    <input id="t" type="range" min="0.25" max="0.9" step="0.0025" value="0.5"></div>
+    <input id="t" type="range" min="0.3" max="0.8" step="0.0025" value="0.5"></div>
 </div>
 <script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
   loader: { load: ['[tex]/color'] }, chtml: { scale: 0.92 }, options: { enableMenu: false } };</script>
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script>
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
 <script src="flow_problem.js"></script>
-<script src="hmarks.js"></script>
+<script src="hmarks.js?v=2"></script>
 <script src="labelplace.js"></script>
-<script src="zoominset.js"></script>
+<script src="zoominset.js?v=2"></script>
 <script src="dragdots.js"></script>
 <script>
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
 const NP_BG = 24;          // background trajectories
-const S = 0.2;             // fixed start time s (keep in sync with the slider min)
+const S = 0.2;             // fixed start time s. The t slider stays in [0.3, 0.8], away from both ends, as the
+                           // Eulerian widget keeps s in [0.15, 0.6]
 const DELTA = 0.1;         // time step delta used to draw the velocity arrow forwards: F + delta * v_t(F) ~ F(x, s, t + delta)
 
 // direction field
@@ -133,28 +139,30 @@ el('text', { x: xs, y: MB + 31, class: 'st' }).textContent = 's';
 // ---- dynamic elements ----
 const gT = el('line', { class: 'guide' });
 const gA = el('line', { class: 'guide' });   // t + delta, below the arrow tip
-const hm = hmarks(svg, ML, ['x', 'F(x, s, t)', 'F(x, s, t) + Δt·vₜ(F(x, s, t))'], 17, 15);   // horizontal marks from the x axis
+const hm = hmarks(svg, ML, ['x', 'F(x, s, t)'], 17, 15);   // horizontal marks from the x axis (F + δₜ·vₜ(F) only in the zoom)
 const arc = el('path', { class: 'arc' });
 const arrow = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });
 const dS = el('circle', { cx: xs, cy: ys, r: 5, class: 'dot' });
-const dT = el('circle', { r: 5, class: 'dot' });
+const dT = el('circle', { r: 5, class: 'dot end' });
 const lV = el('text', { class: 'tv' }); lV.textContent = 'vₜ(F(x, s, t))';
 const TRAJ = pathPoints(main, 0, NSTEP, stx, sy, dt);   // obstacles for the label placement
-const tickT = el('text', { y: MB + 31, class: 'st' }); tickT.textContent = 't';
-const tickA = el('text', { y: MB + 31, class: 'st' }); tickA.textContent = 't + Δt';
+const tickT = el('text', { y: MB + 31, class: 'st end' }); tickT.textContent = 't';
+const tickA = el('text', { y: MB + 31, class: 'st end' }); tickA.textContent = 't + δₜ';
 
 const tIn = document.getElementById('t'), tLab = document.getElementById('tlabel');
 
 // zoom inset around the velocity arrow, stretched along t only: the step in time and where the arrow tip lands
 const ZOOM = 3;
+const XSTRETCH = 2;   // the zoom magnifies the state axis this much more than time, so close values separate
 const DZ = DELTA / 2;   // shorter step in the zoom, so the arrow tip stays close to the trajectory
-const IW = 250, IH = 138;   // inset size (main px, unscaled so its text matches the plot)
+const IW = 170, IH = MB - MT;   // zoom frame: as tall as the plot, same size as the Eulerian widget's zooms
 // right of the plot, its frame top-aligned with the plot's top
-const insetSvg = el('svg', { id: 'inset', x: MR + 14, y: MT - 6, width: IW, height: IH, viewBox: `0 0 ${IW} ${IH}`, overflow: 'visible' });
-const IFRAME = { x0: 2, y0: 6, x1: 128, y1: 112 };   // the zoom rectangle inside the inset (right margin: x labels)
-const HLABELS = ['F(x, s, t)', 'F(x, s, t) + Δt·vₜ(F(x, s, t))'];
-const zi = zoomInset(insetSvg, { pxT: MR - ML, pxX: (MB - MT) / (YMAX - YMIN), zoomT: ZOOM, zoomX: ZOOM, dt, area: IFRAME,
-  hlabels: HLABELS, paths: [...BGP.map(path => ({ path, cls: 'bg' })), { path: main, cls: 'arc' }] });
+const insetSvg = el('svg', { id: 'inset', x: MR + 18, y: MT, width: IW, height: IH, viewBox: `0 0 ${IW} ${IH}`, overflow: 'visible' });
+const IFRAME = { x0: 0, y0: 0, x1: IW, y1: IH };   // the frame fills its svg; labels and guides overflow it
+const HLABELS = ['F(x, s, t)', 'F(x, s, t) + δₜ·vₜ(F(x, s, t))'];
+const zi = zoomInset(insetSvg, { link: { svg, stx, sy }, arrowMarker: 'ah-orange-z',   // bigger head in the zoom
+  pxT: MR - ML, pxX: (MB - MT) / (YMAX - YMIN), zoomT: ZOOM, zoomX: ZOOM * XSTRETCH, dt, area: IFRAME,
+  hlabels: HLABELS, hdash: true, paths: [...BGP.map(path => ({ path, cls: 'bg' })), { path: main, cls: 'arc' }] });
 
 function update() {
   const t = Math.min(1 - DELTA, Math.max(S + 0.05, parseFloat(tIn.value)));   // keep t a bit after s and t + delta within [0, 1]
@@ -169,19 +177,18 @@ function update() {
   set(arrow, { x1: xt, y1: yt, x2: xa, y2: ya });
   dT.setAttribute('cx', xt); dT.setAttribute('cy', yt);
 
-  // the F + delta * v_t(F) mark at the arrow tip
-  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }, { x: xa, y: ya }]);
+  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }]);
   // velocity label at the arrow tip, on whichever side is clear of the trajectory, dashes and guides
   placeLabel(lV, xa, ya, [...TRAJ, ...segPoints(xt, yt, xa, ya), ...segPoints(ML, ys, xs, ys), ...segPoints(ML, yt, xt, yt),
-    ...segPoints(ML, ya, xa, ya), ...segPoints(xt, yt, xt, MB), ...segPoints(xa, ya, xa, MB)], { bounds: { x0: ML, y0: 0, x1: MR + 12, y1: MB } });
+    ...segPoints(xt, yt, xt, MB), ...segPoints(xa, ya, xa, MB)], { bounds: { x0: ML, y0: 0, x1: MR + 12, y1: MB } });
 
   tickT.setAttribute('x', xt);
   tickA.setAttribute('x', xa);
   // zoom: the same step, magnified
   tLab.textContent = 't = ' + t.toFixed(2);
   zi.update(t + DZ / 2, f + DZ * v / 2, { hmarks: [[t, f], [t + DZ, f + DZ * v]],
-    guides: [{ t: t + DZ, x: f + DZ * v, label: 't + Δt' }, { t, x: f, label: 't' }],
-    arrow: { from: [t, f], to: [t + DZ, f + DZ * v] }, dot: [t, f], vlabel: 'vₜ(F(x, s, t))' });
+    guides: [{ t: t + DZ, x: f + DZ * v, label: 't + δₜ', cls: 'st end' }, { t, x: f, label: 't', cls: 'st end' }],
+    arrow: { from: [t, f], to: [t + DZ, f + DZ * v] }, dot: [t, f], dotCls: 'dot end', vlabel: 'vₜ(F(x, s, t))' });
 }
 tIn.addEventListener('input', update);
 // zoom: clip the trajectories to the plot window
