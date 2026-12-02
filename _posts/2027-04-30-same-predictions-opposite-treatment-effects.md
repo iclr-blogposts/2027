@@ -31,11 +31,11 @@ Imagine you are handed a clean hospital log with just two columns: whether a pat
 
 Tomorrow, you have to make a call: treat everyone, or treat nobody. Which policy do you pick?
 
-If your gut says "obviously treat everyone," hold on. That 40-percentage-point gap is real. What would it tell you about changing the policy? We can construct two worlds that give every possible recorded treatment and outcome pair exactly the same probability—yet treating everyone raises recovery by 28 percentage points in one world and lowers it by 8 in the other.
+If your gut says "obviously treat everyone," hold on. That 40-percentage-point gap is real. What would it tell you about changing the policy? We can construct two worlds that give every possible recorded treatment and outcome pair exactly the same probability. Yet treating everyone raises recovery by 28 percentage points in one world and lowers it by 8 in the other.
 
 Imagine using this log to validate an action-conditioned world model before deploying a new policy. Even a predictor that sees only the treatment decision A can reach the Bayes-optimal log loss for that input. Its forecasts would be 70% for treatment and 30% for no treatment in either world. Which action actually works better? The two worlds give opposite answers.
 
-You might recognize the core setup from Section 3, Figure 2 of Pace et al. (2024) <d-cite key="pace2024delphic"></d-cite>, where a bandit example gives the same distribution of logged actions and rewards in two worlds with different optimal actions. Here, we keep the patient mix and treatment-assignment rule fixed, vary only how patients respond through a single parameter λ ∈ [0, 1], and trace how the policy ranking flips—and how much each assumption narrows the answer. Along the way we’ll find a policy whose expected recovery we can pin down even while the sign of the treatment effect is still unknown.
+You might recognize the core setup from Section 3, Figure 2 of Pace et al. (2024) <d-cite key="pace2024delphic"></d-cite>, where a bandit example gives the same distribution of logged actions and rewards in two worlds with different optimal actions. Here, we keep the patient mix and treatment-assignment rule fixed, vary only how patients respond through a single parameter λ ∈ [0, 1], and trace how the policy ranking flips and how much each assumption narrows the answer. Along the way we’ll find a policy whose expected recovery we can pin down even while the sign of the treatment effect is still unknown.
 
 Start at World B, where the policy ranking flips upside down.
 
@@ -64,7 +64,7 @@ The hospital’s 70% vs. 30% gap isn't measuring the effect of treatment. Select
 
 Now build World A by keeping the exact same 50/50 patient mix and the exact same treatment rule (20% for type 0, 80% for type 1), and changing only the recovery probabilities.
 
-In World A, treating everyone yields 64.75% recovery, while treating nobody yields 36.75%—a +28 percentage point benefit. Yet the hospital’s observed averages are still 70% and 30%. Even better: half of the entire population gets treated in both worlds, so the joint distribution over (treated, recovered) is identical in both: 35% treated and recovered, 15% treated and did not recover, 15% untreated and recovered, and 35% untreated and did not recover.
+In World A, treating everyone yields 64.75% recovery, while treating nobody yields 36.75%, a benefit of 28 percentage points. Yet the hospital’s observed averages are still 70% and 30%. Even better: half of the entire population gets treated in both worlds, so the joint distribution over (treated, recovered) is identical in both: 35% treated and recovered, 15% treated and did not recover, 15% untreated and recovered, and 35% untreated and did not recover.
 
 Even if you inspect the entire infinite population table of (treatment, outcome), you cannot tell whether you are in World A or World B.
 
@@ -101,7 +101,7 @@ $$
 
 Typing A = 1 into a predictive model trained on logged records answers a conditional question: what is the recovery rate among patients who actually received treatment? Evaluating an intervention ("treat everyone tomorrow") answers a causal question: what happens when we sever the arrow from U to A and force A = 1 across the population, while keeping U’s original distribution?
 
-In World A, reading the treated group weights the response probabilities by 0.2 and 0.8 (giving 0.70). Assigning treatment to everyone weights them by 0.5 and 0.5 (giving 0.6475). A world model can spit out a number for any input you type in—that doesn't automatically make it the right quantity for a policy decision (Pearl (2009) <d-cite key="pearl2009causality"></d-cite>; Gottesman et al. (2019) <d-cite key="gottesman2019guidelines"></d-cite>).
+In World A, reading the treated group weights the response probabilities by 0.2 and 0.8 (giving 0.70). Assigning treatment to everyone weights them by 0.5 and 0.5 (giving 0.6475). A world model can spit out a number for any input you type in. That doesn't automatically make it the right quantity for a policy decision (Pearl (2009) <d-cite key="pearl2009causality"></d-cite>; Gottesman et al. (2019) <d-cite key="gottesman2019guidelines"></d-cite>).
 
 ## What adding records changes
 
@@ -110,7 +110,7 @@ When a model or dataset looks puzzling, the classic ML reflex is: collect more d
 <img class="img-fluid" src="{{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig7.svg' | relative_url }}" alt="Left: each point is one simulated association; its line is an approximate 95% Wald interval. Each sample size has 25 replicates. Right: the ranges of population effects compatible with the λ family, the fixed assignment model and consistency alone.">
 <div class="caption">Figure 2. Left: each point is one simulated association; its line is an approximate 95% Wald interval. Each sample size has 25 replicates. Right: the ranges of population effects compatible with the λ family, the fixed assignment model and consistency alone.</div>
 
-Suppose the hospital scales up 100x, moving from 100 patients to 10,000. On the left side of Figure 2, the 95% confidence intervals around the observed recovery gap shrink dramatically—from roughly 35 percentage points wide on average to 3.6. That genuinely makes the hospital’s descriptive summary of past patients sharper.
+Suppose the hospital scales up 100x, moving from 100 patients to 10,000. On the left side of Figure 2, the 95% confidence intervals around the observed recovery gap shrink from roughly 35 percentage points wide on average to 3.6. That genuinely makes the hospital’s descriptive summary of past patients sharper.
 
 It does nothing to resolve the policy choice. Because every recorded pair (a, y) has the exact same probability in World A and World B, the likelihood function is flat across λ:
 
@@ -122,16 +122,16 @@ Even with an infinite sample, no amount of data from (A, Y) alone can tell λ = 
 
 ## What fitting a model changes
 
-Okay, so maybe more data isn't enough—what if we fit a stronger model?
+Okay, so maybe more data isn't enough. What if we fit a stronger model?
 
 <img class="img-fluid" src="{{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig8.svg' | relative_url }}" alt="Each marker is a fitted estimate from one of five replicates per model and world. Circles use treatment alone. Squares include patient type and standardise over its distribution. The dotted line gives the true effect.">
 <div class="caption">Figure 3. Each marker is a fitted estimate from one of five replicates per model and world. Circles use treatment alone. Squares include patient type and standardise over its distribution. The dotted line gives the true effect.</div>
 
-Try asking a simple lookup predictor (trained on A alone) for its forecast when A = 1 versus A = 0 in World B. Its two forecasts differ by about +40 percentage points—completely backwards from the true -8 points.
+Try asking a simple lookup predictor (trained on A alone) for its forecast when A = 1 versus A = 0 in World B. Its two forecasts differ by about +40 percentage points. The true effect goes in the opposite direction at -8 points.
 
-What if we scale up the model class? In our simulation (five replicates of 50,000 train and 50,000 test patients per world), a frequency table, logistic regression, and a small neural network trained on A alone all averaged roughly 0.611 nats of test log loss in both worlds—close to the Bayes-optimal population benchmark of 0.610864 nats (and 70% threshold accuracy). By standard predictive metrics, the models are doing everything right.
+What if we scale up the model class? In our simulation (five replicates of 50,000 train and 50,000 test patients per world), a frequency table, logistic regression, and a small neural network trained on A alone all averaged roughly 0.611 nats of test log loss in both worlds, close to the Bayes-optimal population benchmark of 0.610864 nats (and 70% threshold accuracy). By standard predictive metrics, the models are doing everything right.
 
-Now give the models access to U and standardize over the population distribution of U. As shown in Figure 3, the frequency-table estimate in World B shifts from ~+40 points to -7.8 points (close to the true -8 points). The takeaway isn't that neural nets fail at prediction—it's that good predictive loss on logged data does not guarantee valid causal policy evaluation without assumptions that identify the intervention.
+Now give the models access to U and standardize over the population distribution of U. As shown in Figure 3, the frequency-table estimate in World B shifts from ~+40 points to -7.8 points (close to the true -8 points). Good predictive loss on logged data does not guarantee valid causal policy evaluation without assumptions that identify the intervention.
 
 ## What additional evidence buys
 
@@ -141,7 +141,7 @@ Consistency alone (no extra assumptions): Since the 35% of patients who were tre
 
 Known assignment mechanism + exchangeability given U: Suppose we know the 50/50 split of U and the treatment propensities (0.2 and 0.8), and assume conditional exchangeability given U with positivity, while letting all four response rates vary freely subject to the observed 70% and 30% rates. The compatible effects range from −12.5 to +62.5 percentage points (Appendix A). Even knowing the exact treatment-selection rule leaves the sign open when the type-specific response rates are unknown (Hernán and Robins (2020) <d-cite key="hernan2020whatif"></d-cite>).
 
-The λ mechanism family: Restricting to our linear family narrows the effect to [-8.0 pp, +28.0 pp]. Knowing which side of λ = 7/9 we are on requires domain or experimental evidence—the logged (A, Y) table won't provide it.
+The λ mechanism family: Restricting to our linear family narrows the effect to [-8.0 pp, +28.0 pp]. Knowing which side of λ = 7/9 we are on requires domain or experimental evidence. The logged (A, Y) table won't provide it.
 
 ## What an offline policy evaluator would see
 
@@ -153,7 +153,7 @@ $$
 
 For λ < 7/9, the best choice is q = 1 (treat all). For λ > 7/9, it is q = 0 (treat none). Right at λ = 7/9, every q ties.
 
-An offline evaluator that only sees logged actions and rewards gets identical validation evidence on both sides of λ = 7/9. Pace et al. (2024) <d-cite key="pace2024delphic"></d-cite> study variation in state-action value across compatible world models under the name *delphic uncertainty*—uncertainty about which underlying world generated the data, which cannot be reduced merely by gathering more samples under the same logging policy (see also Kausik et al. (2024) <d-cite key="kausik2024offline"></d-cite>).
+An offline evaluator that only sees logged actions and rewards gets identical validation evidence on both sides of λ = 7/9. Pace et al. (2024) <d-cite key="pace2024delphic"></d-cite> study variation in state-action value across compatible world models under the name *delphic uncertainty*. Gathering more samples under the same logging policy cannot reveal which of these worlds generated the data (see also Kausik et al. (2024) <d-cite key="kausik2024offline"></d-cite>).
 
 ## Can a policy have the same value in every world?
 
@@ -169,7 +169,7 @@ $$
 V_\lambda(q) = 0.3675 + 0.28q + (0.1725 - 0.36q)\lambda
 $$
 
-As we move toward World B, treating everyone works less well and treating nobody works better. We control how much weight each action gets. Look at the coefficient on λ: (0.1725 - 0.36q). Set q = 23/48 ≈ 47.92%, and the λ term vanishes completely. At q = 23/48, every single world in this family—World A, World B, and every point in between—gives the exact same expected recovery rate of 301/600 ≈ 50.17%.
+As we move toward World B, treating everyone works less well and treating nobody works better. We control how much weight each action gets. Look at the coefficient on λ: (0.1725 - 0.36q). Set q = 23/48 ≈ 47.92%, and the λ term vanishes completely. At q = 23/48, every world in this family (World A, World B, and every point in between) gives the exact same expected recovery rate of 301/600 ≈ 50.17%.
 
 Pause and appreciate how strange that is: we still don't know whether treatment helps or hurts, or which world we're in. Yet flipping a coin with probability 23/48 makes the expected policy value invariant across the entire λ family:
 
@@ -205,15 +205,15 @@ When evaluating a predictor, world model, or offline policy, keep five distinct 
 | Which of two policies gives more favourable outcomes? | Name the reward, policies and target population. For a policy tailored to patient features, evaluate each action for the people who would receive it. |
 | What fraction of a patient type would benefit individually? | Specify or bound the joint distribution of the two potential outcomes within that type. Each patient is observed under only one action. |
 
-Even if we know the exact marginal means for type 1 patients in World A at λ = 0—0.735 under treatment and 0.480 without treatment—the fraction who benefit individually (succeed under treatment and fail without it) depends on how the two potential outcomes are coupled. Its sharp bounds are [max(0, 0.735 - 0.480), min(0.735, 1 - 0.480)] = [0.255, 0.520]. A shared latent threshold gives 0.255, whereas independent draws give 0.3822 (Oberst and Sontag (2019) <d-cite key="oberst2019counterfactual"></d-cite>). Marginal averages alone don't lock in individual-level coupling.
+Even if we know the exact marginal means for type 1 patients in World A at λ = 0 (0.735 under treatment and 0.480 without treatment), the fraction who benefit individually (succeed under treatment and fail without it) depends on how the two potential outcomes are coupled. Its sharp bounds are [max(0, 0.735 - 0.480), min(0.735, 1 - 0.480)] = [0.255, 0.520]. A shared latent threshold gives 0.255, whereas independent draws give 0.3822 (Oberst and Sontag (2019) <d-cite key="oberst2019counterfactual"></d-cite>). Marginal averages alone don't lock in individual-level coupling.
 
 ## Scope and conclusion
 
 If your goal tomorrow is simply to forecast recovery rates under current hospital practice, the 70% and 30% figures (and a well-calibrated predictor of Y given A) are genuinely useful.
 
-The moment you want to change practice—treat everyone, treat nobody, or deploy an offline policy—you have to ask who is represented in each prediction and what changes when you intervene. In World B, standardizing over the same patient mix turns an apparent +40-point advantage into an 8-point loss.
+The moment you want to change practice by treating everyone, treating nobody, or deploying an offline policy, you have to ask who is represented in each prediction and what changes when you intervene. In World B, standardizing over the same patient mix turns an apparent +40-point advantage into an 8-point loss.
 
-For offline RL and world-model evaluations, state the exact policy-value claim alongside its identifying evidence: what reward and population matter, how logged actions were chosen, and how much the policy ranking shifts across compatible mechanisms. Held-out predictive loss still measures forecasting skill—it just isn't a free pass for causal decisions. Moving from a single step to multi-step sequential decisions adds even more moving parts as treatment, health, and selection evolve over time.
+For offline RL and world-model evaluations, state the exact policy-value claim alongside its identifying evidence: what reward and population matter, how logged actions were chosen, and how much the policy ranking shifts across compatible mechanisms. Held-out predictive loss still measures forecasting skill. It just isn't a free pass for causal decisions. Moving from a single step to multi-step sequential decisions adds even more moving parts as treatment, health, and selection evolve over time.
 
 ## Appendix A. Model and response probabilities
 
@@ -275,7 +275,7 @@ Seeds: NumPy generator seed 20270430 + 1000r + w for replicate r ∈ {0,…,4} a
 
 [Replication code and results (ZIP)]({{ 'assets/html/2027-04-30-same-predictions-opposite-treatment-effects/reproduction.zip' | relative_url }})
 
-- Outcome rates — [PDF]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig1.pdf' | relative_url }}) · [SVG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig1.svg' | relative_url }}) · [PNG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig1.png' | relative_url }})
-- Effect across worlds — [PDF]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig5.pdf' | relative_url }}) · [SVG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig5.svg' | relative_url }}) · [PNG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig5.png' | relative_url }})
-- Sample sizes — [PDF]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig7.pdf' | relative_url }}) · [SVG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig7.svg' | relative_url }}) · [PNG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig7.png' | relative_url }})
-- Model fits — [PDF]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig8.pdf' | relative_url }}) · [SVG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig8.svg' | relative_url }}) · [PNG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig8.png' | relative_url }})
+- Outcome rates · [PDF]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig1.pdf' | relative_url }}) · [SVG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig1.svg' | relative_url }}) · [PNG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig1.png' | relative_url }})
+- Effect across worlds · [PDF]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig5.pdf' | relative_url }}) · [SVG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig5.svg' | relative_url }}) · [PNG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig5.png' | relative_url }})
+- Sample sizes · [PDF]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig7.pdf' | relative_url }}) · [SVG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig7.svg' | relative_url }}) · [PNG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig7.png' | relative_url }})
+- Model fits · [PDF]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig8.pdf' | relative_url }}) · [SVG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig8.svg' | relative_url }}) · [PNG]({{ 'assets/img/2027-04-30-same-predictions-opposite-treatment-effects/fig8.png' | relative_url }})
