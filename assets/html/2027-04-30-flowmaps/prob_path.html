@@ -5,11 +5,16 @@
 <style>
   html, body { margin: 0; background: transparent;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #666; }
-  #wrap { max-width: 700px; margin: 0 auto; }
+  #wrap { max-width: 200px; margin: 0 auto; }
   svg { width: 100%; height: auto; display: block; }
-  .ctrl { display: flex; align-items: center; gap: 12px; padding: 4px 30px 0; }
+  .ctrl { display: flex; align-items: center; gap: 8px; padding: 4px 4px 0; font-size: 13px; }
+  .ctrl input { min-width: 0; }
   .ctrl input { flex: 1; }
-  .ctrl span { font-variant-numeric: tabular-nums; min-width: 5em; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.2em; }
+  .lgd { display: flex; justify-content: center; gap: 10px; font-size: 15px; color: #777; padding-top: 4px; }
+  .lgd span { display: inline-flex; align-items: center; line-height: 1; }
+  .lgd svg { width: 18px; height: 8px; flex: none; margin-right: 4px; }
+  .lgd sub { font-size: 0.7em; position: relative; top: 0.35em; margin-left: 1px; }
   .axis { stroke: #999; stroke-width: 1; }
   .tick { fill: #888; font-size: 11px; text-anchor: middle; }
   .ref { fill: none; stroke-width: 1.5; stroke-dasharray: 4 4; }
@@ -17,15 +22,19 @@
   .p1 { stroke: #e07a3a; }
   .pt-fill { fill: rgba(46, 110, 200, 0.18); }
   .pt-line { fill: none; stroke: #2e6ec8; stroke-width: 2.5; }
-  .legend { font-size: 12px; fill: #777; }
 </style>
 </head>
 <body>
 <div id="wrap">
-  <svg id="plot" viewBox="0 0 600 260"></svg>
+  <svg id="plot" viewBox="0 0 240 270"></svg>
   <div class="ctrl">
     <span id="tlabel">t = 0.00</span>
     <input id="t" type="range" min="0" max="1" step="0.005" value="0">
+  </div>
+  <div class="lgd">
+    <span><svg viewBox="0 0 18 8"><line x1="0" x2="18" y1="4" y2="4" class="pt-line"/></svg>p<sub>t</sub></span>
+    <span><svg viewBox="0 0 18 8"><line x1="0" x2="18" y1="4" y2="4" class="ref p0"/></svg>p<sub>0</sub></span>
+    <span><svg viewBox="0 0 18 8"><line x1="0" x2="18" y1="4" y2="4" class="ref p1"/></svg>p<sub>1</sub></span>
   </div>
 </div>
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
@@ -34,7 +43,8 @@
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
 
 const N = 500;
-const W = 600, H = 260, L = 30, R = 10, T = 12, B = 28;
+// Sideways: x runs along the vertical axis (XMIN at bottom), density grows to the right.
+const W = 240, H = 270, L = 10, R = 8, T = 6, B = 6;
 
 const svg = document.getElementById('plot');
 const NS = 'http://www.w3.org/2000/svg';
@@ -53,20 +63,20 @@ let YMAX = 0;
 for (let k = 0; k <= 100; k++) for (const x of xs) YMAX = Math.max(YMAX, density(x, k / 100));
 YMAX *= 1.08;
 
-const sx = x => L + (x - XMIN) / (XMAX - XMIN) * (W - L - R);
-const sy = y => H - B - y / YMAX * (H - T - B);
+const sx = y => L + y / YMAX * (W - L - R);                  // density -> horizontal
+const sy = x => H - B - (x - XMIN) / (XMAX - XMIN) * (H - T - B);  // x -> vertical
 
 function linePath(t) {
   let d = '';
-  xs.forEach((x, i) => { d += (i ? 'L' : 'M') + sx(x).toFixed(2) + ',' + sy(density(x, t)).toFixed(2); });
+  xs.forEach((x, i) => { d += (i ? 'L' : 'M') + sx(density(x, t)).toFixed(2) + ',' + sy(x).toFixed(2); });
   return d;
 }
 function areaPath(t) {
-  return linePath(t) + 'L' + sx(XMAX) + ',' + sy(0) + 'L' + sx(XMIN) + ',' + sy(0) + 'Z';
+  return linePath(t) + 'L' + sx(0) + ',' + sy(XMAX) + 'L' + sx(0) + ',' + sy(XMIN) + 'Z';
 }
 
 // x-axis
-el('line', { x1: sx(XMIN), x2: sx(XMAX), y1: sy(0), y2: sy(0), class: 'axis' });
+el('line', { x1: sx(0), x2: sx(0), y1: sy(XMIN), y2: sy(XMAX), class: 'axis' });
 
 // reference curves
 el('path', { d: linePath(0), class: 'ref p0' });
@@ -75,18 +85,6 @@ el('path', { d: linePath(1), class: 'ref p1' });
 // p_t
 const area = el('path', { class: 'pt-fill' });
 const line = el('path', { class: 'pt-line' });
-
-// legend
-const legend = [
-  ['pₜ', 'pt-line', null],
-  ['p₀ (source)', 'ref p0', null],
-  ['p₁ (target)', 'ref p1', null]
-];
-legend.forEach((item, i) => {
-  const y = T + 10 + i * 18;
-  el('line', { x1: L + 8, x2: L + 32, y1: y, y2: y, class: item[1] });
-  el('text', { x: L + 38, y: y + 4, class: 'legend' }).textContent = item[0];
-});
 
 const slider = document.getElementById('t');
 const label = document.getElementById('tlabel');
