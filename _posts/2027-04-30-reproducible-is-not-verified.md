@@ -1,14 +1,7 @@
 ---
 layout: distill
 title: "Reproducible Is Not Verified: Lessons from PyOD's PCA Detector"
-description: Reproducing a result shows that code behaves the same way twice, not that it 
-  implements the method it cites. We illustrate this gap with PyOD's PCA detector. Its 
-  documentation references Shyu et al., but the anomaly score depends on the arbitrary sign of 
-  the eigenvectors and largely ignores the correlation structure. Because of this sign 
-  dependence, even ADBench's published PCA numbers turn out to be reproducible only with a 
-  scikit-learn version the benchmark never pinned. Although the deviation has been public since 
-  2019, the detector nonetheless became a widely used baseline. Inspired by how security 
-  vulnerabilities are tracked, we sketch correctness advisories that link known deviations to the results they affect.
+description: Reproducibility in scientific practice typically means that published code produces the same numbers when fed the same input, not that it implements the method it cites. We illustrate this gap with PyOD’s PCA detector. Its documentation references Shyu et al., but the anomaly score depends on the arbitrary sign of the eigenvectors and largely ignores the correlation structure. Because of this sign dependence, even ADBench’s published PCA numbers turn out to be reproducible only with a scikit-learn version the benchmark never pinned. Although the deviation has been public since 2019, the detector has nonetheless remained a common baseline, reported under a method it does not implement. Inspired by how security vulnerabilities are tracked, we sketch correctness advisories that link known deviations to the results they affect.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -70,11 +63,11 @@ _styles: >
 ---
 
 ## Introduction
-Every day, we build on code we have never read. When we choose a library, we skim its documentation, check that others use it, and move on. Shah <d-cite key="researchAskingAuthorsTheir2026"></d-cite> reports submissions whose authors could not explain them, and raises the concern that such papers may be AI-generated or heavily AI-assisted. If authors do not fully understand their papers, we assume it is even less likely that the underlying libraries are checked for errors.
+Every day, we build on code we have never read. When we choose a library, we skim its documentation, check that others use it, and move on. The recent advent of generative AI has amplified and accelerated this practice. Shah <d-cite key="researchAskingAuthorsTheir2026"></d-cite> reports submissions whose authors could not explain them, and raises the concern that such papers may be AI-generated or heavily AI-assisted. If authors do not fully understand their papers, we assume it is even less likely that the underlying libraries are checked for errors.
 
-While studying anomaly detection based on Principal Component Analysis (PCA), a simple yet powerful general-purpose method <d-cite key="sarfraz24"></d-cite>, we came across a widely used library whose implementation does not compute what its cited references describe. PyOD <d-cite key="zhao2019pyod"></d-cite>, which describes itself as the "most widely used Python library for anomaly detection" <d-cite key="yzhao062"></d-cite>, documents its PCA detector with references to the principal component classifier (PCC) of Shyu et al. <d-cite key="shyu2003"></d-cite> and to the PCA-based methods described by Aggarwal <d-cite key="aggarwal2017"></d-cite>. The anomaly score it computes, however, deviates from the one these references describe. The deviation was first reported publicly in 2019, yet the score has since propagated into research, such as the ADBench benchmark <d-cite key="NEURIPS2022_cf93972b"></d-cite>, and into products such as PostHog <d-cite key="posthog"></d-cite>.
+While studying anomaly detection based on Principal Component Analysis (PCA), a simple yet powerful general-purpose method <d-cite key="sarfraz24"></d-cite>, we came across a widely used library whose implementation does not compute what its cited references describe. PyOD <d-cite key="zhao2019pyod"></d-cite>, which describes itself as the "most widely used Python library for anomaly detection" <d-cite key="yzhao062"></d-cite>, documents its PCA detector with references to the principal component classifier (PCC) of Shyu et al. <d-cite key="shyu2003"></d-cite> and to the PCA-based methods described by Aggarwal <d-cite key="aggarwal2017"></d-cite>. The anomaly score it computes, however, is a fundamentally different mathematical function from the one these references describe. The deviation was first reported publicly in 2019, yet the score has since propagated into research, such as the ADBench benchmark <d-cite key="NEURIPS2022_cf93972b"></d-cite>, and into products such as PostHog <d-cite key="posthog"></d-cite>.
 
-Reproducibility does not catch such a case. Reproducibility means that the same code, applied to the same data, yields the same results <d-cite key="nasem2019reproducibility"></d-cite>, and pinned versions help to ensure it. Whether the code implements the method it is attributed to is a separate question, known as code verification <d-cite key="roy2005verification"></d-cite>. Moreover, published papers stay fixed while the underlying code keeps changing, so a later fix in the library does not reach results that have already been published. Existing post-publication mechanisms, such as Crossmark <d-cite key="crossmark"></d-cite> or PubPeer <d-cite key="pubpeer"></d-cite>, attach notes to individual papers, but none of them links a known deviation in a library to the results that depend on it.
+Reproducibility, as commonly practiced, does not catch such a case. In the sense of NASEM <d-cite key="nasem2019reproducibility"></d-cite>, reproducibility means that the same code, applied to the same data, yields the same results. Pinning the exact versions of all dependencies (e.g., `pyod==1.0.0`) helps to ensure this, and, as we argue later, it also makes it possible to trace which published results a known deviation affects. Whether the code implements the method it is attributed to is a separate question, known as code verification <d-cite key="roy2005verification"></d-cite>. Moreover, published papers stay fixed while the underlying code keeps changing, so a later fix in the library does not reach results that have already been published. Existing post-publication mechanisms, such as Crossmark <d-cite key="crossmark"></d-cite> or PubPeer <d-cite key="pubpeer"></d-cite>, attach notes to individual papers, but none of them links a known deviation in a library to the results that depend on it.
 
 First, we take the case apart: we recap what the cited method computes, show where PyOD deviates from it, and propose a fix. Second, we ask how far the deviating score has spread, why it has persisted despite being reported publicly since 2019, and what is missing to make such problems visible. Finally, we propose correctness advisories, modeled on the security advisories widely used in the security community and built on existing infrastructure.
 
@@ -82,16 +75,16 @@ First, we take the case apart: we recap what the cited method computes, show whe
 
 ### What the cited method computes
 
-PCA is a classical method for dimensionality reduction <d-cite key="Jolliffe2002Principal"></d-cite>. It finds orthogonal directions, the principal components, ordered by how much of the data's variance they explain. In dimensionality reduction, one usually keeps only the major principal components, since they capture most of the variance. PCA-based anomaly detection builds on the same idea: observations that lie far from the subspace spanned by the major principal components are flagged as anomalies. In addition, it can make use of the minor components <d-cite key="shyu2003"></d-cite>. While the major components describe the dominant variation of normal data, the minor components have very little variance. If all features are standardized to unit variance, this can only happen when features are nearly linearly dependent. The minor components then react strongly to observations that violate the correlation structure of the normal data.
+PCA is a classical textbook method for dimensionality reduction <d-cite key="Jolliffe2002Principal"></d-cite>. It finds orthogonal directions, the principal components, ordered by how much of the data's variance they explain. In dimensionality reduction, one usually keeps only the major principal components, since they capture most of the variance. PCA-based anomaly detection builds on the same idea: observations that lie far from the subspace spanned by the major principal components are flagged as anomalies. In addition, it can make use of the minor components <d-cite key="shyu2003"></d-cite>. While the major components describe the dominant variation of normal data, the minor components have very little variance. If all features are standardized to unit variance, this can only happen when features are nearly linearly dependent. The minor components then react strongly to observations that violate the correlation structure of the normal data.
 
 Shyu et al. <d-cite key="shyu2003"></d-cite> build the PCC on this idea. In the following we summarize the parts needed for the anomaly score. The full classifier is described in [Appendix A](#appendix-a). 
 
 Each feature is first standardized with its sample mean and standard deviation, which moves the centroid of the data to the origin and gives every feature unit variance. We denote a standardized observation by $$\mathbf{z} = (z_1, \dots, z_p)^\top$$.
 
 **Principal components**\
-The eigenvalues and eigenvectors are obtained from an eigendecomposition of the $$p \times p$$ sample correlation matrix $$\mathbf{R}$$, i.e., the covariance matrix of the standardized observations $$\mathbf{z}$$. This yields $$p$$ pairs $$(\lambda_i, \mathbf{e}_i)$$ of eigenvalues and unit eigenvectors, ordered such that $$\lambda_1 \geq \lambda_2 \geq \dots \geq \lambda_p$$.
+The eigenvalues and eigenvectors are obtained from an eigendecomposition of the $$p \times p$$ sample correlation matrix $$\mathbf{R}$$, i.e., the covariance matrix of the standardized observations $$\mathbf{z}$$. This yields $$p$$ pairs $$(\lambda_i, \mathbf{e}_i)$$ of eigenvalues $$\lambda_i$$ and unit eigenvectors $$\mathbf{e}_i$$, ordered such that $$\lambda_1 \geq \lambda_2 \geq \dots \geq \lambda_p$$.
 
-The key quantity is the $$i$$-th principal component $$y_i$$. It is calculated by projecting a standardized observation $$\mathbf{z}$$ onto the $$i$$-th eigenvector $$\mathbf{e}_i$$:
+The key quantity is the projection $$y_i$$ of a standardized observation $$\mathbf{z}$$ onto the $$i$$-th principal component, i.e., onto the eigenvector $$\mathbf{e}_i$$:
 
 <p>
 $$
@@ -99,14 +92,18 @@ y_i = \mathbf{e}_i^\top \mathbf{z} = e_{i1} z_1 + e_{i2} z_2 + \dots + e_{ip} z_
 $$
 </p>
 
-The principal component $$y_i$$ has variance $$\lambda_i$$ on the training data, so $$y_i^2 / \lambda_i$$ represents the squared, variance-normalized distance from the origin along the $$i$$-th principal axis. The sum of $$y_i^2/\lambda_i$$ over all $$p$$ components is the squared Mahalanobis distance <d-cite key="shyu2003,mahalanobis1936generalized"></d-cite>, which is referred by Aggarwal <d-cite key="aggarwal2017"></d-cite> as *soft PCA*.
+The projection $$y_i$$ has variance $$\lambda_i$$ on the training data, so $$y_i^2 / \lambda_i$$ represents the squared, variance-normalized distance from the origin along the $$i$$-th principal axis. The sum of $$y_i^2/\lambda_i$$ over all $$p$$ components is the squared Mahalanobis distance <d-cite key="shyu2003,mahalanobis1936generalized"></d-cite>, which is referred by Aggarwal <d-cite key="aggarwal2017"></d-cite> as *soft PCA*.
 
 **Major and minor components**\
 Instead of summing over all components, Shyu et al. evaluate the first $$q$$ (major) and the last $$r$$ (minor) components with two separate statistics, $$T_{\text{major}}$$ and $$T_{\text{minor}}$$, each a sum of $$y_i^2/\lambda_i$$ over a respective subset of components ([Appendix A](#appendix-a)). In the minor statistic, the weight $$1/\lambda_i$$ amplifies small deviations that violate the normal correlation structure. An observation is flagged as anomalous if either statistic exceeds a given threshold.
 
+**A common structure**\
+Hard PCA, soft PCA <d-cite key="aggarwal2017"></d-cite> and the PCC <d-cite key="shyu2003"></d-cite> thus share a common structure. All three score an observation by a weighted sum of its squared projection $$y_i^2$$ and differ only in the weights. PyOD's score does not fit this structure, as the [next section](#pyod_computes) shows.
+
+<a id="pyod_computes"></a>
 ### What PyOD computes
 
-We analyze PyOD's PCA detector in version 3.6.9 <d-cite key="pyodPCA369"></d-cite>. It standardizes the data, fits scikit-learn's [PCA](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.PCA.html) <d-cite key="scikitlearn"></d-cite>, and scores observations with the explained variance ratios as weights. This pipeline deviates from the PCC in several steps, which we list in [Appendix B](#appendix-b). Most of these deviations are simplifications. The score, however, is a different function.
+We analyze PyOD's PCA detector in version 3.6.9 <d-cite key="pyodPCA369"></d-cite>. It standardizes the data, fits scikit-learn's [PCA](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.PCA.html) <d-cite key="scikitlearn"></d-cite>, and scores observations with the explained variance ratios as weights. This pipeline deviates from the PCC in several steps, which we list in [Appendix B](#appendix-b). Most of these deviations are simplifications. The score, however, is a different mathematical function.
 
 With the default parameters, PyOD scores a standardized observation $$\mathbf{z}$$ as follows:<d-footnote>Strictly, PyOD standardizes with the biased standard deviation (<code>ddof=0</code>, <a href="#appendix-b">Appendix B</a>), so its $\mathbf{z}$ is the PCC's $\mathbf{z}$ scaled by $\sqrt{n/(n-1)}$. The formula reproduces PyOD's score exactly when $\mathbf{z}$ denotes PyOD's standardized observation. With the PCC's $\mathbf{z}$, it holds only approximately. The explained variance ratios equal $\lambda_i / p$ exactly, because they do not depend on this scaling. In our fix, the scaling cancels between $y_i^2$ and scikit-learn's eigenvalues, so it equals the PCC score exactly.</d-footnote>
 
@@ -142,7 +139,7 @@ For our proposed fix, $$B$$ is by far the most anomalous observation, and $$A$$ 
     </div>
 </div>
 <div class="caption">
-    \(A\) and \(B\) displayed with the thresholds of both eigenvectors. In this case \(\mathbf{e}_2\) is displayed. Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/blog_post.ipynb">blog_post.ipynb, Section 1</a>.
+    Figure 1. Scores for the example above. Left: PyOD 3.6.9 with \(s_2 = +1\). Right: our proposed fix. The dashed line marks the decision threshold of the total score, the dash-dotted and dotted lines the thresholds of the \(\mathbf{e}_1\) and \(\mathbf{e}_2\) terms alone. For PyOD \(B\) lies inside its decision threshold and \(A\) outside. Our fix yields ellipses along the data, and \(B\) lies far outside. Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/blog_post.ipynb">blog_post.ipynb, Section 1</a>.2
 </div>
 
 These observations have a single cause, which we explain first. 
@@ -186,12 +183,12 @@ The following figure illustrates this on two correlated features ($$\rho = 0.9$$
     </div>
 </div>
 <div class="caption">
-    Anomalies on both sides of the centroid that break the correlation. Left: PyOD 3.6.9 with scikit-learn 1.6.1 (ROC AUC 0.754, 6 of 15 anomalies detected), contours shifted toward the minor eigenvector tip. Right: our fix (ROC AUC 0.998, 15 of 15), centered ellipses. Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/blog_post.ipynb">blog_post.ipynb, Section 2</a>.
+    Figure 2. Anomalies on both sides of the centroid that break the correlation. Left: PyOD 3.6.9 with scikit-learn 1.6.1 (ROC AUC 0.754, 6 of 15 anomalies detected), contours shifted toward the minor eigenvector tip. Right: our fix (ROC AUC 0.998, 15 of 15), centered ellipses. Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/blog_post.ipynb">blog_post.ipynb, Section 2</a>.
 </div>
 
 <a id="convention"></a>
 **The convention has changed**\
-The sign is not only a theoretical concern. Since version 1.5, scikit-learn sets the sign of `components_` based on the component values instead of the transformed data <d-cite key="sklearn15changelog"></d-cite>. On the data of the [figure](#fig_problem1) above, with the same PyOD version but the scikit-learn's sign convention before 1.5, $$\mathbf{e}_2$$ flips, which shifts the contours to the upper left and lowers ROC AUC from 0.754 to 0.680. On the Wilt dataset of ADBench, ROC AUC is 0.204 with scikit-learn 1.4.2 and 0.402 with scikit-learn 1.6.1. Our fix, which does not depend on the sign, reaches 0.656 under both versions ([How far it spread](#impact)). PyOD's scores therefore depend not only on the PyOD version, but also on the scikit-learn version. The PCC score and our fix are unaffected.
+The sign is not only a theoretical concern. Since version 1.5, scikit-learn sets the sign of `components_` based on the component values instead of the transformed data <d-cite key="sklearn15changelog"></d-cite>. On the data of the [figure](#fig_problem1) above, with the same PyOD version but the scikit-learn’s sign convention before 1.5, $$\mathbf{e}_2$$ flips, which shifts the contours to the upper left and lowers ROC AUC from 0.754 to 0.680. On the Wilt dataset of ADBench, ROC AUC is 0.204 with scikit-learn 1.4.2 and 0.402 with scikit-learn 1.6.1. Our fix, which does not depend on the sign, reaches 0.656 under both versions ([How far it spread](#impact)). PyOD's scores therefore depend not only on the PyOD version, but also on the scikit-learn version. The PCC score and our fix are unaffected.
 
 <a id="problem-2"></a>
 ### Problem 2: The correlation structure is lost
@@ -206,7 +203,7 @@ The following figure illustrates this ($$\rho = 0.99$$, standardized). The conto
     </div>
 </div>
 <div class="caption">
-    Anomalies near the center that break the correlation. Left: PyOD 3.6.9 with scikit-learn 1.6.1 (ROC AUC 0.478, 0 of 30 anomalies detected). Right: our fix (ROC AUC 0.992, 26 of 30). Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/blog_post.ipynb">blog_post.ipynb, Section 3</a>.
+    Figure 3. Anomalies near the center that break the correlation. Left: PyOD 3.6.9 with scikit-learn 1.6.1 (ROC AUC 0.478, 0 of 30 anomalies detected). Right: our fix (ROC AUC 0.992, 26 of 30). Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/blog_post.ipynb">blog_post.ipynb, Section 3</a>.
 </div>
 
 <a id="fix"></a>
@@ -220,9 +217,7 @@ $$
 $$
 </p>
 
-Contrary to #211 <d-cite key="pyodPR211"></d-cite>, this resolves both problems. Because $$y_i$$ enters the statistic squared, the anomaly score is 
-invariant to the sign $$s_i$$ of the eigenvectors ([Problem 1](#problem-1)). Normalizing each 
-principal direction by its eigenvalue $$\lambda_i$$ ensures that the correlation structure is preserved ([Problem 2](#problem-2)). With the default parameters and a full-rank correlation matrix (all $$\lambda_i > 0$$), the score equals the squared Mahalanobis distance, i.e., Aggarwal's soft PCA. If `n_components` $$= p$$ and `n_selected_components` $$= r$$, the sum runs over the $$r$$ components with the smallest eigenvalues, and the score corresponds to the minor statistic $$T_{\text{minor}}$$ of Shyu et al.
+This resolves both problems. In contrast to #211 <d-cite key="pyodPR211"></d-cite>, which scales all scores by $$\sum_j \lambda_j = p$$, our score equals the squared Mahalanobis distance and thus matches the statistics of Shyu et al. on their original scale. Both yield the same ranking. Because $$y_i$$ enters the statistic squared, the anomaly score is invariant to the sign $$s_i$$ of the eigenvectors ([Problem 1](#problem-1)). Normalizing each principal direction by its eigenvalue $$\lambda_i$$ ensures that the correlation structure is preserved ([Problem 2](#problem-2)). With the default parameters and a full-rank correlation matrix (all $$\lambda_i > 0$$), the score equals the squared Mahalanobis distance, i.e., Aggarwal's soft PCA. If `n_components` $$= p$$ and `n_selected_components` $$= r$$, the sum runs over the $$r$$ components with the smallest eigenvalues, and the score corresponds to the minor statistic $$T_{\text{minor}}$$ of Shyu et al.
 
 <details markdown="1">
 <summary>Code change relative to PyOD 3.6.9</summary>
@@ -249,7 +244,7 @@ The following video shows that both problems persist in three dimensions. It com
   Your browser does not support the video tag.
 </video>
 <div class="caption">
-    Observations added over time on three correlated features. Left: PyOD 3.6.9 with scikit-learn 1.6.1. Right: our fix. Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/blog_post.ipynb">blog_post.ipynb, Section 4</a>.
+    Figure 4. Observations added over time on three correlated features. Left: PyOD 3.6.9 with scikit-learn 1.6.1. Right: our fix. Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/blog_post.ipynb">blog_post.ipynb, Section 4</a>.
 </div>
 
 The fixed detector is available in [pca_new.py](https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/pca_new.py). We also corrected the misleading comments and added unit tests verifying sign invariance and exact equivalence to the Mahalanobis distance. We will open a pull request against PyOD once the corresponding issue #XXX (issue anonymized for double-blind review) has been accepted, following the project's contribution guidelines.
@@ -296,7 +291,7 @@ Neither difference is significant. The higher mean ROC AUC stems from a few data
     </div>
 </div>
 <div class="caption">
-    Change in ROC AUC and AP per ADBench dataset (fix − PyOD 3.6.9 with scikit-learn 1.4.2), mean over seeds, all 57 datasets. Green: fix better, red: fix worse. Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/adBench/run_adbench_pca.py">adBench/run_adbench_pca.py</a>.
+    Figure 5. Change in ROC AUC and AP per ADBench dataset (fix − PyOD 3.6.9 with scikit-learn 1.4.2), mean over seeds, all 57 datasets. Green: fix better, red: fix worse. Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/adBench/run_adbench_pca.py">adBench/run_adbench_pca.py</a>.
 </div>
 
 **Does the deviation matter?**\
@@ -315,7 +310,7 @@ Checking the code of a paper only finds direct use. A paper that copies PCA resu
 
 ## Why it survived
 
-The deviation was not hidden. It was first reported publicly in 2019, yet continued to spread This is not meant to blame the PyOD maintainers. A library of this reach is a huge service to the community, and we use it ourselves. Mistakes happen in every codebase, ours included. What interests us is how this one survived for so long. Three observations stand out.
+The deviation was not hidden. It was first reported publicly in 2019, yet continued to spread. This is not meant to blame the PyOD maintainers. A library of this reach is a huge service to the community, and we use it ourselves. Mistakes happen in every codebase, ours included. What interests us is how this one survived for so long. Three observations stand out.
 
 **The documentation cites the method, but the code does not implement it.**\
 When the detector was added in commit [a6f05f3](https://github.com/yzhao062/pyod/commit/a6f05f3be9cddeea2e5a57f6c9c7cbb05efd9723), its docstring already referred to Shyu et al. <d-cite key="shyu2003"></d-cite> and Aggarwal <d-cite key="aggarwal2017"></d-cite>, but also stated the actual computation. One day later, commit [fa7f9fc](https://github.com/yzhao062/pyod/commit/fa7f9fc948717c0d30ee95a247ae79ea5398f9d5) replaced this formula with a description of a distance to the hyperplane spanned by the eigenvectors, which is closer to the cited methods than to the code. The code itself remained unchanged. Anyone reading the documentation therefore has a good reason to assume that the detector implements the cited method. Such drift between comments and code is common <d-cite key="wen2019codecomment"></d-cite>.
