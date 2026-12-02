@@ -261,7 +261,9 @@ Despite the presence of serious post-training unwinding of pre-training progress
 
 <!-- Figure 8 -->
 <div class="figure-side" id="fig-epicycles">
+  <a href="{{ 'assets/img/2027-04-30-dark-scaling/Cassini_apparent.jpg' | relative_url }}" target="_blank" rel="noopener" title="Open the full-resolution image" style="display: block; border: none;">
   {% include figure.liquid path="assets/img/2027-04-30-dark-scaling/Cassini_apparent.jpg" class="img-fluid" alt="Engraving of 1771: the looping apparent paths of the Sun, Mercury and Venus around the Earth at the center" %}
+  </a>
   <div class="caption">
     Figure 8.  Planetary motion explained by the Ptolemaic epicycle.  
   Source: Encyclopaedia Britannica, 1st edition (1771), Vol. 1, Plate XL, Fig. 2, by James Ferguson after Giovanni Cassini and Roger Long, engraved by Andrew Bell.  Public domain, via <a href="https://commons.wikimedia.org/wiki/File:Cassini_apparent.jpg">Wikimedia Commons</a>.
@@ -274,7 +276,7 @@ In the days of Alchemy 1.0<d-cite key="hutson2018alchemy"></d-cite>, deep neural
 
 Today is different.  In Alchemy 2.0, we lost touch with the _problem_ as well.  These seemingly, or perhaps genuinely, intelligent artifacts are created from so complex and irreproducible processes that utterly elude rigorous analysis and made their _intelligence_ beyond human grasp, let alone that they are soon to self-improve recursively without intervention.  
 
-Nevertheless, ending on a positive note, it is this author's sincere hope that empirical meta-analysis like this one would incrementally allow us to go closer to a more fundamental understanding of LLM intelligence.  The popular notion of LLMs are merely language models is perhaps like the once-adopted geocentric model of the universe, which explained the motion of the stars but not the planets; the dark intelligence scaling beyond language modeling we see here might be but an add-on mechanism like the Ptolemaic epicycle in attempt of a better explanation of planetary motion ([Figure 8](#fig-epicycles)), waiting for a future revelation of the true underlying elegance. 
+Nevertheless, ending on a positive note, it is this author's sincere hope that empirical meta-analysis like this one would incrementally allow us to go closer to a more fundamental understanding of LLM intelligence.  The popular notion of LLMs being merely language models is perhaps like the once-adopted geocentric model of the universe, which explained the motion of the stars but not the planets; the dark intelligence scaling beyond language modeling we see here might be but an add-on mechanism like the Ptolemaic epicycle in attempt of a better explanation of planetary motion ([Figure 8](#fig-epicycles)), waiting for a future revelation of the true underlying elegance. 
 
 </div>
 
