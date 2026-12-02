@@ -1125,7 +1125,7 @@ Linking to our above illustrations about probabilities, note that:
 
 - In fact, $\boldsymbol{x}\succ\boldsymbol{y}
   \quad\Longleftrightarrow\quad
-  \boldsymbol{x}\xrightarrow{\text{Robin Hood transfers}}\boldsymbol{y}$. Going the other direction, you can show that if $\boldsymbol{x}\succ\boldsymbol{y}$ there always exists a sequence of Robin Hood transfers to get from $\boldsymbol{x}$ to $\boldsymbol{y}$ <d-cite key="marshall2011inequalities"></d-cite>.
+  \boldsymbol{x}\xrightarrow{\text{Robin Hood transfers}}\boldsymbol{y}$. Going the other direction, you can show that if $\boldsymbol{x}\succ\boldsymbol{y}$ there always exists a sequence of Robin Hood transfers to get from $\boldsymbol{x}$ to $\boldsymbol{y}$ (or a permutation)<d-footnote>Eq. \ref{eq:maj} means permutations of the same vector majorise each other. Our definition of Robin Hood transfer specifies \(\delta&lt;\pi_i-\pi_j\), so we consider permutations separately.</d-footnote> <d-cite key="marshall2011inequalities"></d-cite>.
 
 <div class="takeaway-box" markdown="1">
 <div class="takeaway-title">Schur Convexity</div>
@@ -1134,12 +1134,14 @@ A function $f:\mathbb{R}^K\rightarrow\mathbb{R}$ is **Schur convex** if
 
 <div class="equation-box">
 $$
-f(\boldsymbol{x}) \geq f(\boldsymbol{y}) \text{ when } \boldsymbol{x}\succ\boldsymbol{y}
-\tag{6}
+f(\boldsymbol{x}) \geq f(\boldsymbol{y}) \text{ when } \boldsymbol{x}\succ\boldsymbol{y}.
+\tag{6}\label{eq:schur-convex}
 $$
 </div>
 
-and strictly Schur convex if
+The above implies $f$ is necessarily permutation invariant, which we haven't discussed explicitly yet -- we elaborate on this later.
+
+$f$ is **strictly Schur convex** if
 
 <div class="equation-box">
 $$
@@ -1148,16 +1150,14 @@ f(\boldsymbol{x}) > f(\boldsymbol{y}) \text{ when } \boldsymbol{x}\succ\boldsymb
 $$
 </div>
 
-when $\boldsymbol{x}$ and $\boldsymbol{y}$ are not permutations of each other. If they are,<d-footnote>If \(\boldsymbol{x}\) and \(\boldsymbol{y}\) are permutations of each other, \(\boldsymbol{x}\succ\boldsymbol{y}\) according to Eq. \ref{eq:maj}, so we require this additional case.</d-footnote>
+when $\boldsymbol{x}$ and $\boldsymbol{y}$ are not permutations of each other. If they are,
 
 <div class="equation-box">
 $$
 f(\boldsymbol{x}) = f(\boldsymbol{y}).
-\tag{8}
+\tag{8}\label{eq:strict-invariant}
 $$
 </div>
-
-The above implies $f$ is necessarily permutation invariant, which we haven't discussed explicitly yet -- we elaborate on this later.
 
 </div>
 
@@ -1197,7 +1197,9 @@ transfer(s)</td>
 </tr>
 <tr>
 <td style="text-align: left;">1: one-hot distribution(s)</td>
-<td style="text-align: left;"><em>unique</em> global maximiser(s)</td>
+<td
+style="text-align: left;"><em>unique</em><d-footnote>Strictness may not hold at the edge of the simplex, discussion here.</d-footnote>
+global maximiser(s)</td>
 <td style="text-align: left;">global maximiser(s), unique or
 non-unique</td>
 </tr>
@@ -1213,17 +1215,26 @@ non-unique</td>
 <summary>A Few Mathematical Details</summary>
 <div class="blog-details-body" markdown="1">
 
-The Robin Hood explanation gives the main idea. The following details connect it to the formal definitions.
+We have built our intuition starting from the simple notion of a confidence score decreasing after a Robin Hood transfer; this introduces a few small theoretical wrinkles which we iron out here. If the reader is happy with the intuitions already presented they can skip this section.
 
-- **Why permutation invariance follows.** Explain that a vector and any permutation of it majorise each other, so Schur convexity forces their confidence scores to agree. This also holds for strictly Schur-convex scores: strictness concerns genuine equalisation, not relabelling. Connect this to the later discussion of scores that depend on class identity.
+##### Schur convexity implies permutation invariance. 
 
-- **Where continuity enters the transfer explanation.** Our transfers allow rank reversal but exclude a complete swap, which would occur at $\delta=\pi_i-\pi_j$. Explain that a transfer can approach that swap arbitrarily closely. For continuous $C$, taking this limit gives a non-increase inequality between the original and swapped vectors; applying the argument in reverse forces equality. This supplies the symmetry used in the endpoint argument. Continuity is a convenient assumption for this bridge, not part of the definition of Schur convexity.
+Consider Eqs. \ref{eq:maj} and \ref{eq:schur-convex}. If $\boldsymbol{x}$ and $\boldsymbol{y}$ are permutations/re-orderings of each other, then $\boldsymbol{x} \succ \boldsymbol{y}$ and $\boldsymbol{y} \succ \boldsymbol{x}$. If $f$ is Schur convex, then it follows that $f(\boldsymbol{x}) \geq f(\boldsymbol{y})$ and $f(\boldsymbol{x}) \geq f(\boldsymbol{y})$, therefore $f(\boldsymbol{x}) = f(\boldsymbol{y})$, *i.e.* $f$ is permutation invariant. Eq. \ref{eq:strict-invariant} makes this explicit for strict Schur convexity.
 
-- **What "reachable by Robin Hood transfers" means.** State the precise connection: $\boldsymbol{x}\succ\boldsymbol{y}$ means that $\boldsymbol{y}$ can be obtained by finitely many equalising transfers, possibly followed by a permutation <d-cite key="marshall2011inequalities"></d-cite>. Explain why the final relabelling does not affect confidence once permutation invariance is established.
+##### Confidence not increasing after a Robin Hood transfer $\approx$ Schur convexity.
 
-- **How to interpret the endpoints.** Distinguish softmax outputs with positive probabilities from the closed simplex, which also includes zeros. For a finite, continuous score on the closed simplex, the endpoint comparisons apply directly; for strict Schur convexity on that domain, all $K$ one-hot vectors share the maximum and the uniform vector is the unique minimum. Explain separately how limiting values are used for scores such as Self-Certainty, which diverges whenever a probability approaches zero. Its strict classification applies on the positive-probability domain; one-hot vectors are not the only boundary points with divergent values.
+We have connected decreasing (or not increasing) confidence under Robin Hood transfers to Schur convexity, and this intuition for the most part holds up, *i.e.* for all the confidence scores we've discussed. However, there are some corner cases that mean that it isn't an *exact* equivalence.
 
-- **Optional: checking the intuition with derivatives.** Retain the criterion below only if a local mathematical test adds value. If kept, show that it measures the change along a transfer from a larger probability to a smaller one. A short example using $C(\boldsymbol{\pi})=\sum_k\pi_k^2$ would make the connection concrete. MSP and GradNorm need not be differentiable everywhere to be Schur convex.
+Recall that we started by showing that if confidence decreases (or stays the same) under a single Robin Hood transfer, the same holds for a series of Robin Hood transfers, $C(\boldsymbol{\pi}^{(1)})>C(\boldsymbol{\pi}^{(n)})$ or $C(\boldsymbol{\pi}^{(1)})\geq C(\boldsymbol{\pi}^{(n)})$. On the other hand, Schur convexity says $C(\boldsymbol{\pi})\geq C(\boldsymbol{\pi}')$ if $\boldsymbol{\pi} \succ \boldsymbol{\pi}'$. Majorisation can either be achieved by a series of Robin Hood transfers *or via permutation*. As discussed above, Schur convexity implies for permutations of the same vector $C(\boldsymbol{\pi})= C(\boldsymbol{\pi}^{\text{perm}})$. Thus, a Schur convex score can be defined as a score that decreases (strict) or doesn't increase (non-strict) after a series of Robin Hood transfers *and is also permutation invariant*. Our earlier argument specifies behaviour under Robin Hood transfers, but ignores permutation.
+
+For *continuous* confidence scores, $C$ not increasing under Robin Hood transfers *implies* permutation invariance, closing the gap. If every Robin Hood transfer satisfies $C(\boldsymbol{\pi})\geq C(\boldsymbol{\pi}'(\delta))$ (strict or non-strict) and $0<\delta<\pi_i-\pi_j$, as $\delta\to\pi_i-\pi_j$, we approach a permutation of the original distribution, $\boldsymbol{\pi}^{\text{swap}}$. By continuity, $C(\boldsymbol{\pi})\geq C(\boldsymbol{\pi}^{\text{swap}})$. Starting from $\boldsymbol{\pi}^{\text{swap}}$ and reversing the same argument then gives $C(\boldsymbol{\pi})=C(\boldsymbol{\pi}^{\text{swap}})$. Extending the argument to repeated swaps, it follows that $C$ is permutation invariant. Practically, confidence scores in the literature tend to be continuous (for example, all scores we discuss in the next section), so not increasing confidence after a Robin Hood transfer will imply Schur convexity.
+
+To give a counter-example, a score with a discontinuous step such as $C=
+\mathbb{1}[\boldsymbol{\pi}=\boldsymbol{e}_1]+\max_k \pi_k$, where the first component is 1 when $\boldsymbol{\pi}$ is one-hot for the first outcome and zero otherwise, will never increase after a Robin Hood transfer. However, since it is not permutation invariant it is not Schur convex.
+
+##### Boundary behaviour. 
+
+Strict Schur convexity may apply to the simplex interior, but not at the simplex boundary. For example, $C=\sum_k- \log\pi_k$ is strictly Schur convex if we exclude $\boldsymbol{\pi}$ with zero probabilities, but is not strictly Schur convex if they are included as all $\boldsymbol{\pi}$ with any number of zero probabilities give $C=+\infty$, meaning one-hot distributions do not uniquely maximise $C$. Practitioners should be aware that for practical implementations of softmax<d-footnote><a href="https://docs.pytorch.org/docs/stable/generated/torch.softmax.html" class="uri">https://docs.pytorch.org/docs/stable/generated/torch.softmax.html</a></d-footnote>, zero probabilities arise either from $-\infty$ logits (*e.g.* from explicit masking) or numerical underflow, and so confidence scores may behave differently when these circumstances arise.
 
 </div>
 </details>
@@ -1402,6 +1413,6 @@ as long as the aggregation function $A$ is monotonically non-decreasing in each 
 
 ### Not All Confidence Scores Are Schur Convex
 
-Confidence score designers are free to forgo Schur convexity as a property, *i.e.* Robin Hood transfers mustn't increase confidence, and there are some examples of this in the literature. Generative perplexity <d-cite key="Vashurin2025Benchmarking"></d-cite> evaluates on the generated tokens, so a Robin Hood transfer into a generated token's probability can increase confidence even if the softmax becomes more equal. The margin between the top 2 probabilities in $\boldsymbol{\pi}$ <d-cite key="Cattelan2024How"></d-cite>, keeps the maximum and minimum at one hot and uniform, however, a Robin Hood transfer out of the 2nd largest probability will increase confidence. Scores that treat specific classes/outcomes differently <d-cite key="Gomes2024Datadriven"></d-cite> are inherently not permutation invariant, and so are not Schur convex. Ultimately, ranking performance is the downstream goal -- Schur convexity provides *desirable* properties, but they are not *essential* or necessarily *optimal*.
+Confidence score designers are free to forgo Schur convexity as a property, *i.e.* Robin Hood transfers mustn't increase confidence, and there are some examples of this in the literature. Generative perplexity <d-cite key="Vashurin2025Benchmarking"></d-cite> evaluates on the generated tokens, so a Robin Hood transfer into a generated token's probability can increase confidence even if the softmax becomes more equal. The margin between the top 2 probabilities in $\boldsymbol{\pi}$ <d-cite key="Cattelan2024How"></d-cite>, keeps the maximum and minimum at one hot and uniform, however, a Robin Hood transfer out of the 2nd largest probability will increase confidence. Scores that treat specific classes/outcomes differently <d-cite key="Gomes2024Datadriven"></d-cite> are inherently not permutation invariant, and so are not Schur convex. Finally, softmax-truncated versions of Schur convex scores, where only the top-$k$ probabilities are kept, may not retain Schur convexity, *e.g.* in GEN <d-cite key="Liu2023Gen"></d-cite>. Ultimately, ranking performance is the downstream goal -- Schur convexity provides *desirable* properties, but they are not *essential* or necessarily *optimal*.
 
 ## Concluding Remarks
