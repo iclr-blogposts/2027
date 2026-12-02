@@ -126,7 +126,7 @@ We can more easily appreciate this phenomenon by directly quantifying the degrad
 
 <!-- Figure 3 -->
 <div class="l-body" id="fig-post-training-pairs">
-  <iframe src="{{ 'assets/html/2027-04-30-dark-scaling/post-training-pairs.html' | relative_url }}" title="Each post-trained model against its pre-trained counterpart: ratio of Chinchilla multiples and likelihood ratio" frameborder="0" scrolling="no" height="554px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-dark-scaling/post-training-pairs.html' | relative_url }}" title="Each post-trained model against its pre-trained counterpart: ratio of Chinchilla multiples and likelihood ratio" frameborder="0" scrolling="no" height="554px"  width="100%"></iframe>
 </div>
 <div class="caption">
   Figure 3.  Direct comparison of post-trained vs. pre-trained LLM quality (likelihood ratio, vertical axis) and Chinchilla optimality (data scaling multiple ratio, horizontal axis).  
@@ -156,7 +156,7 @@ To further appreciate the post-training unwinding of pre-trained language modeli
   All plotted against language modeling loss (byte-wise cross-entropy on C4).  
 </div>
 
-This is a rather remarkable example.  The pre-training process, costing over $5.5$ trillion tokens and $1$ million GPU hours, reached a language modeling loss $0.710$ bit lowest in its entire lifetime, only to see the post-training procedure push it back above $0.8$ bit, a level already achieved early in the pre-training phase with more than $1$ order of magnitude less data and less compute!  However, the post-training procedures meaningfully improved downstream task performances, to which we attribute **intelligence**.  
+This is a rather remarkable example.  The pre-training process, costing over $5.5$ trillion tokens and $1$ million GPU hours, reached a language modeling loss $0.710$ bit lowest in its entire lifetime, only to see the post-training procedure push it back above $0.8$ bit, a level already achieved early in the pre-training phase with well over $1$ order of magnitude less data and less compute!  However, the post-training procedures meaningfully improved downstream task performances, to which we attribute **intelligence**.  
 
 
 ### Language modeling fails to explain intelligent behavior
