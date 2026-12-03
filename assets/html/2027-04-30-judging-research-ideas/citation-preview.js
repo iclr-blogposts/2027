@@ -15,13 +15,10 @@
   `);
 
   // Distill renders the end list asynchronously and treats BibTeX's "others" as a surname.
-  let bibliography;
   function formatReferences() {
-    if (!bibliography) {
-      bibliography = new Map();
-      for (const cite of document.querySelectorAll('d-article d-cite')) {
-        cite.entries?.forEach((entry, index) => bibliography.set(cite.keys[index], entry));
-      }
+    const bibliography = new Map();
+    for (const cite of document.querySelectorAll('d-article d-cite')) {
+      cite.entries?.forEach((entry, index) => bibliography.set(cite.keys[index], entry));
     }
     for (const item of document.querySelectorAll('d-citation-list .references > li')) {
       const entry = bibliography.get(item.id);
@@ -35,13 +32,16 @@
       lineBreak.nextSibling.textContent = text;
     }
   }
-  document.addEventListener('onBibliographyChanged', event => {
-    bibliography = event.detail;
-    queueMicrotask(formatReferences);
-  });
-  document.addEventListener('onCiteKeyChanged', () => queueMicrotask(formatReferences));
-  window.addEventListener('load', formatReferences, { once: true });
-  formatReferences();
+  const list = document.querySelector('d-citation-list');
+  if (list) {
+    const observer = new MutationObserver(changes => {
+      if (changes.some(change => change.target === list || change.target.matches?.('ol.references'))) {
+        formatReferences();
+      }
+    });
+    observer.observe(list, { childList: true, subtree: true });
+    formatReferences();
+  }
 
   function formatPreview(event) {
     const cite = event.target.closest?.('d-article d-cite');
