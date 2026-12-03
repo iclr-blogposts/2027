@@ -18,7 +18,7 @@ toc:
   - name: Why Vanilla PPO Leaves One Side Unclipped
   - name: When the Restorative Gradient Explodes
   - name: Why Dual-Clip Caps Q4 and Leaves Q2 Open
-  - name: Seven Frameworks, One Silent Default, and Where Fixed Caps Fail
+  - name: Framework Defaults and Failure Modes of Fixed Caps
   - name: Practical Checklist
 ---
 
@@ -120,7 +120,7 @@ $$
 
 In deep Q4 ($$\hat{A}_t < 0,\; r_t > c > 1 + \epsilon_{\text{high}}$$), vanilla PPO has an unbounded gradient $$r_t \hat{A}_t \nabla_\theta \log \pi_\theta$$; Dual-Clip PPO has gradient $$0$$, acting as a circuit breaker with a dead zone; and CISPO keeps a bounded weight $$(1+\epsilon_{\text{high}})\hat{A}_t \nabla_\theta \log \pi_\theta$$, yielding an $$O(1/r_t)$$ slope in $$r$$-space without a dead zone.
 
-## Seven Frameworks, One Silent Default, and Where Fixed Caps Fail
+## Framework Defaults and Failure Modes of Fixed Caps
 
 An audit of seven open-source LLM RL frameworks <d-cite key="pan2026frameworks"></d-cite> (`veRL`, `OpenRLHF`, `slime`, `AReaL`, `ROLL`, `SkyRL`, `NVIDIA NeMo RL`) shows the same Q4 Dual-Clip branch in every codebase, paired with one asymmetric default. `veRL` enables `clip_ratio_c = 3.0` out of the box (logging `ppo/pg_clipfrac_lower`). The other six (`OpenRLHF` `--actor.dual_clip`, `slime` `--eps-clip-c`, `AReaL` `c_clip`, `ROLL` `dual_clip_loss`, `SkyRL` `policy_loss_type="dual_clip"`, `NVIDIA NeMo RL` `ratio_clip_c`) leave it off by default in their core loss functions, though `AReaL` commonly sets `c_clip = 3.0` in its asynchronous recipes.
 
