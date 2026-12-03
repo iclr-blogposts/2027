@@ -343,3 +343,5 @@ Beyond that, we framed the question too broadly. When the judge got something wr
 We defined research taste as the ability to estimate $$V(H, K_t)$$ before running experiments, and believed it shows up in weighing many dimensions together. That's why we didn't take the route of using "a single verifiable dimension as ground truth" and instead tried to fit the overall judgment all at once. In hindsight, that trade-off may be exactly why those works get trustworthy results: cleaner validation signals and clearer failure modes.
 
 This integrated research taste is necessary: it is the key constraint on auto research reaching real quality. We didn't get there this time, but it remains a fascinating ability and a direction worth exploring.
+
+<script defer src="{{ '/assets/html/2027-04-30-judging-research-ideas/citation-preview.js' | relative_url }}"></script>
