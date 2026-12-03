@@ -1,0 +1,856 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="data-run" content="2026-11-30 18:03 UTC, 186 models">
+<title>Olmo 3 32B through its training: compute, training data and two task scores against pre-training loss</title>
+<style>
+/* Shared style of the interactive figures. Colours are roles; the dark values are chosen for the dark
+   surface of the blog theme and checked with the palette validator (see webfig_common.py). */
+:root {
+  color-scheme: light;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.14);
+  --muted: #cfcfcf;
+  --wash: rgba(11, 11, 11, 0.05);
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --s4: #f2a600;
+  --seq-a: #84b9f3;
+  --seq-b: #1b64be;
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1c1c1d;
+  --ink: #e8e8e8;
+  --ink-2: #9c9c9c;
+  --grid: #303030;
+  --axis: #4a4a4a;
+  --border: rgba(255, 255, 255, 0.16);
+  --muted: #4d4d4d;
+  --wash: rgba(255, 255, 255, 0.07);
+  --s1: #338ced;
+  --s2: #e76624;
+  --s3: #00a888;
+  --s4: #d28e05;
+  --seq-a: #1757ac;
+  --seq-b: #84b9f3;
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+html, body { margin: 0; }
+html.framed body { overflow: hidden; }
+body {
+  background: var(--surface);
+  color: var(--ink);
+  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+.viz { position: relative; display: flex; flex-direction: column; box-sizing: border-box; padding: 2px 2px 3px; gap: 6px; }
+.viz *, .viz *::before, .viz *::after { box-sizing: border-box; }
+.controls, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.legend { gap: 4px 12px; color: var(--ink-2); font-size: 12px; }
+/* the menu at the right end of its row, flush with the right edge of the plot area (the figure sets the padding) */
+.controls.right { justify-content: flex-end; }
+.controls.right .field select { max-width: 19em; }      /* at every width: the box holds its longest entry in full */
+.spacer { flex: 1 1 0; }
+.field { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12px; }
+.field select, .btn {
+  font: inherit; font-size: 12.5px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; min-height: 26px; cursor: pointer;
+}
+.field select { max-width: 19em; }   /* wide enough for "all pre-trained models (89)" (the author's wording, Nov 30) */
+.btn:hover, .field select:hover { background: var(--wash); }
+.btn[aria-pressed="true"], .btn[aria-checked="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.seg { display: inline-flex; }
+.seg .btn { border-radius: 0; margin-left: -1px; }
+.seg .btn:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg .btn:last-child { border-radius: 0 6px 6px 0; }
+.key { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+button.key { font: inherit; color: var(--ink); background: none; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; cursor: pointer; }
+button.key:hover { background: var(--wash); }
+button.key[aria-pressed="false"] { color: var(--ink-2); text-decoration: line-through; }
+button.key[aria-pressed="false"] svg { opacity: 0.3; }
+.key svg { flex: none; overflow: visible; }
+.key.wrap { white-space: normal; }
+:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+.plot { position: relative; flex: none; height: 400px; }
+.plot > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+.plot:focus { outline: none; }
+.plot:focus-visible { outline: 2px solid var(--s1); outline-offset: -2px; }
+svg text { font: 12px system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: var(--ink-2); }
+svg text.tick { font-variant-numeric: tabular-nums; }
+svg text.title { fill: var(--ink-2); }
+svg text.name { fill: var(--ink); }
+svg text.value { fill: var(--ink); font-variant-numeric: tabular-nums; }
+svg text.dlabel { fill: var(--ink); font-size: 11.5px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+svg text.note { font-size: 11px; }
+svg text.cnote { fill: var(--ink-2); font-size: 11.5px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+svg text.clabel { fill: var(--ink); font-size: 11.5px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+svg text.clabel.muted { fill: var(--ink-2); }
+.grid { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+.axis { stroke: var(--axis); stroke-width: 1; shape-rendering: crispEdges; }
+.frame { fill: none; stroke: var(--axis); stroke-width: 1; shape-rendering: crispEdges; }
+.ref { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 2 4; }
+.fit { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 4; fill: none; }
+.link { stroke: var(--ink-2); stroke-width: 1; fill: none; }
+.refline { stroke: var(--ink-2); stroke-width: 1.5; fill: none; }
+.refline.dashed { stroke-dasharray: 5 4; stroke-width: 1.25; }
+.refline.dotted { stroke-dasharray: 1.5 3.5; stroke-width: 1.5; stroke-linecap: round; }
+.famline { fill: none; stroke-width: 1.25; stroke-linejoin: round; }
+.leader { stroke: var(--ink-2); stroke-width: 1; }
+.leaderdot { fill: var(--ink-2); }
+.ring { stroke: var(--surface); stroke-width: 1.25; }
+.c1 { fill: var(--s1); } .c2 { fill: var(--s2); } .c3 { fill: var(--s3); } .c4 { fill: var(--s4); }
+.l1 { stroke: var(--s1); } .l2 { stroke: var(--s2); } .l3 { stroke: var(--s3); } .l4 { stroke: var(--s4); }
+.ca { fill: var(--seq-a); } .cb { fill: var(--seq-b); }
+.mutedfill { fill: var(--muted); }
+/* open markers (pre-trained models): the surface inside, the outline in the series colour */
+.ring.o1 { fill: var(--surface); stroke: var(--s1); stroke-width: 1.75; }
+.ring.o2 { fill: var(--surface); stroke: var(--s2); stroke-width: 1.75; }
+.ring.omuted { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+/* context of a figure: faint counterparts and the lines of increase */
+.ctx { fill: none; stroke: var(--s1); stroke-width: 1.25; opacity: 0.32; }
+.ctx.own { opacity: 0.6; }
+.ctx.strong { opacity: 0.9; stroke-width: 1.5; }
+.ctx.grey { stroke: var(--muted); opacity: 0.4; }
+/* histograms beside a scatter: bars in the series colour, the median as a line */
+.bar { fill: var(--s1); }
+.medline { stroke: var(--ink-2); stroke-width: 1.5; }
+svg text.count { font-size: 10px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ghostline { fill: none; stroke: var(--s1); stroke-width: 1.5; opacity: 0.32; }
+.rise { stroke: var(--s1); stroke-width: 1.25; opacity: 0.42; }
+.rise.strong { opacity: 1; stroke-width: 1.5; }
+.rise.grey { stroke: var(--muted); opacity: 0.6; }
+.hl { fill: none; stroke: var(--ink); stroke-width: 1.75; pointer-events: none; }
+.path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+/* the hover of a plot: dotted lines through the hovered marker, and its values as tags on the axes */
+.cross { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 0.1 3.9; stroke-linecap: round; pointer-events: none; }
+.axtagbox { fill: var(--ink); pointer-events: none; }
+svg text.axtag { fill: var(--surface); font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.tip {
+  position: absolute; z-index: 5; max-width: min(300px, 86%); pointer-events: none;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: var(--shadow); padding: 7px 9px; font-size: 12px;
+}
+.tip .t { font-weight: 600; margin-bottom: 3px; overflow-wrap: anywhere; }
+.tip .r { display: flex; justify-content: space-between; gap: 14px; color: var(--ink-2); }
+.tip .r b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.tip .r.lead b { font-size: 13.5px; }
+.tip .one { color: var(--ink-2); }
+.tip .one b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tablewrap { flex: none; max-height: 430px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.tablewrap table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.tablewrap th, .tablewrap td { padding: 4px 9px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+.tablewrap th { position: sticky; top: 0; background: var(--surface); color: var(--ink-2); font-weight: 600; box-shadow: 0 1px 0 var(--axis); }
+.tablewrap td.num, .tablewrap th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.tablewrap caption { caption-side: top; text-align: left; padding: 6px 9px; color: var(--ink-2); }
+.tag { display: inline-block; font-size: 10.5px; color: var(--ink-2); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+.foot { color: var(--ink-2); font-size: 11px; }
+[hidden] { display: none !important; }
+@media (max-width: 480px) {
+  body { font-size: 12.5px; }
+  .field select { max-width: 18em; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<script>
+/* Theme of the figure. An iframe does not inherit the theme of the page around it, so the figure looks it up:
+   1. "?theme=dark|light" in the figure's own address (for looking at a figure alone);
+   2. the data-theme attribute the blog sets on its <html> element (same site, so the frame may read it);
+   3. the blog's stored choice (localStorage "theme"), when the figure is opened outside the post;
+   4. the setting of the reader's system.
+   It follows later changes of 2, 3 and 4 without a reload. Runs in <head>, before anything is drawn. */
+(function (w) {
+  'use strict';
+  var root = document.documentElement;
+  function ok(t) { return t === 'dark' || t === 'light' ? t : null; }
+  function fromQuery() { var m = /[?&]theme=(dark|light)\b/.exec(w.location.search); return m ? m[1] : null; }
+  function fromParent() {
+    try {
+      if (w.parent && w.parent !== w) return ok(w.parent.document.documentElement.getAttribute('data-theme'));
+    } catch (e) { /* another site embeds the figure: not readable */ }
+    return null;
+  }
+  function fromStore() { try { return ok(w.localStorage.getItem('theme')); } catch (e) { return null; } }
+  function fromSystem() { return w.matchMedia && w.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+  function apply() {
+    var t = fromQuery() || fromParent() || fromStore() || fromSystem();
+    if (root.getAttribute('data-theme') !== t) root.setAttribute('data-theme', t);
+  }
+  apply();
+  try {
+    if (w.parent && w.parent !== w && w.MutationObserver) {
+      new MutationObserver(apply).observe(w.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    }
+  } catch (e) { /* not readable: the other sources still apply */ }
+  w.addEventListener('storage', apply);
+  if (w.matchMedia) {
+    var mq = w.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', apply); else if (mq.addListener) mq.addListener(apply);
+  }
+})(window);
+</script>
+</head>
+<body>
+<div class="viz" id="viz"><noscript>This figure needs JavaScript.</noscript></div>
+<script type="application/json" id="fig-data">{"labels":{"panels":["(a)","(b)","(c)","(d)","(e)"],"xAxis":"Pre-training loss: byte-wise cross-entropy (bit)","yAxis":{"gpu":"Cumulative compute (H100 GPU hour)","tok":"Cumulative training data (token)","he":["HumanEval","pass@1"],"math":["MATH-500","math-verify"]},"compressed":"axis compressed","chance":"chance","process":{"stage1":{"arrow":["pre-training"],"full":"pre-training (stage 1)"},"stage2":{"arrow":["mid-training"],"full":"mid-training (stage 2)"},"stage3":{"arrow":["long-context","extension"],"full":"long-context extension (stage 3)"},"sft":{"arrow":["SFT"],"full":"SFT"},"dpo":{"arrow":["DPO"],"full":"DPO"},"rl":{"arrow":["RL"],"full":"RL"},"rl_more":{"arrow":["longer RL"],"full":"longer RL (Olmo 3.1)"}},"checkpoint":{"init":{"name":"Initialization","tag":"Initialization"},"stage1_step":{"name":"Pre-training, {tokens} tokens"},"stage1_end":{"name":"Pre-trained (end of stage 1)","tag":"Pre-trained"},"stage2_end":{"name":"End of mid-training (stage 2)"},"base":{"name":"Base (end of stage 3)","tag":"Base"},"think_sft":{"name":"Think SFT"},"think_dpo":{"name":"Think DPO"},"think":{"name":"Think (RL, final of Olmo 3)","tag":"Think"},"think31":{"name":"Think 3.1 (longer RL)","tag":"Think 3.1"},"instruct_sft":{"name":"Instruct SFT"},"instruct_dpo":{"name":"Instruct DPO"},"instruct":{"name":"Instruct (RL, final)","tag":"Instruct"}},"trainedBy":"Process","from":"Trained from","loss":"Pre-training loss","gpu":"H100 GPU hours so far","tok":"Training tokens so far","he":"HumanEval pass@1","math":"MATH-500 math-verify","basis":"Cost figure","basisValue":{"released":"published","prorated":"in proportion to steps","none":"not published"},"notPublished":"not published","uncounted":"Not counted as tokens","dpoPairs":"{n} DPO pairs","id":"Checkpoint","aria":"The training of Olmo 3 32B in five panels: a flow chart of its 15 checkpoints from the initialization to the post-trained models, and, against the pre-training loss, the cumulative compute, the cumulative training data, the HumanEval score and the MATH-500 score of each checkpoint, joined in the order of training. Arrow keys step through the checkpoints and give their values."},"xMain":[0.7,0.85],"xFar":[1.1,4.2],"panels":[{"id":"gpu","kind":"amount","height":124,"top":1500000.0},{"id":"tok","kind":"amount","height":124,"top":7500000000000.0},{"id":"he","kind":"score","height":270,"top":1.0,"chance":null},{"id":"math","kind":"score","height":270,"top":1.0,"chance":null}],"plotsMaxWidth":560,"checkpoints":[{"id":"allenai/Olmo-3-1125-32B@stage1-step0","role":"init","line":"pretraining","parent":-1,"slot":1,"open":true,"process":null,"name":"Initialization","tag":"Initialization","x":3.8851,"gpu":0.0,"tok":0.0,"he":0.0,"math":0.0,"basis":"released","dpoPairs":null},{"id":"allenai/Olmo-3-1125-32B@stage1-step1000","role":"stage1_step","line":"pretraining","parent":0,"slot":1,"open":true,"process":"stage1","name":"Pre-training, 8B tokens","tag":null,"x":1.1834,"gpu":1601.0,"tok":8388608000.0,"he":0.0,"math":0.016,"basis":"prorated","dpoPairs":null},{"id":"allenai/Olmo-3-1125-32B@stage1-step8000","role":"stage1_step","line":"pretraining","parent":1,"slot":1,"open":true,"process":"stage1","name":"Pre-training, 67B tokens","tag":null,"x":0.837,"gpu":12808.0,"tok":67108864000.0,"he":0.1524,"math":0.034,"basis":"prorated","dpoPairs":null},{"id":"allenai/Olmo-3-1125-32B@stage1-step64000","role":"stage1_step","line":"pretraining","parent":2,"slot":1,"open":true,"process":"stage1","name":"Pre-training, 537B tokens","tag":null,"x":0.7672,"gpu":102467.0,"tok":536870912000.0,"he":0.2683,"math":0.122,"basis":"prorated","dpoPairs":null},{"id":"allenai/Olmo-3-1125-32B@stage1-step256000","role":"stage1_step","line":"pretraining","parent":3,"slot":1,"open":true,"process":"stage1","name":"Pre-training, 2.15T tokens","tag":null,"x":0.7443,"gpu":409868.0,"tok":2147483648000.0,"he":0.2622,"math":0.186,"basis":"prorated","dpoPairs":null},{"id":"allenai/Olmo-3-1125-32B@stage1-step656000","role":"stage1_end","line":"pretraining","parent":4,"slot":1,"open":true,"process":"stage1","name":"Pre-trained (end of stage 1)","tag":"Pre-trained","x":0.7098,"gpu":1050287.0,"tok":5502926848000.0,"he":0.372,"math":0.298,"basis":"released","dpoPairs":null},{"id":"allenai/Olmo-3-1125-32B@stage2-ingredient1+2-step23842","role":"stage2_end","line":"pretraining","parent":5,"slot":2,"open":false,"process":"stage2","name":"End of mid-training (stage 2)","tag":null,"x":0.7168,"gpu":1079345.0,"tok":5702928039936.0,"he":0.4756,"math":0.48,"basis":"released","dpoPairs":null},{"id":"allenai/Olmo-3-1125-32B","role":"base","line":"pretraining","parent":6,"slot":2,"open":false,"process":"stage3","name":"Base (end of stage 3)","tag":"Base","x":0.7234,"gpu":1102842.0,"tok":5802928635904.0,"he":0.5671,"math":0.468,"basis":"released","dpoPairs":null},{"id":"allenai/Olmo-3-32B-Think-SFT","role":"think_sft","line":"think","parent":7,"slot":3,"open":false,"process":"sft","name":"Think SFT","tag":null,"x":0.7741,"gpu":1120912.0,"tok":5893328635904.0,"he":0.5305,"math":0.504,"basis":"released","dpoPairs":null},{"id":"allenai/Olmo-3-32B-Think-DPO","role":"think_dpo","line":"think","parent":8,"slot":3,"open":false,"process":"dpo","name":"Think DPO","tag":null,"x":0.784,"gpu":1121573.0,"tok":5893328635904.0,"he":0.5549,"math":0.488,"basis":"released","dpoPairs":200000},{"id":"allenai/Olmo-3-32B-Think","role":"think","line":"think","parent":9,"slot":3,"open":false,"process":"rl","name":"Think (RL, final of Olmo 3)","tag":"Think","x":0.7889,"gpu":1217473.0,"tok":5912028635904.0,"he":0.561,"math":0.494,"basis":"released","dpoPairs":200000},{"id":"allenai/Olmo-3.1-32B-Think","role":"think31","line":"think","parent":10,"slot":3,"open":false,"process":"rl_more","name":"Think 3.1 (longer RL)","tag":"Think 3.1","x":0.8107,"gpu":null,"tok":null,"he":0.5183,"math":0.476,"basis":null,"dpoPairs":null},{"id":"allenai/Olmo-3.1-32B-Instruct-SFT","role":"instruct_sft","line":"instruct","parent":8,"slot":4,"open":false,"process":"sft","name":"Instruct SFT","tag":null,"x":0.774,"gpu":1121559.0,"tok":5896738635904.0,"he":0.6768,"math":0.49,"basis":"released","dpoPairs":null},{"id":"allenai/Olmo-3.1-32B-Instruct-DPO","role":"instruct_dpo","line":"instruct","parent":12,"slot":4,"open":false,"process":"dpo","name":"Instruct DPO","tag":null,"x":0.8043,"gpu":1122334.0,"tok":5896738635904.0,"he":0.8232,"math":0.512,"basis":"released","dpoPairs":259922},{"id":"allenai/Olmo-3.1-32B-Instruct","role":"instruct","line":"instruct","parent":13,"slot":4,"open":false,"process":"rl","name":"Instruct (RL, final)","tag":"Instruct","x":0.8072,"gpu":1128040.0,"tok":5897302635904.0,"he":0.8476,"math":0.524,"basis":"released","dpoPairs":259922}],"run":"2026-11-30 18:03 UTC, 186 models"}</script>
+<script>
+/* Shared helpers of the interactive figures: elements, scales, ticks, controls, tooltip, table.
+   No library is used; every name and number shown comes from the JSON block of the page and is written
+   with textContent, never as markup. */
+(function (w) {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg';
+
+  function setAttrs(e, a) {
+    if (!a) return e;
+    Object.keys(a).forEach(function (k) {
+      var v = a[k];
+      if (v === null || v === undefined || v === false) return;
+      if (k === 'text') e.textContent = v; else e.setAttribute(k, v === true ? '' : v);
+    });
+    return e;
+  }
+  function h(tag, a, parent) { var e = setAttrs(document.createElement(tag), a); if (parent) parent.appendChild(e); return e; }
+  function s(tag, a, parent) { var e = setAttrs(document.createElementNS(NS, tag), a); if (parent) parent.appendChild(e); return e; }
+  function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+  function data() { return JSON.parse(document.getElementById('fig-data').textContent); }
+  function fill(template, values) { return template.replace(/\{(\w+)\}/g, function (m, k) { return k in values ? values[k] : m; }); }
+
+  /* scales */
+  function linear(d0, d1, r0, r1) {
+    var k = (r1 - r0) / (d1 - d0);
+    var f = function (v) { return r0 + (v - d0) * k; };
+    f.domain = [d0, d1]; f.log = false;
+    return f;
+  }
+  function log(d0, d1, r0, r1) {
+    var a = Math.log(d0), k = (r1 - r0) / (Math.log(d1) - a);
+    var f = function (v) { return r0 + (Math.log(v) - a) * k; };
+    f.domain = [d0, d1]; f.log = true;
+    return f;
+  }
+  function trim(v) { return String(+v.toPrecision(6)); }
+  function linearTicks(d0, d1, want) {
+    var raw = (d1 - d0) / Math.max(1, want), p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), e = raw / p;
+    var step = p * (e >= 7.5 ? 10 : e >= 3.5 ? 5 : e >= 1.5 ? 2 : 1), out = [];
+    for (var i = Math.ceil(d0 / step - 1e-9); i * step <= d1 + step * 1e-9; i++) out.push(+(i * step).toPrecision(12));
+    return out;
+  }
+  /* ticks of a log axis: round values, the roundest first, as many as fit with minGap pixels between them */
+  function logTicks(scale, minGap) {
+    var d0 = scale.domain[0], d1 = scale.domain[1], tiers = [[1], [2, 5], [1.5, 3, 7], [1.2, 4, 6, 8, 9], [1.1, 1.3, 1.4, 1.6, 1.8, 2.5, 3.5]];
+    var kept = [], k0 = Math.floor(Math.log(d0) / Math.LN10), k1 = Math.ceil(Math.log(d1) / Math.LN10);
+    tiers.forEach(function (tier) {
+      for (var k = k0; k <= k1; k++) tier.forEach(function (m) {
+        var v = +(m * Math.pow(10, k)).toPrecision(12);
+        if (v < d0 * (1 - 1e-9) || v > d1 * (1 + 1e-9)) return;
+        var p = scale(v);
+        if (kept.every(function (t) { return Math.abs(scale(t) - p) >= minGap; })) kept.push(v);
+      });
+    });
+    return kept.sort(function (a, b) { return a - b; });
+  }
+
+  /* number formats. A value is rounded half up on its decimal value (0.7525 -> 75.3 %, 0.7835 -> 0.784), not on
+     its binary one, so a figure and a table made from the same file show the same digits. */
+  function fx(v, digits) {
+    var p = Math.pow(10, digits);
+    return ((v < 0 ? -1 : 1) * Math.round(Math.abs(v) * p + 1e-7) / p).toFixed(digits);
+  }
+  function fmtParams(log10n) {
+    var n = Math.pow(10, log10n);
+    if (n >= 1e9) return trim(+(n / 1e9).toPrecision(n >= 1e10 ? 3 : 2)) + 'B';
+    return String(Math.round(n / 1e6)) + 'M';
+  }
+  function fmtPct(share, digits) { return fx(share * 100, digits === undefined ? 1 : digits); }
+  function fmtTokens(n) {
+    if (n === null || n === undefined) return '';
+    if (n === 0) return '0';
+    if (n >= 1e12) return trim(+(n / 1e12).toPrecision(3)) + 'T';
+    if (n >= 1e9) return trim(+(n / 1e9).toPrecision(3)) + 'B';
+    return trim(+(n / 1e6).toPrecision(3)) + 'M';
+  }
+
+  /* controls */
+  var uid = 0;
+  function select(parent, label, groups, value, onChange) {
+    var id = 'c' + (++uid), wrap = h('span', { 'class': 'field' }, parent);
+    h('label', { 'for': id, text: label }, wrap);
+    var sel = h('select', { id: id }, wrap);
+    groups.forEach(function (g) {
+      var into = g.label ? h('optgroup', { label: g.label }, sel) : sel;
+      g.options.forEach(function (o) { h('option', { value: o.value, text: o.text }, into); });
+    });
+    sel.value = value;
+    sel.addEventListener('change', function () { onChange(sel.value); });
+    return sel;
+  }
+  function segmented(parent, label, options, value, onChange) {
+    var wrap = h('span', { 'class': 'field' }, parent);
+    if (label) h('span', { text: label }, wrap);
+    var seg = h('span', { 'class': 'seg', role: 'radiogroup', 'aria-label': label || null }, wrap), btns = [];
+    function mark(v) { btns.forEach(function (b) { b.setAttribute('aria-checked', b.value === v ? 'true' : 'false'); b.tabIndex = b.value === v ? 0 : -1; }); }
+    options.forEach(function (o, i) {
+      var b = h('button', { type: 'button', 'class': 'btn', role: 'radio', value: o.value, text: o.text }, seg);
+      b.addEventListener('click', function () { mark(o.value); onChange(o.value); });
+      b.addEventListener('keydown', function (ev) {
+        var d = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 0;
+        if (!d) return;
+        ev.preventDefault();
+        var n = btns[(i + d + btns.length) % btns.length]; n.focus(); n.click();
+      });
+      btns.push(b);
+    });
+    mark(value);
+    return seg;
+  }
+  function toggle(parent, label, on, onChange) {
+    var b = h('button', { type: 'button', 'class': 'btn', 'aria-pressed': on ? 'true' : 'false', text: label }, parent);
+    b.addEventListener('click', function () { var v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v ? 'true' : 'false'); onChange(v); });
+    return b;
+  }
+  /* legend entry; with onChange it is a button that shows or hides its series */
+  function key(parent, draw, label, onChange) {
+    var e = h(onChange ? 'button' : 'span', { 'class': 'key', type: onChange ? 'button' : null, 'aria-pressed': onChange ? 'true' : null }, parent);
+    var svg = s('svg', { width: 18, height: 12, viewBox: '0 0 18 12', 'aria-hidden': 'true' }, e);
+    draw(svg);
+    var t = h('span', { text: label }, e);
+    if (onChange) e.addEventListener('click', function () { onChange(e); });
+    e.labelNode = t;
+    return e;
+  }
+
+  /* tooltip: one box inside the figure, kept inside its edges */
+  function tooltip(root) {
+    var el = h('div', { 'class': 'tip', role: 'status' }, root);
+    el.hidden = true;
+    return {
+      show: function (title, rows, x, y) {
+        clear(el);
+        h('div', { 'class': 't', text: title }, el);
+        rows.forEach(function (r) {
+          if (!r) return;
+          if (r.line) {     /* one running line of text, its last part strong */
+            var one = h('div', { 'class': 'one' }, el);
+            h('span', { text: r.line + ' ' }, one);
+            h('b', { text: r.strong }, one);
+            return;
+          }
+          var row = h('div', { 'class': 'r' + (r.lead ? ' lead' : '') }, el);
+          h('span', { text: r.k }, row);
+          h('b', { text: r.v }, row);
+        });
+        el.hidden = false;
+        var W = root.clientWidth, H = root.clientHeight, tw = el.offsetWidth, th = el.offsetHeight;
+        var left = x + 14, top = y + 14;
+        if (left + tw > W - 2) left = x - 14 - tw;
+        if (left < 2) left = Math.max(2, Math.min(W - tw - 2, x - tw / 2));
+        if (top + th > H - 2) top = y - 14 - th;
+        if (top < 2) top = 2;
+        el.style.left = left + 'px'; el.style.top = top + 'px';
+      },
+      hide: function () { el.hidden = true; },
+      node: el
+    };
+  }
+
+  /* table view: columns [{label, num, get}] */
+  function table(wrap, caption, columns, rows) {
+    clear(wrap);
+    var t = h('table', null, wrap);
+    if (caption) h('caption', { text: caption }, t);
+    var tr = h('tr', null, h('thead', null, t));
+    columns.forEach(function (c) { h('th', { scope: 'col', 'class': c.num ? 'num' : null, text: c.label }, tr); });
+    var body = h('tbody', null, t);
+    rows.forEach(function (r) {
+      var row = h('tr', null, body);
+      columns.forEach(function (c) { h('td', { 'class': c.num ? 'num' : null, text: c.get(r) }, row); });
+    });
+    return t;
+  }
+
+  /* direct labels: each takes the first free place around its point (right, left, above, below) or is left out */
+  function placeLabels(layer, items, bounds, taken, order) {
+    var boxes = taken ? taken.slice() : [];
+    items.forEach(function (it) {
+      var t = s('text', { 'class': 'dlabel', text: it.text }, layer), wd = t.getComputedTextLength(), ht = 13, g = it.r + 4;
+      var all = [[it.x + g, it.y + 4, 'start'], [it.x - g, it.y + 4, 'end'], [it.x, it.y - g - 2, 'middle'], [it.x, it.y + g + 10, 'middle']];
+      var cands = (order || [0, 1, 2, 3]).map(function (k) { return all[k]; });
+      for (var i = 0; i < cands.length; i++) {
+        var c = cands[i], x0 = c[2] === 'start' ? c[0] : c[2] === 'end' ? c[0] - wd : c[0] - wd / 2;
+        var b = { x0: x0 - 2, x1: x0 + wd + 2, y0: c[1] - ht + 2, y1: c[1] + 3 };
+        if (b.x0 < bounds.x0 || b.x1 > bounds.x1 || b.y0 < bounds.y0 || b.y1 > bounds.y1) continue;
+        /* half a pixel of slack: a label may touch the box of its own point */
+        if (boxes.some(function (o) { return b.x0 < o.x1 - 0.5 && b.x1 > o.x0 + 0.5 && b.y0 < o.y1 - 0.5 && b.y1 > o.y0 + 0.5; })) continue;
+        setAttrs(t, { x: c[0], y: c[1], 'text-anchor': c[2] });
+        boxes.push(b);
+        return;
+      }
+      layer.removeChild(t);
+    });
+    return boxes;
+  }
+
+  /* The height of a figure follows its content: the figure sets the height of its plot from the width it gets,
+     and then makes the frame that shows it as high as the figure (possible because the frame is on the same site).
+     Where the frame cannot be reached, the height written in the embed code stays, and the page scrolls. */
+  var frame = null;
+  try { frame = w.frameElement; } catch (e) { frame = null; }
+  if (frame) document.documentElement.classList.add('framed');
+  function fitFrame() {
+    if (!frame) return;
+    var want = Math.ceil(document.getElementById('viz').getBoundingClientRect().height) + 2;
+    if (Math.abs(frame.getBoundingClientRect().height - want) > 1) frame.style.height = want + 'px';
+  }
+  function plotHeight(plot, px) {
+    var v = Math.round(px) + 'px';
+    if (plot.style.height !== v) plot.style.height = v;
+    return Math.round(px);
+  }
+
+  /* The box around the plot area: a thin frame on all four sides of the rectangle spanned by the two axes, in the axis
+     colour. Part of the convention of every figure with two axes (the author, Nov 30); it takes the place of a
+     separate axis line. */
+  function plotFrame(parent, x0, y1, x1, y0) {
+    var l = Math.round(x0), t = Math.round(y1);
+    return s('rect', { x: l + 0.5, y: t + 0.5, width: Math.round(x1) - l - 1, height: Math.round(y0) - t, 'class': 'frame' }, parent);
+  }
+
+  /* The hover of a plot with two axes (the author, Dec 2: "dotted lines ... going through the point horizontally and
+     vertically, and at the intercept of X/Y axes, show a tag with the value").
+     crossLines: two dotted lines through the hovered marker q = {x, y, r}, one across and one up and down, from edge to
+     edge of the plot area f = {x0, x1, y0 (bottom), y1 (top)}; they stop short of the ring around the marker.
+     axisTag: a small filled tag with a value on an axis. axis 'y': left of the plot, its right edge on the axis at x,
+     at the height y; axis 'x': under the plot, centred on x, its top edge just under y. A tag stays inside the drawing
+     (width). crossTags: the two tags of a marker in a plot whose two axes are labeled (null: no tag on that axis).
+     panel is written on every part as data-panel, where a figure has several plots. */
+  function one(v) { return (Math.round(v * 10) / 10).toString(); }
+  function crossLines(layer, f, q, panel) {
+    var gap = q.r + 6;
+    [[f.x0, q.x - gap], [q.x + gap, f.x1]].forEach(function (e) {
+      if (e[1] - e[0] > 1) s('line', { x1: one(e[0]), x2: one(e[1]), y1: one(q.y), y2: one(q.y), 'class': 'cross', 'data-dir': 'h', 'data-panel': panel }, layer);
+    });
+    [[f.y1, q.y - gap], [q.y + gap, f.y0]].forEach(function (e) {
+      if (e[1] - e[0] > 1) s('line', { x1: one(q.x), x2: one(q.x), y1: one(e[0]), y2: one(e[1]), 'class': 'cross', 'data-dir': 'v', 'data-panel': panel }, layer);
+    });
+  }
+  function axisTag(layer, text, x, y, axis, width, panel) {
+    var t = s('text', { 'class': 'axtag', 'data-axis': axis, 'data-panel': panel, 'text-anchor': 'middle', text: text }, layer);
+    var wd = Math.ceil(t.getComputedTextLength()) + 8, hgt = 16;
+    var left = axis === 'y' ? x - 1 - wd : x - wd / 2, top = axis === 'y' ? y - hgt / 2 : y + 2;
+    left = Math.max(1, Math.min(width - 1 - wd, left));
+    layer.insertBefore(s('rect', { x: one(left), y: one(top), width: wd, height: hgt, rx: 3, 'class': 'axtagbox', 'data-axis': axis, 'data-panel': panel }), t);
+    t.setAttribute('x', one(left + wd / 2)); t.setAttribute('y', one(top + 12));
+  }
+  function crossTags(layer, f, q, yText, xText, width, panel) {
+    if (yText !== null) axisTag(layer, yText, f.x0, Math.max(f.y1 + 6, Math.min(f.y0 - 6, q.y)), 'y', width, panel);
+    if (xText !== null) axisTag(layer, xText, q.x, f.y0, 'x', width, panel);
+  }
+
+  /* redraw when the size of the plot changes */
+  function onResize(node, fn) {
+    var raf = 0, run = function () { raf = 0; fn(); };
+    var ask = function () { if (!raf) raf = w.requestAnimationFrame(run); };
+    if (w.ResizeObserver) new ResizeObserver(ask).observe(node); else w.addEventListener('resize', ask);
+  }
+
+  w.FigCore = {
+    h: h, s: s, clear: clear, data: data, fill: fill, linear: linear, log: log, linearTicks: linearTicks, logTicks: logTicks, trim: trim,
+    fx: fx, fmtParams: fmtParams, fmtPct: fmtPct, fmtTokens: fmtTokens, select: select, segmented: segmented, toggle: toggle, key: key,
+    tooltip: tooltip, table: table, placeLabels: placeLabels, onResize: onResize, fitFrame: fitFrame, plotHeight: plotHeight, frame: plotFrame,
+    crossLines: crossLines, axisTag: axisTag, crossTags: crossTags
+  };
+})(window);
+</script>
+<script>
+/* Figure: one model followed through its whole training, in five panels stacked in one drawing.
+   (a) a flow chart: one node per checkpoint, one arrow per step of training (from the checkpoint it was trained
+       from), named after the process; the lineage branches where two lines of post-training part.
+   (b) to (e) share the horizontal axis, the pre-training loss (logarithmic; in two parts, the stretch between
+       them compressed and marked): cumulative compute, cumulative training data, and two task scores. In each
+       the checkpoints are joined in the order of training, with arrowheads for the direction.
+   One identity in all five panels: a checkpoint has the same marker everywhere. Open circle: up to and including
+   the end of pre-training; filled: every later checkpoint. Color: the stretch of the training that led to the
+   checkpoint (four stretches, slots 1 to 4 of the palette; the data names slot and fill of every checkpoint);
+   the line to a checkpoint and its arrow in the flow chart carry the same color. Hovering a marker in any panel
+   rings the checkpoint in all of them and shows one popup; arrow keys step through the training.
+   In every plot that shows the hovered checkpoint, two dotted lines run through it, one across and one up and down,
+   from edge to edge of the plot; where the line across meets the vertical axis a small tag gives the value of that
+   plot, and one tag on the shared loss axis under the last plot gives the loss (the author, Dec 2).
+   A checkpoint without a value in a panel has no marker there and the path ends before it (a gap, never a zero).
+   The two score panels are the taller ones; their axis runs from 0 to 1, and a task with a chance level gets a
+   dotted line there.
+   Convention of the post's figures: a thin box around every plot (none around the flow chart), names inside the
+   panels, no legend, no table. */
+(function () {
+  'use strict';
+  var F = window.FigCore, D = F.data(), L = D.labels, h = F.h, s = F.s;
+  var root = document.getElementById('viz');
+  var C = D.checkpoints, PANELS = D.panels;
+  var leaf = C.map(function () { return 1; });
+  C.forEach(function (c) { if (c.parent >= 0) leaf[c.parent] = 0; });
+  var state = { hover: -1, anchor: 'a' };
+  var pts = [];
+
+  function n1(v) { return (Math.round(v * 10) / 10).toString(); }
+  function thousands(v) { return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  /* the marker of a checkpoint: open or filled, in the color of its stretch of the training */
+  function markClass(c) { return 'ring ' + (c.open ? 'o' : 'c') + c.slot; }
+  function slot(c) { return c.slot; }
+  var THIN = 'stroke-width:1.5px';
+
+  var plot = h('div', { 'class': 'plot', tabindex: 0, role: 'img' }, root);
+  var svg = s('svg', { 'aria-hidden': 'true' }, plot);
+  var tip = F.tooltip(root);
+  var gHover = null;
+  /* the hover: where the plots lie (set by draw); the cross lines and the value tags are the shared ones (core.js) */
+  var frames = {}, axisY = 0, drawW = 0;
+  /* a number of GPU hours or tokens in three significant digits, as on the axis: 1.6K, 102K, 1.05M, 537B, 5.5T */
+  function compact(v) {
+    if (v === 0) return '0';
+    var u = v >= 1e12 ? [1e12, 'T'] : v >= 1e9 ? [1e9, 'B'] : v >= 1e6 ? [1e6, 'M'] : v >= 1e3 ? [1e3, 'K'] : [1, ''];
+    return F.trim(+(v / u[0]).toPrecision(3)) + u[1];
+  }
+
+  function arrowHead(parent, x, y, angle, k, size) {
+    var a = size || 5;
+    return s('path', { d: 'M' + (-a) + ' ' + (-a * 0.8) + 'L' + a + ' 0L' + (-a) + ' ' + (a * 0.8) + 'Z', 'class': 'c' + k + ' head',
+      transform: 'translate(' + n1(x) + ' ' + n1(y) + ') rotate(' + n1(angle) + ')' }, parent);
+  }
+
+  /* ---------- panel (a): the flow chart ---------- */
+  function flow(g, measure, box, narrow) {
+    var r = narrow ? 4 : 4.5, pos = [], kids = C.map(function () { return []; });
+    C.forEach(function (c, i) { if (c.parent >= 0) kids[c.parent].push(i); });
+    var arrowText = function (c) { return L.process[c.process].arrow; };
+    var wide = function (lines) { return Math.max.apply(null, lines.map(function (t) { return measure('cnote', t); })); };
+    /* a run of steps of the same process along one line (the checkpoints inside pre-training) carries its name once */
+    var runOf = C.map(function (c, i) { return i; });
+    C.forEach(function (c, i) { if (c.parent >= 0 && C[c.parent].process === c.process && kids[c.parent][0] === i) runOf[i] = runOf[c.parent]; });
+    var runSize = {};
+    runOf.forEach(function (k) { runSize[k] = (runSize[k] || 0) + 1; });
+    var row = C.map(function () { return 0; });
+    C.forEach(function (c, i) { if (c.parent >= 0) row[i] = kids[c.parent][0] === i ? row[c.parent] : row[c.parent] + 1; });
+    var rows = Math.max.apply(null, row) + 1;
+
+    if (!narrow) {
+      /* left to right: the room a step takes follows the name written above its arrow; rows for the branches */
+      var need = C.map(function (c, i) { return c.parent < 0 ? 0 : Math.max(runSize[runOf[i]] > 1 ? 30 : 46, (wide(arrowText(c)) + 26) / runSize[runOf[i]]); });
+      var u = C.map(function () { return 0; });
+      C.forEach(function (c, i) { if (c.parent >= 0) u[i] = u[c.parent] + need[i]; });
+      var padL = 30, padR = 30, scale = (box.x1 - box.x0 - padL - padR) / Math.max.apply(null, u);
+      var yFirst = box.y0 + 46, rowGap = 52;
+      C.forEach(function (c, i) { pos.push({ x: box.x0 + padL + u[i] * scale, y: yFirst + row[i] * rowGap }); });
+      box.y1 = yFirst + (rows - 1) * rowGap + 26;
+    } else {
+      /* a narrow frame: top to bottom, the branch in a second column */
+      var v = C.map(function () { return 0; });
+      C.forEach(function (c, i) { if (c.parent >= 0) v[i] = v[c.parent] + (runSize[runOf[i]] > 1 ? 15 : 28); });
+      var tagRoom = 0;
+      C.forEach(function (c, i) { if (c.tag && row[i] === 0) tagRoom = Math.max(tagRoom, measure('dlabel', c.tag)); });
+      var col0 = box.x0 + Math.ceil(tagRoom) + 20, colGap = Math.min(86, (box.x1 - col0 - 70) / Math.max(1, rows - 1));
+      C.forEach(function (c, i) { pos.push({ x: col0 + row[i] * colGap, y: box.y0 + 26 + v[i] }); });
+      box.y1 = box.y0 + 26 + Math.max.apply(null, v) + 16;
+    }
+
+    var gEdges = s('g', null, g), gText = s('g', null, g), gMarks = s('g', null, g), runEnds = {};
+    C.forEach(function (c, i) {
+      if (c.parent < 0) return;
+      var p = pos[c.parent], q = pos[i], k = slot(c), d, hx, hy, ang, lab;
+      if (!narrow) {
+        ang = 0; hx = q.x - r - 6; hy = q.y;
+        if (p.y === q.y) { d = 'M' + n1(p.x + r) + ' ' + n1(p.y) + 'H' + n1(hx); lab = { x: (p.x + q.x) / 2, y: q.y - 10 }; }
+        else {
+          d = 'M' + n1(p.x) + ' ' + n1(p.y + r) + 'V' + n1(q.y - 9) + 'Q' + n1(p.x) + ' ' + n1(q.y) + ' ' + n1(p.x + 9) + ' ' + n1(q.y) + 'H' + n1(hx);
+          lab = { x: (p.x + 9 + q.x) / 2, y: q.y - 10 };
+        }
+      } else {
+        ang = 90; hx = q.x; hy = q.y - r - 6;
+        if (p.x === q.x) { d = 'M' + n1(p.x) + ' ' + n1(p.y + r) + 'V' + n1(hy); lab = { x: q.x + 10, y: (p.y + q.y) / 2 + 4 }; }
+        else {
+          d = 'M' + n1(p.x + r) + ' ' + n1(p.y) + 'H' + n1(q.x - 9) + 'Q' + n1(q.x) + ' ' + n1(p.y) + ' ' + n1(q.x) + ' ' + n1(p.y + 9) + 'V' + n1(hy);
+          lab = { x: q.x + 10, y: (p.y + 9 + q.y) / 2 + 4 };
+        }
+      }
+      s('path', { d: d, 'class': 'edge famline l' + k, style: THIN, 'data-from': c.parent, 'data-to': i }, gEdges);
+      arrowHead(gEdges, hx, hy, ang, k, 4.5);
+      /* the name of the process: once per run, in the middle of the run */
+      var first = runOf[i];
+      if (!runEnds[first]) runEnds[first] = { a: pos[C[first].parent], n: 0, lab: lab, c: c };
+      runEnds[first].b = q; runEnds[first].n++;
+    });
+    Object.keys(runEnds).forEach(function (key) {
+      var e = runEnds[key], lines = L.process[e.c.process].arrow, x = e.lab.x, y = e.lab.y;
+      if (e.n > 1) { if (!narrow) x = (e.a.x + e.b.x) / 2; else y = (e.a.y + e.b.y) / 2 + 4; }
+      if (narrow) lines = [lines.join(' ')];
+      lines.forEach(function (t, j) {
+        s('text', { 'class': 'cnote', 'data-process': e.c.process, 'text-anchor': narrow ? 'start' : 'middle', x: n1(x), y: n1(y - (lines.length - 1 - j) * 13), text: t }, gText);
+      });
+    });
+    C.forEach(function (c, i) {
+      var q = pos[i];
+      s('circle', { cx: n1(q.x), cy: n1(q.y), r: n1(r), 'class': markClass(c), 'data-i': i, 'data-panel': 'a' }, gMarks);
+      pts.push({ i: i, panel: 'a', x: q.x, y: q.y, r: r });
+      if (!c.tag) return;
+      var wd = measure('dlabel', c.tag), t;
+      if (!narrow) {      /* under the node, kept inside the box */
+        var x = Math.max(box.x0 + 5, Math.min(box.x1 - 5 - wd, q.x - wd / 2));
+        t = { x: x, y: q.y + 19, anchor: 'start' };
+      } else if (row[i] === 0) t = { x: q.x - 10, y: q.y + 4, anchor: 'end' };
+      else t = { x: q.x + 10, y: q.y + 4, anchor: 'start' };
+      s('text', { 'class': 'dlabel', 'data-tag': i, 'text-anchor': t.anchor, x: n1(t.x), y: n1(t.y), text: c.tag }, gText);
+    });
+    return box.y1;
+  }
+
+  /* does the straight line sg = [ax, ay, bx, by] pass through the box b (with 1 px to spare)? */
+  function crosses(b, sg) {
+    var t0 = 0, t1 = 1, dx = sg[2] - sg[0], dy = sg[3] - sg[1];
+    var p = [-dx, dx, -dy, dy], q = [sg[0] - (b.x0 - 1), b.x1 + 1 - sg[0], sg[1] - (b.y0 - 1), b.y1 + 1 - sg[1]];
+    for (var k = 0; k < 4; k++) {
+      if (p[k] === 0) { if (q[k] < 0) return false; continue; }
+      var r = q[k] / p[k];
+      if (p[k] < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+    return true;
+  }
+  /* names inside a panel. A name takes the first free place around its marker: above, right, below, left, the four
+     corners; then places a little further away, joined to the marker by a thin leader line. Free means: inside the
+     plot, clear of every marker, of the other names, of the boxes in "taken" and of the lines of the path; if no
+     place is clear of the lines, the lines are let go. A name is moved sideways to stay inside the plot. Only a
+     name with no place at all is left out. */
+  function placeTags(layer, items, bounds, taken, segs) {
+    var boxes = taken.slice();
+    items.forEach(function (it) {
+      var t = s('text', { 'class': 'dlabel', 'data-tag': it.i, 'data-panel': it.panel, text: C[it.i].tag }, layer), wd = t.getComputedTextLength(), g = it.r + 4;
+      var up = -(g + 1), down = g + 10, cands = [
+        [0, up, 'middle'], [g, 4, 'start'], [0, down, 'middle'], [-g, 4, 'end'], [0, up, 'end'], [0, up, 'start'], [0, down, 'end'], [0, down, 'start'],
+        /* further away, with a leader line: below and to the right first (in these plots the space under the path is the free one) */
+        [0, down + 16, 'middle', 1], [g + 12, down + 8, 'start', 1], [g + 26, down + 22, 'start', 1], [g + 44, down + 10, 'start', 1], [g + 44, 4, 'start', 1],
+        [0, up - 16, 'middle', 1], [g + 12, up - 8, 'start', 1], [-(g + 12), down + 8, 'end', 1], [-(g + 12), up - 8, 'end', 1],
+        [g + 26, up - 22, 'start', 1], [0, down + 32, 'middle', 1], [0, up - 32, 'middle', 1]];
+      function boxOf(c) {
+        var x = it.x + c[0], y = it.y + c[1], a = c[2] === 'start' ? x : c[2] === 'end' ? x - wd : x - wd / 2;
+        a += Math.max(bounds.x0 - (a - 2), 0) - Math.max(a + wd + 2 - bounds.x1, 0);        /* sideways into the plot */
+        return { x0: a - 2, x1: a + wd + 2, y0: y - 11, y1: y + 3, base: y, far: !!c[3] };
+      }
+      function free(b, withLines) {
+        if (b.x0 < bounds.x0 - 0.01 || b.x1 > bounds.x1 + 0.01 || b.y0 < bounds.y0 || b.y1 > bounds.y1) return false;
+        if (boxes.some(function (o) { return b.x0 < o.x1 - 0.5 && b.x1 > o.x0 + 0.5 && b.y0 < o.y1 - 0.5 && b.y1 > o.y0 + 0.5; })) return false;
+        return !withLines || !segs.some(function (sg) { return crosses(b, sg); });
+      }
+      var pick = null;
+      [true, false].some(function (withLines) {
+        return cands.some(function (c) { var b = boxOf(c); if (free(b, withLines)) { pick = b; return true; } return false; });
+      });
+      if (!pick) { layer.removeChild(t); return; }
+      t.setAttribute('x', n1(pick.x0 + 2)); t.setAttribute('y', n1(pick.base)); t.setAttribute('text-anchor', 'start');
+      if (pick.far) {      /* a leader line from the rim of the marker to the nearest point of the name */
+        var tx = Math.max(pick.x0 + 3, Math.min(pick.x1 - 3, it.x)), ty = it.y < pick.y0 ? pick.y0 + 2 : it.y > pick.y1 ? pick.y1 - 3 : it.y;
+        var len = Math.sqrt((tx - it.x) * (tx - it.x) + (ty - it.y) * (ty - it.y)) || 1, ux = (tx - it.x) / len, uy = (ty - it.y) / len;
+        layer.insertBefore(s('line', { x1: n1(it.x + ux * (it.r + 2)), y1: n1(it.y + uy * (it.r + 2)), x2: n1(tx), y2: n1(ty), 'class': 'leader', 'data-tag': it.i, 'data-panel': it.panel }), t);
+      }
+      boxes.push(pick);
+    });
+  }
+
+  /* ---------- the whole drawing ---------- */
+  function draw() {
+    var W = plot.clientWidth;
+    if (W < 60) return;
+    /* the height of every plot comes with the data (one number per panel, the same at every width); the gap between
+       the plots leaves room for the tick labels at both ends */
+    var narrow = W < 520, pgap = 14, top = 4;
+    F.clear(svg);
+    pts = [];
+    frames = {}; drawW = W;
+    var gMeasure = s('g', null, svg);
+    function measure(cls, text) { var t = s('text', { 'class': cls, text: text }, gMeasure), wd = t.getComputedTextLength(); gMeasure.removeChild(t); return wd; }
+    /* a title up the side of a panel, broken into lines that stay clear of the titles of the panels above and below */
+    function wrap(text, limit) {
+      var words = text.split(' '), lines = [], cur = '';
+      words.forEach(function (wd) {
+        var next = cur ? cur + ' ' + wd : wd;
+        if (cur && measure('title', next) > limit) { lines.push(cur); cur = wd; } else cur = next;
+      });
+      lines.push(cur);
+      return lines;
+    }
+    var tickText = function (p, v) { return p.kind === 'amount' ? F.fmtTokens(v) : F.trim(v); };
+    var info = PANELS.map(function (p) {
+      var ticks = F.linearTicks(0, p.top, p.kind === 'amount' ? 3 : 5), ph = p.height, title = L.yAxis[p.id];
+      return { p: p, h: ph, ticks: ticks, title: Array.isArray(title) ? title : wrap(title, ph + pgap - 8),
+        tickW: Math.max.apply(null, ticks.map(function (v) { return measure('tick', tickText(p, v)); })) };
+    });
+    var titleLines = Math.max.apply(null, info.map(function (q) { return q.title.length; }));
+    var x0 = Math.ceil(18 + (titleLines - 1) * 15 + 5 + Math.max.apply(null, info.map(function (q) { return q.tickW; })) + 6), x1 = W - 8;
+
+    /* (a) the flow chart: as wide as the drawing, without a box (the author, Dec 1); its letter stands where the
+       letters of the plots stand when the plots are as wide as the drawing */
+    var gA = s('g', { 'data-panel': 'a' }, svg), boxA = { x0: x0, x1: x1, y0: top };
+    var yA = Math.round(flow(gA, measure, boxA, narrow));
+    s('text', { 'class': 'plabel', x: x0 + 7, y: top + 16, style: 'font-weight:600;fill:var(--ink)', text: L.panels[0] }, gA);
+
+    /* the plots (b) to (e), with their axis titles and tick labels, are together at most D.plotsMaxWidth wide (80 % of the full
+       column of the post: the author, Dec 2) and stand in the middle under the flow chart, which keeps the full width; a
+       drawing no wider than that is filled as before. From here on x0 and x1 are the ends of the plots. */
+    var Wp = Math.min(W, D.plotsMaxWidth || W), inset = Math.floor((W - Wp) / 2);
+    x0 += inset; x1 = inset + Wp - 8;
+
+    /* the loss axis of (b) to (e): logarithmic, in two parts; the stretch between them is compressed */
+    var gapW = narrow ? 14 : 20, wFar = Math.round((x1 - x0) * (narrow ? 0.17 : 0.15)), xa1 = x1 - wFar - gapW, xb0 = x1 - wFar;
+    var XA = F.log(D.xMain[0], D.xMain[1], x0, xa1), XB = F.log(D.xFar[0], D.xFar[1], xb0, x1);
+    function X(v) {
+      if (v <= D.xMain[1]) return XA(v);
+      if (v >= D.xFar[0]) return XB(v);
+      return xa1 + (Math.log(v) - Math.log(D.xMain[1])) / (Math.log(D.xFar[0]) - Math.log(D.xMain[1])) * gapW;
+    }
+    var xt = F.linearTicks(D.xMain[0], D.xMain[1], Math.max(2, Math.floor((xa1 - x0) / 52))).map(function (v) { return { v: v, text: F.fx(v, 2) }; })
+      .concat(F.logTicks(XB, 26).map(function (v) { return { v: v, text: F.trim(v) }; }));
+    var xparts = measure('title', L.xAxis) > x1 - x0 ? L.xAxis.split(/:\s+/) : [L.xAxis];
+    if (xparts.length > 1) xparts[0] += ':';
+
+    var yNext = yA + pgap - 4, yLast = 0;
+    info.forEach(function (q, k) {
+      var p = q.p, ph = q.h, y1 = yNext, y0 = y1 + ph, last = k === info.length - 1;
+      var g = s('g', { 'data-panel': p.id }, svg), Y = F.linear(0, p.top, y0, y1);
+      yNext = y0 + pgap; yLast = y0;
+      frames[p.id] = { x0: x0, x1: x1, y0: y0, y1: y1, kind: p.kind };
+      q.ticks.forEach(function (v) {
+        var y = Math.round(Y(v)) + 0.5;
+        if (y > y1 + 1 && y < y0) s('line', { x1: x0, x2: x1, y1: y, y2: y, 'class': 'grid' }, g);
+        s('text', { x: x0 - 6, y: y + 4, 'text-anchor': 'end', 'class': 'tick', 'data-axis': 'y', text: tickText(p, v) }, g);
+      });
+      s('rect', { x: xa1, y: y1, width: xb0 - xa1, height: ph, fill: 'var(--wash)', 'class': 'strip' }, g);
+      xt.forEach(function (t) {
+        var x = Math.round(X(t.v)) + 0.5;
+        if (x > x0 + 1 && x < x1 - 1) s('line', { x1: x, x2: x, y1: y1, y2: y0, 'class': 'grid', 'data-x': t.text }, g);
+        if (last) s('text', { x: x, y: y0 + 16, 'text-anchor': 'middle', 'class': 'tick', 'data-axis': 'x', text: t.text }, g);
+      });
+      F.frame(g, x0, y1, x1, y0).setAttribute('data-panel', p.id);
+      var cy = (y0 + y1) / 2;
+      q.title.forEach(function (text, j) {
+        var tx = inset + 11 + j * 15;
+        s('text', { 'class': 'title ytitle', 'text-anchor': 'middle', x: tx, y: cy, transform: 'rotate(-90 ' + tx + ' ' + cy + ')', text: text }, g);
+      });
+      s('text', { 'class': 'plabel', x: x0 + 7, y: y1 + 16, style: 'font-weight:600;fill:var(--ink)', text: L.panels[k + 1] }, g);
+      /* the chance level of the task, where it has one: a dotted line across the plot with a small note */
+      var chanceBox = null;
+      if (p.chance !== null && p.chance !== undefined) {
+        var yc = Math.round(Y(p.chance)) + 0.5;
+        s('line', { x1: x0, x2: x1, y1: yc, y2: yc, 'class': 'ref chance' }, g);
+        s('text', { x: x0 + 5, y: yc - 4, 'class': 'note chance', text: L.chance }, g);
+        chanceBox = { x0: x0, x1: x0 + 9 + measure('note', L.chance), y0: yc - 15, y1: yc + 2 };
+      }
+      /* the compressed stretch of the axis is named in every plot (the author, Dec 1) */
+      var sx = (xa1 + xb0) / 2 + 4;
+      s('text', { x: sx, y: y1 + 8, 'class': 'note compressed', 'text-anchor': 'end', transform: 'rotate(-90 ' + sx + ' ' + (y1 + 8) + ')', text: L.compressed }, g);
+      var noteBox = { x0: xa1 - 2, x1: xb0 + 2, y0: y1, y1: y1 + 10 + measure('note', L.compressed) };
+
+      /* the path: every checkpoint joined to the one it was trained from; no line to or from a checkpoint without a value */
+      var gPath = s('g', null, g), gPts = s('g', null, g), here = [], segs = [];
+      C.forEach(function (c, i) {
+        if (c.parent < 0 || c[p.id] === null || C[c.parent][p.id] === null) return;
+        var a = C[c.parent], ax = X(a.x), ay = Y(a[p.id]), bx = X(c.x), by = Y(c[p.id]), kk = slot(c);
+        s('line', { x1: n1(ax), y1: n1(ay), x2: n1(bx), y2: n1(by), 'class': 'seg path l' + kk, style: THIN, 'data-from': c.parent, 'data-to': i }, gPath);
+        segs.push([ax, ay, bx, by]);
+        if (Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)) > 24) arrowHead(gPath, (ax + bx) / 2, (ay + by) / 2, Math.atan2(by - ay, bx - ax) * 180 / Math.PI, kk, 4.5);
+      });
+      C.forEach(function (c, i) {
+        if (c[p.id] === null) return;
+        var pt = { i: i, panel: p.id, x: X(c.x), y: Y(c[p.id]), r: narrow ? 4 : 4.5 };
+        s('circle', { cx: n1(pt.x), cy: n1(pt.y), r: n1(pt.r), 'class': markClass(c), 'data-i': i, 'data-panel': p.id }, gPts);
+        pts.push(pt); here.push(pt);
+      });
+      /* names inside the panel, for the checkpoints that carry one: the first free place around the marker */
+      var taken = here.map(function (pt) { return { x0: pt.x - pt.r - 1, x1: pt.x + pt.r + 1, y0: pt.y - pt.r - 1, y1: pt.y + pt.r + 1 }; });
+      taken.push({ x0: x0, x1: x0 + 30, y0: y1, y1: y1 + 22 });        /* the letter of the panel */
+      taken.push(noteBox);
+      if (chanceBox) taken.push(chanceBox);
+      /* the ends of the lineage take their places first: they tell the branches apart */
+      var named = here.filter(function (pt) { return C[pt.i].tag; }).sort(function (a, b) { return leaf[b.i] - leaf[a.i] || a.i - b.i; });
+      placeTags(s('g', null, g), named, { x0: x0 + 2, x1: x1 - 2, y0: y1 + 2, y1: y0 - 2 }, taken, segs);
+    });
+    xparts.forEach(function (text, j) {
+      s('text', { x: (x0 + x1) / 2, y: yLast + 34 + j * 15, 'text-anchor': 'middle', 'class': 'title xtitle', text: text }, svg);
+    });
+    var H = F.plotHeight(plot, yLast + 40 + (xparts.length - 1) * 15);
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    axisY = yLast;
+    gHover = s('g', null, svg);
+    showHover();
+  }
+
+  function showHover() {
+    if (!gHover) return;
+    F.clear(gHover);
+    var mine = pts.filter(function (q) { return q.i === state.hover; });
+    if (!mine.length) { tip.hide(); return; }
+    var c = C[state.hover], par = c.parent >= 0 ? C[c.parent] : null;
+    /* the cross lines: in every plot that shows the checkpoint, through its marker, from edge to edge of the plot
+       (they stop short of the ring around the marker); the flow chart has no axes and gets none */
+    var inPlots = mine.filter(function (q) { return frames[q.panel]; });
+    inPlots.forEach(function (q) { F.crossLines(gHover, frames[q.panel], q, q.panel); });
+    mine.forEach(function (q) { s('circle', { cx: n1(q.x), cy: n1(q.y), r: q.r + 3.5, 'class': 'hl', 'data-panel': q.panel }, gHover); });
+    /* the values on the axes: one tag per plot on its vertical axis, one on the shared loss axis under the last plot */
+    inPlots.forEach(function (q) {
+      var f = frames[q.panel], v = c[q.panel];
+      F.crossTags(gHover, f, q, f.kind === 'amount' ? compact(v) : F.fx(v, 3), null, drawW, q.panel);
+    });
+    if (inPlots.length) F.axisTag(gHover, F.fx(c.x, 3), inPlots[0].x, axisY, 'x', drawW, 'x');
+    var at = mine.filter(function (q) { return q.panel === state.anchor; })[0] || mine[0];
+    tip.show(c.name, [
+      par ? { k: L.trainedBy, v: L.process[c.process].full } : null,
+      par ? { k: L.from, v: par.name } : null,
+      { k: L.loss, v: F.fx(c.x, 3) },
+      { k: L.gpu, v: c.gpu === null ? L.notPublished : thousands(c.gpu) },
+      { k: L.tok, v: c.tok === null ? L.notPublished : F.fmtTokens(c.tok) },
+      c.dpoPairs ? { k: L.uncounted, v: F.fill(L.dpoPairs, { n: thousands(c.dpoPairs) }) } : null,
+      { k: L.he, v: F.fx(c.he, 3) },
+      { k: L.math, v: F.fx(c.math, 3) },
+      { k: L.basis, v: L.basisValue[c.basis || 'none'] },
+      { line: L.id, strong: c.id }
+    ], plot.offsetLeft + at.x, plot.offsetTop + at.y);
+    var idLine = tip.node.querySelector('.one');
+    if (idLine) idLine.style.overflowWrap = 'anywhere';
+  }
+  function setHover(i, panel) {
+    if (i === state.hover && (panel === undefined || panel === state.anchor)) return;
+    state.hover = i;
+    if (panel !== undefined) state.anchor = panel;
+    showHover();
+  }
+  function nearest(ev) {
+    var b = svg.getBoundingClientRect(), x = ev.clientX - b.left, y = ev.clientY - b.top, best = null, bd = 30 * 30;
+    pts.forEach(function (p) { var dd = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y); if (dd < bd) { bd = dd; best = p; } });
+    return best;
+  }
+  function point(ev) { var p = nearest(ev); if (p) setHover(p.i, p.panel); else setHover(-1); }
+  svg.addEventListener('pointermove', point);
+  svg.addEventListener('pointerdown', point);
+  svg.addEventListener('pointerleave', function () { setHover(-1); });
+  plot.addEventListener('keydown', function (ev) {
+    var step = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 0;
+    if (step) {       /* through the training, in the order of the flow chart */
+      var next = state.hover < 0 ? (step > 0 ? 0 : C.length - 1) : (state.hover + step + C.length) % C.length;
+      setHover(next, 'a'); ev.preventDefault();
+    } else if (ev.key === 'Escape') setHover(-1);
+  });
+  plot.addEventListener('blur', function () { setHover(-1); });
+
+  plot.setAttribute('aria-label', L.aria);
+  draw();
+  F.fitFrame();
+  F.onResize(plot, function () { draw(); F.fitFrame(); });
+})();
+</script>
+</body>
+</html>
