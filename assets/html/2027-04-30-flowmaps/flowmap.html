@@ -32,6 +32,18 @@
   .pad { width: 92px; flex: none; }   /* keeps the s slider as long as the t one (which has the button) */
   #play:hover { background: rgba(46, 110, 200, 0.08); }
   #play.on { background: #2e6ec8; color: #fff; }
+  /* generation selector under the (s, t) grid: the cells a 1 / 2 / 4 step generation from 0 to 1 uses */
+  .gen { position: absolute; display: flex; }
+  .gen button { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #2e6ec8; background: #fff;
+    border: 1px solid rgba(46, 110, 200, 0.45); padding: 3px 9px; cursor: pointer; white-space: nowrap; }
+  .gen button:first-child { border-radius: 5px 0 0 5px; }
+  .gen button + button { border-left: none; }
+  .gen button:last-child { border-radius: 0 5px 5px 0; }
+  .gen button.on { background: #2e6ec8; color: #fff; }
+  /* the cells of the chosen generation, in the selection blue (the single selected cell is hidden meanwhile) */
+  .gdot { fill: #2e6ec8; stroke: #fff; stroke-width: 1.2; }   /* a generation's intermediate times on the trajectory */
+  .gguide { stroke: #2e6ec8; stroke-width: 1.5; }
+  .gcell { fill: #2e6ec8; stroke: #fff; stroke-width: 1; pointer-events: none; }
   .st { fill: #ff7a3d; font-size: 15px; font-style: italic; text-anchor: middle; }
   /* (s, t) grid: one cell per pair of grid times, the current one highlighted (same look as the dependency widget) */
   .cF { fill: #e3ecf8; stroke: #fff; stroke-width: 1; }
@@ -45,7 +57,7 @@
 </style>
 </head>
 <body>
-<div id="wrap">
+<div id="wrap" style="position: relative">
   <div class="title">What is a Flow Map?</div>
   <div class="hint">Click a trajectory to pick it · drag the dots or hover a cell to set s and t</div>
   <svg id="plot" viewBox="0 0 870 300">
@@ -66,6 +78,7 @@
   <div class="ctrl"><span id="tlabel">t = 0.80</span>
     <input id="t" type="range" min="0" max="1" step="0.1" value="0.8">
     <button id="play" class="on" title="Reach F(x, s, t) by following the velocity in small steps">Hide steps</button></div>
+  <div class="gen" id="gen" title="The cells a sampler with this many flow-map steps uses, from 0 to 1"><button data-n="1">One step</button><button data-n="2">Two steps</button><button data-n="4">Four steps</button></div>
 </div>
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
 <script src="flow_problem.js"></script>
@@ -169,16 +182,39 @@ for (const v of [0, 1]) {
 el('text', { x: GL + (N + 1) * C / 2, y: GB + 17, class: 'glab' }).textContent = 's';
 el('text', { x: GL - 6, y: GB - (N + 1) * C / 2 + 4, class: 'glab', style: 'text-anchor: end' }).textContent = 't';
 // callout on the (s, t) = (0, 1) cell, top left: F(x, 0, 1) maps noise to data in one go. The label sits above the grid's
-// top row, a dashed arc from its left end curving down into the cell
+// top row, a dashed arc from its left end curving down into the cell. Shown with the "One step" generation (the cell
+// itself is drawn by drawGen)
+const calloutG = el('g', {});
 {
   const cx = gx(0) + C / 2, top = gy(N), lx = gx(3) + 6, ly = top - 12;
-  // the cell itself, ghosted as in the dependency widget (inset, so its dashed border is not covered by its neighbours)
-  el('rect', { x: gx(0) + 1, y: top + 1, width: C - 2, height: C - 2, class: 'ghostcell' });
   // a tall arc: up from the label's left end, over and down into the cell from above
-  el('path', { d: `M${lx - 5},${ly - 5} C${lx - 20},${ly - 20} ${cx},${ly - 20} ${cx},${top - 3}`, class: 'callout', 'marker-end': 'url(#ah-callout)' });
-  el('text', { x: lx, y: ly, class: 'calloutlab' }).textContent = 'one-step generation';
+  el('path', { d: `M${lx - 5},${ly - 5} C${lx - 20},${ly - 20} ${cx},${ly - 20} ${cx},${top - 3}`, class: 'callout', 'marker-end': 'url(#ah-callout)' }, calloutG);
+  el('text', { x: lx, y: ly, class: 'calloutlab' }, calloutG).textContent = 'one-step generation';
 }
 const selCell = el('rect', { width: C, height: C, class: 'sel' });
+// generation selector (under the grid): the cells (k_m, k_{m+1}) of a sampler that goes from 0 to 1 in 1, 2 or 4
+// flow-map steps, through the grid times nearest to equal splits (4 steps on a 10-cell grid: 0, 0.3, 0.5, 0.8, 1).
+// Choosing one sets the plot to s = 0, t = 1 and marks the intermediate times on the trajectory (blue dots and guides);
+// moving s / t in any other way (hovering the grid, dragging, sliders) clears it
+const genG = el('g', {}), genMarkG = el('g', {});
+let gen = null;   // null (none) | 1 | 2 | 4; clicking the active one clears it
+function drawGen() {
+  genG.textContent = ''; genMarkG.textContent = '';
+  selCell.setAttribute('visibility', gen ? 'hidden' : 'visible');
+  document.querySelectorAll('#gen button').forEach(o => o.classList.toggle('on', +o.dataset.n === gen));
+  if (!gen) return;
+  const ks = Array.from({ length: gen + 1 }, (_, m) => Math.round(m * N / gen));
+  for (let m = 0; m < gen; m++) el('rect', { x: gx(ks[m]), y: gy(ks[m + 1]), width: C, height: C, class: 'gcell' }, genG);
+  for (let m = 1; m < gen; m++) {   // intermediate times on the plot
+    const tm = ks[m] / N, xm = stx(tm), ym = sy(main[Math.round(tm * NSTEP)]);
+    el('line', { x1: xm, x2: xm, y1: ym, y2: MB, class: 'guide gguide' }, genMarkG);
+    el('circle', { cx: xm, cy: ym, r: 5, class: 'gdot' }, genMarkG);
+  }
+}
+function setGen(n) {
+  gen = n;
+  if (gen) { sIn.value = 0; tIn.value = 1; update(); } else drawGen();
+}
 const hovCell = el('rect', { width: C, height: C, class: 'ghov', visibility: 'hidden' });
 // pick a cell by clicking or dragging over the grid (cells below the diagonal, s > t, are skipped), as in the
 // dependency widget: (s, t) = (i/N, j/N)
@@ -192,6 +228,7 @@ const gridCell = ev => {
 function pickCell(ev) { const c = gridCell(ev); if (!c) return; sIn.value = c[0] / N; tIn.value = c[1] / N; update(); }
 gridHit.addEventListener('pointerdown', ev => { try { gridHit.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic events */ } pickCell(ev); });
 gridHit.addEventListener('pointermove', ev => {
+  if (gen && gridCell(ev)) setGen(null);   // hovering the grid washes the generation away: back to single cells
   pickCell(ev);   // hovering a cell is enough: it becomes the current (s, t), and stays when the pointer leaves
   const c = gridCell(ev);
   if (c) set(hovCell, { x: gx(c[0]), y: gy(c[1]), visibility: 'visible' }); else hovCell.setAttribute('visibility', 'hidden');
@@ -218,6 +255,7 @@ function update() {
   sLab.textContent = 's = ' + s.toFixed(2);
   tLab.textContent = 't = ' + t.toFixed(2);
   drawSteps();   // integration steps, when shown
+  drawGen();     // the chosen generation's cells and intermediate times
 }
 // ---- picking a trajectory: the one closest (vertically, at the pointer's time) to the pointer ----
 const PICK_PX = 14;   // max distance in px from the pointer to a trajectory
@@ -250,7 +288,7 @@ hit.addEventListener('click', ev => {
 // ---- integration steps (toggled by the button): reach F(x, s, t) by small velocity steps ----
 // N steps of size h = (t - s) / N; step k is the arrow h * v(x_k, t_k) drawn from the trajectory point x_k at t_k,
 // so the chain stays on the path
-const STEP_DT = 1 / 16;     // target time per step (N = ceil((t - s) / STEP_DT))
+const STEP_DT = 1 / 16;     // target time per step (n = ceil((t - s) / STEP_DT))
 const walkG = el('g', { class: 'walk' });
 const playBtn = document.getElementById('play');
 let showSteps = true;    // shown by default; the button toggles them
@@ -260,10 +298,10 @@ function drawSteps() {
   const s = parseFloat(sIn.value), t = parseFloat(tIn.value);
   const ks = Math.round(s * NSTEP), kt = Math.round(t * NSTEP);
   if (kt <= ks) return;
-  const N = Math.max(1, Math.ceil((t - s) / STEP_DT - 1e-9));
-  const kOf = i => Math.round(ks + (kt - ks) * i / N);
-  for (let i = 0; i < N; i++) {
-    const k0 = kOf(i), k1 = kOf(i + 1), t0 = k0 * dt, h = (k1 - k0) * dt, x0 = main[k0];
+  const n = Math.max(1, Math.ceil((t - s) / STEP_DT - 1e-9));
+  const kOf = q => Math.round(ks + (kt - ks) * q / n);
+  for (let q = 0; q < n; q++) {
+    const k0 = kOf(q), k1 = kOf(q + 1), t0 = k0 * dt, h = (k1 - k0) * dt, x0 = main[k0];
     el('line', { x1: stx(t0), y1: sy(x0), x2: stx(t0 + h), y2: sy(x0 + h * vel(x0, t0)),
                  class: 'step', 'marker-end': 'url(#ah-step)' }, walkG);
   }
@@ -274,9 +312,22 @@ playBtn.addEventListener('click', () => {
   playBtn.classList.toggle('on', showSteps);
   drawSteps();
 });
+document.querySelectorAll('#gen button').forEach(b => b.addEventListener('click', () => {
+  const n = +b.dataset.n;
+  setGen(gen === n ? null : n);
+}));
+// the selector sits under the grid, centred on it (placed in px from the grid's position in the svg)
+function placeGen() {
+  const g = document.getElementById('gen'), r = svg.getBoundingClientRect(), w = document.getElementById('wrap').getBoundingClientRect();
+  const k = r.width / svg.viewBox.baseVal.width;
+  g.style.left = (r.left - w.left + (gx(0) + (N + 1) * C / 2) * k - g.offsetWidth / 2) + 'px';
+  g.style.top = (r.top - w.top + (GB + 26) * k) + 'px';
+}
+addEventListener('resize', placeGen);
+placeGen();
 
-sIn.addEventListener('input', () => { if (parseFloat(sIn.value) > parseFloat(tIn.value)) tIn.value = sIn.value; update(); });
-tIn.addEventListener('input', () => { if (parseFloat(tIn.value) < parseFloat(sIn.value)) sIn.value = tIn.value; update(); });
+sIn.addEventListener('input', () => { gen = null; if (parseFloat(sIn.value) > parseFloat(tIn.value)) tIn.value = sIn.value; update(); });
+tIn.addEventListener('input', () => { gen = null; if (parseFloat(tIn.value) < parseFloat(sIn.value)) sIn.value = tIn.value; update(); });
 // drag the s / t dots along the time axis (same as moving the sliders)
 const drag = dragDots(svg, [{ dot: dS, input: sIn }, { dot: dT, input: tIn }], { toT: px => (px - ML) / (MR - ML), cursorEl: hit });
 update();

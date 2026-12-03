@@ -52,10 +52,10 @@
   /* training dynamics row: cells learned (green), the cell(s) used (blue), the lane; the cell being completed uses .ghostcell */
   .done { fill: #5cb87a; stroke: #fff; stroke-width: 1; transition: fill 0.25s; }
   .cur { fill: #2e6ec8; stroke: #fff; stroke-width: 1; }
-  /* semi-group: every other valid hop cell, (s, w) up the column and (w, t) along the row: any w between s and t works.
-     While playing the blue pair sweeps through them; paused, click or drag on one to choose w */
-  /* they are learned already: green like .done, ringed in the blue of the cells used */
-  .cand { fill: #5cb87a; stroke: #fff; stroke-width: 1; cursor: pointer; }
+  .cand { fill: #8fb2e4; stroke: #fff; stroke-width: 1; cursor: pointer; }   /* semi-group: the other cells the pair can slide to */
+  /* semi-group training: the choice of w. The two cells used slide together, (s, w) up its column and (w, t) right
+     along its row: a dashed track over each one's valid range, its other cells in light blue (.cand) */
+  .splitT { fill: none; stroke: #2e6ec8; stroke-width: 1.2; stroke-dasharray: 3 2; pointer-events: none; }
   .candring { fill: rgba(46, 110, 200, 0.3); stroke: #2e6ec8; stroke-width: 2.4; pointer-events: none; }   /* tinted towards blue too */
   .lane { fill: none; stroke: #2a9d5c; stroke-width: 1.2; stroke-dasharray: 3 2; }
   .trbar { display: flex; justify-content: center; align-items: center; gap: 10px; padding: 8px 0 2px; }
@@ -514,6 +514,7 @@ function trainer(svg, mode) {
   // the cell being completed: its own square above the grid (inset), so neighbouring cells cannot cover its dashed border
   const candG = el('g', {});   // semi-group: the blue rings on the other valid hop cells (inset, over the grid)
   const ghost = el('rect', { width: C - 2, height: C - 2, class: 'ghostcell', visibility: 'hidden' });
+  const splitG = el('g', {});  // semi-group: the tracks the chosen pair slides along (see .splitT), redrawn every step
   const stretch = el('line', { class: 'darr', 'marker-end': 'url(#ah-dark)' });
   const stretchLab = el('text', { class: 'dlab' });
   const vDep = el('path', { class: 'dep', 'marker-end': 'url(#ah-orange)' });
@@ -536,15 +537,12 @@ function trainer(svg, mode) {
     try { drawInto(step, put, wSel); }
     finally {
       cell.forEach((col, i) => col.forEach((c, j) => { if (c && c.getAttribute('class') !== want[i][j]) c.setAttribute('class', want[i][j]); }));
-      candG.textContent = '';
-      want.forEach((col, i) => col.forEach((c, j) => {
-        if (c === 'cand') { const r = document.createElementNS(NS, 'rect'); set(r, { x: gx(i) + 2.2, y: gy(j) + 2.2, width: C - 4.4, height: C - 4.4, rx: 1.5, class: 'candring' }); candG.appendChild(r); }
-      }));
     }
   }
   function drawInto(step, put, wSel) {
     step = Math.min(step, last + 1);   // finished early: stay complete until every column is done
     [ghost, stretch, stretchLab, vDep, vDepLab, ...sgDeps].forEach(e => e.setAttribute('visibility', 'hidden'));
+    splitG.textContent = '';
     // all three fill the whole triangle, one cell per step, band by band outwards from the diagonal (known for free)
     for (let i = 0; i <= N; i++) put(i, i, 'done');
     SG_SEQ.forEach((m, q) => { if (q < step - 1) put(m.i, m.j, 'done'); });
@@ -561,11 +559,16 @@ function trainer(svg, mode) {
         set(stretchLab, { x: gx(i) + C + 4, y: gcy(i) + 4, 'text-anchor': 'start', visibility: 'visible' }); rich(stretchLab, [['∂', false], ['t', true]]);
         set(vDepLab, { x: gcx(i) + 5, y: (vby + gcy(i)) / 2 + 4, 'text-anchor': 'start', visibility: 'visible' }); rich(vDepLab, [['v', false], ['s', true]]);
       } else {
-        // F(x, s, t) = F(F(x, s, w), w, t): (s, w) down the same column and (w, t) along the same row, each drawn as an
-        // arrow into the cell (a short one when adjacent, like the Lagrangian / Euler steps). Any w between s and t works:
-        // the other valid pairs are pale; w is halfway unless the sweep or the reader picked another
+        // F(x, s, t) = F(F(x, s, w), w, t): (s, w) in the same column below and (w, t) in the same row to the right. Any w
+        // between s and t works: raising w slides (s, w) up and (w, t) right together. When there is a choice, a dashed
+        // track marks each cell's range (its other cells in light blue); w is halfway unless the reader picked another
         const w = wSel !== null && wSel > i && wSel < j ? wSel : Math.floor((i + j) / 2);
-        for (let k = i + 1; k < j; k++) { put(i, k, 'cand'); put(k, j, 'cand'); }
+        if (j - i >= 3) {
+          for (let k = i + 1; k < j; k++) { put(i, k, 'cand'); put(k, j, 'cand'); }
+          const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); set(e, attrs); splitG.appendChild(e); };
+          mk('rect', { x: gx(i) + 0.5, y: gy(j - 1) + 0.5, width: C - 1, height: (j - 1 - i) * C - 1, rx: 2, class: 'splitT' });
+          mk('rect', { x: gx(i + 1) + 0.5, y: gy(j) + 0.5, width: (j - 1 - i) * C - 1, height: C - 1, rx: 2, class: 'splitT' });
+        }
         put(i, w, 'cur'); put(w, j, 'cur');
         set(sgDeps[0], { d: into(gcx(w), gcy(j), gcx(i), gcy(j)).d, visibility: 'visible' });
         set(sgDeps[1], { d: into(gcx(i), gcy(w), gcx(i), gcy(j)).d, visibility: 'visible' });
@@ -600,7 +603,7 @@ function trainer(svg, mode) {
     const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
     const p = pt.matrixTransform(svg.getScreenCTM().inverse());
     const a = Math.floor((p.x - GL) / C), b = Math.floor((GB - p.y) / C);
-    const k = a === n.i ? b : b === n.j ? a : null;
+    const k = a === n.i ? b : b === n.j ? a : null;   // a cell on the column track or on the row track
     return k !== null && k > n.i && k < n.j ? k : null;
   }
   return { draw, last, node, wAt };
@@ -613,30 +616,14 @@ let trStep = 0, trPlaying = false, trTimer = null;   // starts paused; press pla
 const trSlider = document.getElementById('trslider'), trLab = document.getElementById('trlab');
 trSlider.max = TR_LAST + 1;   // TR_LAST + 1 = the finished state shown during the hold
 const sgTr = trainers[2];
-let sweepTimer = null;   // semi-group: the blue pair sliding through the valid w within one step
 const trDraw = () => {
-  clearTimeout(sweepTimer);
   trainers.forEach(t => t.draw(trStep));
   trSlider.value = trStep;
   trLab.textContent = 'step ' + Math.min(trStep, TR_LAST + 1) + ' / ' + (TR_LAST + 1);
 };
-// while playing, each semi-group composition step sweeps w up through its valid range and back to halfway, so the pair
-// (s, w), (w, t) is seen to move together: up the column and along the row at once
-function sgSweep() {
-  const n = sgTr.node(trStep);
-  if (!n || n.j - n.i < 3) return;
-  const mid = Math.floor((n.i + n.j) / 2), frames = [];
-  for (let k = n.i + 1; k < n.j; k++) frames.push(k);
-  for (let k = n.j - 2; k >= mid; k--) frames.push(k);
-  const ms = Math.min(90, STEP_MS * 0.8 / frames.length);
-  let f = 0;
-  const next = () => { sgTr.draw(trStep, frames[f++]); if (f < frames.length) sweepTimer = setTimeout(next, ms); };
-  next();
-}
 function trTick() {
   trStep++;
   trDraw();
-  if (trPlaying) sgSweep();
   trTimer = trStep > TR_LAST ? setTimeout(() => { trStep = 0; trDraw(); trTimer = setTimeout(trTick, STEP_MS); }, HOLD_MS)
                              : setTimeout(trTick, STEP_MS);
 }
@@ -655,7 +642,7 @@ trSlider.addEventListener('input', () => {
   trDraw();
 });
 trDraw();
-// paused: click or drag on a pale cell in the semi-group grid to compose through that w (clicking while playing pauses)
+// click or drag along either track in the semi-group grid to compose through that w (clicking while playing pauses)
 {
   const svg = document.getElementById('tr-sg');
   let dragging = false;
@@ -663,7 +650,6 @@ trDraw();
   svg.addEventListener('pointerdown', ev => {
     if (sgTr.wAt(trStep, ev) === null) return;
     if (trPlaying) setPlaying(false);
-    clearTimeout(sweepTimer);
     dragging = true; try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic events */ }
     pick(ev);
   });
