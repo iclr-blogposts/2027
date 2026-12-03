@@ -49,6 +49,8 @@
   .sgdep { fill: none; stroke: var(--c-text-mid); stroke-width: 2.2; }
   .sgcell { fill: var(--c-blue); stroke: var(--c-cellF-stroke); stroke-width: 1; }   /* semi-group: the two cells it uses */
   .ghostcell { fill: rgb(var(--c-blue-rgb) / 0.22); stroke: var(--c-blue); stroke-width: 1.2; stroke-dasharray: 3 2; }   /* the cell being completed */
+  .diag { stroke: var(--c-text-dim); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }   /* s = t on the triangle */
+  .bounce { stroke: var(--c-blue); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }   /* w bouncing off the diagonal */
   .hit { fill: transparent; cursor: pointer; }
   /* training dynamics row: cells learned (green), the cell(s) used (blue), the lane; the cell being completed uses .ghostcell */
   .done { fill: var(--c-green-light); stroke: var(--c-cellF-stroke); stroke-width: 1; transition: fill 0.25s; }
@@ -232,6 +234,9 @@ function column(svg, mode) {
 
   // ---- grid (static) ----
   for (let j = 0; j <= N; j++) for (let i = 0; i <= j; i++) el('rect', { x: gx(i), y: gy(j), width: C, height: C, class: 'cF' });
+  // the s = t line: only on the semi-group column, under the two-hop composition it illustrates; it runs from the
+  // (0, 0) corner to the (N, N) corner of the flow-map triangle
+  if (SG) el('line', { x1: GL, y1: GB, x2: GL + (N + 1) * C, y2: GB - (N + 1) * C, class: 'diag' });
   for (let k = 0; k <= N; k++) {
     el('rect', { x: gx(k), y: VB, width: C, height: C, class: 'cV' });
     el('rect', { x: VR, y: gy(k), width: C, height: C, class: 'cV' });
@@ -277,6 +282,9 @@ function column(svg, mode) {
   const vDep = el('path', { class: 'dep', 'marker-end': 'url(#ah-orange)' });
   const vDepLab = el('text', { class: 'deplab' });
   const hit = el('rect', { class: 'hit', x: GL, y: GB - G, width: G, height: G });
+  // w bouncing off the s = t diagonal: horizontal (s, w) -> (w, w), then vertical (w, w) -> (w, t)
+  const bounceH = el('line', { class: 'bounce' });
+  const bounceV = el('line', { class: 'bounce' });
 
   // one-sided stretch: along t upwards (clipped at t = 1) or along s leftwards (clipped at s = 0)
   function showStretch(i, j) {
@@ -344,6 +352,7 @@ function column(svg, mode) {
     st.g.setAttribute('visibility', vis(L || E || (SG && D)));
     [vDep, vDepLab].forEach(e => e.setAttribute('visibility', vis(L || E || (SG && D))));
     [sgCell1, sgCell2, sgDep1, sgDep2].forEach(e => e.setAttribute('visibility', vis(SG && j > i)));
+    [bounceH, bounceV].forEach(e => e.setAttribute('visibility', vis(SG && j > i && kr !== null)));
     // the velocity arrow points at the ghost cell the stretch fills in (the selected cell itself when clipped at the grid edge)
     if (L) {
       showStretch(i, j);
@@ -365,6 +374,10 @@ function column(svg, mode) {
         set(sgCell1, { x: gx(c1i), y: gy(c1j) }); set(sgCell2, { x: gx(c2i), y: gy(c2j) });
         sgDep1.setAttribute('d', into(gcx(c1i), gcy(c1j), gcx(i), gcy(j)).d);
         sgDep2.setAttribute('d', into(gcx(c2i), gcy(c2j), gcx(i), gcy(j)).d);
+        if (kr !== null) {   // w bounces off the diagonal: (w, w) is where the row of (s, w) meets the s = t line
+          set(bounceH, { x1: gcx(i), y1: gcy(kr), x2: gcx(kr), y2: gcy(kr) });   // (s, w) -> (w, w)
+          set(bounceV, { x1: gcx(kr), y1: gcy(kr), x2: gcx(kr), y2: gcy(j) });   // (w, w) -> (w, t)
+        }
       }
       if (D) {
         showStretch(i, i);

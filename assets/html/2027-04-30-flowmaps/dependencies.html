@@ -43,6 +43,9 @@
   .deplab { fill: var(--c-amber); font-size: 13px; font-style: italic; }
   .sgdep { fill: none; stroke: var(--c-text-mid); stroke-width: 2.2; }
   .sgcell { fill: none; stroke: var(--c-text-mid); stroke-width: 2; }
+  /* on the (s, t) triangle: the s = t diagonal, and w bouncing off it (semi-group composition) */
+  .diag { stroke: var(--c-text-dim); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+  .bounce { stroke: var(--c-blue); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
   .key { fill: var(--c-text-weak); font-size: 11px; }
   #hit { fill: transparent; cursor: pointer; }
   .losses { padding: 2px 30px 4px 40px; font-size: 15px; color: var(--c-text-mid); line-height: 1.7; text-align: center; }
@@ -186,6 +189,9 @@ for (const t of [0, 0.25, 0.5, 0.75, 1]) {
 for (let j = 0; j <= N; j++)
   for (let i = 0; i <= j; i++)
     el('rect', { x: gx(i), y: gy(j), width: C, height: C, class: 'cF' });
+// the s = t line: the hypotenuse of the flow-map triangle, from the (0, 0) corner to the (N, N) corner
+// drawn only in semi-group mode, under the two-hop composition it illustrates
+const diag = el('line', { x1: GL, y1: GB, x2: GL + (N + 1) * C, y2: GB - (N + 1) * C, class: 'diag' });
 for (let k = 0; k <= N; k++) {
   el('rect', { x: gx(k), y: VB, width: C, height: C, class: 'cV' });   // v at time k/N, aligned with column s
   el('rect', { x: VR, y: gy(k), width: C, height: C, class: 'cV' });   // v at time k/N, aligned with row t
@@ -241,6 +247,9 @@ const sgDep1 = el('path', { class: 'sgdep', 'marker-end': 'url(#ah-gray)' }), sg
 const vDep = el('path', { class: 'dep', 'marker-end': 'url(#ah-orange)' });   // velocity strip -> trained cell
 const vDepLab = el('text', { class: 'deplab' });
 const hit = el('rect', { id: 'hit', x: GL, y: GB - G, width: G, height: G });
+// w bouncing off the s = t diagonal: horizontal (s, w) -> (w, w), then vertical (w, w) -> (w, t)
+const bounceH = el('line', { class: 'bounce' });
+const bounceV = el('line', { class: 'bounce' });
 
 // one-sided stretch along t: from cell (i, j) upwards to (i, j + 1), clipped to the grid (t <= 1)
 function showStretchT(i, j) {
@@ -316,6 +325,8 @@ function update() {
   [vDep, vDepLab].forEach(e => e.setAttribute('visibility', vis(L || E || (SG && D))));
   // on the diagonal the semi-group is trivial (F(x, s, s) = x): no hops to draw, only L_v remains
   [sgCell1, sgCell2, sgDep1, sgDep2].forEach(e => e.setAttribute('visibility', vis(SG && j > i)));
+  diag.setAttribute('visibility', vis(SG));
+  [bounceH, bounceV].forEach(e => e.setAttribute('visibility', vis(SG && j > i && kr !== null)));
 
   if (L) {
     // (s, t) consumes v_t from the right strip (same row); derivative along t
@@ -339,6 +350,10 @@ function update() {
       set(sgCell2, { x: gx(c2i) + 1, y: gy(c2j) + 1 });
       sgDep1.setAttribute('d', curve(gcx(c1i), gcy(c1j), gcx(i), gcy(j), 0).d);   // straight up the column, from (s, r)
       sgDep2.setAttribute('d', curve(gcx(c2i), gcy(c2j), gcx(i), gcy(j), 0).d);   // straight along the row, from (r, t)
+      if (kr !== null) {   // w bounces off the diagonal: (r, r) is where the row of (s, r) meets the s = t line
+        set(bounceH, { x1: gcx(i), y1: gcy(kr), x2: gcx(kr), y2: gcy(kr) });   // (s, r) -> (r, r)
+        set(bounceV, { x1: gcx(kr), y1: gcy(kr), x2: gcx(kr), y2: gcy(j) });   // (r, r) -> (r, t)
+      }
     }
     // only on the diagonal: the cell (s, s) consumes v_s(x) from the bottom strip (column s); derivative along t,
     // as in the Lagrangian
