@@ -45,8 +45,12 @@ toc:
   - name: "Appendix B: Model families"
   - name: "Appendix C: Formulation of probabilistic models"
 
-# Post-specific styles: the figure set to the side of the text (Figure 8).
+# Post-specific styles: figure captions left-aligned (the theme centres them);
+# the figure set to the side of the text (Figure 8).
 _styles: >
+  .caption {
+    text-align: left;
+  }
   .figure-side {
     float: right;
     width: 50%;
