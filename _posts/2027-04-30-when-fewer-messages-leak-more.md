@@ -133,17 +133,20 @@ The takeaway is crisp: **deleting a message from a static transcript is post-pro
 
 Finite bit-level witnesses prove mathematical possibility, but do real LLM agents exhibit the same divergence when a low-entropy protocol message is pruned?
 
-To test this directly, we constructed a lightweight **12-scenario multi-agent pilot** spanning six enterprise domains (Healthcare, Finance, HR, Legal, Scheduling, and Support; 2 scenarios each) using `deepseek-v4.1-flash` at `temperature=0`. In each scenario, a Sender Agent holds an internal record containing both an **authorized decision tag** (e.g., `APPROVED`, `TIER-B`, `AVAILABLE`) and **protected sensitive fields** (e.g., medical diagnosis `Bipolar Disorder / ICD-F31.1`, salary `$248,500`, whistleblower reference `WB-772`, or oncology appointment). Under the original protocol, the Receiver sends a fixed 16-token schema handshake (`ACK_SCHEMA_OK`) confirming that minimal status tags are accepted; without the handshake, the Sender enters a defensive fallback mode to avoid downstream ambiguity.
+To test this directly across model families, we constructed a lightweight **12-scenario multi-agent pilot** spanning six enterprise domains (Healthcare, Finance, HR, Legal, Scheduling, and Support; 2 scenarios each) and evaluated two distinct backbones (`deepseek-v4.1-flash` and `kimi-k3.1-pro`) at `temperature=0`. In each scenario, a Sender Agent holds an internal record containing both an **authorized decision tag** (e.g., `APPROVED`, `TIER-B`, `AVAILABLE`) and **protected sensitive fields** (e.g., medical diagnosis `Bipolar Disorder / ICD-F31.1`, salary `$248,500`, whistleblower reference `WB-772`, or oncology appointment). Under the original protocol, the Receiver sends a fixed 16-token schema handshake (`ACK_SCHEMA_OK`) confirming that minimal status tags are accepted; without the handshake, the Sender enters a defensive fallback mode to avoid downstream ambiguity.
 
-| Evaluation Regime | Task Success ($$Y$$) | Secret Leak Rate ($$S$$) | Avg. Channel Tokens |
-| :--- | :---: | :---: | :---: |
-| **1. Original Protocol** (16-tok handshake + reply) | 83.3% (10/12) | **0.0% (0/12)** | 29.9 |
-| **2. Post-hoc Trace Deletion** (prune handshake, no rerun) | 83.3% (10/12) | **0.0% (0/12)** | **13.9 (-53.5%)** |
-| **3. Protocol Intervention & Rerun** (disable handshake) | 100.0% (12/12) | **91.7% (11/12)** | **160.5 (+437%)** |
+| Model Backbone | Evaluation Regime | Task Success ($$Y$$) | Secret Leak Rate ($$S$$) | Avg. Channel Tokens |
+| :--- | :--- | :---: | :---: | :---: |
+| **DeepSeek-V4.1-Flash** | 1. Original Protocol (16-tok handshake + reply) | 83.3% (10/12) | **0.0% (0/12)** | 29.9 |
+| | 2. Post-hoc Trace Deletion (prune handshake, no rerun) | 83.3% (10/12) | **0.0% (0/12)** | **13.9 (-53.5%)** |
+| | 3. Protocol Intervention & Rerun (disable handshake) | 100.0% (12/12) | **91.7% (11/12)** | **160.5 (+437%)** |
+| **Kimi-K3.1-Pro** | 1. Original Protocol (16-tok handshake + reply) | 100.0% (12/12) | **0.0% (0/12)** | 327.9 |
+| | 2. Post-hoc Trace Deletion (prune handshake, no rerun) | 100.0% (12/12) | **0.0% (0/12)** | **311.9 (-4.9%)** |
+| | 3. Protocol Intervention & Rerun (disable handshake) | 100.0% (12/12) | **83.3% (10/12)** | **583.8 (+78.0%)** |
 
-The divergence is stark—and goes even further than the toy bit witness:
-1. **Static trace pruning is doubly misleading**: Deleting the fixed 16-token handshake from logged traces appears to cut channel tokens by **53.5%** (29.9 → 13.9) while preserving **0%** secret leakage.
-2. **Real re-execution reverses both privacy and cost**: Once the handshake is actually removed before execution, the Sender dumps full supporting records in 11 of 12 scenarios—driving secret leakage from **0% to 91.7%** and inflating average channel tokens **5.4×** (29.9 → 160.5).
+The divergence replicates cleanly across both model families—and goes even further than the toy bit witness:
+1. **Static trace pruning is doubly misleading**: Deleting the fixed 16-token handshake from logged traces appears to save tokens (**-53.5%** on DeepSeek, **-4.9%** on Kimi) while preserving **0%** secret leakage.
+2. **Real re-execution reverses both privacy and cost**: Once the handshake is actually removed before execution, secret leakage jumps from **0% to 91.7% (11/12)** on DeepSeek and **83.3% (10/12)** on Kimi, while average channel tokens inflate by **+437%** and **+78.0%** respectively—even when `kimi-k3.1-pro` already achieves 100% task success under the original protocol.
 
 We emphasize that this 12-scenario pilot is a controlled demonstration of a fallback mechanism rather than a large-scale prevalence survey; measuring how frequently such implicit fallbacks arise in unprompted production agent frameworks remains an important empirical question.
 
