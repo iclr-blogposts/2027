@@ -449,9 +449,6 @@ It can be explained as the generative method is designed to transport distributi
 These observations further motivate the usage of methods to enforce constraints, that we investigate in the next section. 
 
 ### Guidance strategies during trajectory generation
-<span class="todo">-> MAYA et BlANDINE
-GT, NODE, SNODE
-FM traj, FM traj + constraint guidance</span>
 
 In this section, we want to enforce $g(x_t,y_t)=0$ for every timestep of the predicted trajectory. Since projecting can become very costly in realistic settings, we rather focus on methods that "guide" the trajectory towards the constraint manifold $\mathcal{C}$: <span class="c-dyn">SNODE</span> and <span class="c-gen">Primal Dual Constrained Sampling</span>.
 
@@ -469,20 +466,42 @@ The manifold $\mathcal{C}$ is asymptotically Lyapunov-stable in the SNODE under 
 
 
 <div class="fam fam-gen" markdown="1">
-<strong><span class="c-gen">Reminder </span></strong> The idea of <span class="c-gen">Primal Dual</span>
+<strong><span class="c-gen">Reminder </span></strong> The idea of <span class="c-gen">Primal Dual</span> constrained algorithm is to see the distribution matching problem as a primal-dual optimisation problem. 
+$$ \underset{q \in \mathcal{P}_2(\mathbb{R}^d)}{\text{minimize}} \;
+    KL(q \| p) \quad \text{subject to } \mathbb{E}_{x \sim q}[g(x)] = 0 $$ 
+    
+where p is the learned distribution and g the constraint function. 
+<br>
+A primal-dual resolution of this problem is composed of a loop of two steps, first step to guide the trajectory with the gradient of the cconstraint and then dual step to adjust the parameter controlling the strengh of the guidance.
+
+$$x_{s+1} = x_{s} - \tau_s \nabla_x (\log p(x) + \lambda^T g(x))
+          + \sqrt{2 \tau_s}\,\epsilon, 
+\qquad \epsilon \sim \mathcal{N}(0,1)
+$$
+
+$$\lambda_{s+1} = \lambda_s + \eta g(x)$$
+
+It is important to note that this algorithm is initially developed for diffusion and uses the score function in guidance, so we adapted the algorithm for the flow matching framework. 
 </div>
 
 <details>
 <summary><strong>When should we apply the projection during generative sampling?</strong></summary>
 
-- Closed form: when we have a closed form, it is more straightforward to apply it at the end.
-- Gradient guidance: <span class="todo">TODO</span>
+Applying the projection requires the state to be already physically consistent. The sampling process implies that, during the first steps, the intermediate states are very noisy. Applying a physical constraint on very noisy states can be highly counterproductive as the gradient are very diverging and strong, therefore requiring a constant that is really small. This increases the difficulty to choose the correct $\lambda$ and $\eta$ to obtain concluant results. Here we apply the at the end of the sampling when 90% of the transport has already been done. 
 
 </details>
 
-{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/traj_gt_node_snode.gif" class="img-fluid rounded" caption="Ground truth, neural ODE and Stabilized NODE trajectories from the same initial points." %}
+<div class="side-fig">
+{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/traj_node_snode.gif" class="Neural ODE and Stabilized NODE trajectories from the same initial points." %}
+</div>
 
-On test trajectories, NODE and SNODE perform similarly, with respective MSE of 1.63e-2 and 1.82e-2. 
+<div class="side-fig">
+{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/traj_fmtraj_fmtrajpd.gif" class="FM on trajectory and FM on trajectory with primal-dual constraint from the same initial points." %}
+</div>
+
+
+On test trajectories, NODE and SNODE perform similarly, with respective MSE of 1.63e-2 and 1.82e-2.
+On the contrary, FM constrained slightly improves the MSE from 4.93e-2 to 2.03e-2. The FM algorithm is still less precise than the neural ODE ones as it struggles to land the lasts points of the trajectory exactly on the circle. 
 
 **Evaluation.**
 
@@ -494,9 +513,9 @@ On test trajectories, NODE and SNODE perform similarly, with respective MSE of 1
   </summary>
   <div class="dyn-content" markdown="1">
 
-#### SNODE
+{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/constraint_node_snode_fmtraj_fmtrajpd.png" class="img-fluid rounded" caption="Algebraic constraint along the trajectories for neural ODE and SNODE." %}
 
-{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/constraint_gt_node_snode.png" class="img-fluid rounded" caption="Algebraic constraint along the trajectories for the ground truth, neural ODE and SNODE." %}
+#### SNODE
 
 Looking at the algebraic constraint, SNODE seems to sometimes perturbate the initial trajectories, inducing some errors in the respect of the constraint for some. The $\gamma$ parameter is particularly sensitive to calibrate, as it requires 
 
@@ -504,8 +523,12 @@ $$\gamma \geq \frac{\Vert J_g(x)f_\theta(x)\Vert}{\lambda_0\Vert g(x)\Vert}$$
 with $\lambda_0$ the smallest eigenvalue of $J_g$ the Jacobian of the constraint $g$.
 
 Furthermore, SNODE is designed to be asymptotically stable for the manifold of constraint, meaning it is designed to prevent any divergences in the long term trajectories. Here the trajectories can be too short to observe the stabilization effect. This observation will be validated in section 5.  
-<span class="todo">TODO: FM + constraint blandine</span>
-  </div>
+
+#### FM with Primal-Dual constraint
+
+Looking at the algraic constraint, the addition of primal-dual constraint seems to reduce the error on the final trajectory. A few remarks on the algorithm: the plotted trajectories show that some points of the trajectory are still not in the correct order. Indeed, the algebraic constraint works to bring back points on the correct spiral but does not constrain the order.  
+Additionnally, one of the difficulty of guidance algorithm for flow matching is the difficulty to tailor precisely the primal and dual constants (respectively $\lambda$ and $\eta$) which impact the gradient steps taken at each sampling step. We can see that the model struggle to place points exactly on the circle. 
+
 </details>
 
 <details class="dyn-toggle land">
@@ -516,16 +539,17 @@ Furthermore, SNODE is designed to be asymptotically stable for the manifold of c
   </summary>
   <div class="dyn-content" markdown="1">
 
+{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/landing_angles_node_snode_fmtraj_fmtrajpd.png" class="img-fluid rounded" caption="Angle distributions at the start (dashed lines: $\theta_0$) and at landing, per class. On the learned models' panels, the ground-truth landing histogram is outlined." %}
+
 #### SNODE
 Although SNODE is a method to enforce the constraint along the whole trajectory, we can analyse its impact on the landing angle distribution. 
 
-{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/landing_angles_gt_node_snode.png" class="img-fluid rounded" caption="Angle distributions at the start (dashed lines: $\theta_0$) and at landing, per class. On the learned models' panels, the ground-truth landing histogram is outlined." %}
-
 We observe that the model with the constraint is now very good at transporting the initial gaussian distribution of angles: even though SNODE can perturbate the trajectories, the manifold of the constraint remain asymptotically stable, that is to say the constraint is progressively pushed to $\mathcal{C}$. This is why the model is good when we look at the final angle, but can be less good during the trajectory (that are quite short here).
 
+#### FM with Primal-Dual constraint
 
-<span class="todo">TODO: FM + constraint blandine</span>
-  </div>
+FM algorithm is already good at generating the test distributions, but the primal-dual constraint guidance allows to correct some of the diverging trajectories and improve the final distribution of landing angles. Despite not completely landing on the cirle, the overall distribution of angles matches the distribution from the test dataset. 
+
 </details>
 
 
