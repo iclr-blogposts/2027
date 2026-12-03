@@ -1,8 +1,7 @@
 ---
 layout: distill
 title: When Medicine Stops Being a Language Problem
-description: >
-  Frontier language models clear medical board exams above 90% and still stumble on real hospital charts, imaging, and inpatient care. The gap is not just a dataset flaw: it shows how far human-compiled clinical language carries AI, and where hospital reality and biology take over.
+description: "Frontier language models clear medical board exams above 90% and still stumble on real hospital charts, imaging, and inpatient care. The gap is not just a dataset flaw: it shows how far human-compiled clinical language carries AI, and where hospital reality and biology take over."
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -16,6 +15,28 @@ toc:
   - name: 2. Four Cracks in the Exam-Hall Illusion
   - name: 3. Where the Language Cushion Runs Out
   - name: 4. Evaluating Medicine Instead of Its Shadow
+
+_styles: >
+  .fig-block {
+    width: 100%;
+    max-width: 880px;
+    justify-self: center;
+    margin: 2rem auto 2.4rem !important;
+  }
+  .fig-block iframe {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: transparent;
+  }
+  .fig-block p.caption {
+    max-width: 880px;
+    margin: 0.75rem 0 0 !important;
+    text-align: left !important;
+    font-size: 0.92rem !important;
+    line-height: 1.58 !important;
+    opacity: 0.86;
+  }
 ---
 
 Hand a frontier language model a four-paragraph USMLE vignette and it looks ready to run a clinic. Scores on licensing benchmarks like MedQA<d-cite key="jin2021medqa"></d-cite> climbed from near-chance guessing to 92–96% within a few model generations, clearing human physician pass marks with room to spare. Put that same model in front of an unedited hospital chart, a whole-slide pathology scan, or an inpatient admission that unfolds over several days, and half that apparent mastery vanishes.
@@ -26,8 +47,8 @@ The lazy explanation is data contamination: models memorized board exams off the
 
 Figure 1 puts those benchmarks side by side while keeping their different denominators and prospective clinical validation strictly separate, so a test-score collapse is never confused with deployment reality.
 
-<div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig1.html' | relative_url }}" frameborder="0" scrolling="no" height="560px" width="100%"></iframe>
+<div class="l-page fig-block">
+  <iframe id="if1" src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig1.html' | relative_url }}" frameborder="0" scrolling="no" height="510px" width="100%"></iframe>
   <p class="caption"><strong>Figure 1.</strong> Benchmark accuracy, rubric scores, and ClinEnv decision F1 (x100 on left panel) are plotted separately from the share of published clinical AI studies validated via prospective randomized controlled trials (right panel, &lt;0.5%) so distinct denominators are never conflated. Click any row for exact source context.</p>
 </div>
 
@@ -43,8 +64,8 @@ Medicine spans five biological scales, from assays up to whole populations. Yet 
 
 Nature does not write SOAP notes. In biology, every level speaks its own dialect, with no shared clinical coordinate frame tying molecular states to tissue behavior. Simply observing a living system often means freezing it, slicing it, or grinding millions of cells into a bulk average. Modality alignment at the same scale is noisy, and our governing theories jump across scales with awkward seams: atomic and molecular dynamics enjoy crisp physical priors, whereas cellular networks and organ-level plasticity mostly lack compact first-principles equations. When both the observations and the rules are incomplete, representation cannot just sit back and scale on fluent text; models stay tied to wet-lab hypotheses and physical structure.
 
-<div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig2.html' | relative_url }}" frameborder="0" scrolling="no" height="595px" width="100%"></iframe>
+<div class="l-page fig-block">
+  <iframe id="if2" src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig2.html' | relative_url }}" frameborder="0" scrolling="no" height="545px" width="100%"></iframe>
   <p class="caption"><strong>Figure 2.</strong> Click any scale band to inspect how clinical medicine projects cross-scale phenomena onto human-legible endpoints and natural language, whereas biology faces discontinuous theories and observation bottlenecks until clinical questions cross the bottom boundary into unencoded biology.</p>
 </div>
 
@@ -58,8 +79,8 @@ Seeing medicine as a human-compiled semantic interface clears up two puzzles tha
 
 Line up major medical benchmarks chronologically from 2019 to 2026 (Figure 3) and you do not see a smooth upward march in clinical intelligence. You see an arms race against shortcuts: each wave caught a flaw in the previous generation's framing and tried to seal it off.
 
-<div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig3.html' | relative_url }}" frameborder="0" scrolling="no" height="530px" width="100%"></iframe>
+<div class="l-page fig-block">
+  <iframe id="if3" src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig3.html' | relative_url }}" frameborder="0" scrolling="no" height="475px" width="100%"></iframe>
   <p class="caption"><strong>Figure 3.</strong> Each successive generation emerged to patch a structural blind spot left by the previous one, moving from closed-book MCQs (Gen 1) toward vision grounding (Gen 2), messy clinical records and rubrics (Gen 3), and long-horizon, cost-aware inpatient agents (Gen 4). Click any point for details.</p>
 </div>
 
@@ -75,8 +96,8 @@ Even an open-ended vignette flatters an AI model because someone else already di
 
 Microsoft's SDBench peeled that shortcut away by turning 304 clinicopathological cases from the *New England Journal of Medicine*, along with MIMIC-IV-ED emergency records, into gated sequential encounters<d-cite key="nori2026sdbench"></d-cite>. A model begins almost blind and has to question a gatekeeper for history, exam signs, and labs while paying virtual dollars for every test. On NEJM cases, a structured panel of virtual specialists (MAI-DxO) reached 80–85.5% accuracy (versus 20–22% for unassisted and 36% for assisted generalist physicians) while trimming test costs ~20% below physicians and up to 70% below off-the-shelf foundation models that shotgun-order costly MRI and biopsy panels at turn one (Figure 4).
 
-<div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig4.html' | relative_url }}" frameborder="0" scrolling="no" height="640px" width="100%"></iframe>
+<div class="l-page fig-block">
+  <iframe id="if4" src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig4.html' | relative_url }}" frameborder="0" scrolling="no" height="575px" width="100%"></iframe>
   <p class="caption"><strong>Figure 4.</strong> Illustrative pedagogical case modeled on SDBench's sequential gatekeeper format<d-cite key="nori2026sdbench"></d-cite>. Static board vignettes bundle costly clinical workup steps ([1]–[4]) into a single prompt. In sequential encounters, unconstrained foundation models often over-order expensive imaging early, whereas orchestrated reasoning achieves higher efficiency, mirroring SDBench's finding of up to ~70% lower diagnostic cost vs. off-the-shelf models.</p>
 </div>
 
@@ -104,8 +125,8 @@ No. It draws the border around where that linguistic advantage holds. Medicine b
 
 **Going downward drops straight back into biology.** Whenever a medical question outpaces settled clinical concepts, language stops rescuing the model. Forecasting whether an individual patient's tumor will respond to combination checkpoint blockade, aligning spatial transcriptomics with histology slides to predict early relapse, or inferring counterfactual treatment benefit in a rare heterogeneous syndrome all ask about causal mechanisms clinicians have not yet distilled into clean terminology. Down there, the semantic cushion disappears and wet-lab uncertainty returns in full.
 
-<div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig5.html' | relative_url }}" frameborder="0" scrolling="no" height="595px" width="100%"></iframe>
+<div class="l-page fig-block">
+  <iframe id="if5" src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig5.html' | relative_url }}" frameborder="0" scrolling="no" height="545px" width="100%"></iframe>
   <p class="caption"><strong>Figure 5.</strong> Two-dimensional phase diagram locating why board exams feel easy while clinical deployment and open scientific frontiers hit distinct barriers along Socio-Clinical Complexity (Wall 1) and Unencoded Biological Uncertainty (Wall 2). Click any region to highlight boundaries.</p>
 </div>
 
@@ -113,8 +134,8 @@ No. It draws the border around where that linguistic advantage holds. Medicine b
 
 Figure 6 audits nine landmark benchmarks side by side across data provenance, interaction horizon, grading logic, and blind spots. Looking closely at what gets measured (and what slips through) makes one conclusion hard to dodge: medical AI does not need another giant static question bank. It needs to drop three bad evaluation habits.
 
-<div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig6.html' | relative_url }}" frameborder="0" scrolling="no" height="860px" width="100%"></iframe>
+<div class="l-page fig-block">
+  <iframe id="if6" src="{{ 'assets/html/2027-04-30-medical-ai-benchmarks/fig6.html' | relative_url }}" frameborder="0" scrolling="no" height="685px" width="100%"></iframe>
   <p class="caption"><strong>Figure 6.</strong> Side-by-side factual audit across nine representative benchmarks covering provenance, evaluation modality, scoring rubric, and primary blind spots. Click any row to inspect what a high score on that benchmark proves (and does not).</p>
 </div>
 
@@ -125,3 +146,13 @@ Figure 6 audits nine landmark benchmarks side by side across data provenance, in
 **Keep the medicine–biology boundary crisp.** Evaluating whether an agent drafts safer discharge summaries, navigates FHIR records<d-cite key="medagentbench2025"></d-cite>, budgets SDBench tests<d-cite key="nori2026sdbench"></d-cite>, or manages an inpatient stay in ClinEnv<d-cite key="lu2026clinenv"></d-cite> tests workflow execution inside human-compiled clinical language, where the true finish line is prospective clinical impact and RCT safety<d-cite key="naturemed2026reliability"></d-cite>. Evaluating whether a model uncovers hidden cross-scale mechanisms or individualized drug response is biological discovery, where wet-lab causality and out-of-distribution generalization stay in charge.
 
 Medicine gave AI an extraordinary head start by writing down centuries of clinical intuition before deep learning even existed. That head start made early medical benchmarks deceptive: models passed the exams because the exams lived in the same medium language models already mastered. Measuring medicine itself, rather than its linguistic shadow, is where real progress begins.
+
+<script>
+window.addEventListener('message', function (e) {
+  if (!e.data || e.data.type !== 'iclr-fig-height') return;
+  var el = document.getElementById(e.data.fig);
+  if (el && e.data.height > 100) {
+    el.style.height = e.data.height + 'px';
+  }
+});
+</script>
