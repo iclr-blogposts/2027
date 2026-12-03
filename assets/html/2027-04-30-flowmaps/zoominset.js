@@ -19,18 +19,19 @@
 // hdash: also draw each x mark as a dashed line across the frame, from its edge to the point (for a main plot without marks).
 // update(tc, xc, items): items.paths adds trajectories for this frame only ({ path, cls, from }: drawn from grid index from); items.dots adds extra dots
 // ({ t, x, cls }); items.zoomX overrides opts.zoomX for this frame; items.dotCls: the main dot's class (default 'dot'); items.lines (optional marker id, shrink px at
-// both ends, label at the middle's height with labelCls: outside the frame, or inside left of it with inside: true; edge: px out from the marks' edge, to draw
+// both ends, label at the middle's height with labelCls: outside the frame, or inside left of it with inside: true, or centred under it with below: true; edge: px out from the marks' edge, to draw
 // it outside the frame at that fixed x, e.g. a vertical arrow between two x marks) adds plain segments ({ from: [t, x], to: [t, x], cls }); hlabels with no entry in
 // items.hmarks are hidden.
 // Needs labelplace.js.
-// setLabel: a label's text, with every δₓ (the x step δₛ·vₛ(x)) in its own tspan of class 'dxterm', so a widget can colour it
+// setLabel: a label's text, with every δₓ (the x step δₛ·vₛ(x)) in its own tspan of class 'dxterm' and every δₛ (the
+// s step) in one of class 'dsterm', so a widget can colour them
 function setLabel(el, str) {
   el.textContent = '';
-  str.split(/(δₓ)/).forEach(part => {
+  str.split(/(δₓ|δₛ)/).forEach(part => {
     if (!part) return;
-    if (part !== 'δₓ') { el.appendChild(document.createTextNode(part)); return; }
+    if (part !== 'δₓ' && part !== 'δₛ') { el.appendChild(document.createTextNode(part)); return; }
     const sp = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-    sp.setAttribute('class', 'dxterm'); sp.textContent = part; el.appendChild(sp);
+    sp.setAttribute('class', part === 'δₓ' ? 'dxterm' : 'dsterm'); sp.textContent = part; el.appendChild(sp);
   });
   return el;
 }
@@ -117,7 +118,7 @@ function zoomInset(svg, opts) {
         placeLabel(l, ix(t1), iy(x1), obs, { bounds: { x0: A.x0, y0: A.y0, x1: A.x1, y1: A.y1 } });
       }
     }
-    for (const { from: [t0, x0], to: [t1, x1], cls, marker, shrink = 0, label, labelCls, inside, edge } of items.lines || []) {
+    for (const { from: [t0, x0], to: [t1, x1], cls, marker, shrink = 0, label, labelCls, inside, below, edge } of items.lines || []) {
       let [ax, ay, bx, by] = [ix(t0), iy(x0), ix(t1), iy(x1)];
       if (edge !== undefined) ax = bx = EDGE + OUT * edge;   // edge: drawn outside the frame, this many px out from the marks' edge
       const L = Math.hypot(bx - ax, by - ay);
@@ -127,7 +128,9 @@ function zoomInset(svg, opts) {
       }
       mk(front, 'line', { x1: ax, y1: ay, x2: bx, y2: by, class: cls, ...(marker ? { 'marker-end': `url(#${marker})` } : {}) });
       obs.push(...segPoints(ax, ay, bx, by));
-      if (label && inside) {   // inside the frame, just left of the segment's middle
+      if (label && below) {   // centred just under the segment's middle
+        setLabel(mk(front, 'text', { x: (ax + bx) / 2, y: Math.max(ay, by) + 19, class: labelCls || '', 'text-anchor': 'middle' }), label);
+      } else if (label && inside) {   // inside the frame, just left of the segment's middle
         const tx = mk(front, 'text', { x: Math.min(ax, bx) - 7, y: (ay + by) / 2 + 5, class: labelCls || '', 'text-anchor': 'end' });
         setLabel(tx, label);
       } else if (label) {   // outside the frame on the label side, at the segment's middle height (placed with the x marks)
