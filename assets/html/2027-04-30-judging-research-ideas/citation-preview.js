@@ -14,6 +14,35 @@
     .panel { border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / 9%); }
   `);
 
+  // Distill renders the end list asynchronously and treats BibTeX's "others" as a surname.
+  let bibliography;
+  function formatReferences() {
+    if (!bibliography) {
+      bibliography = new Map();
+      for (const cite of document.querySelectorAll('d-article d-cite')) {
+        cite.entries?.forEach((entry, index) => bibliography.set(cite.keys[index], entry));
+      }
+    }
+    for (const item of document.querySelectorAll('d-citation-list .references > li')) {
+      const entry = bibliography.get(item.id);
+      const lineBreak = item.querySelector('br');
+      if (!entry?.author || !lineBreak) continue;
+      const title = item.querySelector('.title');
+      if (title) title.textContent = entry.title.replace(/^\{(.*)\}$/s, '$1');
+      const authors = entry.author.replace(/[{}]/g, '').replace(/ and (?:others|et al\.?)$/, ' and et al.').split(' and ');
+      const byline = authors.join(', ');
+      const text = entry.year ? byline + ' (' + entry.year + ').' : byline;
+      lineBreak.nextSibling.textContent = text;
+    }
+  }
+  document.addEventListener('onBibliographyChanged', event => {
+    bibliography = event.detail;
+    queueMicrotask(formatReferences);
+  });
+  document.addEventListener('onCiteKeyChanged', () => queueMicrotask(formatReferences));
+  window.addEventListener('load', formatReferences, { once: true });
+  formatReferences();
+
   function formatPreview(event) {
     const cite = event.target.closest?.('d-article d-cite');
     const hover = cite?.shadowRoot?.querySelector('d-hover-box');
