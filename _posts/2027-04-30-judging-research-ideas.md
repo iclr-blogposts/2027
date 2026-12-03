@@ -43,6 +43,9 @@ _styles: |
     padding-block-end: 1.1rem;
     border-radius: 0 0 4px 4px;
   }
+  d-article > iframe[src$="/08-proposal.html"] {
+    margin-block-end: clamp(20px, 2.25vw, 28px);
+  }
 authors:
 - name: Anonymous
 bibliography: 2027-04-30-judging-research-ideas.bib
