@@ -1,13 +1,13 @@
-const END_COLOR = '#d62728';   // the end point (t, F(x, s, t)) in every widget; x / s and the velocities are orange
 // Horizontal marks: a thick orange dashed line from the x axis to a point, labelled on the axis.
 // Shared by every widget that marks x / F(x, s, t) on a trajectory.
 //
 //   const hm = hmarks(svg, ML, ['x', 'F(x, s, t)']);   // create before the dots so the dashes sit beneath them
 //   hm.set([{ x: px, y: py }, { x: qx, y: qy, show: false }]);   // one entry per label, same order
 //
-// The end point's mark, F(x, s, t), is red (END_COLOR); every other mark orange.
-// Labels are right-aligned just left of the axis; when two get closer than `gap` px they are pushed apart.
-// `fontSize` (px) defaults to 13; pass a larger gap with a larger font.
+// The end point's mark, F(x, s, t), is red; every other mark orange. Colours are applied as
+// CSS classes (`hmark-l`/`hmark-t` + a role class) so they follow the active colour scheme live
+// (see theme.css). Labels are right-aligned just left of the axis; when two get closer than `gap`
+// px they are pushed apart. `fontSize` (px) defaults to 13; pass a larger gap with a larger font.
 function hmarks(svg, axisX, labels, gap = 14, fontSize = 13) {
   const NS = 'http://www.w3.org/2000/svg';
   const mk = (tag, attrs) => {
@@ -17,9 +17,9 @@ function hmarks(svg, axisX, labels, gap = 14, fontSize = 13) {
     return e;
   };
   const items = labels.map(lab => {
-    const col = lab === 'F(x, s, t)' ? END_COLOR : '#ff7a3d';
-    const line = mk('line', { stroke: col, 'stroke-width': 2, 'stroke-dasharray': '6 4' });
-    const text = mk('text', { fill: col, 'font-size': fontSize, 'font-style': 'italic', 'text-anchor': 'end' });
+    const role = lab === 'F(x, s, t)' ? 'hmark-end' : 'hmark-orange';
+    const line = mk('line', { class: 'hmark-l ' + role, 'stroke-width': 2, 'stroke-dasharray': '6 4' });
+    const text = mk('text', { class: 'hmark-t ' + role, 'font-size': fontSize, 'font-style': 'italic', 'text-anchor': 'end' });
     text.textContent = lab;
     return { line, text };
   });

@@ -15,7 +15,7 @@
 // link: { svg, stx, sy } (the main plot's svg and its time / state to px maps): a dashed line from the dot on the main
 // plot to the frame (the inset svg must sit in that svg, 1:1);
 // arrowMarker: marker id for the velocity arrow's head (default 'ah-orange');
-// hcolors: optional colour per hlabel (default: the stylesheet's orange);
+// hclass: optional role class per hlabel (e.g. 'hmark-green'); default orange, end point red;
 // hdash: also draw each x mark as a dashed line across the frame, from its edge to the point (for a main plot without marks).
 // update(tc, xc, items): items.paths adds trajectories for this frame only ({ path, cls, from }: drawn from grid index from); items.dots adds extra dots
 // ({ t, x, cls }); items.zoomX overrides opts.zoomX for this frame; items.dotCls: the main dot's class (default 'dot'); items.lines (optional marker id, shrink px at
@@ -60,10 +60,11 @@ function zoomInset(svg, opts) {
   const LEFT = opts.labelSide === 'left', EDGE = LEFT ? A.x0 : A.x1, OUT = LEFT ? -1 : 1;   // marks' frame edge, outward
   let marks_k = 0;
   const marks = (opts.hlabels || []).map(lab => {
-    const line = mk(svg, 'line', { class: 'insetstub' });
-    const text = mk(svg, 'text', { class: 'insetxlab', 'text-anchor': LEFT ? 'end' : 'start' }); setLabel(text, lab);
-    const col = (opts.hcolors || [])[marks_k] || (lab === 'F(x, s, t)' && typeof END_COLOR !== 'undefined' ? END_COLOR : null);
-    if (col) { line.style.stroke = col; text.style.fill = col; }
+    const line = mk(svg, 'line', { class: 'insetstub hmark-l' });
+    const text = mk(svg, 'text', { class: 'insetxlab hmark-t', 'text-anchor': LEFT ? 'end' : 'start' }); setLabel(text, lab);
+    // hclass: optional per-hlabel role class (e.g. 'hmark-green'); default orange, end point red.
+    const role = (opts.hclass || [])[marks_k] || (lab === 'F(x, s, t)' ? 'hmark-end' : null);
+    if (role) { line.classList.add(role); text.classList.add(role); }
     marks_k++;
     return { line, text };
   });  const front = mk(svg, 'g', {});
@@ -144,8 +145,7 @@ function zoomInset(svg, opts) {
       const y = iy(x);
       for (const [k, v] of Object.entries({ x1: EDGE, x2: EDGE + OUT * STUB, y1: y, y2: y })) marks[i].line.setAttribute(k, v);
       if (opts.hdash && y >= A.y0 && y <= A.y1) {   // the stub carried on inside the frame, to the point (under the dots)
-        const l = mk(guidesG, 'line', { x1: EDGE, x2: Math.min(A.x1, Math.max(A.x0, ix(t))), y1: y, y2: y, class: 'insetstub' });
-        if (marks[i].line.style.stroke) l.style.stroke = marks[i].line.style.stroke;
+        const l = mk(guidesG, 'line', { x1: EDGE, x2: Math.min(A.x1, Math.max(A.x0, ix(t))), y1: y, y2: y, class: 'insetstub hmark-l ' + Array.from(marks[i].line.classList).filter(c => c !== 'insetstub' && c !== 'hmark-l').join(' ') });
       }
       return { text: marks[i].text, y: y + FS * 0.3 };
     }).concat(sideLabels).sort((a, b) => a.y - b.y);
