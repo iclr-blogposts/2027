@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "The Fundamental Role of Schur-Convexity in Uncertainty Estimation"
-description: "We discuss how Schur convexity is a fundamental property of many confidences scores used for selective prediction in deep learning. We provide an intuitive introduction centred around the idea that confidence should decrease after a \"Robin Hood\" transfer that increases equality between softmax probabilities. We then discuss the quiet prevalence of Schur convex confidence scores in the literature, as well as the limits of how it characterises confidence score behaviour."
+description: "We discuss how Schur convexity is a fundamental property of many confidences scores used for selective prediction in deep learning. We provide an intuitive introduction centred around the idea that confidence should decrease after a “Robin Hood” transfer that increases equality between softmax probabilities. We then discuss the quiet prevalence of Schur convex confidence scores in the literature, as well as the limits of how it characterises confidence score behaviour."
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -17,6 +17,7 @@ _styles: >
   .blog-details > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 10px; }
   .blog-details-body { padding: 0 1.1rem 1rem; min-width: 0; }
   .blog-details-body > :last-child { margin-bottom: 0; }
+  .blog-details, [data-property-number] { scroll-margin-top: 90px; }
 authors:
   - name: Anonymous
 bibliography: 2027-04-30-uncertainty-schur-convexity.bib
@@ -39,7 +40,7 @@ When discussing uncertainty estimation in deep learning, often, the first scenar
 
 - if the model is too uncertain, the prediction is deemed unreliable and discarded
 
-This describes the setting of *selective prediction* <d-cite key="Geifman2017Selective,Malinin2021Shifts,Kang2025Scalable"></d-cite>: we *select* predictions for which the model has high confidence and discard or process separately predictions with high uncertainty.<d-footnote>In this blogpost we use “confidence” and “uncertainty” simply as opposite notions.</d-footnote>
+This describes the setting of *selective prediction* <d-cite key="Geifman2017Selective,Malinin2021Shifts,Kang2025Scalable"></d-cite>: we *select* predictions where the model has high confidence and discard or process separately predictions with high uncertainty.<d-footnote>In this blogpost we use “confidence” and “uncertainty” simply as opposite notions.</d-footnote>
 
 {% include figure.liquid path="assets/img/2027-04-30-uncertainty-schur-convexity/prediction_rejection.png" class="img-fluid" %}
 <div class="caption">Selective prediction example: if the model is uncertain, an automated medical diagnosis is deferred to a human expert. Inspired by <d-cite key="Gehrung2021Triagedriven"></d-cite>.</div>
@@ -1031,11 +1032,11 @@ Doesn't it make sense that confidence should *decrease* after such a transfer? W
 </section>
 </div>
 
-Although the above property may not immediately come to mind for an AI researcher, spreading out probability so it is more equal between outcomes intuitively ought to increase a model's uncertainty. The literature tends to *take the above properties for granted*, and so readers may not have thought much about them. Confidence scores are motivated through decision theory <d-cite key="Chow1970Optimum,Elyaniv2010Foundations,Granese2021Doctor"></d-cite>, intuition <d-cite key="Kang2025Scalable,Liu2023Gen,Xia2024Augmenting"></d-cite> and empirical performance <d-cite key="Hendrycks2017Baseline,Feng2023Towards"></d-cite> without explicitly discussing these properties. It may seem obvious that a confidence score *should* behave as the above, but the reader may be unsure of exactly *why* they do. We will now demonstrate how the last "Robin Hood" property, formally known as \"Schur convexity\" induces the other two, and how it organically appears throughout many of the softmax confidence scores in the deep learning uncertainty literature.
+Although the above property may not immediately come to mind for an AI researcher, spreading out probability so it is more equal between outcomes intuitively ought to increase a model's uncertainty. The literature tends to *take the above properties for granted*, and so readers may not have thought much about them. Confidence scores are motivated through decision theory <d-cite key="Chow1970Optimum,Elyaniv2010Foundations,Granese2021Doctor"></d-cite>, intuition <d-cite key="Kang2025Scalable,Liu2023Gen,Xia2024Augmenting"></d-cite> and empirical performance <d-cite key="Hendrycks2017Baseline,Feng2023Towards"></d-cite>, whilst rarely explicitly discussing the above properties.<d-footnote>To best of the authors’ knowledge, Robin Hood transfers/Schur convexity have not been mentioned explicitly in the deep learning uncertainty estimation literature at all, whilst maximisation at one-hot and minimisation at uniform appear very occasionally, but are assumed/taken for granted for the most part.</d-footnote> It may seem obvious that a confidence score *should* behave as the above, but the reader may be unsure of exactly *why* they do. We will now demonstrate how the last "Robin Hood" property, formally known as \"Schur convexity\" induces the other two, and how it organically appears throughout many of the softmax confidence scores in the deep learning uncertainty literature.
 
 ## Schur-Convexity Gives Us These Properties
 
-If Property 3 holds for one Robin Hood transfer, then it also holds for a sequence of Robin Hood transfers, with $C$ decreasing at each step.
+If <a class="article-reference" href="#property-robin-hood-confidence">Property 3</a> holds for one Robin Hood transfer, then it also holds for a sequence of Robin Hood transfers, with $C$ decreasing at each step.
 
 <div class="equation-box">
 $$
@@ -1043,7 +1044,7 @@ $$
 &\text{For Robin Hood transfers }
     \boldsymbol{\pi}^{(1)} \rightarrow \boldsymbol{\pi}^{(2)}
 \rightarrow \cdots \rightarrow \boldsymbol{\pi}^{(n)}, \nonumber \\
-&C(\boldsymbol{\pi}^{(1)}) > C(\boldsymbol{\pi}^{(2)})
+&C;(\boldsymbol{\pi}^{(1)}) > C(\boldsymbol{\pi}^{(2)})
 > \cdots > C(\boldsymbol{\pi}^{(n)})
 \tag{3}
 \end{align}
@@ -1069,7 +1070,7 @@ The neat thing, is that given the above, the maximum and minimum end-points drop
 
 - On the other hand, you can always reach a one-hot distribution by repeatedly *reverse* Robin Hood transferring into the most probable outcome, increasing confidence. As there are no more possible reverse Robin Hood transfers at a one-hot distribution, it is more confident than all other (non-one-hot) $\boldsymbol{\pi}$ and therefore *maximises* confidence.
 
-Thus, Property 3 induces Properties 1 and 2.<d-footnote>This transfer-based argument assumes that confidence varies <em>continuously</em> with \(\boldsymbol{\pi}\); we elaborate on this detail later.</d-footnote> This is visualised in the following widget.
+Thus, <a class="article-reference" href="#property-robin-hood-confidence">Property 3</a> induces <a class="article-reference" href="#property-confidence-maximum">Properties 1</a> and <a class="article-reference" href="#property-confidence-minimum">2</a>.<d-footnote>This transfer-based argument assumes that confidence varies <em>continuously</em> with \(\boldsymbol{\pi}\); we elaborate on this detail later.</d-footnote> This is visualised in the following widget.
 
 <div class="l-page">
   <iframe
@@ -1086,7 +1087,7 @@ distribution.</div>
 <div class="takeaway-box" markdown="1">
 <div class="takeaway-title">Key Takeaway</div>
 
-It is intuitively desirable for a confidence score $C(\boldsymbol{\pi})$ to *decrease* after a Robin Hood transfer (Property 3), *i.e.* increasing equality between two classes increases uncertainty. If this is the case, it will also decrease after a sequence of such transfers. This means that $C$ is *maximised* for one-hot distributions and minimised for uniform distributions (Properties 1 and 2).
+It is intuitively desirable for a confidence score $C(\boldsymbol{\pi})$ to *decrease* after a Robin Hood transfer (<a class="article-reference" href="#property-robin-hood-confidence">Property 3</a>), *i.e.* increasing equality between two classes increases uncertainty. If this is the case, it will also decrease after a sequence of such transfers. This means that $C$ is *maximised* for one-hot distributions and minimised for uniform distributions (<a class="article-reference" href="#property-confidence-maximum">Properties 1</a> and <a class="article-reference" href="#property-confidence-minimum">2</a>).
 
 </div>
 
@@ -1142,7 +1143,7 @@ f(\boldsymbol{x}) \geq f(\boldsymbol{y}) \text{ when } \boldsymbol{x}\succ\bolds
 $$
 </div>
 
-The above implies $f$ is necessarily permutation invariant, which we haven't discussed explicitly yet -- we elaborate on this in A Few Mathematical Details.
+The above implies $f$ is necessarily permutation invariant, which we haven't discussed explicitly yet -- we elaborate on this in <a class="article-reference" href="#a-few-mathematical-details">A Few Mathematical Details</a>.
 
 $f$ is **strictly Schur convex** if
 
@@ -1164,7 +1165,7 @@ $$
 
 </div>
 
-As a sequence of Robin Hood transfers from $\boldsymbol{x}$ to $\boldsymbol{y}$ implies $\boldsymbol{x}\succ\boldsymbol{y}$ and vice versa (up to permutation), **the above strict definition of Schur convexity corresponds to our Property 3, *i.e.* confidence decreases after a Robin Hood transfer**. (For full equivalence, $C$ also needs to be *permutation invariant* which we discuss in A Few Mathematical Details.) The non-strict version permits confidence to stay the same under a Robin Hood transfer, but not increase. An example of a non-strict Schur-convex score would be the maximum of the softmax $C=\max_k \pi_k$ (MSP), where transfers between non-max outcomes do not change the score.
+As a sequence of Robin Hood transfers from $\boldsymbol{x}$ to $\boldsymbol{y}$ implies $\boldsymbol{x}\succ\boldsymbol{y}$ and vice versa (up to permutation), **the above strict definition of Schur convexity corresponds to our <a class="article-reference" href="#property-robin-hood-confidence">Property 3</a>, *i.e.* confidence decreases after a Robin Hood transfer**. (For full equivalence, $C$ also needs to be *permutation invariant* which we discuss in <a class="article-reference" href="#a-few-mathematical-details">A Few Mathematical Details</a>.) The non-strict version permits confidence to stay the same under a Robin Hood transfer, but not increase. An example of a non-strict Schur-convex score would be the maximum of the softmax $C=\max_k \pi_k$ (MSP), where transfers between non-max outcomes do not change the score.
 
 The following widget visualises how sequences of Robin Hood transfers relate to majorisation and Schur convexity.
 
@@ -1180,9 +1181,9 @@ The following widget visualises how sequences of Robin Hood transfers relate to 
 relate to majorisation (Eq. \ref{eq:maj}) and Schur
 convexity (Eq. \ref{eq:schur-convex}).</div>
 
-In this blogpost, we chose to start with Robin Hood transfers conceptually as they more intuitively connect with confidence score behaviour compared to the formal definitions of majorisation and Schur convexity. In the remainder of the blog we will refer to Property 3 as Schur convexity;<d-footnote>Subject to the caveats regarding permutation invariance in A Few Mathematical Details.</d-footnote> however, we want to emphasise the underlying *intuition* -- Robin Hood transfers that decrease inequality also decrease confidence/increase uncertainty.<d-footnote>In fact, the Schur–Ostrowski criterion for Schur convexity tests precisely this for infinitesimal transfers <d-cite key="marshall2011inequalities"></d-cite>.</d-footnote>
+In this blogpost, we chose to start with Robin Hood transfers conceptually as they more intuitively connect with confidence score behaviour compared to the formal definitions of majorisation and Schur convexity. In the remainder of the blog we will refer to <a class="article-reference" href="#property-robin-hood-confidence">Property 3</a> as Schur convexity;<d-footnote>Subject to the caveats regarding permutation invariance in <a class="article-reference" href="#a-few-mathematical-details">A Few Mathematical Details</a>.</d-footnote> however, we want to emphasise the underlying *intuition* -- Robin Hood transfers that decrease inequality also decrease confidence/increase uncertainty.<d-footnote>In fact, the Schur–Ostrowski criterion for Schur convexity tests precisely this for infinitesimal transfers <d-cite key="marshall2011inequalities"></d-cite>.</d-footnote>
 
-Finally, we note that strict vs non-strict Schur convexity impacts the *uniqueness* of the maximum and minimum values from Properties 1 and 2 <d-cite key="marshall2011inequalities"></d-cite>:
+Finally, we note that strict vs non-strict Schur convexity impacts the *uniqueness* of the maximum and minimum values from <a class="article-reference" href="#property-confidence-maximum">Properties 1</a> and <a class="article-reference" href="#property-confidence-minimum">2</a> <d-cite key="marshall2011inequalities"></d-cite>:
 
 <table>
 <thead>
@@ -1202,7 +1203,7 @@ transfer(s)</td>
 <tr>
 <td style="text-align: left;">1: one-hot distribution(s)</td>
 <td
-style="text-align: left;"><em>unique</em><d-footnote>Strictness may not hold at the boundary of the simplex even if it holds everywhere else; see the discussion in A Few Mathematical Details.</d-footnote>
+style="text-align: left;"><em>unique</em><d-footnote>Strictness may not hold at the boundary of the simplex even if it holds everywhere else; see the discussion in <a class="article-reference" href="#a-few-mathematical-details">A Few Mathematical Details</a>.</d-footnote>
 global maximiser(s)</td>
 <td style="text-align: left;">global maximiser(s), unique or
 non-unique</td>
@@ -1217,15 +1218,16 @@ non-unique</td>
 </table>
 <details class="blog-details" markdown="1">
 <summary>A Few Mathematical Details</summary>
-<div class="blog-details-body" markdown="1">
+<div class="blog-details-body" markdown="1" id="a-few-mathematical-details">
 
 We have built our intuition starting from the simple notion of a confidence score decreasing after a Robin Hood transfer; this introduces a few small theoretical wrinkles which we iron out here. If the reader is happy with the intuitions already presented they can skip this section.
 
-##### Schur convexity implies permutation invariance. 
+#### Schur Convexity Implies Permutation Invariance
 
 Consider Eqs. \ref{eq:maj} and \ref{eq:schur-convex}. If $\boldsymbol{x}$ and $\boldsymbol{y}$ are permutations/re-orderings of each other, then $\boldsymbol{x} \succ \boldsymbol{y}$ and $\boldsymbol{y} \succ \boldsymbol{x}$. If $f$ is Schur convex, then it follows that $f(\boldsymbol{x}) \geq f(\boldsymbol{y})$ and $f(\boldsymbol{x}) \leq f(\boldsymbol{y})$, therefore $f(\boldsymbol{x}) = f(\boldsymbol{y})$, *i.e.* $f$ is permutation invariant. Eq. \ref{eq:strict-invariant} makes this explicit for strict Schur convexity.
 
-##### Confidence not increasing after a Robin Hood transfer $\approx$ Schur convexity.
+<h4 id="confidence-not-increasing-after-a-robin-hood-transfer-approx-schur-convexity">Confidence Not Increasing After a Robin Hood Transfer \(\approx\)
+Schur Convexity</h4>
 
 We have connected decreasing (or not increasing) confidence under Robin Hood transfers to Schur convexity, and this intuition for the most part holds up, *i.e.* for all the confidence scores we've discussed. However, there are some corner cases that mean that it isn't an *exact* equivalence.
 
@@ -1236,7 +1238,7 @@ For *continuous* confidence scores, $C$ not increasing under Robin Hood transfer
 To give a counter-example, a score with a discontinuous step such as $C=
 \mathbb{1}[\boldsymbol{\pi}=\boldsymbol{e}_1]+\max_k \pi_k$, where the first component is 1 when $\boldsymbol{\pi}$ is one-hot for the first outcome and zero otherwise, will never increase after a Robin Hood transfer. However, since it is not permutation invariant it is not Schur convex. Moreover, it has a single unique maximiser at a particular one-hot distribution $\boldsymbol{e}_1$.
 
-##### Boundary behaviour. 
+#### Boundary Behaviour
 
 Strict Schur convexity may apply to the simplex interior, but not at the simplex boundary. For example, $C=\sum_k- \log\pi_k$ is strictly Schur convex if we exclude $\boldsymbol{\pi}$ with zero probabilities, but is not strictly Schur convex if they are included as all $\boldsymbol{\pi}$ with any number of zero probabilities give $C=+\infty$. This means, for $K\geq3$, Robin Hood transfers can leave $C$ unchanged and one-hot distributions do not uniquely maximise $C$. Practitioners should be aware that for practical implementations of softmax<d-footnote><a href="https://docs.pytorch.org/docs/stable/generated/torch.softmax.html" class="uri">https://docs.pytorch.org/docs/stable/generated/torch.softmax.html</a></d-footnote>, zero probabilities arise either from $-\infty$ logits (*e.g.* from explicit masking) or numerical underflow, and so confidence scores may behave differently when these circumstances arise.
 
@@ -1268,7 +1270,7 @@ Next, we'll discuss how many existing confidence scores used in the literature a
 <tr>
 <td style="text-align: left;">Negative Gini
 <d-cite key="Gini1912Variabilita,Cattelan2024How,Gomes2024Datadriven"></d-cite>,<d-footnote>Interestingly, this score dates back to the same work that laid the foundations for the Gini coefficient, which is widely used to quantify income inequality – a more direct link to our Robin Hood analogy. In fact, there exists an economics analogue to Schur convexity, the Pigou–Dalton transfer principle, which says that a measure of inequality should decrease if wealth is transferred from a richer individual to a poorer one.</d-footnote>
-DOCTOR <d-cite key="Granese2021Doctor"></d-cite></td>
+DOCTOR \(D_\alpha\) <d-cite key="Granese2021Doctor"></d-cite></td>
 <td
 style="text-align: center;">\(\displaystyle \sum\nolimits_k \pi_k^2 - 1\)</td>
 <td style="text-align: center;">Strict</td>
@@ -1294,7 +1296,7 @@ style="text-align: center;">Strict<d-footnote>The limiting scores at \(\alpha=0\
 <td
 style="text-align: center;">\(\displaystyle -\frac{1}{K}\sum\nolimits_k \log(K\pi_k)\)</td>
 <td
-style="text-align: center;">Strict<d-footnote>Strict on simplex interior, see A Few Mathematical Details.</d-footnote></td>
+style="text-align: center;">Strict<d-footnote>Strict on simplex interior, see <a class="article-reference" href="#a-few-mathematical-details">A Few Mathematical Details</a>.</d-footnote></td>
 </tr>
 <tr>
 <td style="text-align: left;">Negative Generalised Entropy (GEN,
@@ -1315,7 +1317,7 @@ style="text-align: center;">\(\displaystyle \sum\nolimits_k \left|\pi_k-\tfrac{1
 
 Some of these are established and widespread confidence scores in the literature, *e.g.* MSP, Shannon Entropy, whilst others are recently proposed and widely cited, *e.g.* GradNorm, Self-Certainty.
 
-What's interesting is that not a single paper explicitly discusses Schur convexity. It seems like Schur-convexity has been organically selected for by researchers, without them necessarily understanding that it *fundamentally* determines some important properties of the scores that they propose.
+What's interesting is that in the above deep learning references, not a single one explicitly discusses Schur convexity. It seems like Schur-convexity has been organically selected for by researchers, without them necessarily understanding that it *fundamentally* determines some important properties of the scores that they propose.
 
 Many confidence scores inherit Schur convexity via the following result: any (non-decreasing monotone transform of a) permutation-invariant convex function is Schur-convex <d-cite key="marshall2011inequalities"></d-cite>. A straightforward example is a confidence score of the form,
 
@@ -1330,7 +1332,7 @@ where $f$ is convex and $h$ is non-decreasing monotone -- you can see that many 
 
 The established theoretical and practical frameworks that researchers derive confidence scores from often contain the properties of permutation invariance and convexity, naturally giving rise to Schur convexity. Classes/outcomes are often treated symmetrically as a practical default giving scores permutation invariance -- this means scores don't require class-specific knowledge, improving portability across tasks and ease of deployment.<d-footnote>It’s often easiest to assume permutation invariance, especially when there are many classes <em>e.g.</em> LLM vocabularies. You just need to deploy a fixed function, rather than one that may need parameters to be set for each different class, where said parameters may vary depending on the specific task and data distribution.</d-footnote> Convexity arises in Bayesian decision theory <d-cite key="Chow1970Optimum"></d-cite> and Proper Scoring Rules <d-cite key="Dawid2014Theory,Kotelevskii2025From"></d-cite><d-footnote>Both MSP <d-cite key="Chow1970Optimum"></d-cite> and the negative generalised entropies associated with proper scoring rules <d-cite key="Dawid2014Theory"></d-cite> arise from maximising an expected utility under distribution \(\boldsymbol{\pi}\). Since the expected utility of a given decision is a linear function of the outcome probabilities, its maximum over all possible decisions is convex in \(\boldsymbol{\pi}\).</d-footnote> through which many of the above scores can be characterised.<d-footnote>We won’t dwell on proper scoring rules here, however, it may interest the reader that many confidence scores in the literature can be cast as negative generalised entropies within this theoretical framework <d-cite key="Dawid2014Theory"></d-cite>.</d-footnote> (The negatives of) most familiar entropies from information theory, where researchers often derive confidence scores, are of the form in Equation \ref{eq:convex-sum} <d-cite key="Salicru1993Asymptotic,Americo2022Channel"></d-cite>.
 
-Researchers also like to explicitly construct scores as divergences from the uniform distribution (*e.g.* Gradnorm <d-cite key="Huang2021Importance"></d-cite>, GEN <d-cite key="Liu2023Gen"></d-cite> and Self-Certainty <d-cite key="Kang2025Scalable"></d-cite>), seeking to minimise confidence at the uniform and maximise it at one-hot distributions (Properties 1 and 2). Interestingly, the three listed examples all end up satisfying the notion of Schur convexity as well.
+Researchers also like to explicitly construct scores as divergences from the uniform distribution (*e.g.* Gradnorm <d-cite key="Huang2021Importance"></d-cite>, GEN <d-cite key="Liu2023Gen"></d-cite> and Self-Certainty <d-cite key="Kang2025Scalable"></d-cite>), seeking to minimise confidence at the uniform and maximise it at one-hot distributions (<a class="article-reference" href="#property-confidence-maximum">Properties 1</a> and <a class="article-reference" href="#property-confidence-minimum">2</a>). Interestingly, the three listed examples all end up satisfying the notion of Schur convexity as well.
 
 ## We Still Need Empirical Comparison
 
@@ -1426,3 +1428,26 @@ Confidence score designers are free to forgo Schur convexity as a property (Robi
 ## Concluding Remarks
 
 In this blogpost we introduce the reader to Schur convexity in the context of confidence scores in deep learning. We motivate it from the perspective of *confidence decreasing after a Robin Hood transfer* and demonstrate how it induces maximum confidence at one-hot distributions and minimum confidence at the uniform distribution. We then discuss Schur convexity's quiet prevalence in the deep learning confidence score literature, and remark that empirical comparison of scores is still essential as Schur convexity still permits a wide range of confidence ranking behaviour.
+
+<script>
+(() => {
+  const reveal = () => {
+    if (location.hash !== '#a-few-mathematical-details') return;
+    const details = document.getElementById('a-few-mathematical-details')?.closest('details');
+    if (!details) return;
+    details.open = true;
+    details.scrollIntoView({block: 'start'});
+  };
+  document.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.composedPath().find(node => node.matches?.('a.article-reference[href="#a-few-mathematical-details"]'));
+    if (!link) return;
+    event.preventDefault();
+    history.pushState(null, '', link.hash);
+    reveal();
+  });
+  window.addEventListener('hashchange', reveal);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reveal);
+  else reveal();
+})();
+</script>
