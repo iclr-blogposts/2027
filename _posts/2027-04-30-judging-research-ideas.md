@@ -1,11 +1,19 @@
 ---
 layout: distill
 title: Impact-Oriented Evaluation of Scientific Hypothesis Generation
-description: On proposal pairs reconstructed from real papers, our judge agreed with the later citation ranking 75–83% of the time. Given only the two titles, it was still right about 73% of the time. On 75 hand-labeled human–AI pairs, it agreed with the annotators just 49.3% of the
-  time.
+description: >-
+  Can a judge calibrated on later citations tell which research ideas are worth pursuing before experiments begin? We tested it on proposals reconstructed from published papers and on new proposals from AI systems.
 date: 2027-04-30
 future: true
 hidden: true
+_styles: |
+  /* Give the tall desktop contents list enough rows without stretching the opening paragraphs. */
+  @media (min-width: 1025px) {
+    d-article > d-contents { grid-row: 1 / span 16; }
+  }
+  @media (max-width: 1024px) {
+    d-article > d-contents { grid-row: auto; }
+  }
 authors:
 - name: Anonymous
 bibliography: 2027-04-30-judging-research-ideas.bib
@@ -37,12 +45,18 @@ toc:
 - name: Afterword
 ---
 
+**TL;DR**
+
+Human researchers rely on research taste to judge whether an idea is worth pursuing before running full experiments. We tried to fit that ability for evaluating ideation systems: a judge agent that compares two proposals pairwise, calibrated against the research community’s later feedback (citations). On proposal pairs reconstructed from real papers, the judge agreed with the later citation ranking **75–83%** of the time. But given only the two proposals’ titles, it was still right **about 73%** of the time, and on 75 hand-labeled human–AI pairs its accuracy was just **49.3%**, close to chance. As far as our evidence goes, the judge is mostly judging topic heat, citeability, and how polished the packaging is, not whether an idea is sound and feasible given what the field already knows.
+
 ## The last step to high-quality auto research
 It's November 2026, and auto research is everywhere. By September, ICLR 2027 had passed 60,000 abstract registrations <d-cite key="ref1"></d-cite>. A year earlier it had fewer than 20,000 valid submissions; ten years ago, the number was 490. As submission counts climb, peer review itself has been infiltrated by AI, and its quality is uneven.
 
-We have to admit that agents can already turn a proposal into code and run a complete set of experiments. In our experiments, the proposals that agents executed were often mediocre. Most agent-written proposals were trivial, a few existing components bolted together, and quite a few were barely feasible.
+We have to admit that agents can already turn a proposal into code and run a complete set of experiments. Earlier this year, the team behind FARS <d-cite key="ref2"></d-cite>, an end-to-end auto research system, livestreamed its automated research process over the Spring Festival holiday. It produced a large number of papers with real code and run logs. But most of that output was mediocre, because the proposals the agents executed weren't good enough to begin with. Most agent-written proposals were trivial, a few existing components bolted together, and quite a few were barely feasible.
 
 We think proposal quality is the key bottleneck of auto research. If an ideation system could come up with valuable, novel proposals on its own, it would close the last step toward high-quality auto research. So we turned our attention to agents' ideation ability.
+
+<img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/01-fars.svg' | relative_url }}" alt="FARS pipeline: research direction, ideation, planning, experiment, writing, paper; all stages share one workspace">
 
 ## Ways to evaluate a research idea
 The question is how to measure the quality of the proposals an ideation system produces. In general, the best way to evaluate a proposal is to run it and let the results decide. AlphaEvolve <d-cite key="ref3"></d-cite> uses an LLM to drive an evolutionary search over programs, and an automatic evaluator scores every candidate and feeds the score back. Anthropic's Automated Alignment Researcher <d-cite key="ref4"></d-cite> studies weak-to-strong supervision: one fine-tuning experiment takes under two hours, and the agent submits its predictions to a remote API and gets a PGR (performance gap recovered) score back. These tasks share one property: they are outcome-gradable. The problem is defined in advance, there's a clear metric a machine can compute, feedback comes back in minutes or hours, and the system can try things at scale and hill-climb straight up the metric.
@@ -65,7 +79,7 @@ This is the most direct approximation of research taste: ask people who have tas
 
 ### A single verifiable dimension as ground truth
 
-This line of work reduces research taste to one aspect that can be checked objectively. The results are reliable, but taste shows up precisely in weighing many dimensions against each other. Literature-Grounded Novelty Assessment <d-cite key="ref14"></d-cite> judges novelty only, retrieving related papers and comparing facet by facet (purpose, mechanism, evaluation). Forecasting Research Success <d-cite key="ref15"></d-cite> judges experimental results only, predicting across more than ten thousand idea pairs which idea scores better on the same benchmark. TruthHypo <d-cite key="ref16"></d-cite> and HypoBench <d-cite key="ref17"></d-cite> judge only a hypothesis's truthfulness and explanatory power, against the later literature and against the true data-generating mechanism of synthetic data, respectively. But a novel idea can be pointless, and an idea that bumps a benchmark score can be just another engineering trick, which was exactly the recurring problem in our experiments. And what these works evaluate is usually a single hypothesis or method, not a full proposal.
+This line of work reduces research taste to one aspect that can be checked objectively. The results are reliable, but taste shows up precisely in weighing many dimensions against each other. Literature-Grounded Novelty Assessment <d-cite key="ref14"></d-cite> judges novelty only, retrieving related papers and comparing facet by facet (purpose, mechanism, evaluation). Forecasting Research Success <d-cite key="ref15"></d-cite> judges experimental results only, predicting across more than ten thousand idea pairs which idea scores better on the same benchmark. TruthHypo <d-cite key="ref16"></d-cite> and HypoBench <d-cite key="ref17"></d-cite> judge only a hypothesis's truthfulness and explanatory power, against the later literature and against the true data-generating mechanism of synthetic data, respectively. But a novel idea can be pointless, and an idea that bumps a benchmark score can be just another engineering trick, which was exactly FARS's typical problem. And what these works evaluate is usually a single hypothesis or method, not a full proposal.
 
 ### Later community feedback as ground truth
 
