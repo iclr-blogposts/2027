@@ -346,4 +346,4 @@ We defined research taste as the ability to estimate $$V(H, K_t)$$ before runnin
 
 This integrated research taste is necessary: it is the key constraint on auto research reaching real quality. We didn't get there this time, but it remains a fascinating ability and a direction worth exploring.
 
-<script defer src="{{ '/assets/html/2027-04-30-judging-research-ideas/citation-preview.js' | relative_url }}"></script>
+<script defer src="{{ '/assets/html/2027-04-30-judging-research-ideas/citation-preview.js' | relative_url }}?v=2"></script>
