@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: The Age of Understanding
-description: 'AI, AI safety and mech interp research have all largely given up on gaining any deep understanding of large language models and converged on optimizing benchmarks and proxy metrics. So far that has worked: it''s given us models that are more capable than anyone could have dreamed and, for now, mostly safe. But our extremely shallow understanding of these models is causing a growing number of problems as they become more capable and more widely deployed. In this blogpost/essay, I argue it''s time for AI research as a whole to stop chasing benchmarks and make deep understanding its main goal. To get there, we will need to make changes to our institutions and culture, and shed a deeply ingrained preconception: that neural networks are black boxes we can’t understand.'
+description: 'AI, AI safety and mech interp research have all largely given up on gaining any deep understanding of large language models and converged on optimizing benchmarks and proxy metrics. That has given us models that are more capable than anyone could have dreamed and, for now, mostly safe, but our extremely shallow understanding of them is causing a growing number of problems as they become more capable and more widely deployed. In this blogpost/essay, I argue it''s time for AI research as a whole to stop chasing benchmarks and make deep understanding its main goal, which will mean changing our institutions and culture and shedding a deeply ingrained preconception: that neural networks are black boxes we can''t understand.'
 date: 2027-04-30
 future: true
 htmlwidgets: true
