@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Test loss across model sizes and training households</title>
+<style>
+:root{
+  --bg:#fcfcfb; --surface:#f4f4f2; --line:#e6e5e1; --grid:#ecebe7;
+  --ink:#1a1a1a; --ink-2:#404040; --muted:#6b6b6b; --best:#d9622b; --ref:#8a8a8a;
+  --tip-bg:rgb(252 252 251 / .96); --shadow:0 12px 32px rgb(20 20 20 / .12);
+  --n0:#97b0e2;--n1:#7896d6;--n2:#5a7cc9;--n3:#4064b9;--n4:#33509e;--n5:#283f7e;--n6:#1c2d5a;
+  --d2:#bb6a35;
+  --ease:cubic-bezier(0.22,1,0.36,1);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#181818; --surface:#1f1f1f; --line:#313131; --grid:#2a2a2a;
+  --ink:#ededed; --ink-2:#cfcfcf; --muted:#a3a3a3; --best:#f29a5c; --ref:#7a7a7a;
+  --tip-bg:rgb(31 31 31 / .96); --shadow:0 12px 32px rgb(0 0 0 / .5);
+  --n0:#3a5aa8;--n1:#4a6cbf;--n2:#5d80cf;--n3:#7596da;--n4:#8eabe4;--n5:#a8c0ec;--n6:#c3d4f3;
+  --d2:#c77541;
+  color-scheme:dark;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:transparent;
+  font-family:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color:var(--ink);font-size:14px}
+.wrap{padding:2px 0 0}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%;overflow:visible}
+.axis text{font-size:12px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.axis path,.axis line{stroke:var(--line)}
+.axis.y path,.axis.y line{display:none}
+.gridline line{stroke:var(--grid);stroke-width:1}
+.gridline path{display:none}
+.axis-label{font-size:12px;fill:var(--muted)}
+.series path.line{fill:none;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round;
+  transition:opacity .2s var(--ease),stroke-width .2s var(--ease)}
+.series circle{stroke:var(--bg);stroke-width:1.5;transition:opacity .2s var(--ease)}
+.series.dim{opacity:.14}
+.series.hot path.line{stroke-width:2.5}
+.ref{fill:none;stroke:var(--ref);stroke-width:1;stroke-dasharray:4 4}
+.ref-label{font-size:12px;fill:var(--muted)}
+.crosshair{stroke:var(--muted);stroke-width:1;opacity:.5}
+.cell{stroke:var(--bg);stroke-width:2;transition:opacity .2s var(--ease)}
+.cell-best{fill:none;stroke:var(--best);stroke-width:2.5;pointer-events:none}
+.cell-text{font-size:11px;pointer-events:none;font-variant-numeric:tabular-nums}
+.hm-dim .cell{opacity:.62}
+.hm-dim .cell.hot{opacity:1}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:13px;color:var(--ink-2)}
+.legend button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;
+  padding:2px 0;cursor:pointer;color:var(--ink-2);font:inherit;transition:opacity .2s var(--ease)}
+.legend button.off{opacity:.35}
+.legend .key{width:14px;height:2px;border-radius:1px;background:var(--c)}
+.legend-title{color:var(--muted);margin-right:4px}
+.legend .ramp{display:inline-flex;align-items:center;gap:6px}
+.legend .ramp i{width:18px;height:12px;border-radius:2px;display:inline-block}
+.legend .best{display:inline-flex;align-items:center;gap:6px}
+.legend .best i{width:18px;height:12px;border-radius:2px;border:2.5px solid var(--best);display:inline-block}
+.tip{position:absolute;z-index:5;pointer-events:none;min-width:160px;max-width:280px;
+  padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--tip-bg);
+  box-shadow:var(--shadow);backdrop-filter:blur(8px);font-size:13px;line-height:18px;
+  opacity:0;transform:translateY(4px);transition:opacity .15s var(--ease),transform .15s var(--ease)}
+.tip.on{opacity:1;transform:none}
+.tip .th{color:var(--muted);margin-bottom:4px}
+.tip .tr{display:grid;grid-template-columns:14px auto 1fr;align-items:center;gap:6px}
+.tip .tr .k{width:12px;height:2px;border-radius:1px;background:var(--c)}
+.tip .tr .val{font-weight:600;font-variant-numeric:tabular-nums}
+.tip .tr .nm{color:var(--muted);text-align:right;white-space:nowrap}
+.tip .tr.hot .nm{color:var(--ink)}
+</style>
+</head><body>
+<div class="wrap"><div class="chart" id="chart-hm"></div><div class="legend" id="legend-hm"></div></div>
+<script src="d3.min.js"></script>
+<script>
+const DATA = {"models":[{"id":"S0","N":498784},{"id":"S1","N":1753504},{"id":"S2","N":6689536},{"id":"S3","N":26849920},{"id":"S4","N":59005952},{"id":"S5","N":105462656},{"id":"S6","N":235386752}],"data_sizes":[{"households":751,"D":51058,"denom":64},{"households":1502,"D":102660,"denom":32},{"households":3004,"D":204100,"denom":16},{"households":6009,"D":407512,"denom":8},{"households":12019,"D":814722,"denom":4},{"households":24039,"D":1626556,"denom":2},{"households":48078,"D":3264487,"denom":1}],"grid":{"S0":{"ce":[5.4021,5.3159,5.2285,5.1558,5.0937,5.0473,4.9965],"recall10":[0.2904,0.3126,0.3336,0.3474,0.3557,0.3613,0.3676]},"S1":{"ce":[5.3786,5.2919,5.2057,5.1322,5.0733,5.0142,4.9616],"recall10":[0.2997,0.3225,0.3409,0.3521,0.3598,0.366,0.3713]},"S2":{"ce":[5.361,5.2646,5.1882,5.1079,5.0452,4.9834,4.9327],"recall10":[0.3079,0.3325,0.3464,0.3572,0.3634,0.3688,0.3735]},"S3":{"ce":[5.3496,5.2503,5.1729,5.0925,5.0286,4.9638,4.9159],"recall10":[0.3133,0.3371,0.3505,0.3597,0.3652,0.3706,0.3747]},"S4":{"ce":[5.3574,5.2783,5.1686,5.09,5.0111,4.9564,4.9132],"recall10":[0.3059,0.3269,0.3498,0.3595,0.3668,0.3714,0.3746]},"S5":{"ce":[5.3644,5.2611,5.1628,5.0814,5.0146,4.9476,4.9036],"recall10":[0.3045,0.3328,0.3518,0.3608,0.3665,0.372,0.3753]},"S6":{"ce":[5.3939,5.2671,5.1673,5.0855,5.0192,4.9626,4.9056],"recall10":[0.3062,0.3351,0.3522,0.3612,0.3667,0.3706,0.3752]}}};
+
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const N_KEYS=['--n0','--n1','--n2','--n3','--n4','--n5','--n6'];
+const fmtN=n=>n>=1e7?`${Math.round(n/1e6)}M`:`${(n/1e6).toFixed(1)}M`;
+const fmtH=n=>n<1000?`${n}`:n<1e4?`${+(n/1e3).toFixed(1)}K`:n<1e6?`${Math.round(n/1e3)}K`:
+  n<1e9?`${+(n/1e6).toFixed(1)}M`:`${+(n/1e9).toFixed(1)}B`;
+const fmtT=n=>n>=1e6?`${+(n/1e6).toFixed(1)}M`:`${Math.round(n/1e3)}K`;
+const f3=v=>v.toFixed(3);
+const pow10=v=>{const e=Math.round(Math.log10(v));return `10${String(e).split('').map(c=>({'-':'\u207B',0:'\u2070',1:'\u00B9',2:'\u00B2',3:'\u00B3',4:'\u2074',5:'\u2075',6:'\u2076',7:'\u2077',8:'\u2078',9:'\u2079'}[c])).join('')}`;};
+function el(t,a={},x){const e=document.createElement(t);
+  for(const[k,v] of Object.entries(a))e.setAttribute(k,v); if(x!==undefined)e.textContent=x; return e;}
+function tooltip(chart){const tip=el('div',{class:'tip',role:'status'});chart.append(tip);return{
+  show(x,y,head,rows){tip.replaceChildren(el('div',{class:'th'},head));
+    for(const r of rows){const tr=el('div',{class:r.hot?'tr hot':'tr'});const k=el('span',{class:'k'});
+      k.style.setProperty('--c',r.color);
+      tr.append(k,el('span',{class:'val'},r.value),el('span',{class:'nm'},r.label));tip.append(tr);}
+    const w=chart.clientWidth,tw=tip.offsetWidth,th=tip.offsetHeight;
+    let left=x+16; if(left+tw>w)left=x-tw-16; if(left<0)left=0;
+    let top=y-th/2; top=Math.max(0,Math.min(top,chart.clientHeight-th));
+    tip.style.left=`${left}px`;tip.style.top=`${top}px`;tip.classList.add('on');},
+  hide(){tip.classList.remove('on');}};}
+function legend(c,items,{title,onHover,onToggle}={}){c.replaceChildren();
+  if(title)c.append(el('span',{class:'legend-title'},title));
+  for(const it of items){const b=el('button',{type:'button','aria-pressed':'true'});
+    const k=el('span',{class:'key'});k.style.setProperty('--c',it.color);
+    const l=el('span'); if(it.html)l.innerHTML=it.html; else l.textContent=it.label;
+    b.append(k,l);
+    b.addEventListener('mouseenter',()=>onHover&&onHover(it.id));
+    b.addEventListener('mouseleave',()=>onHover&&onHover(null));
+    b.addEventListener('focus',()=>onHover&&onHover(it.id));
+    b.addEventListener('blur',()=>onHover&&onHover(null));
+    if(onToggle)b.addEventListener('click',()=>{const off=b.classList.toggle('off');
+      b.setAttribute('aria-pressed',String(!off));onToggle(it.id,!off);});
+    c.append(b);}}
+
+
+const chart=document.getElementById('chart-hm'), tip=tooltip(chart);
+const models=DATA.models, sizes=DATA.data_sizes;
+function draw(){
+  const W=chart.clientWidth, m={top:8,right:4,bottom:32,left:80};
+  const cw=(W-m.left-m.right)/sizes.length, ch=Math.min(42,Math.max(28,cw*0.5));
+  const H=m.top+m.bottom+ch*models.length;
+  d3.select(chart).select('svg').remove();
+  const svg=d3.select(chart).insert('svg','.tip').attr('viewBox',`0 0 ${W} ${H}`).attr('height',H)
+    .attr('role','img').attr('aria-label','Test loss for every model size and number of training households');
+  const g=svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+  const val=(mm,j)=>DATA.grid[mm.id].ce[j];
+  const vals=models.flatMap(mm=>sizes.map((_,j)=>val(mm,j)));
+  const color=d3.scaleQuantize().domain([d3.min(vals),d3.max(vals)]).range(N_KEYS.map(css).reverse());
+  models.forEach((mm,i)=>g.append('text').attr('class','axis-label').attr('x',-10)
+    .attr('y',i*ch+ch/2+4).attr('text-anchor','end').text(`${fmtN(mm.N)} model`));
+  sizes.forEach((s,j)=>g.append('text').attr('class','axis-label').attr('x',j*cw+cw/2)
+    .attr('y',models.length*ch+20).attr('text-anchor','middle').text(fmtH(s.households)));
+  g.append('text').attr('class','axis-label').attr('x',-10).attr('y',models.length*ch+20)
+    .attr('text-anchor','end').text('households');
+  const cells=g.append('g');
+  models.forEach((mm,i)=>sizes.forEach((s,j)=>{
+    const v=val(mm,j), fill=color(v);
+    const r=cells.append('rect').attr('class','cell').attr('x',j*cw).attr('y',i*ch)
+      .attr('width',cw).attr('height',ch).attr('rx',3).attr('fill',fill).attr('tabindex',0)
+      .attr('aria-label',`${fmtN(mm.N)} model, ${fmtH(s.households)} households: ${f3(v)}`);
+    g.append('text').attr('class','cell-text').attr('x',j*cw+cw/2).attr('y',i*ch+ch/2+4)
+      .attr('text-anchor','middle').attr('fill',d3.hsl(fill).l>0.55?'#141414':'#ffffff')
+      .text(f3(v)).style('display',cw<54?'none':null);
+    const show=ev=>{svg.classed('hm-dim',true);cells.selectAll('rect').classed('hot',false);r.classed('hot',true);
+      const rect=chart.getBoundingClientRect();
+      const px=ev&&ev.clientX?ev.clientX-rect.left:m.left+(j+1)*cw;
+      const py=ev&&ev.clientY?ev.clientY-rect.top:m.top+i*ch;
+      tip.show(px,py,`${fmtN(mm.N)} model · ${fmtH(s.households)} households (${fmtT(s.D)} trips)`,[
+        {color:fill,value:f3(v),label:'test loss',hot:true},
+        {color:'transparent',value:DATA.grid[mm.id].recall10[j].toFixed(3),label:'recall@10'}]);};
+    const hide=()=>{svg.classed('hm-dim',false);r.classed('hot',false);tip.hide();};
+    r.on('pointermove',show).on('pointerleave',hide).on('focus',()=>show()).on('blur',hide);
+  }));
+  const lg=document.getElementById('legend-hm');
+  if(lg&&!lg.childElementCount){
+    const ramp=el('span',{class:'ramp'});
+    ramp.append(el('span',{class:'legend-title'},'Test loss'),document.createTextNode(d3.max(vals).toFixed(2)));
+    N_KEYS.forEach(k=>{const i=el('i');i.style.background=css(k);ramp.append(i);});
+    ramp.append(document.createTextNode(d3.min(vals).toFixed(2)));
+    const bst=el('span',{class:'best'});bst.append(el('i'),document.createTextNode('best model for each number of households'));
+    lg.append(ramp,bst);}
+  sizes.forEach((_,j)=>{const i=models.reduce((b,mm,k)=>val(mm,j)<val(models[b],j)?k:b,0);
+    g.append('rect').attr('class','cell-best').attr('x',j*cw+2).attr('y',i*ch+2)
+      .attr('width',cw-4).attr('height',ch-4).attr('rx',3);});
+}
+let raf=0; new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(draw);}).observe(chart);
+
+</script>
+</body></html>
