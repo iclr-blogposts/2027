@@ -64,7 +64,7 @@ In ML terms, this is textbook **shortcut learning** <d-cite key="geirhos2020shor
 A related shortcut creeps into binary variant classification tasks. If positive variants come from active regulatory elements and negative controls are drawn from random background DNA, an **allele-blind baseline** (a classifier given only reference accessibility and TSS distance, with the variant allele masked out) can post a high AUROC simply by spotting open regulatory regions. Once we match negative controls on TSS distance and reference accessibility, that allele-blind baseline drops to $$0.50$$ and only genuine allele-level skill remains.
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-genomics-active-verification/widget-shortcut-auroc.html' | relative_url }}" frameborder="0" scrolling="no" height="530px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-genomics-active-verification/widget-shortcut-auroc.html' | relative_url }}" frameborder="0" scrolling="no" height="645px" width="100%"></iframe>
 </div>
 
 Try dragging the slider from 0% to 100%. Something counterintuitive happens: raw model AUROC drops from $$0.91$$ down to $$0.62$$, yet the *net gain* over the allele-blind baseline jumps sixfold, from $$+0.02$$ to $$+0.12$$. Unmatched negatives flatter weak models while hiding genuine improvements in a tiny gap near the top of the curve. Sequence models certainly pick up real motif footprints in *in silico* mutagenesis, so the problem is not that they learn nothing. The problem is that reference correlations and unmatched AUROCs cannot tell us how much of a score comes from reading $$\Delta_v f$$ versus recognizing the neighborhood.
