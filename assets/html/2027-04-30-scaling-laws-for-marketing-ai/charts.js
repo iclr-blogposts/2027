@@ -1,5 +1,21 @@
 
 (() => {
+/* The figure sits in an iframe on the same origin as the post, so it can read the
+   host page's light/dark setting directly. Nothing is added to the post itself. */
+(function followHostTheme(){
+  try{
+    if (window.parent === window) return;
+    const host = window.parent.document.documentElement;
+    const apply = () => {
+      const t = host.getAttribute('data-theme');
+      if (t) document.documentElement.setAttribute('data-theme', t);
+    };
+    apply();
+    new MutationObserver(() => { apply(); location.reload(); })
+      .observe(host, {attributes:true, attributeFilter:['data-theme']});
+  } catch (e) { /* cross-origin: fall back to prefers-color-scheme */ }
+})();
+
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const N_KEYS=['--n0','--n1','--n2','--n3','--n4','--n5','--n6'];
 const D_KEYS=['--d0','--d1','--d2','--d3','--d4','--d5','--d6'];
