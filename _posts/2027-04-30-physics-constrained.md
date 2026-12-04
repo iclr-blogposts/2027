@@ -1,7 +1,6 @@
 ---
 layout: distill
 title: Learning dynamics under physical constraints
-# TODO Emma : écrire un résumé de 2-3 phrases (sans maths ni liens)
 description: When it comes to enforcing constraints on trajectories, methods that learn the dynamics of a physical system and methods that learn how to sample trajectories have more in common than you could think. This blog highlights their similarities in terms of algorithms and study how physical constraints affect the trajectories they generate, on a 2-dimensional Ordinary Differential Equation (ODE) whose trajectories spiral onto the unit circle.
 date: 2027-04-30
 future: true
@@ -18,7 +17,7 @@ bibliography:  2027-04-30-physics-constrained.bib
 toc:
   - name: Enforcing physical constraints, a task shared between two communities
     subsections:
-      - name: Two communities learning to simulate dynamics…
+      - name: Two communities learning to simulate dynamics...
       - name: ... enforcing physical constraints under a common framework
   - name: "Our playground: the spiral landing system and its constraints"
     subsections:
@@ -235,7 +234,7 @@ $f_\theta$ is then a velocity field (flow matching) or a score $\nabla \log p_{\
 </div>
 
 
-### ... enforcing physical constraints under a common framework
+### ... enforcing physical constraints under a common framework {#enforcing-physical-constraints-under-a-common-framework}
 Let's consider the following task : learning how to simulate trajectories of an ODE under some algebraic constraint. Constrained integration of the learned dynamics and constrained sampling from a generative model share a common framework. Indeed both methods split the simulation into a **learned forward step** followed by a **correction step**. We describe this framework in the algorithm below :
 
 <div class="algo" markdown="1">
