@@ -9,24 +9,13 @@ related_posts: false
 authors:
   - name: Anonymous
 bibliography: 2027-04-30-amplify-the-small-dampen-the-large.bib
-toc:
-  - name: I) A Short History of Per-Coordinate Scaling
-    subsections:
-      - name: a) Stochastic Gradient Descent (SGD) and its difficulties
-      - name: b) Rethinking on Classic Adaptive Optimizers
-  - name: II) Memory-Efficient Updates from the Current Gradient
-    subsections:
-      - name: Stateless Design
-      - name: Adaptive Optimizers with Convergence Guarantees
-  - name: "III) Case Study: How Far We Can Go to Design a Stateless Optimizer with a Convergence Guarantee"
-  - name: IV) Links to Directional Sharpness
-  - name: V) Conclusion
+toc: true
 ---
 Traditional machine learning frameworks choose a single fixed parameter or a fixed schedule for the learning rate. The problem is that a step that is conservative for one coordinate may barely transfer to another. Adaptive optimizers, on the other hand, become a paradigm for modern large-scale machine learning training by assigning a per-coordinate update schedule at each iteration. Classic adaptive optimizers, like AdaGrad, Adam, and Muon, have already showcased their benefit in enhancing training performance by renormalizing the gradient magnitude in a more regularized manner. In this blog, we will first examine 1) how traditional optimizers approach this gradient regularization, and 2) how it inspires and links to memory-efficient design and future heuristics.
 
-## I) A Short History of Per-Coordinate Scaling
+## A Short History of Per-Coordinate Scaling
 
-### a) Stochastic Gradient Descent (SGD) and its difficulties
+### Stochastic Gradient Descent (SGD) and its difficulties
 
 In modern machine learning, a common paradigm for training is stochastic gradient descent (SGD).<d-cite key="robbins1951stochastic"></d-cite> With a mini-batch $\mathcal B_t$, its update is
 
@@ -39,13 +28,13 @@ $$
 
 Here, $\eta_t>0$ is shared by all coordinates, so the update magnitude is $\lvert\theta_{t+1,i}-\theta_{t,i}\rvert=\eta_t\lvert g_{t,i}\rvert$. In such a case, the update magnitude is essentially the size of the gradient, which will have two potential difficulties:
 
-- **When the gradient is small.** A coordinate with a small gradient receives a small update, yet in some cases it carries useful information, especially at an early stage of training. Thus, for a fixed learning rate, the training is slow.
-- **When the gradient is large.** A coordinate with a large gradient receives a large update, especially in the heavy-tailed case, and this is not always beneficial to training. If we update based on these large gradients, we may overshoot the minimum, causing oscillation or divergence.
+- **When the gradient is small.** A coordinate with a small gradient receives a small update, yet in some cases it carries useful information, especially at an early stage of training. When a small gradient reflects low curvature rather than proximity to the optimum, the slow learning rate, which aimed for stability of training in steeper directions, will make the progress along this flatter direction unnecessarily slow.
+- **When the gradient is large.** A coordinate with a large gradient receives a large update, especially in the heavy-tailed case, and this is not always beneficial to training. When a large gradient reflects high curvature, it requires a smaller learning rate for stability. If the model chooses a large learning rate, which aimed for accelerating other flat directions, it will cause an overshoot of the minimum, which leads to oscillation or divergence.
 
-Thus, neither small nor large gradients are desirable: the difficulty is choosing one learning rate that **works well across coordinates with different scales**, which is sometimes inherently hard.
-This indeed gives us intuition for an adaptive per-coordinate algorithm, which aims to provide per-coordinate adjustment that **<span style="color: #d32f2f;">amplifies small gradients and scales down large gradients.</span>** In the following section, I will examine how each classic adaptive optimizer approaches this heuristic by a different design.
+Thus, neither very small updates in flat directions nor large updates in steep directions are desirable, and the difficulty is choosing one learning rate that works well with different scales. In a smooth, strongly convex setting, this difficulty could be related to the condition number, which is the ratio of upper and lower curvature bounds. A large condition number will slow down gradient descent since the learning rate required for stability in steep directions limits progress along flatter directions. It indeed gives us intuition for an adaptive per-coordinate algorithm, which provides per-coordinate scaling that **<span style="color: #d32f2f;">amplifies small gradients and scales down large gradients.</span>** A well-designed rescaling can reduce the effective condition number by giving flatter directions relatively larger effective learning rates and steeper directions smaller ones. Therefore, when gradient magnitude, in many cases, reflects the curvature information, our heuristic follows the principle of preconditioning of rescaling the gradient to account for geometry of the objective. By assigning flatter directions larger effective learning rates and vice versa, it compensates for unequal curvature scales, allowing more balanced progress across coordinates. In the following section, I will examine how each classic adaptive optimizer approaches this heuristic by a different design.
 
-### b) Rethinking on Classic Adaptive Optimizers
+
+### Rethinking on Classic Adaptive Optimizers
 
 In this section, we write an update as $\theta_{t+1}=\theta_t-\eta_t\Phi_t$, where $\Phi_t$ is the update oracle and $\eta_t$ is the base learning rate. In this section, we will go over classic adaptive optimizers and provide a lens on how they renormalize the gradient to **<span style="color: #d32f2f;">amplify small gradients and scale down large gradients.</span>**
 
@@ -111,7 +100,7 @@ Now we have already examined how each adaptive oracle manages to renormalize the
 
 **Real-data experiment.** We train a tanh MLP (30–64–1) on the [Wisconsin Diagnostic dataset](https://archive.ics.uci.edu/dataset/17/breast-cancer-wisconsin-diagnostic)<d-cite key="wolberg1993wdbc"></d-cite> for 300 steps (batch size 64; seed 42). All these runs share initial weights and batch order yet follow separate training trajectories. The first row shows the actual gradient magnitudes at step 300, while the second row shows the corresponding oracle magnitudes before multiplication by the learning rate. All three optimizers rescale gradient magnitude to a more centered region.
 
-## II) Memory-Efficient Updates from the Current Gradient
+## Memory-Efficient Updates from the Current Gradient
 
 In the previous section, we have already seen how these classic adaptive optimizers utilize gradient history to assign coordinate-wise adaptation for optimization so that they achieve the effect of **<span style="color: #d32f2f;">amplifying small gradients and scaling down large gradients.</span>** While it works well in a lot of cases, as the model scales, especially in the modern LLM era, storing such gradient information is not cheap. This motivates us to explore memory-efficient optimization: can we even design a stateless way to achieve an oracle that **<span style="color: #d32f2f;">amplifies small gradients and scales down large gradients?</span>**
 
@@ -122,7 +111,7 @@ In this section, we will:
 
 ### Stateless Design
 
-To design a stateless adaptive optimizer, in the same spirit as we discussed before, we can also think of finding a map $\Phi(x)$ that achieves the effect of **<span style="color: #d32f2f;">amplifying small gradients and scaling down large gradients.</span>** The only difference here is that we **don't** rely on historical gradients to achieve it. With such a lens, there is a class of functions with this effect, so I will go over how we can understand these optimizers in this spirit: **a) amplify small gradients, b) scale down large gradients, or c) <span style="color: #d32f2f;">do both</span>.**
+To design a stateless adaptive optimizer, in the same spirit as we discussed before, we can also think of finding a map $\Phi(x)$ that achieves the effect of **<span style="color: #d32f2f;">amplifying small gradients and scaling down large gradients.</span>** The only difference here is that we **don't** rely on historical gradients to achieve it. With such a lens, there is a class of functions with this effect, so I will go over how we can understand these optimizers in this spirit: **a) <span style="color: #d32f2f;">amplify small gradients</span>, b) <span style="color: #d32f2f;">scale down large gradients</span>, or c) <span style="color: #d32f2f;">do both</span>.**
 
 - **[Powerball](https://arxiv.org/abs/1603.07421) — It belongs to <span style="color: #d32f2f;">c) do both.</span>**<d-cite key="yuan2016powerball"></d-cite>
 
@@ -159,7 +148,7 @@ To design a stateless adaptive optimizer, in the same spirit as we discussed bef
   - **Adaptive temperature.**
 
     A potential research direction is to choose the temperature $T_t$ dynamically at each iteration. At each round, we design an algorithm that estimates the optimal $T$ that minimizes the expected loss, so that we can improve training performance and reduce the number of hyperparameters.
-- **[Muon(momentum-free)](https://kellerjordan.github.io/posts/muon/) — It belongs to <span style="color: #d32f2f;">c) do both</span> in singular-value space.**<d-cite key="jordan2024muon"></d-cite>
+- **[Muon(momentum-free)](https://kellerjordan.github.io/posts/muon/) — It belongs to <span style="color: #d32f2f;">c) do both.</span>**<d-cite key="jordan2024muon"></d-cite>
 
   More recently, there is another popular type of updating paradigm called Muon, which considers matrix parameters $W_t$ with gradient $G_t$. In this case, we only consider momentum-free Muon, which directly orthogonalizes the current gradient instead of gradient momentum in the full design.
 
@@ -177,6 +166,12 @@ To design a stateless adaptive optimizer, in the same spirit as we discussed bef
   **Heuristic:** The Muon algorithm replaces nonzero singular values of the current gradient matrix with a shared scale of one. What it does is amplify weak singular directions and reduce strong singular directions, so that it also keeps the gradient distribution in a more uniform manner.
 
   - **[Smooth Muon](https://arxiv.org/abs/2605.31371) — It belongs to <span style="color: #d32f2f;">c) do both.</span>**<d-cite key="feoktistov2026softsign"></d-cite> Instead of mapping all singular values to one, we could similarly use a nonlinear map as in smooth sign.
+
+    $$
+    \Phi_t=U_t\operatorname{diag}\!\left(\phi(\sigma_{t,1}),\ldots,\phi(\sigma_{t,r})\right)V_t^\top.
+    $$
+
+    Here, $\sigma_{t,i}$ are the singular values, and $\phi$ is a smooth nonlinear map.
 - **[Clipped SGD](https://arxiv.org/abs/1912.03194) — It belongs to <span style="color: #d32f2f;">b) scale down large gradients.</span>**<d-cite key="zhang2020adaptive"></d-cite>
 
   $$
@@ -228,7 +223,7 @@ $$
 
 Thus, adaptivity vanishes and the update approaches SGD.
 
-## III) Case Study: How Far We Can Go to Design a Stateless Optimizer with a Convergence Guarantee
+#### Case Study: How Far We Can Go to Design a Stateless Optimizer with a Convergence Guarantee
 
 Our goal here is still **<span style="color: #d32f2f;">amplifying small gradients and scaling down large gradients</span>**, and in the previous discussion we have proved that, under the previous assumptions, in order to have a convergence guarantee in the online convex setting, we need to let $h_t(g)$ approach 1. Therefore, adaptivity cannot always hold; the problem boils down to designing a delicate decay schedule.
 
@@ -242,6 +237,19 @@ $$
 
 Use $\alpha_t=\alpha/\sqrt t$ and the box-projected update $\theta_{t+1}=\Pi_{\mathcal X}(\theta_t-\alpha_t g_t/h_t(g_t))$, with coordinate-wise division. The effective learning rate is $\eta_{t,i}=\alpha_t/h_t(g_{t,i})$. $s_t$ controls the rate of decay, $\kappa$ controls the magnitude of initial adaptivity, and $\lambda$ is the reference scale. The preconditioner satisfies $\kappa^{-s_t}\leq h_t(g)\leq\kappa^{s_t}$. Since $s_t=O(t^{-2})$, the deviation of the inverse effective rate from SGD's inverse rate is $O(t^{-3/2})$, whose sum is finite. For convex losses with bounded gradients on a bounded feasible box, this controls the telescope penalty and yields $O(\sqrt T)$ regret.
 
+<div class="expclip-theorem" markdown="1" style="border: 1px solid #d8aaaa; border-left: 4px solid #a83232; border-radius: 8px; padding: 1em 1.25em; margin: 1.5em 0; background: rgba(168, 50, 50, 0.05); break-inside: avoid;">
+<p style="margin: 0 0 0.75em; font-size: 1.1em; color: #a83232;"><strong>Theorem (ExpClip)</strong></p>
+
+For convex $f_t$ on a closed box $\mathcal X\subseteq\mathbb R^d$ with $\ell_\infty$-diameter $D_\infty$, let $g_t\in\partial f_t(\theta_t)$ satisfy $\lvert g_{t,i}\rvert\leq G_{\infty,i}$. With $\alpha>0$ and $\theta_1\in\mathcal X$, the regret satisfies
+
+$$
+R(T)\leq\frac{D_\infty^2}{2\alpha}\sum_{i=1}^{d}\sqrt T\,h_T(g_{T,i})+\frac{3D_\infty^2d(\kappa-1+\log\kappa)}{2\alpha}\tau^{3/2}+\alpha\kappa\sqrt T\sum_{i=1}^{d}G_{\infty,i}^2,
+$$
+
+where $R(T)=\sum_{t=1}^{T}f_t(\theta_t)-\min_{\theta\in\mathcal X}\sum_{t=1}^{T}f_t(\theta)$ is regret against the best fixed parameter in the box.
+
+</div>
+
 [Open interactive figure — adjust t, κ, λ, and τ]({{ 'assets/html/2027-04-30-amplify-the-small-dampen-the-large/expclip-explorer.html' | relative_url }})
 
 <details open>
@@ -251,13 +259,13 @@ Use $\alpha_t=\alpha/\sqrt t$ and the box-projected update $\theta_{t+1}=\Pi_{\m
 
 For $\kappa>1$, $h_t(g)<1$ when $0<\lvert g\rvert<\lambda$ and $h_t(g)>1$ when $\lvert g\rvert>\lambda$, so division by $h_t(g)$ **<span style="color: #d32f2f;">amplifies small gradients and scales down large gradients.</span>** In the later stage, $h_t(g)\to1$ and the update approaches SGD. Therefore, this is one potential candidate for an adaptive stateless optimizer with a convergence guarantee.
 
-A similar intuition on switching from Adam to SGD is seen in [AdaBound](https://arxiv.org/abs/1902.09843)<d-cite key="luo2019adabound"></d-cite>, so we could understand ExpClip as a stateless version of AdaBound.
+The intuition of transitioning from Adam to SGD is not new and has been explored in previous work, including [SWATS](https://arxiv.org/abs/1712.07628)<d-cite key="keskar2017swats"></d-cite>, [AdaSwitch](https://www.sciencedirect.com/science/article/pii/S1568494625017727)<d-cite key="zou2026adaswitch"></d-cite>, and [AdaBound](https://arxiv.org/abs/1902.09843)<d-cite key="luo2019adabound"></d-cite>, so we could understand ExpClip as a stateless version of them.
 
 <img src="{{ 'assets/img/2027-04-30-amplify-the-small-dampen-the-large/imdb-expclip-training-and-test-curves.png' | relative_url }}" alt="IMDB bag-of-words logistic regression: training loss, test loss, and test accuracy for SGD, Adam, and ExpClip; mean and standard deviation over five seeds" class="img-fluid" style="max-width:100%;height:auto;">
 
 **Experiment:** We train logistic regression on [IMDB](https://ai.stanford.edu/~amaas/data/sentiment/) movie reviews using word counts for 1,000 steps. We can see training loss, test loss, and test accuracy from left to right, averaged over five seeds. In this experiment, ExpClip reaches test accuracy close to Adam's and higher than SGD's.
 
-## IV) Links to Directional Sharpness
+## Links to Directional Sharpness
 
 We have already seen how **<span style="color: #d32f2f;">amplifying small gradients and scaling down large gradients</span>** is beneficial in training, and we have gone over classic adaptive optimizers and their variants. To further understand why this effect is so beneficial, there is another viewpoint to understand it:
 
@@ -308,9 +316,10 @@ One caveat is that, if we look at this expression for $\Delta^*(v)$, there is ac
 
 All four directions use the same gradient and diagonal Hessian. Adam's moments come from a fixed synthetic gradient history.
 
-## V) Conclusion
+## Conclusion
 
-In conclusion, in this blog, we explore a universal theme that adaptive optimizers, whether stateful or stateless, essentially follow the heuristic of  **<span style="color: #d32f2f;">amplifying small gradients and scaling down large gradients</span>**. In addition, we explore, from the theoretical convergence perspective, how we can design a stateless optimizer with a convergence guarantee. In the end, we also walk through one alternative description of the benefit of this mechanism, which sheds light on potential future algorithm design.
+In conclusion, in this blog, we explore a universal theme that adaptive optimizers, whether stateful or stateless, essentially follow the heuristic of  **<span style="color: #d32f2f;">amplifying small gradients and scaling down large gradients</span>**. In addition, we explore, from the theoretical convergence perspective, how we can design a stateless optimizer with a convergence guarantee. In the end, this blogpost provides a new lens to reconsider future optimizer design through consideration of memory efficiency, gradient rescaling, and per-coordinate adaptation. It fills the gap between classic gradient-history based adaptive optimizers and stateless design with theoretical understanding by exploring their shared heuristic of per-coordinate gradient scheduling, benefits of adaptive optimization realized by each oracle and their limitation. Future work can build on this understanding to consider what information to retain and how to utilize it to provide a per-coordinate oracle, balancing the benefits of adaptivity with memory costs and theoretical convergence guarantees.
+
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
