@@ -81,6 +81,14 @@ _styles: |
     .side-fig figure:hover { transform:scale(2); z-index:100; box-shadow:0 6px 24px rgba(0,0,0,.18); background:var(--global-bg-color); }
     .side-fig figcaption { margin-top:.3rem; }
   }
+  /* side-fig.right: same, but in the right margin */
+  @media (min-width:1280px) {
+    d-article .side-fig.right figure {
+      right:auto;
+      left:calc(100% + 2rem);
+      transform-origin:top right;   /* zoom towards the text, not off-screen */
+    }
+  }
 
 
   /* pk-trio: dynamics methods in the left margin, text in the middle, generative methods in the right margin (wide screens only) */
@@ -158,7 +166,7 @@ _styles: |
 
 <div class="pinkbox" markdown="1">
   <strong>What is this blog about ?</strong>
- There are two main families of methods to generate physical sequences : <strong>integration-based methods</strong> such as Neural Ordinary Differential Equations and <strong>sampling-based methods</strong> such as trajectory flow matching. When physical constraints exist, we show that both types of methods can enforce them using similar mechanisms. In this blog, we build a common framework. 
+ There are two main families of methods to generate physical sequences : <strong>integration-based methods</strong> such as Neural Ordinary Differential Equations <d-cite key="chen2026neuralordinarydifferentialequations"></d-cite> and <strong>sampling-based methods</strong> such as trajectory flow matching <d-cite key="chamon2025constrainedsamplingprimalduallangevin">. When physical constraints exist, we show that both types of methods can enforce them using similar mechanisms. In this blog, we build a common framework. 
 
 <br>
 <br>
@@ -441,6 +449,8 @@ We observe that when no constraint is enforced during training, the dynamical le
 
 It can be explained as the generative method is designed to transport distributions, while NODE is only tasked to learn a dynamic, with the smallest error getting amplified along a trajectory as you leave the attractor seen during training <d-cite key="list2024differentiabilityunrolledtrainingneural"></d-cite>. (je sais pas si c;est la best reference ni la bonne explication, a voir, ou alors overfitting ?)
 
+Faire un pour aller plus loin 
+
   </div>
 </details>
 
@@ -452,7 +462,6 @@ These observations further motivate the usage of methods to enforce constraints,
 
 In this section, we want to enforce $g(x_t,y_t)=0$ for every timestep of the predicted trajectory. Since projecting can become very costly in realistic settings, we rather focus on methods that "guide" the trajectory towards the constraint manifold $\mathcal{C}$: <span class="c-dyn">SNODE</span> and <span class="c-gen">Primal Dual Constrained Sampling</span>.
 
-peut etre le mettre en toggle ici en mode rappel
 <div class="fam fam-dyn" markdown="1">
 
 <strong><span class="c-dyn">Reminder </span></strong> The idea of <span class="c-dyn">SNODE</span> is to directly modify the Neural ODE with a term that “nudges” back the trajectory to the manifold of algebraic constraint $$\mathcal{C}=\{x, g(x)=0\}$$: 
@@ -495,15 +504,13 @@ Applying the projection requires the state to be already physically consistent. 
 {% include figure.liquid path="assets/img/2027-04-30-physics-constrained/traj_node_snode.gif" class="Neural ODE and Stabilized NODE trajectories from the same initial points." %}
 </div>
 
-<div class="side-fig">
+<div class="side-fig right">
 {% include figure.liquid path="assets/img/2027-04-30-physics-constrained/traj_fmtraj_fmtrajpd.gif" class="FM on trajectory and FM on trajectory with primal-dual constraint from the same initial points." %}
 </div>
 
 
 On test trajectories, NODE and SNODE perform similarly, with respective MSE of 1.63e-2 and 1.82e-2.
 On the contrary, FM constrained slightly improves the MSE from 4.93e-2 to 2.03e-2. The FM algorithm is still less precise than the neural ODE ones as it struggles to land the lasts points of the trajectory exactly on the circle. 
-
-**Evaluation.**
 
 <details class="dyn-toggle traj">
   <summary>
@@ -522,13 +529,14 @@ Looking at the algebraic constraint, SNODE seems to sometimes perturbate the ini
 $$\gamma \geq \frac{\Vert J_g(x)f_\theta(x)\Vert}{\lambda_0\Vert g(x)\Vert}$$
 with $\lambda_0$ the smallest eigenvalue of $J_g$ the Jacobian of the constraint $g$.
 
-Furthermore, SNODE is designed to be asymptotically stable for the manifold of constraint, meaning it is designed to prevent any divergences in the long term trajectories. Here the trajectories can be too short to observe the stabilization effect. This observation will be validated in section 5.  
+Furthermore, SNODE is designed to be asymptotically stable for the manifold of constraint, meaning it is designed to prevent any divergences in the long term trajectories. Here the trajectories can be too short to observe the stabilization effect. 
 
 #### FM with Primal-Dual constraint
 
-Looking at the algraic constraint, the addition of primal-dual constraint seems to reduce the error on the final trajectory. A few remarks on the algorithm: the plotted trajectories show that some points of the trajectory are still not in the correct order. Indeed, the algebraic constraint works to bring back points on the correct spiral but does not constrain the order.  
+Looking at the algebraic constraint, the addition of primal-dual constraint seems to reduce the error on the final trajectory. A few remarks on the algorithm: the plotted trajectories show that some points of the trajectory are still not in the correct order. Indeed, the algebraic constraint works to bring back points on the correct spiral but does not constrain the order.  
 Additionnally, one of the difficulty of guidance algorithm for flow matching is the difficulty to tailor precisely the primal and dual constants (respectively $\lambda$ and $\eta$) which impact the gradient steps taken at each sampling step. We can see that the model struggle to place points exactly on the circle. 
 
+</div>
 </details>
 
 <details class="dyn-toggle land">
@@ -550,6 +558,7 @@ We observe that the model with the constraint is now very good at transporting t
 
 FM algorithm is already good at generating the test distributions, but the primal-dual constraint guidance allows to correct some of the diverging trajectories and improve the final distribution of landing angles. Despite not completely landing on the cirle, the overall distribution of angles matches the distribution from the test dataset. 
 
+</div>
 </details>
 
 
