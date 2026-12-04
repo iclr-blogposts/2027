@@ -176,11 +176,10 @@ More households help every model, and the curves do not flatten within our range
 each doubling still lowers loss by about 0.04. Every model, even the smallest trained on the fewest
 households, beats the popular-category list.
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig04-heatmap.png" class="img-fluid" %}
-<div class="caption">
-    Test loss across model sizes and training households. The best model for each number of
-    households is outlined.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/heatmap.html' | relative_url }}" frameborder="0" scrolling="no" height="375px" width="100%"></iframe>
 </div>
+<div class="caption">Test loss across model sizes and training households. The best model for each number of households is outlined. Hover a cell for its recall@10.</div>
 
 Adding households moves loss far more than growing the model: about 0.4 across a row, against less
 than 0.1 down a column. The best model, outlined, grows with the data, so the right model size depends
@@ -193,11 +192,10 @@ parameters and $$T$$ the number of training tokens; the attention term matters a
 context for the narrower models. A given budget can buy a larger model or more households. Which
 should grow first?
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig05-loss-vs-compute.png" class="img-fluid" %}
-<div class="caption">
-    Test loss as training compute grows. Each thin line is one run traced through training; the
-    heavier line is the lowest loss reached at each budget.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/compute.html' | relative_url }}" frameborder="0" scrolling="no" height="450px" width="100%"></iframe>
 </div>
+<div class="caption">Test loss as training compute grows. Each thin line is one run traced through training; the heavier line is the lowest loss reached at each budget. Hover a run, or a legend entry, to pick out one model size.</div>
 
 At small budgets the best use of compute is the smallest model trained on more and more households.
 Larger models catch up only once all 48K households are in use.
@@ -231,6 +229,11 @@ N_{\text{opt}} \propto C^{\beta/(\alpha+\beta)} = C^{0.32},
 As compute grows, most of it should go to data: a millionfold increase is best spent on about 12,000
 times more households and a model only about 80 times larger. The model term of the law fades
 quickly, while the data term fades slowly and holds most of the loss that can still be removed.
+
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/planner.html' | relative_url }}" frameborder="0" scrolling="no" height="360px" width="100%"></iframe>
+</div>
+<div class="caption">Plan a training run. Pick a compute budget and the law above returns the compute-optimal model size, the number of households it wants, and the test loss it predicts. Enter the households you actually have to see where data, rather than compute, becomes the limit.</div>
 
 By this law every run in our grid is short of data: even our smallest budget calls for more households
 than the 48K we have. The exact split is uncertain, since refitting on subsets of runs moves the data
@@ -341,11 +344,10 @@ tokens buys $$T \approx H\,n\,(106 + 7.6\,b)$$: $$n \approx 68$$ trips per house
 describe the household and about 7.6 tokens per basket. Minimizing the loss at each budget, the best
 history grows only with the logarithm of $$T$$.
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig13-saturation.png" class="img-fluid" %}
-<div class="caption">
-    Test loss as training baskets grow (left) and as training households grow (right). Dashed lines
-    extend each model along the law fitted to all our runs.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/saturation.html' | relative_url }}" frameborder="0" scrolling="no" height="370px" width="100%"></iframe>
 </div>
+<div class="caption">Test loss as training baskets grow (left) and as training households grow (right). Dashed lines extend each model along the law fitted to all our runs.</div>
 
 History saturates; households do not, and this holds at every model size. With all 48K households,
 test loss falls steeply over the first ten baskets of history and is nearly flat after about 30, where

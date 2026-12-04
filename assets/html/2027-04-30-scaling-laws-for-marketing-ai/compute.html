@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Test loss as training compute grows</title>
+<style>
+:root{
+  --bg:#fcfcfb; --surface:#f4f4f2; --line:#e6e5e1; --grid:#ecebe7;
+  --ink:#1a1a1a; --ink-2:#404040; --muted:#6b6b6b; --best:#d9622b; --ref:#8a8a8a;
+  --tip-bg:rgb(252 252 251 / .96); --shadow:0 12px 32px rgb(20 20 20 / .12);
+  --n0:#97b0e2;--n1:#7896d6;--n2:#5a7cc9;--n3:#4064b9;--n4:#33509e;--n5:#283f7e;--n6:#1c2d5a;
+  --d2:#bb6a35;
+  --ease:cubic-bezier(0.22,1,0.36,1);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#181818; --surface:#1f1f1f; --line:#313131; --grid:#2a2a2a;
+  --ink:#ededed; --ink-2:#cfcfcf; --muted:#a3a3a3; --best:#f29a5c; --ref:#7a7a7a;
+  --tip-bg:rgb(31 31 31 / .96); --shadow:0 12px 32px rgb(0 0 0 / .5);
+  --n0:#3a5aa8;--n1:#4a6cbf;--n2:#5d80cf;--n3:#7596da;--n4:#8eabe4;--n5:#a8c0ec;--n6:#c3d4f3;
+  --d2:#c77541;
+  color-scheme:dark;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:transparent;
+  font-family:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color:var(--ink);font-size:14px}
+.wrap{padding:2px 0 0}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%;overflow:visible}
+.axis text{font-size:12px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.axis path,.axis line{stroke:var(--line)}
+.axis.y path,.axis.y line{display:none}
+.gridline line{stroke:var(--grid);stroke-width:1}
+.gridline path{display:none}
+.axis-label{font-size:12px;fill:var(--muted)}
+.series path.line{fill:none;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round;
+  transition:opacity .2s var(--ease),stroke-width .2s var(--ease)}
+.series circle{stroke:var(--bg);stroke-width:1.5;transition:opacity .2s var(--ease)}
+.series.dim{opacity:.14}
+.series.hot path.line{stroke-width:2.5}
+.ref{fill:none;stroke:var(--ref);stroke-width:1;stroke-dasharray:4 4}
+.ref-label{font-size:12px;fill:var(--muted)}
+.crosshair{stroke:var(--muted);stroke-width:1;opacity:.5}
+.cell{stroke:var(--bg);stroke-width:2;transition:opacity .2s var(--ease)}
+.cell-best{fill:none;stroke:var(--best);stroke-width:2.5;pointer-events:none}
+.cell-text{font-size:11px;pointer-events:none;font-variant-numeric:tabular-nums}
+.hm-dim .cell{opacity:.62}
+.hm-dim .cell.hot{opacity:1}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:13px;color:var(--ink-2)}
+.legend button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;
+  padding:2px 0;cursor:pointer;color:var(--ink-2);font:inherit;transition:opacity .2s var(--ease)}
+.legend button.off{opacity:.35}
+.legend .key{width:14px;height:2px;border-radius:1px;background:var(--c)}
+.legend-title{color:var(--muted);margin-right:4px}
+.legend .ramp{display:inline-flex;align-items:center;gap:6px}
+.legend .ramp i{width:18px;height:12px;border-radius:2px;display:inline-block}
+.legend .best{display:inline-flex;align-items:center;gap:6px}
+.legend .best i{width:18px;height:12px;border-radius:2px;border:2.5px solid var(--best);display:inline-block}
+.tip{position:absolute;z-index:5;pointer-events:none;min-width:160px;max-width:280px;
+  padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--tip-bg);
+  box-shadow:var(--shadow);backdrop-filter:blur(8px);font-size:13px;line-height:18px;
+  opacity:0;transform:translateY(4px);transition:opacity .15s var(--ease),transform .15s var(--ease)}
+.tip.on{opacity:1;transform:none}
+.tip .th{color:var(--muted);margin-bottom:4px}
+.tip .tr{display:grid;grid-template-columns:14px auto 1fr;align-items:center;gap:6px}
+.tip .tr .k{width:12px;height:2px;border-radius:1px;background:var(--c)}
+.tip .tr .val{font-weight:600;font-variant-numeric:tabular-nums}
+.tip .tr .nm{color:var(--muted);text-align:right;white-space:nowrap}
+.tip .tr.hot .nm{color:var(--ink)}
+</style>
+</head><body>
+<div class="wrap"><div class="chart" id="chart-c"></div><div class="legend" id="legend-c"></div></div>
+<script src="d3.min.js"></script>
+<script>
+const DATA = {"models":[{"id":"S0","N":498784},{"id":"S1","N":1753504},{"id":"S2","N":6689536},{"id":"S3","N":26849920},{"id":"S4","N":59005952},{"id":"S5","N":105462656},{"id":"S6","N":235386752}],"data_sizes":[{"households":751,"D":51058,"denom":64},{"households":1502,"D":102660,"denom":32},{"households":3004,"D":204100,"denom":16},{"households":6009,"D":407512,"denom":8},{"households":12019,"D":814722,"denom":4},{"households":24039,"D":1626556,"denom":2},{"households":48078,"D":3264487,"denom":1}],"compute_curves":[{"model":"S0","denom":1,"points":[[5.2043891873227015e-05,5.1009],[0.0001040877837464,5.0425],[0.0001561316756196,5.011],[0.000208173973261,4.9965]]},{"model":"S0","denom":2,"points":[[2.5739567490780525e-05,5.1578],[5.141446270143346e-05,5.1002],[7.708935791208641e-05,5.0631],[0.000102727622339,5.0473]]},{"model":"S0","denom":4,"points":[[1.2813072641991485e-05,5.2169],[2.562614528398297e-05,5.1501],[3.8439217925974456e-05,5.1122],[5.122827108702e-05,5.0937]]},{"model":"S0","denom":8,"points":[[6.528102093032966e-06,5.2955],[1.29909231651356e-05,5.2159],[1.9519025258168567e-05,5.1755],[2.597929629039111e-05,5.1558]]},{"model":"S0","denom":16,"points":[[3.267575458159255e-06,5.3659],[6.53515091631851e-06,5.2968],[9.802726374477768e-06,5.2471],[1.302562794942e-05,5.2285]]},{"model":"S0","denom":32,"points":[[1.709803599836889e-06,5.4589],[3.353845522756975e-06,5.3675],[4.99788744567706e-06,5.3314],[6.59286499246e-06,5.3159]]},{"model":"S0","denom":64,"points":[[8.644976596917403e-07,5.5557],[1.6624954994071925e-06,5.4734],[2.526993159098933e-06,5.4206],[3.315769344091111e-06,5.4021]]},{"model":"S1","denom":1,"points":[[0.0001245360318515,5.0781],[0.000249072063703,5.0093],[0.0003736080955546,4.9764],[0.0004981403125624,4.9616]]},{"model":"S1","denom":2,"points":[[6.166529939096634e-05,5.1324],[0.0001231756608437,5.0739],[0.0001846860222965,5.0318],[0.0002461086259328,5.0142]]},{"model":"S1","denom":4,"points":[[3.071631339283879e-05,5.1916],[6.143262678567758e-05,5.1299],[9.214894017851637e-05,5.091],[0.0001228076725425,5.0733]]},{"model":"S1","denom":8,"points":[[1.5615335707476173e-05,5.263],[3.107451805787759e-05,5.1914],[4.668985376535377e-05,5.1501],[6.214293637524445e-05,5.1322]]},{"model":"S1","denom":16,"points":[[7.809384025449625e-06,5.3366],[1.561876805089925e-05,5.2674],[2.3428152076348872e-05,5.2235],[3.113076717957556e-05,5.2057]]},{"model":"S1","denom":32,"points":[[4.082935431521813e-06,5.4402],[8.008834884908171e-06,5.3467],[1.193473433829453e-05,5.3088],[1.574347022986889e-05,5.2919]]},{"model":"S1","denom":64,"points":[[2.0615469339081552e-06,5.5419],[3.96451333443876e-06,5.4451],[6.026060268346916e-06,5.395],[7.907036008975555e-06,5.3786]]},{"model":"S2","denom":1,"points":[[0.0004251691048353,5.0438],[0.0008503382096706,4.9777],[0.0012755073145059,4.9464],[0.00170066339537,4.9327]]},{"model":"S2","denom":2,"points":[[0.0002106184992791,5.1061],[0.0004207078063491,5.0421],[0.0006307971134191,5.0005],[0.0008405866827142,4.9834]]},{"model":"S2","denom":4,"points":[[0.0001049363909565,5.1702],[0.0002098727819131,5.1036],[0.0003148091728697,5.0642],[0.00041954884929,5.0452]]},{"model":"S2","denom":8,"points":[[5.330388045574561e-05,5.2377],[0.0001060747221069,5.164],[0.0001593786025626,5.1258],[0.0002121286223855,5.1079]]},{"model":"S2","denom":16,"points":[[2.6649365603760985e-05,5.3211],[5.329873120752197e-05,5.2468],[7.994809681128294e-05,5.2065],[0.0001062331156196,5.1882]]},{"model":"S2","denom":32,"points":[[1.3928621101562716e-05,5.4123],[2.7321526006911477e-05,5.3182],[4.071443091226024e-05,5.2802],[5.370764131184e-05,5.2646]]},{"model":"S2","denom":64,"points":[[7.029242216414342e-06,5.5152],[1.3517773493104502e-05,5.4236],[2.054701570951885e-05,5.3761],[2.6960565586364445e-05,5.361]]},{"model":"S3","denom":1,"points":[[0.0016469423779139,5.0179],[0.0032938847558278,4.9608],[0.0049408271337417,4.9299],[0.006587721079771,4.9159]]},{"model":"S3","denom":2,"points":[[0.0008159776128262,5.09],[0.0016299050306454,5.0222],[0.0024438324484646,4.982],[0.0032565986230181,4.9638]]},{"model":"S3","denom":4,"points":[[0.0004065769110129,5.1582],[0.0008131538220258,5.0834],[0.0012197307330387,5.0456],[0.0016255494623905,5.0286]]},{"model":"S3","denom":8,"points":[[0.0002064691478528,5.241],[0.000410873604227,5.1545],[0.0006173427520798,5.1114],[0.0008216665564432,5.0925]]},{"model":"S3","denom":16,"points":[[0.0001032133577761,5.327],[0.0002064267155522,5.2316],[0.0003096400733284,5.1916],[0.0004114423109787,5.1729]]},{"model":"S3","denom":32,"points":[[5.393998683818449e-05,5.4017],[0.0001058053587979,5.3219],[0.0001576707307577,5.2703],[0.0002079882455231,5.2503]]},{"model":"S3","denom":64,"points":[[2.721668892600308e-05,5.5596],[5.233978639615977e-05,5.4224],[7.955647532216285e-05,5.3716],[0.0001043933395854,5.3496]]},{"model":"S4","denom":1,"points":[[0.0033072488663799,5.0224],[0.0066144977327599,4.9612],[0.0099217465991398,4.9283],[0.0132288982087503,4.9132]]},{"model":"S4","denom":2,"points":[[0.0016392396982626,5.0918],[0.003274360703816,5.0163],[0.0049094817093694,4.9767],[0.0065422698616305,4.9564]]},{"model":"S4","denom":4,"points":[[0.0008169605931196,5.1643],[0.0016339211862392,5.0839],[0.0024508817793589,5.0335],[0.0032663189103172,5.0111]]},{"model":"S4","denom":8,"points":[[0.0004145611199835,5.2519],[0.0008249766287672,5.1562],[0.0012395377487507,5.1126],[0.0016497913195969,5.09]]},{"model":"S4","denom":16,"points":[[0.0002071769160743,5.3314],[0.0004143538321486,5.241],[0.0006215307482229,5.1932],[0.0008258751673977,5.1686]]},{"model":"S4","denom":32,"points":[[0.0001082407931385,5.4593],[0.0002123184788487,5.3474],[0.0003163961645589,5.3005],[0.0004173677818361,5.2783]]},{"model":"S4","denom":64,"points":[[5.4589594518067983e-05,5.5414],[0.0001049799894578,5.4245],[0.0001595695839758,5.3742],[0.0002093858695982,5.3574]]},{"model":"S5","denom":1,"points":[[0.0056720705891407,5.0094],[0.0113441411782815,4.9488],[0.0170162117674223,4.9184],[0.0226881155571221,4.9036]]},{"model":"S5","denom":2,"points":[[0.0028119207862569,5.0845],[0.0056167764449102,5.0053],[0.0084216321035634,4.9671],[0.0112224860297849,4.9476]]},{"model":"S5","denom":4,"points":[[0.0014015471740198,5.1575],[0.0028030943480397,5.0774],[0.0042046415220596,5.0338],[0.0056035751011216,5.0146]]},{"model":"S5","denom":8,"points":[[0.0007109456535375,5.2482],[0.0014147818505397,5.1463],[0.0021257275040773,5.1038],[0.0028292859879335,5.0814]]},{"model":"S5","denom":16,"points":[[0.0003552439096971,5.3332],[0.0007104878193942,5.2369],[0.0010657317290913,5.187],[0.0014161187884606,5.1628]]},{"model":"S5","denom":32,"points":[[0.0001855730643764,5.4239],[0.0003640087032,5.3286],[0.0005424443420236,5.2836],[0.000715554792251,5.2611]]},{"model":"S5","denom":64,"points":[[9.356926975940546e-05,5.6034],[0.0001799409033834,5.4504],[0.0002735101731428,5.3866],[0.0003588977549515,5.3644]]},{"model":"S6","denom":1,"points":[[0.0120979987862507,5.0124],[0.0241959975725015,4.9497],[0.0362939963587523,4.9193],[0.0483916393773161,4.9056]]},{"model":"S6","denom":2,"points":[[0.0059989268026343,5.0786],[0.01198278092486,5.011],[0.0179666350470857,4.9795],[0.0239419519089237,4.9626]]},{"model":"S6","denom":4,"points":[[0.0029904116768017,5.1517],[0.0059808233536034,5.0731],[0.0089712350304051,5.0354],[0.0119560702093013,5.0192]]},{"model":"S6","denom":8,"points":[[0.0015162730164705,5.2412],[0.0030173833027763,5.1484],[0.0045336563192469,5.1037],[0.0060341743114056,5.0855]]},{"model":"S6","denom":16,"points":[[0.0007575229526094,5.3328],[0.0015150459052189,5.2316],[0.0022725688578284,5.1882],[0.0030197350513202,5.1673]]},{"model":"S6","denom":32,"points":[[0.0003956522732351,5.463],[0.0007760871513458,5.3415],[0.0011565220294566,5.2856],[0.0015256033041737,5.2671]]},{"model":"S6","denom":64,"points":[[0.0001994418723246,5.7733],[0.0003835420621627,5.5053],[0.0005829839344874,5.4191],[0.0007649866286731,5.3939]]}]};
+
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const N_KEYS=['--n0','--n1','--n2','--n3','--n4','--n5','--n6'];
+const fmtN=n=>n>=1e7?`${Math.round(n/1e6)}M`:`${(n/1e6).toFixed(1)}M`;
+const fmtH=n=>n<1000?`${n}`:n<1e4?`${+(n/1e3).toFixed(1)}K`:n<1e6?`${Math.round(n/1e3)}K`:
+  n<1e9?`${+(n/1e6).toFixed(1)}M`:`${+(n/1e9).toFixed(1)}B`;
+const fmtT=n=>n>=1e6?`${+(n/1e6).toFixed(1)}M`:`${Math.round(n/1e3)}K`;
+const f3=v=>v.toFixed(3);
+const pow10=v=>{const e=Math.round(Math.log10(v));return `10${String(e).split('').map(c=>({'-':'\u207B',0:'\u2070',1:'\u00B9',2:'\u00B2',3:'\u00B3',4:'\u2074',5:'\u2075',6:'\u2076',7:'\u2077',8:'\u2078',9:'\u2079'}[c])).join('')}`;};
+function el(t,a={},x){const e=document.createElement(t);
+  for(const[k,v] of Object.entries(a))e.setAttribute(k,v); if(x!==undefined)e.textContent=x; return e;}
+function tooltip(chart){const tip=el('div',{class:'tip',role:'status'});chart.append(tip);return{
+  show(x,y,head,rows){tip.replaceChildren(el('div',{class:'th'},head));
+    for(const r of rows){const tr=el('div',{class:r.hot?'tr hot':'tr'});const k=el('span',{class:'k'});
+      k.style.setProperty('--c',r.color);
+      tr.append(k,el('span',{class:'val'},r.value),el('span',{class:'nm'},r.label));tip.append(tr);}
+    const w=chart.clientWidth,tw=tip.offsetWidth,th=tip.offsetHeight;
+    let left=x+16; if(left+tw>w)left=x-tw-16; if(left<0)left=0;
+    let top=y-th/2; top=Math.max(0,Math.min(top,chart.clientHeight-th));
+    tip.style.left=`${left}px`;tip.style.top=`${top}px`;tip.classList.add('on');},
+  hide(){tip.classList.remove('on');}};}
+function legend(c,items,{title,onHover,onToggle}={}){c.replaceChildren();
+  if(title)c.append(el('span',{class:'legend-title'},title));
+  for(const it of items){const b=el('button',{type:'button','aria-pressed':'true'});
+    const k=el('span',{class:'key'});k.style.setProperty('--c',it.color);
+    const l=el('span'); if(it.html)l.innerHTML=it.html; else l.textContent=it.label;
+    b.append(k,l);
+    b.addEventListener('mouseenter',()=>onHover&&onHover(it.id));
+    b.addEventListener('mouseleave',()=>onHover&&onHover(null));
+    b.addEventListener('focus',()=>onHover&&onHover(it.id));
+    b.addEventListener('blur',()=>onHover&&onHover(null));
+    if(onToggle)b.addEventListener('click',()=>{const off=b.classList.toggle('off');
+      b.setAttribute('aria-pressed',String(!off));onToggle(it.id,!off);});
+    c.append(b);}}
+
+
+function lineChart(node,opt){
+  const chart=document.getElementById(node), tip=tooltip(chart);
+  const state={series:opt.series,hidden:new Set(),hot:null};
+  const fmtY=opt.yFmt||f3;
+  let svg,g,x,y,inner;
+  function draw(){
+    const W=chart.clientWidth, H=opt.height||Math.max(310,Math.min(400,W*0.54));
+    const m={top:30,right:opt.endLabels?48:12,bottom:44,left:40};
+    inner={w:W-m.left-m.right,h:H-m.top-m.bottom};
+    if(!svg){
+      svg=d3.select(chart).insert('svg','.tip').attr('role','img').attr('aria-label',opt.aria);
+      g=svg.append('g');
+      g.append('g').attr('class','gridline y');
+      g.append('g').attr('class','axis x');
+      g.append('g').attr('class','axis y');
+      g.append('text').attr('class','axis-label xl').attr('text-anchor','middle');
+      g.append('text').attr('class','axis-label yl').attr('text-anchor','start');
+      const cid=`clip-${node}`;
+      svg.append('defs').append('clipPath').attr('id',cid).append('rect');
+      g.append('g').attr('class','plot').attr('clip-path',`url(#${cid})`);
+      g.append('line').attr('class','crosshair').style('display','none');
+      g.append('rect').attr('class','hit').attr('fill','transparent');
+    }
+    svg.attr('viewBox',`0 0 ${W} ${H}`).attr('height',H);
+    svg.select('clipPath rect').attr('x',-8).attr('y',-8).attr('width',W).attr('height',inner.h+16);
+    g.attr('transform',`translate(${m.left},${m.top})`);
+    const allPts=state.series.flatMap(s=>s.points);
+    const xs=allPts.map(p=>p[0]), ys=allPts.map(p=>p[1]);
+    x=opt.xType==='log'?d3.scaleLog():d3.scaleLinear();
+    x.domain(opt.xDomain||d3.extent(xs)).range([0,inner.w]);
+    const yd=d3.extent(ys), pad=(yd[1]-yd[0])*0.06;
+    y=d3.scaleLinear().domain(opt.yDomain||[yd[0]-pad,yd[1]+pad]).range([inner.h,0]).nice();
+    const inX=v=>v>=x.domain()[0]&&v<=x.domain()[1];
+    const xAxis=opt.xTickValues?d3.axisBottom(x).tickValues(opt.xTickValues.filter(inX)).tickFormat(opt.xTick)
+      :d3.axisBottom(x).ticks(opt.xTicks||6).tickFormat(opt.xTick);
+    g.select('.axis.x').attr('transform',`translate(0,${inner.h})`)
+      .call(xAxis.tickSizeOuter(0).tickSize(4).tickPadding(8));
+    g.select('.axis.y').call(d3.axisLeft(y).ticks(6).tickFormat(opt.yTick||d3.format('.2f'))
+      .tickSizeOuter(0).tickSize(0).tickPadding(8));
+    g.select('.gridline.y').call(d3.axisLeft(y).ticks(6).tickSize(-inner.w).tickFormat(''));
+    g.select('.xl').attr('x',inner.w/2).attr('y',inner.h+40).text(opt.xLabel);
+    g.select('.yl').attr('x',-m.left).attr('y',-16).text(opt.yLabel);
+    const line=d3.line().x(p=>x(p[0])).y(p=>y(p[1])).curve(opt.curve||d3.curveMonotoneX);
+    const groups=g.select('.plot').selectAll('g.series').data(state.series,s=>s.id)
+      .join(e=>{const s=e.append('g').attr('class','series');s.append('path').attr('class','line');
+        s.append('g').attr('class','pts');return s;});
+    groups.style('display',s=>state.hidden.has(s.id)?'none':null);
+    groups.select('path.line').attr('stroke',s=>s.color).attr('stroke-width',s=>s.width||2)
+      .attr('d',s=>line(s.points));
+    groups.select('.pts').selectAll('circle').data(s=>(s.dots===false?[]:s.points.map(p=>({p,s}))))
+      .join('circle').attr('r',d=>d.s.r||3.5).attr('fill',d=>d.s.color)
+      .attr('cx',d=>x(d.p[0])).attr('cy',d=>y(d.p[1]));
+    applyHot();
+    g.select('rect.hit').attr('width',inner.w).attr('height',inner.h)
+      .on('pointermove',ev=>hover(d3.pointer(ev))).on('pointerleave',leave);
+  }
+  const group=opt.group||(s=>s.id);
+  function applyHot(){g.select('.plot').selectAll('g.series')
+    .classed('dim',s=>state.hot!==null&&group(s)!==state.hot&&!s.noHover)
+    .classed('hot',s=>state.hot!==null&&group(s)===state.hot);}
+  function setHot(id){state.hot=id;if(g)applyHot();}
+  function hover([px,py]){
+    const vis=state.series.filter(s=>!state.hidden.has(s.id)&&!s.noHover);
+    if(!vis.length)return;
+    let best=null;
+    for(const s of vis)for(const p of s.points){
+      const d=Math.hypot(x(p[0])-px,y(p[1])-py);
+      if(!best||d<best.d)best={d,s,p};}
+    if(!best||best.d>48)return leave();
+    setHot(group(best.s));
+    tip.show(x(best.p[0])+52,y(best.p[1])+12,opt.nearestHead(best.s,best.p),opt.nearestRows(best.s,best.p));
+  }
+  function leave(){setHot(null);g.select('.crosshair').style('display','none');tip.hide();}
+  let raf=0;new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(draw);}).observe(chart);
+  return {setHot};
+}
+
+const models=DATA.models, sizes=DATA.data_sizes;
+const mColor=i=>css(N_KEYS[i]);
+const runSeries=DATA.compute_curves.map(c=>{
+  const i=models.findIndex(m=>m.id===c.model), s=sizes.find(ss=>ss.denom===c.denom);
+  return {id:`${c.model}-${c.denom}`,model:c.model,
+          label:`${fmtN(models[i].N)} model, ${fmtH(s.households)} households`,
+          color:mColor(i),points:c.points,width:1.25,r:3};});
+const env=(()=>{const pts=runSeries.flatMap(s=>s.points).slice().sort((p,q)=>p[0]-q[0]);
+  const out=[];let lo=Infinity;
+  for(const p of pts)if(p[1]<lo){lo=p[1];out.push(p);}return out;})();
+const cc=lineChart('chart-c',{
+  series:runSeries.concat([{id:'env',model:'env',label:'lowest loss reached',color:css('--ink'),
+    points:env,dots:false,width:2,noHover:true}]),
+  aria:'Test loss against training compute for every run',
+  group:s=>s.model, xType:'log', xLabel:'Training compute (PF-days)', yLabel:'Test loss',
+  curve:d3.curveLinear, yDomain:[4.88,5.80],
+  xTick:pow10, xTickValues:[1e-6,1e-5,1e-4,1e-3,1e-2],
+  nearestHead:s=>s.label,
+  nearestRows:(s,p)=>[{color:s.color,value:f3(p[1]),label:'test loss',hot:true},
+                      {color:'transparent',value:d3.format('.2e')(p[0]),label:'PF-days'}],
+});
+legend(document.getElementById('legend-c'),
+  models.map((m,i)=>({id:m.id,label:fmtN(m.N),color:mColor(i)}))
+    .concat([{id:'env',label:'lowest loss at each budget',color:css('--ink')}]),
+  {title:'Model size',onHover:id=>cc.setHot(id==='env'?null:id)});
+
+</script>
+</body></html>
