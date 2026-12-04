@@ -185,7 +185,7 @@ To design a stateless adaptive optimizer, in the same spirit as we discussed bef
 
   It caps large magnitudes at the clipping threshold $c$, which controls large gradients.
 - **[BiClip](https://arxiv.org/abs/2502.04164v2) — It belongs to <span style="color: #d32f2f;">c) do both.</span>**<d-cite key="lee2025tailopt"></d-cite>
-  Since the intuition we have seen is **<span style="color: #d32f2f;">amplifying small gradients and scaling down large gradients</span>**, why don't we just follow this intuition to have an upper clipping bound and a lower clipping bound to control it? Here is our design:
+  Since the intuition we have seen is **<span style="color: #d32f2f;">amplifying small gradients and scaling down large gradients</span>**, why don't we just follow this intuition to have an upper clipping bound and a lower clipping bound to control it? Here is the design.
 
   $$
   \theta_{t+1,i}=\theta_{t,i}-\eta_t\operatorname{sign}(g_{t,i})\min\{u_t,\max\{d_t,|g_{t,i}|\}\},\qquad 0<d_t\leq u_t.
@@ -230,9 +230,9 @@ Thus, adaptivity vanishes and the update approaches SGD.
 
 ## III) Case Study: How Far We Can Go to Design a Stateless Optimizer with a Convergence Guarantee
 
-Our goal here is still **<span style="color: #d32f2f;">amplifying small gradients and scaling down large gradients</span>**, and in the previous discussion we have proved that in order to have a convergence guarantee in the online convex setting, we need to let $h_t(g)$ approach 1. Therefore, adaptivity cannot always hold; the problem boils down to designing a delicate decay schedule.
+Our goal here is still **<span style="color: #d32f2f;">amplifying small gradients and scaling down large gradients</span>**, and in the previous discussion we have proved that, under the previous assumptions, in order to have a convergence guarantee in the online convex setting, we need to let $h_t(g)$ approach 1. Therefore, adaptivity cannot always hold; the problem boils down to designing a delicate decay schedule.
 
-One candidate I propose could be **ExpClip**. For $\kappa\geq1$, $\lambda>0$, and $\tau\geq1$, define
+One possible candidate is **ExpClip**. For $\kappa\geq1$, $\lambda>0$, and $\tau\geq1$, define
 
 $$
 s_t=\frac{\tau^2}{t^2+\tau^2},\qquad
