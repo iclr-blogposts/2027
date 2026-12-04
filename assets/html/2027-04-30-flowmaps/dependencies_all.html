@@ -50,15 +50,15 @@
   .sgdep { fill: none; stroke: var(--c-text-mid); stroke-width: 2.2; }
   .sgcell { fill: var(--c-blue); stroke: var(--c-cellF-stroke); stroke-width: 1; }   /* semi-group: the two cells it uses */
   .ghostcell { fill: rgb(var(--c-blue-rgb) / 0.22); stroke: var(--c-blue); stroke-width: 1.2; stroke-dasharray: 3 2; }   /* the cell being completed */
+  .velsel { fill: var(--c-orange); stroke: var(--c-cellV-stroke); stroke-width: 1; }   /* the velocity strip cell the orange arrow is drawn from */
   .diag { stroke: var(--c-text-dim); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }   /* s = t on the triangle */
   .bounce { stroke: var(--c-blue); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }   /* w bouncing off the diagonal */
   .hit { fill: transparent; cursor: pointer; }
   /* training dynamics row: cells learned (green), the cell(s) used (blue), the lane; the cell being completed uses .ghostcell */
   .done { fill: var(--c-green-light); stroke: var(--c-cellF-stroke); stroke-width: 1; transition: fill 0.25s; }
   .cur { fill: var(--c-blue); stroke: var(--c-cellF-stroke); stroke-width: 1; }
-  .cand { fill: var(--c-blue-light); stroke: var(--c-cellF-stroke); stroke-width: 1; cursor: pointer; }   /* semi-group: the other cells the pair can slide to */
   /* semi-group training: the choice of w. The two cells used slide together, (s, w) up its column and (w, t) right
-     along its row: a dashed track over each one's valid range, its other cells in light blue (.cand) */
+     along its row: a dashed track (.splitT) marks each one's valid range */
   .splitT { fill: none; stroke: var(--c-blue); stroke-width: 1.2; stroke-dasharray: 3 2; pointer-events: none; }
   .candring { fill: rgb(var(--c-blue-rgb) / 0.3); stroke: var(--c-blue); stroke-width: 2.4; pointer-events: none; }   /* tinted towards blue too */
   .lane { fill: none; stroke: var(--c-green); stroke-width: 1.2; stroke-dasharray: 3 2; }
@@ -280,6 +280,7 @@ function column(svg, mode) {
   const st = L || SG ? stretchGroup([['∂', false], ['t', true]]) : stretchGroup([['∂', false], ['s', true]]);
   const selCell = el('rect', { width: C, height: C, class: 'sel' });
   const srcCell = el('rect', { width: C, height: C, class: 'sel' });   // Lagrangian / Euler: the known cell the selected one is built from
+  const velSrcCell = el('rect', { width: C, height: C, class: 'velsel' });   // the velocity strip cell the orange arrow is drawn from
   const sgCell1 = el('rect', { width: C, height: C, class: 'sgcell' }), sgCell2 = el('rect', { width: C, height: C, class: 'sgcell' });
   const sgDep1 = el('path', { class: 'sgdep', 'marker-end': 'url(#ah-gray)' }), sgDep2 = el('path', { class: 'sgdep', 'marker-end': 'url(#ah-gray)' });
   const vDep = el('path', { class: 'dep', 'marker-end': 'url(#ah-orange)' });
@@ -289,17 +290,12 @@ function column(svg, mode) {
   const bounceH = el('line', { class: 'bounce' });
   const bounceV = el('line', { class: 'bounce' });
 
-  // The selected cell (s, t) is the one the identity pins down: it RECEIVES the arrows, built from a one-sided
-  // neighbour plus a velocity. Lagrangian: from the cell below, (s, t - 1/N), with v_t (right strip) — the arrow points
-  // up into the selected cell. Euler: from the cell to the right, (s + 1/N, t), with v_s (bottom strip) — the arrow
-  // points left into it. The semi-group only stretches on the diagonal, where v_s fills the cell just above it.
+  // The selected cell (s, t) is the one the identity pins down: it RECEIVES the arrows, built from a one-sided neighbour
+  // plus a velocity. Lagrangian — and the semi-group's next-to-diagonal cell, where F(x, s, s + 1/N) is that single step —
+  // come from the cell below, (s, t - 1/N), with v_t (right strip): the stretch points up into the selected cell. Euler:
+  // from the cell to the right, (s + 1/N, t), with v_s (bottom strip): the stretch points left into it.
   function showStretch(i, j) {
-    if (SG) {
-      const hi = Math.min(j + 1, N);
-      set(st.rect, { x: gx(i) - 2, y: gy(hi) - 2, width: C + 4, height: (hi - j + 1) * C + 4 });
-      set(st.arr, { x1: gcx(i), y1: gcy(j), x2: gcx(i), y2: hi > j ? gcy(hi) - 0.1 * C : gcy(j), 'marker-end': hi > j ? 'url(#ah-dark)' : 'none' });
-      set(st.lab, { x: gx(i) - 5, y: gcy(hi) + 5, 'text-anchor': 'end' });
-    } else if (L) {
+    if (L || SG) {
       const bj = j - 1, has = bj >= i;   // the known cell below exists only strictly under the diagonal
       set(st.rect, { x: gx(i) - 2, y: gy(j) - 2, width: C + 4, height: (has ? 2 : 1) * C + 4 });
       set(st.arr, { x1: gcx(i), y1: has ? gcy(bj) : gcy(j), x2: gcx(i), y2: has ? gcy(j) + 0.12 * C : gcy(j), 'marker-end': has ? 'url(#ah-dark)' : 'none' });
@@ -324,12 +320,12 @@ function column(svg, mode) {
     arc.setAttribute('d', pathD(main, ks, kt, 2));
     set(dS, { cx: xs, cy: ys }); set(dT, { cx: xt, cy: yt });
     const xsa = stx(s + DELTA), ysa = sy(main[ks] + DELTA * vs), xta = stx(t + DELTA), yta = sy(main[kt] + DELTA * vt);
-    const showVS = E || (SG && D), showVT = L;
+    const showVS = E && !D, showVT = L && !D;   // the diagonal shows no identity, so no velocity arrow there either
     set(aS, { x1: xs, y1: ys, x2: xsa, y2: ysa, visibility: vis(showVS) });
     set(aT, { x1: xt, y1: yt, x2: xta, y2: yta, visibility: vis(showVT) });
     lvS.setAttribute('visibility', vis(showVS)); lvT.setAttribute('visibility', vis(showVT));
     // δ guide: only while the arrow tip is still over the time axis (Lagrangian at t = 1 steps past it)
-    const [xa, ya] = L ? [xta, yta] : [xsa, ysa], showA = (L || E) && xa <= MR;
+    const [xa, ya] = L ? [xta, yta] : [xsa, ysa], showA = (L || E) && !D && xa <= MR;
     gA.setAttribute('visibility', vis(showA));
     if (showA) { set(gA, { x1: xa, x2: xa, y1: ya, y2: MB }); tickA.setAttribute('x', xa); }
     // Euler: the δₛ label is hidden when it would sit on top of the t label (t one step after s)
@@ -356,52 +352,56 @@ function column(svg, mode) {
     hm.set([{ x: xs, y: ys }, { x: xt, y: yt, show: j > i }, markR]);
 
     // grid
-    // off the diagonal the selected cell is the one being completed (a ghost); the identity fills it from a known
-    // neighbour — below for the Lagrangian, to the right for the Euler — which is the cell we actually fill in blue
+    // the diagonal (s = t) is known for free, so there is no identity to show: hovering it only highlights the selected
+    // cell. Off the diagonal the selected cell is the one being completed (a dashed ghost). The Lagrangian — and the
+    // semi-group's next-to-diagonal cell, where F(x, s, s + 1/N) is exactly that single step — fill it from the cell
+    // below, (s, t - 1/N), with v_t (right strip); the Euler fills it from the cell to the right, (s + 1/N, t), with v_s
+    // (bottom strip). The cell it is built from and the velocity strip cell the orange arrow starts from are filled solid.
+    // Further off the diagonal the semi-group no longer takes a single step but composes two maps, (s, w) and (w, t)
     const ghost = j > i;
     set(selCell, ghost ? { x: gx(i) + 1, y: gy(j) + 1, width: C - 2, height: C - 2, class: 'ghostcell' }
                        : { x: gx(i), y: gy(j), width: C, height: C, class: 'sel' });
-    const hasSrc = (L || E) && ghost;
-    if (L) set(srcCell, { x: gx(i), y: gy(j - 1), width: C, height: C });   // the known cell (s, t - 1/N) below
-    if (E) set(srcCell, { x: gx(i + 1), y: gy(j), width: C, height: C });   // the known cell (s + 1/N, t) to the right
-    srcCell.setAttribute('visibility', vis(hasSrc));
-    st.g.setAttribute('visibility', vis(L || E || (SG && D)));
-    [vDep, vDepLab].forEach(e => e.setAttribute('visibility', vis(L || E || (SG && D))));
-    [sgCell1, sgCell2, sgDep1, sgDep2].forEach(e => e.setAttribute('visibility', vis(SG && j > i)));
-    [bounceH, bounceV].forEach(e => e.setAttribute('visibility', vis(SG && j > i && kr !== null)));
-    // the velocity arrow points at the selected cell (the one the identity pins down), fed from its one-sided neighbour
-    if (L) {
-      showStretch(i, j);
-      const tx = gcx(i), ty = gcy(j);   // v_t (right strip, row j) fills the selected cell (s, t) from below
-      const p = archInto(vrx, vry(j), tx, ty, -archH(vrx, vry(j), tx, ty));   // arching up, over the row
+    const lag = L || (SG && j === i + 1), eul = E, comp = SG && j > i + 1;   // comp: the semi-group composes two maps
+    if (lag) set(srcCell, { x: gx(i), y: gy(j - 1), width: C, height: C });   // the known cell (s, t - 1/N) below
+    if (eul) set(srcCell, { x: gx(i + 1), y: gy(j), width: C, height: C });   // the known cell (s + 1/N, t) to the right
+    srcCell.setAttribute('visibility', vis((lag || eul) && ghost));
+    if (lag) set(velSrcCell, { x: VR, y: gy(j), width: C, height: C });   // v_t: the right-strip cell at row j (= t)
+    if (eul) set(velSrcCell, { x: gx(i), y: VB, width: C, height: C });   // v_s: the bottom-strip cell at column i (= s)
+    velSrcCell.setAttribute('visibility', vis((lag || eul) && ghost));
+    st.g.setAttribute('visibility', vis((lag || eul) && ghost));
+    [vDep, vDepLab].forEach(e => e.setAttribute('visibility', vis((lag || eul) && ghost)));
+    [sgCell1, sgCell2, sgDep1, sgDep2].forEach(e => e.setAttribute('visibility', vis(comp)));
+    [bounceH, bounceV].forEach(e => e.setAttribute('visibility', vis(comp && kr !== null)));
+    // the orange arrow into the selected cell: v_t (right strip) for the Lagrangian and the semi-group's single step,
+    // v_s (bottom strip) for the Euler; the dashed ∂ stretch box marks the one-sided step those three take
+    if (ghost && (lag || eul)) {
+      let p;
+      if (eul) {   // v_s (bottom strip, column i), arching up into the selected cell from the right
+        p = archInto(vbx(i), vby, gcx(i), gcy(j), archH(vbx(i), vby, gcx(i), gcy(j)));
+        set(vDepLab, { x: p.cx + 6, y: p.cy + 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);
+      } else {   // Lagrangian & semi-group single step: v_t (right strip, row j), arching up over the row into the cell
+        p = archInto(vrx, vry(j), gcx(i), gcy(j), -archH(vrx, vry(j), gcx(i), gcy(j)));
+        set(vDepLab, { x: p.cx, y: p.cy + 14, 'text-anchor': 'middle' }); rich(vDepLab, [['v', false], ['t', true]]);
+      }
       vDep.setAttribute('d', p.d);
-      set(vDepLab, { x: p.cx, y: p.cy + 14, 'text-anchor': 'middle' }); rich(vDepLab, [['v', false], ['t', true]]);
-    }
-    if (E) {
       showStretch(i, j);
-      const tx = gcx(i), ty = gcy(j);   // v_s (bottom strip, column i) fills the selected cell (s, t) from the right
-      const p = archInto(vbx(i), vby, tx, ty, archH(vbx(i), vby, tx, ty));   // arching up into the cell's column
-      vDep.setAttribute('d', p.d);
-      set(vDepLab, { x: p.cx + 6, y: p.cy + 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);
     }
+    if (comp) {   // F(x, s, t) = F(F(x, s, w), w, t): the two composed cells (s, w) and (w, t), w bouncing off the diagonal
+      const [c1i, c1j, c2i, c2j] = kr !== null ? [i, kr, kr, j] : [i, i, j, j];
+      set(sgCell1, { x: gx(c1i), y: gy(c1j) }); set(sgCell2, { x: gx(c2i), y: gy(c2j) });
+      sgDep1.setAttribute('d', into(gcx(c1i), gcy(c1j), gcx(i), gcy(j)).d);
+      sgDep2.setAttribute('d', into(gcx(c2i), gcy(c2j), gcx(i), gcy(j)).d);
+      if (kr !== null) {   // (w, w) is where the row of (s, w) meets the s = t line
+        set(bounceH, { x1: gcx(i), y1: gcy(kr), x2: gcx(kr), y2: gcy(kr) });   // (s, w) -> (w, w)
+        set(bounceV, { x1: gcx(kr), y1: gcy(kr), x2: gcx(kr), y2: gcy(j) });   // (w, w) -> (w, t)
+      }
+    }
+    // the identity is shown only off the diagonal; on it the cell is known for free, so there is nothing to derive
+    if (L) document.getElementById('lossL').style.display = ghost ? '' : 'none';
+    if (E) document.getElementById('lossE').style.display = ghost ? '' : 'none';
     if (SG) {
-      if (j > i) {
-        const [c1i, c1j, c2i, c2j] = kr !== null ? [i, kr, kr, j] : [i, i, j, j];
-        set(sgCell1, { x: gx(c1i), y: gy(c1j) }); set(sgCell2, { x: gx(c2i), y: gy(c2j) });
-        sgDep1.setAttribute('d', into(gcx(c1i), gcy(c1j), gcx(i), gcy(j)).d);
-        sgDep2.setAttribute('d', into(gcx(c2i), gcy(c2j), gcx(i), gcy(j)).d);
-        if (kr !== null) {   // w bounces off the diagonal: (w, w) is where the row of (s, w) meets the s = t line
-          set(bounceH, { x1: gcx(i), y1: gcy(kr), x2: gcx(kr), y2: gcy(kr) });   // (s, w) -> (w, w)
-          set(bounceV, { x1: gcx(kr), y1: gcy(kr), x2: gcx(kr), y2: gcy(j) });   // (w, w) -> (w, t)
-        }
-      }
-      if (D) {
-        showStretch(i, i);
-        vDep.setAttribute('d', into(vbx(i), vby, gcx(i), gcy(Math.min(i + 1, N)), SG_V_STOP).d);
-        set(vDepLab, { x: gx(i + 1) + 3, y: VB - 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);
-      }
-      document.getElementById('lossG').style.display = j > i ? '' : 'none';
-      document.getElementById('lossV').style.display = D ? '' : 'none';
+      document.getElementById('lossG').style.display = ghost ? '' : 'none';
+      document.getElementById('lossV').style.display = 'none';   // the t = s boundary condition is not shown on the diagonal
       centerHeads();
     }
   }
@@ -593,10 +593,9 @@ function trainer(svg, mode) {
       } else {
         // F(x, s, t) = F(F(x, s, w), w, t): (s, w) in the same column below and (w, t) in the same row to the right. Any w
         // between s and t works: raising w slides (s, w) up and (w, t) right together. When there is a choice, a dashed
-        // track marks each cell's range (its other cells in light blue); w is halfway unless the reader picked another
+        // track marks each cell's valid range; w is halfway unless the reader picked another
         const w = wSel !== null && wSel > i && wSel < j ? wSel : Math.floor((i + j) / 2);
         if (j - i >= 3) {
-          for (let k = i + 1; k < j; k++) { put(i, k, 'cand'); put(k, j, 'cand'); }
           const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); set(e, attrs); splitG.appendChild(e); };
           mk('rect', { x: gx(i) + 0.5, y: gy(j - 1) + 0.5, width: C - 1, height: (j - 1 - i) * C - 1, rx: 2, class: 'splitT' });
           mk('rect', { x: gx(i + 1) + 0.5, y: gy(j) + 0.5, width: (j - 1 - i) * C - 1, height: C - 1, rx: 2, class: 'splitT' });
