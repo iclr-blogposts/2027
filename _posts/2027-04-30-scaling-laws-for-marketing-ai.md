@@ -49,15 +49,12 @@ toc:
 A scaling law says that a model's loss falls as a smooth power law as we add parameters, data and
 compute. Such laws were first mapped for language models <d-cite key="kaplan2020scaling"></d-cite>,
 and they now guide where effort goes in other fields. In biological AI, JURA Bio reports a smooth
-power-law decline in test loss across nearly three orders of magnitude of laboratory data
-<d-cite key="jurabio2026scaling"></d-cite>, and in robotic manipulation a policy's ability to
-generalize grows roughly as a power law in the number of environments and objects it is trained on
-<d-cite key="lin2025data"></d-cite>.
+power-law decline in test loss across nearly three orders of magnitude of laboratory data <d-cite key="jurabio2026scaling"></d-cite>, and in robotic manipulation a policy's ability to
+generalize grows roughly as a power law in the number of environments and objects it is trained on <d-cite key="lin2025data"></d-cite>.
 
 Marketing is adopting the same tools. Deep neural networks scale product choice models to retail
 assortments of thousands of products <d-cite key="gabel2022product"></d-cite>. Transformers now
-predict customer journeys <d-cite key="lu2026ai"></d-cite> and discrete choices from an assortment
-<d-cite key="wang2026transformer,ko2024modeling,zhang2026deephalo"></d-cite>, sequential choices
+predict customer journeys <d-cite key="lu2026ai"></d-cite> and discrete choices from an assortment <d-cite key="wang2026transformer,ko2024modeling,zhang2026deephalo"></d-cite>, sequential choices
 within an ordered bundle <d-cite key="kohli2024sequential"></d-cite>, and they learn the preferences
 of new customers from only a few observations <d-cite key="yin2026modeling"></d-cite>. These transformer models predict
 over few alternatives: Lu and Kannan predict 14 outcomes, and the largest assortment in Transformer
@@ -201,8 +198,7 @@ At small budgets the best use of compute is the smallest model trained on more a
 Larger models catch up only once all 48K households are in use.
 
 The envelope only shows what our grid contains. Past 48K households there are no households left to
-add, so it cannot say where extra compute should go. To extrapolate, we fit one law to all our runs
-<d-cite key="kaplan2020scaling"></d-cite>:
+add, so it cannot say where extra compute should go. To extrapolate, we fit one law to all our runs <d-cite key="kaplan2020scaling"></d-cite>:
 
 <p>
 \[
@@ -354,8 +350,7 @@ test loss falls steeply over the first ten baskets of history and is nearly flat
 each model has collected about 95% of what history can give. Larger models gain a little more from
 history, but the shape does not change. With full histories, loss keeps falling as households are
 added, with no plateau in sight. On a yogurt scanner panel, a pretrained transformer gains most for
-consumers with a moderate number of past purchases, neither few nor many
-<d-cite key="liu2026tabular"></d-cite>.
+consumers with a moderate number of past purchases, neither few nor many <d-cite key="liu2026tabular"></d-cite>.
 
 {% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig14-token-budget-split.png" class="img-fluid" %}
 <div class="caption">
@@ -370,8 +365,7 @@ about 95 baskets.
 ## Starting from choice models
 
 Marketing has long-standing models of what households buy. We take two that were built for large
-assortments, the mixture of Dirichlet-multinomials (MDM) and the LDA-X topic model
-<d-cite key="jacobs2016model"></d-cite>, and fit each on the same training households. We first compare
+assortments, the mixture of Dirichlet-multinomials (MDM) and the LDA-X topic model <d-cite key="jacobs2016model"></d-cite>, and fit each on the same training households. We first compare
 them with the transformer on their own, then use each as a fixed starting point: its logits are added
 to the transformer's output, and only the transformer is trained.
 
