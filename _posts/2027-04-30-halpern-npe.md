@@ -150,7 +150,26 @@ ${\rm res}_\eta({\boldsymbol{x}}&#95;t) = \Vert{\boldsymbol{x}}&#95;t-{\boldsymb
 <iframe src="/2027/assets/html/2027-04-30-halpern-npe/halpern-trajectories.html" title="Interactive comparison of PPM and Halpern trajectories and proximal residuals" loading="lazy" frameborder="0" scrolling="no" height="660" width="100%" style="display:block; border:0;"></iframe>
 </figure>
 
-This blog post discovers a new application of Halpern iteration in high-order methods. **Our observation is that a smaller proximal residual also makes high-order proximal subproblems cheaper to solve, which leading to new convergence rates for high-order methods.** Note that $R_t = \eta {\rm res}_\eta({\boldsymbol{x}}&#95;t) = \Vert{\boldsymbol{x}}&#95;t-{\boldsymbol{P}}&#95;\eta({\boldsymbol{x}}&#95;t)\Vert$ is exactly the distance from the starting point to the solution of the $t$th subproblem. Although the complexity of first-order methods is independent of it, $R_t$ is in fact a key quantity in the complexity bounds of high-order methods <d-cite key="monteiro2012iteration,huang2022approximation,jiang2022generalized"></d-cite>. For instance, for second-order methods $p=2$, the dependency is $R_t^{2/3}$. Therefore, a straightforward applications of the Halpern iteration in the high-order setting leads to lower inner proximal solver costs, which finally improves the best-known complexity from $\mathcal{O}(T^{-(p+1)/2})$  <d-cite key="monteiro2012iteration,bullins2022higher"></d-cite> to  $\tilde{\mathcal{O}}(T^{-p})$.
+This blog post discovers a new application of Halpern iteration in high-order methods. **Our observation is that a smaller proximal residual also makes high-order proximal subproblems cheaper to solve, which leading to new convergence rates for high-order methods.** Note that $R_t = \eta {\rm res}_\eta({\boldsymbol{x}}&#95;t) = \Vert{\boldsymbol{x}}&#95;t-{\boldsymbol{P}}&#95;\eta({\boldsymbol{x}}&#95;t)\Vert$ is exactly the distance from the starting point to the solution of the $t$th subproblem. Although the complexity of first-order methods is independent of it, $R_t$ is in fact a key quantity in the complexity bounds of high-order methods <d-cite key="monteiro2012iteration,huang2022approximation,jiang2022generalized"></d-cite>. For instance, for second-order methods $p=2$, the dependency is $R_t^{2/3}$. Therefore, a straightforward applications of the Halpern iteration in the high-order setting leads to lower inner proximal solver costs, which finally improves the best-known complexity from $\mathcal{O}(T^{-(p+1)/2})$  <d-cite key="monteiro2012iteration,bullins2022higher"></d-cite> to  $\tilde{\mathcal{O}}(T^{-p})$. Our new Halpern-NPE method also leads to better performances under a standard same experiment setup for second-order methods <d-cite key="chen2025lazyhessians"></d-cite>.
+
+<!-- ### Empirical comparison: Halpern-NPE, NPE, and EG -->
+<!-- On the full Heart, Adult (a9a), and Law School datasets, these recorded runs achieve a smaller final operator norm with Halpern-NPE than with NPE, and with NPE than with EG. The animation below replays the measured histories; its Example selector switches datasets. All methods start at the same zero initialization. We use column-normalized features, Halpern-NPE with $K=S=1$, $M=\widehat L_2$ (the empirical estimate used in the experiments), a fixed $\eta=40/\widehat L_2$, NPE with $m=1$ and $\rho=10$, and EG with stepsize $0.1$.
+
+<!-- The vertical axis is the operator norm $\Vert F(z)\Vert$, not the proximal residual in the theorem. NPE and EG report their extragradient intermediate points, while Halpern-NPE reports its outer iterate. The horizontal axis counts second-order oracle calls for the two Newton methods and iterations for EG, which uses no second-order oracle. These are empirical results for this setup, rather than an equal-runtime comparison or a verification of the theoretical convergence rate. The curves show the unsmoothed recorded values. --> 
+
+<a id="fairness-baseline-experiments"></a>
+<style>
+.halpern-results-frame { display:block; width:100%; height:620px; margin:0 auto; border:0; }
+.halpern-experiment-heading { padding:8px 8px 0; font:600 17px/1.4 system-ui,sans-serif; color:#20394b; }
+.halpern-experiment-reference { padding:0 8px; margin:6px 0; font:12px/1.5 system-ui,sans-serif; color:#607383; }
+@media (max-width:700px) { .halpern-results-frame { height:650px; } }
+</style>
+<figure id="halpern-baseline-results" style="margin:1.4em 0;">
+<div class="halpern-experiment-heading" role="heading" aria-level="3">Halpern-NPE vs. NPE and EG</div>
+<div class="halpern-experiment-reference">Fairness-aware machine learning setup following Chen et al. (ICLR 2025, Section 5.2) <d-cite key="chen2025lazyhessians"></d-cite>.</div>
+<iframe class="halpern-results-frame" src="/2027/assets/html/2027-04-30-halpern-npe/fairness-results.html?comparison=baselines&amp;embedded=1" title="Recorded Halpern-NPE, NPE, and EG results on Heart, Adult, and Law School" loading="lazy" height="610" width="100%"></iframe>
+</figure>
+
 <!-- Thus, in the high-order setting $p\geq2$, Halpern's stronger residual control can reduce the cumulative inner-solver cost and allow a larger proximal stepsize. For $p=2$, combining Halpern iteration with the classical Newton Proximal Extragradient (NPE) method yields a $\widetilde{\mathcal{O}}(N^{-2})$ rate in the total number $N$ of oracle calls, improving on the classical ${\mathcal{O}}(N^{-3/2})$ rate established in 2012 <d-cite key="monteiro2012iteration"></d-cite>. For general $p\geq2$, we develop an Anchored Tensor Method to obtain the required inner-solver efficiency and extend the result to $\widetilde{\mathcal{O}}(N^{-p})$; see the <a href="#1-1-technical-overview">technical overview</a> below. -->
 
 <!-- $R&#95;t=\eta\,{\rm res}&#95;\eta({\boldsymbol{x}}&#95;t)$. -->
@@ -556,6 +575,8 @@ which is equivalent to the bound of $\tilde{\mathcal{O}}(D\left(L&#95;{2}/{\epsi
 
 This theorem shows that the proposed Halpern-NPE converges at a fast rate of $\tilde{\mathcal{O}}(T^{-2})$, which improves both the classical rate of ${\mathcal{O}}(T^{-1.5})$ by NPE <d-cite key="monteiro2012iteration"></d-cite> and the rate of $\tilde{\mathcal{O}}(T^{-1.75})$ via primal-dual A-NPE <d-cite key="chen2025solving"></d-cite> for minimax problems. In the next section, we generalize this theorem to all $p\geq 2$ and achieve the upper bound of $\tilde{\mathcal{O}}(T^{-p})$ claimed by the main <a href="#theorem-3.1">Theorem 3.1</a>.
 <a id="5-generalizing-the-result-to-all-p-geq-2"></a>
+
+
 <a id="5-halpern-atm-for-p-geq-2"></a>
 ## 5 Halpern-ATM for $p\geq 2$
 
@@ -865,8 +886,6 @@ This theorem shows that the proposed Halpern-ATM converges at a fast rate of $\t
 
 The initial resolvent sub-solver generated by AI has triple loops, whose full procedure is presented in <a href="#algorithm-5">Algorithm 5</a>. The initial proof by AI is also accessible through the following link: [chatgpt.com/share/6a6c372c-6efc-83e8-a378-c6aa1ea3b527](https://chatgpt.com/share/6a6c372c-6efc-83e8-a378-c6aa1ea3b527).
 
-The authors simplified the algorithm and its proof, using the Restarted-NPE algorithm <d-cite key="huang2022approximation"></d-cite> for $p=2$ and the single-loop Anchored-Tensor-Method introduced in <a href="#algorithm-3">Algorithm 3</a> for general $p\geq 2$.
-
 <figure class="algorithm-figure" id="algorithm-5"><div class="algorithm-heading"><span class="algorithm-number">Algorithm 5</span><span class="algorithm-title">Triple-Looped-Anchored-Tensor-Method</span><span class="algorithm-params">$(\boldsymbol{G},\boldsymbol{y}&#95;0,R,S,K)$</span></div><div class="algorithm-body">
 <div class="algorithm-row"><span class="algorithm-line-no">1</span><span class="algorithm-content">$R&#95;0=R$</span></div>
 <div class="algorithm-row"><span class="algorithm-line-no">2</span><span class="algorithm-content"><strong>for</strong> $s=0,\ldots,S-1$</span></div>
@@ -885,6 +904,21 @@ The authors simplified the algorithm and its proof, using the Restarted-NPE algo
 <div class="algorithm-row"><span class="algorithm-line-no">14</span><span class="algorithm-content"><strong>end for</strong></span></div>
 <div class="algorithm-row"><span class="algorithm-line-no">15</span><span class="algorithm-content"><strong>return</strong> $\boldsymbol{y}&#95;S$</span></div>
 </div>
+</figure>
+
+The authors simplified the algorithm and its proof, using the Restarted-NPE algorithm <d-cite key="huang2022approximation"></d-cite> for $p=2$ and the single-loop Anchored-Tensor-Method introduced in <a href="#algorithm-3">Algorithm 3</a> for general $p\geq 2$. Experimental results across three datasets below show that our simplified algorithm significantly outperforms the original AI-provided one.
+
+<a id="fairness-algorithm5-experiments"></a>
+<!-- ### Empirical comparison: Halpern-NPE and Algorithm 5 -->
+
+<!-- We also replace the Restarted-NPE resolvent sub-solver inside the same Halpern outer iteration with Algorithm 5 at $p=2$. In these runs Algorithm 5 uses $S=K=1$, six tensor steps per outer update with regularization $5\widehat L_2$, and the radius choice $R=\eta\Vert G(y_0)\Vert$. This radius choice is a bound under the strong-monotonicity assumption; here it is an experimental parameter choice for the fairness problems. Halpern-NPE uses $K=S=1$ and the same fixed proximal stepsize and data preprocessing as above.
+
+At the approximately 1,000-call budget, Halpern-NPE reaches a lower operator norm on all three datasets. Algorithm 5 completes 166 outer updates (996 second-order calls), while Halpern-NPE completes 1,000. This comparison concerns the displayed parameter choices; it does not establish that Algorithm 5 is inferior for all choices of its inner-loop lengths or radius. --> 
+
+<figure id="halpern-algorithm5-results" style="margin:1.4em 0;">
+<div class="halpern-experiment-heading" role="heading" aria-level="3">Halpern-NPE vs. Algorithm 5</div>
+<div class="halpern-experiment-reference">Fairness-aware machine learning setup following Chen et al. (ICLR 2025, Section 5.2) <d-cite key="chen2025lazyhessians"></d-cite>.</div>
+<iframe class="halpern-results-frame" src="/2027/assets/html/2027-04-30-halpern-npe/fairness-results.html?comparison=algorithm5&amp;embedded=1" title="Recorded Halpern-NPE and Halpern with Algorithm 5 results on Heart, Adult, and Law School" loading="lazy" height="610" width="100%"></iframe>
 </figure>
 
 {% endraw %}
