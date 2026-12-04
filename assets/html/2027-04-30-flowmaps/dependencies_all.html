@@ -279,6 +279,7 @@ function column(svg, mode) {
   }
   const st = L || SG ? stretchGroup([['∂', false], ['t', true]]) : stretchGroup([['∂', false], ['s', true]]);
   const selCell = el('rect', { width: C, height: C, class: 'sel' });
+  const srcCell = el('rect', { width: C, height: C, class: 'sel' });   // Lagrangian / Euler: the known cell the selected one is built from
   const sgCell1 = el('rect', { width: C, height: C, class: 'sgcell' }), sgCell2 = el('rect', { width: C, height: C, class: 'sgcell' });
   const sgDep1 = el('path', { class: 'sgdep', 'marker-end': 'url(#ah-gray)' }), sgDep2 = el('path', { class: 'sgdep', 'marker-end': 'url(#ah-gray)' });
   const vDep = el('path', { class: 'dep', 'marker-end': 'url(#ah-orange)' });
@@ -288,17 +289,25 @@ function column(svg, mode) {
   const bounceH = el('line', { class: 'bounce' });
   const bounceV = el('line', { class: 'bounce' });
 
-  // one-sided stretch: along t upwards (clipped at t = 1) or along s leftwards (clipped at s = 0)
+  // The selected cell (s, t) is the one the identity pins down: it RECEIVES the arrows, built from a one-sided
+  // neighbour plus a velocity. Lagrangian: from the cell below, (s, t - 1/N), with v_t (right strip) — the arrow points
+  // up into the selected cell. Euler: from the cell to the right, (s + 1/N, t), with v_s (bottom strip) — the arrow
+  // points left into it. The semi-group only stretches on the diagonal, where v_s fills the cell just above it.
   function showStretch(i, j) {
-    if (L || SG) {
+    if (SG) {
       const hi = Math.min(j + 1, N);
       set(st.rect, { x: gx(i) - 2, y: gy(hi) - 2, width: C + 4, height: (hi - j + 1) * C + 4 });
       set(st.arr, { x1: gcx(i), y1: gcy(j), x2: gcx(i), y2: hi > j ? gcy(hi) - 0.1 * C : gcy(j), 'marker-end': hi > j ? 'url(#ah-dark)' : 'none' });
       set(st.lab, { x: gx(i) - 5, y: gcy(hi) + 5, 'text-anchor': 'end' });
+    } else if (L) {
+      const bj = j - 1, has = bj >= i;   // the known cell below exists only strictly under the diagonal
+      set(st.rect, { x: gx(i) - 2, y: gy(j) - 2, width: C + 4, height: (has ? 2 : 1) * C + 4 });
+      set(st.arr, { x1: gcx(i), y1: has ? gcy(bj) : gcy(j), x2: gcx(i), y2: has ? gcy(j) + 0.12 * C : gcy(j), 'marker-end': has ? 'url(#ah-dark)' : 'none' });
+      set(st.lab, { x: gx(i) - 5, y: gcy(j) + 5, 'text-anchor': 'end' });
     } else {
-      const lo = Math.max(i - 1, 0);
-      set(st.rect, { x: gx(lo) - 2, y: gy(j) - 2, width: (i - lo + 1) * C + 4, height: C + 4 });
-      set(st.arr, { x1: gcx(i), y1: gcy(j), x2: lo < i ? gcx(lo) - 0.1 * C : gcx(i), y2: gcy(j), 'marker-end': lo < i ? 'url(#ah-dark)' : 'none' });
+      const ri = i + 1, has = ri <= j;   // the known cell to the right exists only off the diagonal
+      set(st.rect, { x: gx(i) - 2, y: gy(j) - 2, width: (has ? 2 : 1) * C + 4, height: C + 4 });
+      set(st.arr, { x1: has ? gcx(ri) : gcx(i), y1: gcy(j), x2: has ? gcx(i) + 0.12 * C : gcx(i), y2: gcy(j), 'marker-end': has ? 'url(#ah-dark)' : 'none' });
       set(st.lab, { x: gcx(i) + 2, y: gy(j) - 7, 'text-anchor': 'start' });
     }
   }
@@ -347,26 +356,31 @@ function column(svg, mode) {
     hm.set([{ x: xs, y: ys }, { x: xt, y: yt, show: j > i }, markR]);
 
     // grid
-    // semi-group off the diagonal: the cell being completed is the ghost, the two cells it uses are blue
-    const ghost = SG && j > i;
+    // off the diagonal the selected cell is the one being completed (a ghost); the identity fills it from a known
+    // neighbour — below for the Lagrangian, to the right for the Euler — which is the cell we actually fill in blue
+    const ghost = j > i;
     set(selCell, ghost ? { x: gx(i) + 1, y: gy(j) + 1, width: C - 2, height: C - 2, class: 'ghostcell' }
                        : { x: gx(i), y: gy(j), width: C, height: C, class: 'sel' });
+    const hasSrc = (L || E) && ghost;
+    if (L) set(srcCell, { x: gx(i), y: gy(j - 1), width: C, height: C });   // the known cell (s, t - 1/N) below
+    if (E) set(srcCell, { x: gx(i + 1), y: gy(j), width: C, height: C });   // the known cell (s + 1/N, t) to the right
+    srcCell.setAttribute('visibility', vis(hasSrc));
     st.g.setAttribute('visibility', vis(L || E || (SG && D)));
     [vDep, vDepLab].forEach(e => e.setAttribute('visibility', vis(L || E || (SG && D))));
     [sgCell1, sgCell2, sgDep1, sgDep2].forEach(e => e.setAttribute('visibility', vis(SG && j > i)));
     [bounceH, bounceV].forEach(e => e.setAttribute('visibility', vis(SG && j > i && kr !== null)));
-    // the velocity arrow points at the ghost cell the stretch fills in (the selected cell itself when clipped at the grid edge)
+    // the velocity arrow points at the selected cell (the one the identity pins down), fed from its one-sided neighbour
     if (L) {
       showStretch(i, j);
-      const tx = gcx(i), ty = gcy(Math.min(j + 1, N));
+      const tx = gcx(i), ty = gcy(j);   // v_t (right strip, row j) fills the selected cell (s, t) from below
       const p = archInto(vrx, vry(j), tx, ty, -archH(vrx, vry(j), tx, ty));   // arching up, over the row
       vDep.setAttribute('d', p.d);
       set(vDepLab, { x: p.cx, y: p.cy + 14, 'text-anchor': 'middle' }); rich(vDepLab, [['v', false], ['t', true]]);
     }
     if (E) {
       showStretch(i, j);
-      const tx = gcx(Math.max(i - 1, 0)), ty = gcy(j);
-      const p = archInto(vbx(i), vby, tx, ty, archH(vbx(i), vby, tx, ty));   // arching left, towards the ghost's column
+      const tx = gcx(i), ty = gcy(j);   // v_s (bottom strip, column i) fills the selected cell (s, t) from the right
+      const p = archInto(vbx(i), vby, tx, ty, archH(vbx(i), vby, tx, ty));   // arching up into the cell's column
       vDep.setAttribute('d', p.d);
       set(vDepLab, { x: p.cx + 6, y: p.cy + 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);
     }
