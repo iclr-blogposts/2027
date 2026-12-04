@@ -161,9 +161,6 @@ function pathD(path, k0, k1, stride) {
 }
 // arrows into a cell end inside it, this far (px) short of its centre, so the head sits in the cell rather than at its border
 const INTO_STOP = 0.22 * C;
-// except semi-group's v_s, which runs up the same column as its ∂_t arrow: it stops where ∂_t starts (the diagonal cell's
-// centre, one cell short of the target's), so the two follow on rather than overlap
-const SG_V_STOP = C;
 // straight arrow from (x0, y0) into the cell centred at (x1, y1), its tip inside the cell; returns the path and midpoint
 function into(x0, y0, x1, y1, stop = INTO_STOP) {
   const L = Math.hypot(x1 - x0, y1 - y0);
@@ -498,8 +495,8 @@ addEventListener('resize', fitColumns);
 // (known for free), each band left to right:
 // Lagrangian: cell (s, t) uses the cell below it, (s, t - 1/N), and v_t (right strip).
 // Euler: cell (s, t) uses the cell right of it, (s + 1/N, t), and v_s (bottom strip).
-// Semi-group: band 1 (single steps) uses v_s at the diagonal; later cells compose (s, w) with (w, t), w halfway between
-// s and t (any w in between would do): F(x, s, t) = F(F(x, s, w), w, t)
+// Semi-group: band 1 (single steps) uses v_t at the diagonal, exactly like the Lagrangian; later cells compose (s, w)
+// with (w, t), w halfway between s and t (any w in between would do): F(x, s, t) = F(F(x, s, w), w, t)
 const SG_BANDS = Array.from({ length: N }, (_, d0) => Array.from({ length: N - d0 }, (_, i) => ({ i, j: i + d0 + 1 })));
 const SG_SEQ = SG_BANDS.flat();   // one cell per step: band by band, each band left to right
 const STEP_MS = 650, HOLD_MS = 1600;
@@ -584,12 +581,14 @@ function trainer(svg, mode) {
     set(ghost, { x: gx(i) + 1, y: gy(j) + 1, visibility: 'visible' });
     if (SG) {
       if (j === i + 1) {
-        // single step (i, i + 1): the diagonal cell's derivative along t is v_s, straight up its column
-        put(i, i, 'cur');
-        set(stretch, { x1: gcx(i), y1: gcy(i), x2: gcx(i), y2: gcy(i + 1) + 1, visibility: 'visible' });
-        set(vDep, { d: `M${gcx(i)},${vby} L${gcx(i)},${gcy(i + 1) + SG_V_STOP}`, visibility: 'visible' });
-        set(stretchLab, { x: gx(i) + C + 4, y: gcy(i) + 4, 'text-anchor': 'start', visibility: 'visible' }); rich(stretchLab, [['∂', false], ['t', true]]);
-        set(vDepLab, { x: gcx(i) + 5, y: (vby + gcy(i)) / 2 + 4, 'text-anchor': 'start', visibility: 'visible' }); rich(vDepLab, [['v', false], ['s', true]]);
+        // single step (i, i + 1): F(x, s, s + 1/N) is the Lagrangian step from the diagonal cell (i, i) below, filled
+        // from v_t in the right strip arching up into the ghost — so it is shown exactly like the Lagrangian
+        const jb = j - 1;
+        put(i, jb, 'cur');
+        set(stretch, { x1: gcx(i), y1: gcy(jb), x2: gcx(i), y2: gcy(j) + 1, visibility: 'visible' });
+        set(stretchLab, { x: gx(i) + C + 5, y: gcy(jb) + 4, 'text-anchor': 'start', visibility: 'visible' }); rich(stretchLab, [['∂', false], ['t', true]]);
+        vArch(vrx, gcy(jb), gcx(i), gcy(j), -1); vDep.setAttribute('visibility', 'visible');
+        set(vDepLab, { x: (vrx + gcx(i)) / 2, y: gcy(jb) + 14, 'text-anchor': 'middle', visibility: 'visible' }); rich(vDepLab, [['v', false], ['t', true]]);
       } else {
         // F(x, s, t) = F(F(x, s, w), w, t): (s, w) in the same column below and (w, t) in the same row to the right. Any w
         // between s and t works: raising w slides (s, w) up and (w, t) right together. When there is a choice, a dashed
