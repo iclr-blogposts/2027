@@ -492,18 +492,22 @@ addEventListener('load', () => window.MathJax?.startup?.promise?.then(centerHead
 addEventListener('resize', fitColumns);
 // ---- training dynamics: one grid per column, same coordinates as the (s, t) grid above (only its vertical range shown) ----
 // All three columns fill the whole triangle, one cell per step, band t - s = d / N by band outwards from the diagonal
-// (known for free), each band left to right:
+// (known for free). Lagrangian and semi-group sweep each band left to right; Euler sweeps each band right to left, so
+// the cell it builds from is always the one it has just passed (the arrow points left, into the ghost):
 // Lagrangian: cell (s, t) uses the cell below it, (s, t - 1/N), and v_t (right strip).
 // Euler: cell (s, t) uses the cell right of it, (s + 1/N, t), and v_s (bottom strip).
 // Semi-group: band 1 (single steps) uses v_t at the diagonal, exactly like the Lagrangian; later cells compose (s, w)
 // with (w, t), w halfway between s and t (any w in between would do): F(x, s, t) = F(F(x, s, w), w, t)
 const SG_BANDS = Array.from({ length: N }, (_, d0) => Array.from({ length: N - d0 }, (_, i) => ({ i, j: i + d0 + 1 })));
 const SG_SEQ = SG_BANDS.flat();   // one cell per step: band by band, each band left to right
+const EUL_SEQ = SG_BANDS.flatMap(band => band.slice().reverse());   // same, each band right to left
 const STEP_MS = 650, HOLD_MS = 1600;
 const TR_Y0 = gy(N) - 18, TR_Y1 = VB + C + 20;   // vertical range of the training grids
 
 function trainer(svg, mode) {
   const L = mode === 'lag', SG = mode === 'sg';
+  // Euler sweeps each band right to left; the other two left to right (the shared clock still ticks one cell per step)
+  const seq = mode === 'eul' ? EUL_SEQ : SG_SEQ;
   svg.setAttribute('viewBox', `0 ${TR_Y0} 300 ${TR_Y1 - TR_Y0}`);
   function el(tag, attrs) {
     const e = document.createElementNS(NS, tag);
@@ -553,7 +557,7 @@ function trainer(svg, mode) {
   // velocity arrow from (x0, y0) into the cell the stretch fills in, stopping at its edge
   // the velocity arrow as an arch into the cell being filled (one row up / one column left of the strip's row / column)
   const vArch = (x0, y0, x1, y1, h) => { const p = archInto(x0, y0, x1, y1, h * archH(x0, y0, x1, y1)); vDep.setAttribute('d', p.d); return p; };
-  const last = SG_SEQ.length;   // one cell per step, the whole triangle
+  const last = seq.length;   // one cell per step, the whole triangle
   if (L) set(lane, { x: gx(0) - 2, y: gy(N) - 2, width: C + 4, height: G + 4 });
   else if (!SG) set(lane, { x: gx(0) - 2, y: gy(N) - 2, width: G + 4, height: C + 4 });
   lane.setAttribute('visibility', 'hidden');   // no lane: every column fills the whole triangle
@@ -574,8 +578,8 @@ function trainer(svg, mode) {
     splitG.textContent = '';
     // all three fill the whole triangle, one cell per step, band by band outwards from the diagonal (known for free)
     for (let i = 0; i <= N; i++) put(i, i, 'done');
-    SG_SEQ.forEach((m, q) => { if (q < step - 1) put(m.i, m.j, 'done'); });
-    const n = SG_SEQ[step - 1];
+    seq.forEach((m, q) => { if (q < step - 1) put(m.i, m.j, 'done'); });
+    const n = seq[step - 1];
     if (!n) return;
     const { i, j } = n;
     set(ghost, { x: gx(i) + 1, y: gy(j) + 1, visibility: 'visible' });
@@ -626,7 +630,7 @@ function trainer(svg, mode) {
   }
   // semi-group: the composition cell at a step and the w the grid cell under the pointer stands for (null if none):
   // (s, w) in its column or (w, t) in its row, strictly between s and t
-  const node = step => SG_SEQ[Math.min(step, last + 1) - 1];
+  const node = step => seq[Math.min(step, last + 1) - 1];
   function wAt(step, ev) {
     const n = node(step);
     if (!SG || !n || n.j - n.i < 3) return null;   // a single valid w: nothing to choose
