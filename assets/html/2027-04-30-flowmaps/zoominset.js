@@ -25,6 +25,8 @@
 // Needs labelplace.js.
 // setLabel: a label's text, with every δₓ (the x step δₛ·vₛ(x)) in its own tspan of class 'dxterm' and every δₛ (the
 // s step) in one of class 'dsterm', so a widget can colour them
+// opts.makeLabel(parent, str, attrs) may supply a custom label element instead (e.g. `mlabelText`): it must
+// append the element to parent and support setAttribute('x' | 'y'), style.visibility and getBBox().
 function setLabel(el, str) {
   el.textContent = '';
   str.split(/(δₓ|δₛ)/).forEach(part => {
@@ -46,6 +48,9 @@ function zoomInset(svg, opts) {
     parent.appendChild(e);
     return e;
   };
+  const makeLabel = (parent, str, attrs) => opts.makeLabel
+    ? opts.makeLabel(parent, str, attrs)
+    : setLabel(mk(parent, 'text', attrs), str);
   // white backing (frame, axis labels and all), so whatever the inset sits on does not show through
   const vb = svg.viewBox.baseVal;
   mk(svg, 'rect', { x: 0, y: 0, width: vb.width, height: vb.height, rx: 6, class: 'insetbg' });
@@ -61,7 +66,7 @@ function zoomInset(svg, opts) {
   let marks_k = 0;
   const marks = (opts.hlabels || []).map(lab => {
     const line = mk(svg, 'line', { class: 'insetstub hmark-l' });
-    const text = mk(svg, 'text', { class: 'insetxlab hmark-t', 'text-anchor': LEFT ? 'end' : 'start' }); setLabel(text, lab);
+    const text = makeLabel(svg, lab, { class: 'insetxlab hmark-t', 'text-anchor': LEFT ? 'end' : 'start' });
     // hclass: optional per-hlabel role class (e.g. 'hmark-green'); default orange, end point red.
     const role = (opts.hclass || [])[marks_k] || (lab === 'F(x, s, t)' ? 'hmark-end' : null);
     if (role) { line.classList.add(role); text.classList.add(role); }
@@ -107,7 +112,7 @@ function zoomInset(svg, opts) {
     }
     for (const { t, x, label, cls = 'st' } of items.guides || []) {
       mk(guidesG, 'line', { x1: ix(t), x2: ix(t), y1: iy(x), y2: A.y1, class: 'guide' });
-      setLabel(mk(guidesG, 'text', { x: ix(t), y: A.y1 + 18, class: cls }), label);
+      makeLabel(guidesG, label, { x: ix(t), y: A.y1 + 18, class: cls });
       obs.push(...segPoints(ix(t), iy(x), ix(t), A.y1));
     }
     if (items.arrow) {
@@ -115,7 +120,7 @@ function zoomInset(svg, opts) {
       mk(front, 'line', { x1: ix(t0), y1: iy(x0), x2: ix(t1), y2: iy(x1), class: 'vel', 'marker-end': `url(#${opts.arrowMarker || 'ah-orange'})` });
       obs.push(...segPoints(ix(t0), iy(x0), ix(t1), iy(x1)));
       if (items.vlabel) {
-        const l = mk(front, 'text', { class: 'tv' }); setLabel(l, items.vlabel);
+        const l = makeLabel(front, items.vlabel, { class: 'tv' });
         placeLabel(l, ix(t1), iy(x1), obs, { bounds: { x0: A.x0, y0: A.y0, x1: A.x1, y1: A.y1 } });
       }
     }
@@ -130,13 +135,11 @@ function zoomInset(svg, opts) {
       mk(front, 'line', { x1: ax, y1: ay, x2: bx, y2: by, class: cls, ...(marker ? { 'marker-end': `url(#${marker})` } : {}) });
       obs.push(...segPoints(ax, ay, bx, by));
       if (label && below) {   // centred just under the segment's middle
-        setLabel(mk(front, 'text', { x: (ax + bx) / 2, y: Math.max(ay, by) + 19, class: labelCls || '', 'text-anchor': 'middle' }), label);
+        makeLabel(front, label, { x: (ax + bx) / 2, y: Math.max(ay, by) + 19, class: labelCls || '', 'text-anchor': 'middle' });
       } else if (label && inside) {   // inside the frame, just left of the segment's middle
-        const tx = mk(front, 'text', { x: Math.min(ax, bx) - 7, y: (ay + by) / 2 + 5, class: labelCls || '', 'text-anchor': 'end' });
-        setLabel(tx, label);
+        makeLabel(front, label, { x: Math.min(ax, bx) - 7, y: (ay + by) / 2 + 5, class: labelCls || '', 'text-anchor': 'end' });
       } else if (label) {   // outside the frame on the label side, at the segment's middle height (placed with the x marks)
-        const tx = mk(front, 'text', { class: labelCls || '', 'text-anchor': LEFT ? 'end' : 'start' });
-        setLabel(tx, label);
+        const tx = makeLabel(front, label, { class: labelCls || '', 'text-anchor': LEFT ? 'end' : 'start' });
         sideLabels.push({ text: tx, y: (ay + by) / 2 + FS * 0.3 });
       }
     }

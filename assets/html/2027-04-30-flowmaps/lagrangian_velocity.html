@@ -13,7 +13,7 @@
   .insetbg { fill: none; }
   .insetstub { stroke: var(--c-orange); stroke-width: 2; stroke-dasharray: 4 3; }
   .insetxlab { fill: var(--c-orange); font-size: 15px; font-style: italic; }
-  svg { width: 100%; height: auto; display: block; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; }
   .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 0 0; }   /* side padding set by fit(): slider under the t axis */
   .ctrl input { flex: 1; }
   .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.5em; }
@@ -33,7 +33,7 @@
   /* centred over the whole widget: the plot and the zoom together span the full 830-wide viewBox */
   .title { text-align: center; font-size: 15px; font-weight: 600; color: var(--c-text-strong); padding: 4px 0 2px; }
   /* header: the identity (large, MathJax), then the title, then a one-line subtitle */
-  .eq { text-align: center; font-size: 22px; color: var(--c-text-mid); padding: 4px 0 10px; min-height: 1.4em; }
+  .eq { text-align: center; font-size: var(--eq-size); color: var(--c-text-mid); padding: 4px 0 10px; min-height: 1.4em; }
   .subtitle { text-align: center; font-size: 13px; color: var(--c-text-weak); padding: 0 0 6px; }
   .dot.end { fill: var(--c-red); } .st.end { fill: var(--c-red); }   /* the end point (t, F(x, s, t)) */
   .zoomconn { stroke: var(--c-conn); stroke-width: 1; stroke-dasharray: 3 3; }   /* from the dot on the main plot to its zoom */
@@ -65,13 +65,14 @@
     <input id="t" type="range" min="0.3" max="0.8" step="0.0025" value="0.5"></div>
 </div>
 <script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
-  loader: { load: ['[tex]/color'] }, chtml: { scale: 0.92 }, options: { enableMenu: false } };</script>
-<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script>
+  loader: { load: ['[tex]/color'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
 <script src="flow_problem.js"></script>
-<script src="hmarks.js?v=2"></script>
+<script src="hmarks.js?v=3"></script>
+<script src="mlabels.js?v=1"></script>
 <script src="labelplace.js"></script>
-<script src="zoominset.js?v=3"></script>
+<script src="zoominset.js?v=4"></script>
 <script src="dragdots.js"></script>
 <script>
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
@@ -139,20 +140,21 @@ for (const t of [0, 0.25, 0.5, 0.75, 1]) {
 const ks = Math.round(S * NSTEP);
 const xs = stx(S), ys = sy(main[ks]);
 el('line', { x1: xs, x2: xs, y1: ys, y2: MB, class: 'guide' });
-el('text', { x: xs, y: MB + 31, class: 'st' }).textContent = 's';
+mlabelText(svg, 's', { x: xs, y: MB + 31, class: 'st' });
 
 // ---- dynamic elements ----
 const gT = el('line', { class: 'guide' });
 const gA = el('line', { class: 'guide' });   // t + delta, below the arrow tip
-const hm = hmarks(svg, ML, ['x', 'F(x, s, t)'], 17, 15);   // horizontal marks from the x axis (F + δₜ·vₜ(F) only in the zoom)
+const hm = hmarks(svg, ML, ['x', 'F(x, s, t)'], 17, 15,
+  (lab, attrs) => mlabelText(svg, lab, attrs));   // horizontal marks from the x axis (F + δₜ·vₜ(F) only in the zoom)
 const arc = el('path', { class: 'arc' });
 const arrow = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });
 const dS = el('circle', { cx: xs, cy: ys, r: 5, class: 'dot' });
 const dT = el('circle', { r: 5, class: 'dot end' });
-const lV = el('text', { class: 'tv' }); lV.textContent = 'vₜ(F(x, s, t))';
+const lV = mlabelText(svg, 'vₜ(F(x, s, t))', { class: 'tv' });
 const TRAJ = pathPoints(main, 0, NSTEP, stx, sy, dt);   // obstacles for the label placement
-const tickT = el('text', { y: MB + 31, class: 'st end' }); tickT.textContent = 't';
-const tickA = el('text', { y: MB + 31, class: 'st end' }); tickA.textContent = 't + δₜ';
+const tickT = mlabelText(svg, 't', { y: MB + 31, class: 'st end' });
+const tickA = mlabelText(svg, 't + δₜ', { y: MB + 31, class: 'st end' });
 
 const tIn = document.getElementById('t'), tLab = document.getElementById('tlabel');
 
@@ -169,7 +171,8 @@ const IFRAME = { x0: 0, y0: 0, x1: IW, y1: IH };   // the frame fills its svg; l
 const HLABELS = ['F(x, s, t)', 'F(x, s, t) + δₜ·vₜ(F(x, s, t))'];
 const zi = zoomInset(insetSvg, { link: { svg, stx, sy }, arrowMarker: 'ah-orange-z',   // bigger head in the zoom
   pxT: MR - ML, pxX: (MB - MT) / (YMAX - YMIN), zoomT: ZOOM, zoomX: ZOOM * XSTRETCH, dt, area: IFRAME,
-  hlabels: HLABELS, hdash: true, paths: [...BGP.map(path => ({ path, cls: 'bg' })), { path: main, cls: 'arc' }] });
+  hlabels: HLABELS, hdash: true, makeLabel: mlabelText,
+  paths: [...BGP.map(path => ({ path, cls: 'bg' })), { path: main, cls: 'arc' }] });
 
 function update() {
   const t = Math.min(1 - DELTA, Math.max(S + 0.05, parseFloat(tIn.value)));   // keep t a bit after s and t + delta within [0, 1]
@@ -225,6 +228,7 @@ function alignSlider() {
   ctrl.style.paddingRight = Math.max(0, W - px(MR)) + 'px';
 }
 fit();
+mlabelStart(() => { update(); fit(); });
 addEventListener('resize', alignSlider);
 </script>
 </body>

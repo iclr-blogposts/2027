@@ -7,7 +7,7 @@
   html, body { margin: 0; background: var(--c-bg);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
   #wrap { max-width: 928px; margin: 0 auto; }   /* the plot's old 640 px for its 600 units, plus the (s, t) grid on the right */
-  svg { width: 100%; height: auto; display: block; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; }
   .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 33.2% 0 10.78%; }   /* under the plot (x 0..600 of 870) */
   .ctrl input { flex: 1; }
   .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.5em; }
@@ -86,9 +86,13 @@
     <button id="play" class="on" title="Reach F(x, s, t) by following the velocity in small steps">Hide steps</button></div>
   <div class="gen" id="gen" title="The cells a sampler with this many flow-map steps uses, from 0 to 1"><button data-n="1">One step</button><button data-n="2">Two steps</button><button data-n="4">Four steps</button></div>
 </div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
 <script src="flow_problem.js"></script>
-<script src="hmarks.js?v=2"></script>
+<script src="hmarks.js?v=3"></script>
+<script src="mlabels.js?v=1"></script>
 <script src="dragdots.js"></script>
 <script>
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
@@ -166,12 +170,13 @@ for (const t of [0, 0.25, 0.5, 0.75, 1]) {
 // ---- dynamic elements ----
 const gS = el('line', { class: 'guide' });
 const gT = el('line', { class: 'guide' });
-const hm = hmarks(svg, ML, ['x', 'F(x, s, t)']);   // horizontal marks from the x axis
+const hm = hmarks(svg, ML, ['x', 'F(x, s, t)'], 14, 13,
+  (lab, attrs) => mlabel(svg, lab, [[lab, false]], attrs));   // horizontal marks from the x axis
 const arc = el('path', { class: 'arc' });
 const dS = el('circle', { r: 5, class: 'dot' });
 const dT = el('circle', { r: 5, class: 'dot end' });
-const tickS = el('text', { y: MB + 31, class: 'st' }); tickS.textContent = 's';
-const tickT = el('text', { y: MB + 31, class: 'st end' }); tickT.textContent = 't';
+const tickS = mlabel(svg, 's', [['s', false]], { y: MB + 31, class: 'st' });
+const tickT = mlabel(svg, 't', [['t', false]], { y: MB + 31, class: 'st end' });
 
 const sIn = document.getElementById('s'), tIn = document.getElementById('t');
 const sLab = document.getElementById('slabel'), tLab = document.getElementById('tlabel');
@@ -185,8 +190,8 @@ for (const v of [0, 1]) {
   el('text', { x: gx(k) + C / 2, y: GB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = v;
   el('text', { x: GL - 5, y: gy(k) + C / 2 + 4, class: 'tick', 'text-anchor': 'end' }).textContent = v;
 }
-el('text', { x: GL + (N + 1) * C / 2, y: GB + 17, class: 'glab' }).textContent = 's';
-el('text', { x: GL - 6, y: GB - (N + 1) * C / 2 + 4, class: 'glab', style: 'text-anchor: end' }).textContent = 't';
+mlabel(svg, 's', [['s', false]], { x: GL + (N + 1) * C / 2, y: GB + 17, class: 'glab' });
+mlabel(svg, 't', [['t', false]], { x: GL - 6, y: GB - (N + 1) * C / 2 + 4, class: 'glab', style: 'text-anchor: end' });
 // callout on the (s, t) = (0, 1) cell, top left: F(x, 0, 1) maps noise to data in one go. The label sits above the grid's
 // top row, a dashed arc from its left end curving down into the cell. Shown with the "One step" generation (the cell
 // itself is drawn by drawGen)
@@ -337,18 +342,22 @@ tIn.addEventListener('input', () => { gen = null; if (parseFloat(tIn.value) < pa
 // drag the s / t dots along the time axis (same as moving the sliders)
 const drag = dragDots(svg, [{ dot: dS, input: sIn }, { dot: dT, input: tIn }], { toT: px => (px - ML) / (MR - ML), cursorEl: hit });
 update();
-// title and hint centred over the whole drawing (axis labels on the left to the (s, t) grid on the right), measured once at load
-{
+// title and hint centred over the whole drawing (axis labels on the left to the (s, t) grid on the right)
+function centerTitles() {
   let x0 = Infinity, x1 = -Infinity;
-  for (const e of svg.querySelectorAll('text, line, rect, path, circle')) {   // what is drawn: no defs, hidden or hit areas
-    if (e.closest('defs') || e.closest('[visibility="hidden"]') || e.classList.contains('hit')) continue;
-    const bb = e.getBBox();
+  for (const e of svg.querySelectorAll('text, line, rect, path, circle, svg.mlab')) {   // what is drawn: no defs, hidden or hit areas
+    if ((e.closest('.mlab') && !e.classList.contains('mlab')) || e.closest('defs') || e.closest('[visibility="hidden"]') || e.classList.contains('hit')) continue;
+    const bb = e.classList.contains('mlab')
+      ? { x: +e.getAttribute('x') || 0, width: +e.getAttribute('width') || 0 }
+      : e.getBBox();
     if (!bb.width && !bb.height) continue;
     x0 = Math.min(x0, bb.x); x1 = Math.max(x1, bb.x + bb.width);
   }
   const W = 870, l = Math.max(0, x0) / W * 100, r = Math.max(0, W - x1) / W * 100;
   document.querySelectorAll('.title, .hint').forEach(e => e.style.padding = `0 ${r.toFixed(2)}% 0 ${l.toFixed(2)}%`);
 }
+centerTitles();
+mlabelStart(() => { update(); centerTitles(); });
 </script>
 </body>
 </html>

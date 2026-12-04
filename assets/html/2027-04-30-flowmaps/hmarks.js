@@ -8,7 +8,9 @@
 // CSS classes (`hmark-l`/`hmark-t` + a role class) so they follow the active colour scheme live
 // (see theme.css). Labels are right-aligned just left of the axis; when two get closer than `gap`
 // px they are pushed apart. `fontSize` (px) defaults to 13; pass a larger gap with a larger font.
-function hmarks(svg, axisX, labels, gap = 14, fontSize = 13) {
+// `make(lab, attrs)` may supply a custom label element (e.g. one typeset by MathJax); it must
+// append the element to `svg` and support setAttribute('x'|'y'|'visibility').
+function hmarks(svg, axisX, labels, gap = 14, fontSize = 13, make) {
   const NS = 'http://www.w3.org/2000/svg';
   const mk = (tag, attrs) => {
     const e = document.createElementNS(NS, tag);
@@ -19,8 +21,9 @@ function hmarks(svg, axisX, labels, gap = 14, fontSize = 13) {
   const items = labels.map(lab => {
     const role = lab === 'F(x, s, t)' ? 'hmark-end' : 'hmark-orange';
     const line = mk('line', { class: 'hmark-l ' + role, 'stroke-width': 2, 'stroke-dasharray': '6 4' });
-    const text = mk('text', { class: 'hmark-t ' + role, 'font-size': fontSize, 'font-style': 'italic', 'text-anchor': 'end' });
-    text.textContent = lab;
+    const attrs = { class: 'hmark-t ' + role, 'font-size': fontSize, 'font-style': 'italic', 'text-anchor': 'end' };
+    const text = make ? make(lab, attrs) : mk('text', attrs);
+    if (!make) text.textContent = lab;
     return { line, text };
   });
   function set(points) {

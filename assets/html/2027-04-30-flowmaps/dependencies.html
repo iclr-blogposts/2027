@@ -7,7 +7,7 @@
   html, body { margin: 0; background: var(--c-bg);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
   #wrap { max-width: 720px; margin: 0 auto; }
-  svg { width: 100%; height: auto; display: block; user-select: none; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; user-select: none; }
   /* segmented selector, same style as the semigroup_intro card and the Euler / Lagrangian shift selectors */
   .modes { display: flex; justify-content: center; padding: 0 0 6px; }
   .modes button { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-blue);
@@ -88,11 +88,12 @@
   </div>
 </div>
 <script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
-  loader: { load: ['[tex]/color'] }, chtml: { scale: 1.2 }, options: { enableMenu: false } };</script>
-<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script>
+  loader: { load: ['[tex]/color'] }, svg: { scale: 1.2 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
 <script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
 <script src="flow_problem.js"></script>
-<script src="hmarks.js?v=2"></script>
+<script src="hmarks.js?v=3"></script>
+<script src="mlabels.js?v=1"></script>
 <script src="labelplace.js"></script>
 <script>
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
@@ -121,19 +122,6 @@ function el(tag, attrs, parent) {
 }
 function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
 const vis = on => (on ? 'visible' : 'hidden');
-// text with a subscript: parts = [[string, isSub], ...]
-function rich(node, parts) {
-  node.textContent = '';
-  let shifted = false;
-  for (const [txt, sub] of parts) {
-    const sp = document.createElementNS(NS, 'tspan');
-    sp.textContent = txt;
-    if (sub && !shifted) { sp.setAttribute('dy', '3'); sp.setAttribute('font-size', '75%'); shifted = true; }
-    else if (sub) { sp.setAttribute('font-size', '75%'); }
-    else if (shifted) { sp.setAttribute('dy', '-3'); shifted = false; }
-    node.appendChild(sp);
-  }
-}
 const YMIN = 1, YMAX = 3.4;  // zoomed x range around the highlighted trajectory (overrides XMIN/XMAX)
 const sy = x => MT + (YMAX - x) / (YMAX - YMIN) * (MB - MT);
 const stx = t => ML + t * (MR - ML);
@@ -201,10 +189,10 @@ for (const v of [0, 1]) {   // no middle tick: the axis names sit there instead
   el('text', { x: gcx(k), y: VB + C + 13, class: 'tick', 'text-anchor': 'middle' }).textContent = v;
   el('text', { x: GL - 5, y: gcy(k) + 4, class: 'tick', 'text-anchor': 'end' }).textContent = v;
 }
-el('text', { x: GL + G / 2, y: VB + C + 14, class: 'glab' }).textContent = 's';
-el('text', { x: GL - 6, y: GB - G / 2 + 4, class: 'glab', style: 'text-anchor: end' }).textContent = 't';
-rich(el('text', { x: GL - 5, y: vby + 4, class: 'deplab', 'text-anchor': 'end' }), [['v', false], ['s', true]]);
-rich(el('text', { x: vrx, y: gy(N) - 5, class: 'deplab', 'text-anchor': 'middle' }), [['v', false], ['t', true]]);
+mlabelText(svg, 's', { x: GL + G / 2, y: VB + C + 14, class: 'glab' });
+mlabelText(svg, 't', { x: GL - 6, y: GB - G / 2 + 4, class: 'glab', style: 'text-anchor: end' });
+mlabelText(svg, 'vₛ', { x: GL - 5, y: vby + 4, class: 'deplab', 'text-anchor': 'end' });
+mlabelText(svg, 'vₜ', { x: vrx, y: gy(N) - 5, class: 'deplab', 'text-anchor': 'middle' });
 // key: one row above the grid
 {
   const kx = GL, ky = gy(N) - 14;
@@ -219,16 +207,17 @@ rich(el('text', { x: vrx, y: gy(N) - 5, class: 'deplab', 'text-anchor': 'middle'
 const gS = el('line', { class: 'guide' }), gT = el('line', { class: 'guide' });
 const arc = el('path', { class: 'arc' });
 const gR = el('line', { class: 'guide' });
-const hm = hmarks(svg, ML, ['x', 'F(x, s, t)', 'F(x, s, r)']);   // horizontal marks from the x axis
+const hm = hmarks(svg, ML, ['x', 'F(x, s, t)', 'F(x, s, r)'], 17, 15,
+  (lab, attrs) => mlabelText(svg, lab, attrs));   // horizontal marks from the x axis
 const aS = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });   // v_s(x) at the start (Euler, and L_v of the semi-group)
 const aT = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });   // v_t(F) at the end (Lagrangian)
 const dS = el('circle', { r: 5, class: 'dot' }), dT = el('circle', { r: 5, class: 'dot' }), dR = el('circle', { r: 5, class: 'dot' });
-const lvS = el('text', { class: 'tv' }); rich(lvS, [['v', false], ['s', true], ['(x)', false]]);
-const lvT = el('text', { class: 'tv' }); rich(lvT, [['v', false], ['t', true], ['(F)', false]]);
+const lvS = mlabelText(svg, 'vₛ(x)', { class: 'tv' });
+const lvT = mlabelText(svg, 'vₜ(F)', { class: 'tv' });
 const TRAJ = pathPoints(main, 0, NSTEP, stx, sy, dt);   // obstacles for the velocity label placement
-const tickS = el('text', { y: MB + 31, class: 'st' }); tickS.textContent = 's';
-const tickT = el('text', { y: MB + 31, class: 'st' }); tickT.textContent = 't';
-const tickR = el('text', { y: MB + 31, class: 'st' }); tickR.textContent = 'r';
+const tickS = mlabelText(svg, 's', { y: MB + 31, class: 'st' });
+const tickT = mlabelText(svg, 't', { y: MB + 31, class: 'st' });
+const tickR = mlabelText(svg, 'r', { y: MB + 31, class: 'st' });
 const SGP = [gR, dR, tickR];
 
 // grid panel
@@ -236,16 +225,16 @@ const SGP = [gR, dR, tickR];
 function stretchGroup(label) {
   const g = el('g', {});
   return { g, rect: el('rect', { class: 'stretch', rx: 2 }, g), arr: el('line', { class: 'darr' }, g),
-           lab: (() => { const e = el('text', { class: 'dlab' }, g); rich(e, label); return e; })() };
+           lab: mlabelText(g, label, { class: 'dlab' }) };
 }
-const stT = stretchGroup([['∂', false], ['t', true]]);   // along t (Lagrangian at (s, t); semi-group L_v at (s, s))
-const stS = stretchGroup([['∂', false], ['s', true]]);   // along s (Euler)
+const stT = stretchGroup('∂ₜ');   // along t (Lagrangian at (s, t); semi-group L_v at (s, s))
+const stS = stretchGroup('∂ₛ');   // along s (Euler)
 const selCell = el('rect', { width: C, height: C, class: 'sel' });
 const selDiag = el('rect', { width: C, height: C, class: 'sel' });   // semi-group: the diagonal cell (s, s) trained by L_v
 const sgCell1 = el('rect', { width: C - 2, height: C - 2, class: 'sgcell' }), sgCell2 = el('rect', { width: C - 2, height: C - 2, class: 'sgcell' });
 const sgDep1 = el('path', { class: 'sgdep', 'marker-end': 'url(#ah-gray)' }), sgDep2 = el('path', { class: 'sgdep', 'marker-end': 'url(#ah-gray)' });
 const vDep = el('path', { class: 'dep', 'marker-end': 'url(#ah-orange)' });   // velocity strip -> trained cell
-const vDepLab = el('text', { class: 'deplab' });
+const vDepLab = mlabelText(svg, 'vₜ', { class: 'deplab' });
 const hit = el('rect', { id: 'hit', x: GL, y: GB - G, width: G, height: G });
 // w bouncing off the s = t diagonal: horizontal (s, w) -> (w, w), then vertical (w, w) -> (w, t)
 const bounceH = el('line', { class: 'bounce' });
@@ -333,14 +322,14 @@ function update() {
     showStretchT(i, j);
     const p = curve(vrx, vry(j), gcx(i), gcy(j), 0);   // straight along the row
     vDep.setAttribute('d', p.d);
-    set(vDepLab, { x: p.cx, y: p.cy + 14, 'text-anchor': 'middle' }); rich(vDepLab, [['v', false], ['t', true]]);
+    set(vDepLab, { x: p.cx, y: p.cy + 14, 'text-anchor': 'middle' }); vDepLab.setText('vₜ');
   }
   if (E) {
     // (s, t) consumes v_s from the bottom strip (same column); derivative along s
     showStretchS(i, j);
     const p = curve(vbx(i), vby, gcx(i), gcy(j), 0);   // straight up the column
     vDep.setAttribute('d', p.d);
-    set(vDepLab, { x: p.cx + 6, y: p.cy + 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);
+    set(vDepLab, { x: p.cx + 6, y: p.cy + 4, 'text-anchor': 'start' }); vDepLab.setText('vₛ');
   }
   if (SG) {
     // (s, t) consumes its two hops (s, r) and (r, t); none on the diagonal
@@ -362,7 +351,7 @@ function update() {
       showStretchT(i, i);
       const p = curve(vbx(i), vby, gcx(i), gcy(i), 0);   // straight up the column
       vDep.setAttribute('d', p.d);
-      set(vDepLab, { x: gx(i + 1) + 3, y: VB - 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);   // just above the strip
+      set(vDepLab, { x: gx(i + 1) + 3, y: VB - 4, 'text-anchor': 'start' }); vDepLab.setText('vₛ');   // just above the strip
     }
   }
 
@@ -426,6 +415,7 @@ document.querySelectorAll('#modes button').forEach(b => b.addEventListener('clic
   svg.querySelectorAll('.bg, .main, .true, .model').forEach(e => e.setAttribute('clip-path', 'url(#zoomclip)'));
 })();
 update();
+mlabelStart(() => { update(); });
 </script>
 </body>
 </html>
