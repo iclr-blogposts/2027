@@ -63,7 +63,9 @@ products <d-cite key="gabel2026market"></d-cite>. How such models scale has not 
 neither with model size and compute nor with the two ways a firm can grow its data: more customers,
 or longer histories per customer.
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig01-alternatives.png" class="img-fluid" %}
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/lit.html' | relative_url }}" frameborder="0" scrolling="no" height="340px" width="100%"></iframe>
+</div>
 <div class="caption">Number of alternatives predicted by transformer choice models.</div>
 
 So how do these models scale in marketing? Does a larger model pay off? Should a firm collect more
@@ -119,31 +121,36 @@ of Business <d-cite key="nielseniq2020"></d-cite>. We split households 80/20 int
 Each prompt is a short household description followed by the household's most recent trips, one token
 per category bought, up to 4,096 tokens.
 
-|                    | Training  | Test    |
-| ------------------ | --------- | ------- |
-| Households         | 48,078    | 12,020  |
-| Trips to predict   | 3,264,487 | 817,733 |
-| Product categories | 1,460     | 1,460   |
-
-We train seven decoder-only transformers on seven subsets of the training households, each twice the
-size of the one before. Model size counts non-embedding parameters. Every run trains for one epoch,
-and each model size uses its own optimal learning rate.
-
-| Households       | 751 | 1,502 | 3,004 | 6,009 | 12,019 | 24,039 | 48,078 |
-| ---------------- | --- | ----- | ----- | ----- | ------ | ------ | ------ |
-| Trips to predict | 51K | 103K  | 204K  | 408K  | 815K   | 1.6M   | 3.3M   |
-
-| Parameters            | 0.5M | 1.8M | 6.7M | 27M  | 59M  | 105M | 235M |
-| --------------------- | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
-| Layers                | 4    | 6    | 8    | 14   | 20   | 22   | 24   |
-| Width                 | 96   | 160  | 256  | 384  | 512  | 640  | 896  |
-| Optimal learning rate | 4e-3 | 2e-3 | 1e-3 | 5e-4 | 5e-4 | 3e-4 | 1e-4 |
-
-Every run trains for one epoch with AdamW at an effective batch size of 1,024, with no warmup and a
-cosine decay to 10% of the initial learning rate. The optimal learning rate differs by model size. We
-swept it for each model on 3K training households and used the best value at every data size. It
-falls as the model grows, roughly as $$N^{-0.5}$$. With one shared learning rate the largest models
-looked worse than mid-sized ones; with a rate chosen per model, that gap disappears.
+<details>
+<summary>Data, models and training details</summary>
+<table>
+  <thead><tr><th></th><th>Training</th><th>Test</th></tr></thead>
+  <tbody>
+    <tr><td>Households</td><td>48,078</td><td>12,020</td></tr>
+    <tr><td>Trips to predict</td><td>3,264,487</td><td>817,733</td></tr>
+    <tr><td>Product categories</td><td>1,460</td><td>1,460</td></tr>
+  </tbody>
+</table>
+<table>
+  <thead><tr><th>Households</th><th>751</th><th>1,502</th><th>3,004</th><th>6,009</th><th>12,019</th><th>24,039</th><th>48,078</th></tr></thead>
+  <tbody>
+    <tr><td>Trips to predict</td><td>51K</td><td>103K</td><td>204K</td><td>408K</td><td>815K</td><td>1.6M</td><td>3.3M</td></tr>
+  </tbody>
+</table>
+<table>
+  <thead><tr><th>Parameters</th><th>0.5M</th><th>1.8M</th><th>6.7M</th><th>27M</th><th>59M</th><th>105M</th><th>235M</th></tr></thead>
+  <tbody>
+    <tr><td>Layers</td><td>4</td><td>6</td><td>8</td><td>14</td><td>20</td><td>22</td><td>24</td></tr>
+    <tr><td>Width</td><td>96</td><td>160</td><td>256</td><td>384</td><td>512</td><td>640</td><td>896</td></tr>
+    <tr><td>Optimal learning rate</td><td>4e-3</td><td>2e-3</td><td>1e-3</td><td>5e-4</td><td>5e-4</td><td>3e-4</td><td>1e-4</td></tr>
+  </tbody>
+</table>
+<p>Every run trains for one epoch with AdamW at an effective batch size of 1,024, with no warmup and
+a cosine decay to 10% of the initial learning rate. The optimal learning rate differs by model size.
+We swept it for each model on 3K training households and used the best value at every data size. It
+falls as the model grows, roughly as \(N^{-0.5}\). With one shared learning rate the largest models
+looked worse than mid-sized ones; with a rate chosen per model, that gap disappears.</p>
+</details>
 
 ## Scaling data, models and compute
 
@@ -153,10 +160,10 @@ household's full history, and data grows by adding households. The next section 
 
 ### Model size
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig02-loss-vs-model-size.png" class="img-fluid" %}
-<div class="caption">
-    Test loss as model size grows, with one line per number of training households.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/ln.html' | relative_url }}" frameborder="0" scrolling="no" height="445px" width="100%"></iframe>
 </div>
+<div class="caption">Test loss as model size grows, with one line per number of training households.</div>
 
 Larger models help at every data size, but the gain flattens quickly. With all 48K households, almost
 all of it is reached by 27M parameters, and the two largest models are indistinguishable. With few
@@ -164,17 +171,17 @@ households the largest model is not even the best: the data, not the model, limi
 
 ### Households
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig03-loss-vs-households.png" class="img-fluid" %}
-<div class="caption">
-    Test loss as training households grow, with one line per model size.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/ld.html' | relative_url }}" frameborder="0" scrolling="no" height="445px" width="100%"></iframe>
 </div>
+<div class="caption">Test loss as training households grow, with one line per model size.</div>
 
 More households help every model, and the curves do not flatten within our range: at 48K households,
 each doubling still lowers loss by about 0.04. Every model, even the smallest trained on the fewest
 households, beats the popular-category list.
 
 <div>
-  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/heatmap.html' | relative_url }}" frameborder="0" scrolling="no" height="375px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/hm.html' | relative_url }}" frameborder="0" scrolling="no" height="375px" width="100%"></iframe>
 </div>
 <div class="caption">Test loss across model sizes and training households. The best model for each number of households is outlined. Hover a cell for its recall@10.</div>
 
@@ -217,10 +224,10 @@ N_{\text{opt}} \propto C^{\beta/(\alpha+\beta)} = C^{0.32},
 \]
 </p>
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig06-compute-optimal-split.png" class="img-fluid" %}
-<div class="caption">
-    Compute-optimal split between model size and households.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/split.html' | relative_url }}" frameborder="0" scrolling="no" height="470px" width="100%"></iframe>
 </div>
+<div class="caption">Compute-optimal split between model size and households.</div>
 
 As compute grows, most of it should go to data: a millionfold increase is best spent on about 12,000
 times more households and a model only about 80 times larger. The model term of the law fades
@@ -245,10 +252,10 @@ what this rule gets for free from the household itself. How many training househ
 before a transformer beats it, and before it beats the simplest rule of all, the same popular choices
 for everyone?
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig07-recall.png" class="img-fluid" %}
-<div class="caption">
-    Recall@10 of transformers and of two rankings that need no training.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/rc.html' | relative_url }}" frameborder="0" scrolling="no" height="445px" width="100%"></iframe>
 </div>
+<div class="caption">Recall@10 of transformers and of two rankings that need no training.</div>
 
 Recall@10 is the share of a basket's categories found in the model's top 10. Every transformer beats
 the best single list for everyone (0.248) from the smallest data size. A household's own most-bought
@@ -264,19 +271,19 @@ one or two categories; on large baskets, a household's own purchase frequency re
 The average loss hides who benefits. We split the test set by household and by category, and compare
 the two ways to scale: more households for the 59M model, and a larger model with all 48K households.
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig08-gains-by-segment.png" class="img-fluid" %}
-<div class="caption">
-    Reduction in test loss by household segment.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/seg.html' | relative_url }}" frameborder="0" scrolling="no" height="435px" width="100%"></iframe>
 </div>
+<div class="caption">Reduction in test loss by household segment.</div>
 
 More households help every kind of household several times more than a larger model does. The gain
 from data is largest for households with long histories and for those who buy a few categories per
 trip; a larger model adds about the same small amount everywhere.
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig09-popularity.png" class="img-fluid" %}
-<div class="caption">
-    Share of purchased categories ranked in the top 10, by category popularity.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/pop.html' | relative_url }}" frameborder="0" scrolling="no" height="445px" width="100%"></iframe>
 </div>
+<div class="caption">Share of purchased categories ranked in the top 10, by category popularity.</div>
 
 Popular categories are learned early: the 74 categories that make up half of all purchases stop
 improving after a few thousand households. The less popular categories keep gaining with every
@@ -294,10 +301,10 @@ every household's whole history fits.
 
 ### History
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig10-loss-vs-baskets.png" class="img-fluid" %}
-<div class="caption">
-    Test loss as training baskets grow. Curves are the fitted exponential; points are the runs.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/kn.html' | relative_url }}" frameborder="0" scrolling="no" height="445px" width="100%"></iframe>
 </div>
+<div class="caption">Test loss as training baskets grow. Curves are the fitted exponential; points are the runs.</div>
 
 The household description alone is worth almost nothing. History carries the signal, and most of it
 sits in the most recent 20 baskets: by about 75 baskets every model matches its full-history loss.
@@ -305,19 +312,19 @@ Larger models make somewhat more of long histories.
 
 ### Households against history
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig11-households-by-baskets.png" class="img-fluid" %}
-<div class="caption">
-    Test loss as training households grow, at each number of training baskets.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/kd.html' | relative_url }}" frameborder="0" scrolling="no" height="445px" width="100%"></iframe>
 </div>
+<div class="caption">Test loss as training households grow, at each number of training baskets.</div>
 
 Without history, more households do not help at all: the line stays at the level of the
 popular-category list. With history, every extra household helps, and the longer the history, the more
 each household is worth.
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig12-iso-token.png" class="img-fluid" %}
-<div class="caption">
-    Test loss at equal training tokens.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/iso.html' | relative_url }}" frameborder="0" scrolling="no" height="445px" width="100%"></iframe>
 </div>
+<div class="caption">Test loss at equal training tokens.</div>
 
 At an equal number of training tokens, going from 3 to 20 baskets of history is clearly worth it.
 Beyond 20 baskets the comparison flips: the same tokens are better spent on more households than on
@@ -341,7 +348,7 @@ describe the household and about 7.6 tokens per basket. Minimizing the loss at e
 history grows only with the logarithm of $$T$$.
 
 <div>
-  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/saturation.html' | relative_url }}" frameborder="0" scrolling="no" height="370px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/sat.html' | relative_url }}" frameborder="0" scrolling="no" height="370px" width="100%"></iframe>
 </div>
 <div class="caption">Test loss as training baskets grow (left) and as training households grow (right). Dashed lines extend each model along the law fitted to all our runs.</div>
 
@@ -352,10 +359,10 @@ history, but the shape does not change. With full histories, loss keeps falling 
 added, with no plateau in sight. On a yogurt scanner panel, a pretrained transformer gains most for
 consumers with a moderate number of past purchases, neither few nor many <d-cite key="liu2026tabular"></d-cite>.
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig14-token-budget-split.png" class="img-fluid" %}
-<div class="caption">
-    Loss-optimal split of a token budget between households and history.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/hsplit.html' | relative_url }}" frameborder="0" scrolling="no" height="470px" width="100%"></iframe>
 </div>
+<div class="caption">Loss-optimal split of a token budget between households and history.</div>
 
 As the token budget grows, nearly all of it should go to more households. Across a hundred-thousandfold
 increase, the best history grows only from about 20 to about 45 baskets, while the number of households
@@ -369,20 +376,20 @@ assortments, the mixture of Dirichlet-multinomials (MDM) and the LDA-X topic mod
 them with the transformer on their own, then use each as a fixed starting point: its logits are added
 to the transformer's output, and only the transformer is trained.
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig15-priors.png" class="img-fluid" %}
-<div class="caption">
-    Test loss of transformers and choice models as training households grow.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/pr.html' | relative_url }}" frameborder="0" scrolling="no" height="440px" width="100%"></iframe>
 </div>
+<div class="caption">Test loss of transformers and choice models as training households grow.</div>
 
 With little data the choice models are hard to beat: below about 6K households, MDM on its own does
 better than any transformer trained from scratch. The transformer keeps improving with data while the
 choice models barely move, and overtakes both. Starting the transformer from MDM gives the best of the
 two: it leads at every data size and keeps falling with more households.
 
-{% include figure.liquid path="assets/img/2027-04-30-scaling-laws-for-marketing-ai/fig16-priors-delta.png" class="img-fluid" %}
-<div class="caption">
-    Change in test loss from adding a choice model.
+<div>
+  <iframe src="{{ 'assets/html/2027-04-30-scaling-laws-for-marketing-ai/prg.html' | relative_url }}" frameborder="0" scrolling="no" height="370px" width="100%"></iframe>
 </div>
+<div class="caption">Change in test loss from adding a choice model.</div>
 
 MDM helps every model at every data size, but less as data grows: the transformer learns on its own
 what the choice model supplies. LDA-X helps only while data is scarce. With all 48K households it no
