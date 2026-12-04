@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ExpClip: adjustable time and fading gain</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fff;
+        --ink: #26343c;
+        --muted: #61727d;
+        --grid: #e2e8ed;
+        --edge: #b9c5ce;
+        --panel: #f5f8f9;
+        --teal: #008577;
+        --reference: #84909a;
+        --attenuation: #b1442e;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #202326;
+          --ink: #edf2f5;
+          --muted: #b6c3cb;
+          --grid: #39434b;
+          --edge: #74838d;
+          --panel: #293036;
+          --teal: #69d5c2;
+          --reference: #a1b3bf;
+          --attenuation: #ffad90;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1280px;
+        margin: auto;
+        padding: 24px;
+      }
+      h1 {
+        margin: 0 0 20px;
+        font-size: clamp(21px, 2.3vw, 27px);
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 22px;
+        background: var(--panel);
+        border: 1px solid var(--grid);
+        border-radius: 10px;
+        padding: 18px 20px;
+      }
+      .field {
+        min-width: 0;
+      }
+      .field-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 9px;
+      }
+      .field label {
+        font-size: 15px;
+        font-weight: 550;
+        white-space: nowrap;
+      }
+      .field input[type="number"] {
+        width: 86px;
+        min-width: 0;
+        border: 1px solid var(--edge);
+        border-radius: 5px;
+        padding: 5px 7px;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.3 system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      .field input[type="range"] {
+        width: 100%;
+        min-height: 30px;
+        margin: 10px 0 0;
+        accent-color: var(--teal);
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--teal);
+        outline-offset: 4px;
+      }
+      .status-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 15px;
+        margin: 17px 0 12px;
+        min-height: 36px;
+      }
+      .status {
+        margin: 0;
+        color: var(--teal);
+        font-size: 15px;
+        font-variant-numeric: tabular-nums;
+      }
+      .reset {
+        border: 1px solid var(--edge);
+        border-radius: 6px;
+        padding: 6px 14px;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        cursor: pointer;
+      }
+      .reset:hover {
+        background: var(--panel);
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 12px 30px;
+        margin: 12px 0 20px;
+        font-size: 15px;
+      }
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .swatch {
+        width: 33px;
+        border-top: 3px solid var(--teal);
+      }
+      .swatch.dashed {
+        border-color: var(--reference);
+        border-top-style: dashed;
+      }
+      .plots {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .panel {
+        min-width: 0;
+      }
+      .panel h2 {
+        text-align: center;
+        font-size: 18px;
+        font-weight: 550;
+        margin: 0 0 5px;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      svg text {
+        font:
+          14px system-ui,
+          sans-serif;
+        fill: var(--muted);
+      }
+      svg .axis-label {
+        font-size: 16px;
+        fill: var(--ink);
+      }
+      svg .grid {
+        stroke: var(--grid);
+        stroke-width: 1;
+      }
+      svg .axis {
+        stroke: var(--edge);
+        stroke-width: 1;
+      }
+      svg .reference {
+        stroke: var(--reference);
+        stroke-width: 2.2;
+        stroke-dasharray: 8 5;
+        fill: none;
+      }
+      svg .candidate {
+        stroke: var(--teal);
+        stroke-width: 3;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+        fill: none;
+      }
+      svg .threshold {
+        stroke: var(--edge);
+        stroke-width: 1.2;
+        stroke-dasharray: 2 4;
+      }
+      .formulas {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 12px 28px;
+        margin: 18px 0 0;
+        font:
+          16px/1.8 Georgia,
+          serif;
+      }
+      .formula {
+        white-space: nowrap;
+      }
+      .frac {
+        display: inline-flex;
+        vertical-align: middle;
+        flex-direction: column;
+        text-align: center;
+        line-height: 1.25;
+        margin: 0 3px;
+      }
+      .frac > span:first-child {
+        border-bottom: 1px solid currentColor;
+        padding: 0 4px 2px;
+      }
+      .frac > span:last-child {
+        padding: 2px 4px 0;
+      }
+      .formula sub,
+      .formula sup {
+        font-size: 0.74em;
+      }
+      noscript {
+        display: block;
+        padding: 16px;
+        border: 1px solid var(--edge);
+      }
+      @media (max-width: 950px) {
+        .controls {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px 26px;
+        }
+        .field input[type="number"] {
+          width: 92px;
+        }
+      }
+      @media (max-width: 700px) {
+        main {
+          padding: 18px 12px;
+        }
+        h1 {
+          font-size: 21px;
+        }
+        .plots {
+          grid-template-columns: 1fr;
+          gap: 24px;
+        }
+        .controls {
+          padding: 14px 12px;
+          gap: 16px;
+        }
+        .field-top {
+          flex-wrap: wrap;
+          gap: 4px;
+        }
+        .field input[type="number"] {
+          width: 100%;
+        }
+        .status-row {
+          align-items: flex-start;
+        }
+        .status {
+          font-size: 14px;
+        }
+        .legend {
+          justify-content: flex-start;
+          gap: 9px 22px;
+          font-size: 14px;
+        }
+        .formulas {
+          font-size: 15px;
+          gap: 10px 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>A candidate that amplifies small gradients and dampens large gradients</h1>
+      <div class="controls" aria-label="ExpClip parameters">
+        <div class="field">
+          <div class="field-top">
+            <label for="time-slider">Iteration <i>t</i></label
+            ><input id="time-number" type="number" min="1" max="10000" step="1" value="14" aria-label="Iteration t value" />
+          </div>
+          <input id="time-slider" type="range" min="1" max="10000" step="1" value="14" />
+        </div>
+        <div class="field">
+          <div class="field-top">
+            <label for="kappa-slider">Gain scale κ</label
+            ><input id="kappa-number" type="number" min="1" max="16" step="0.1" value="4" aria-label="Gain scale kappa value" />
+          </div>
+          <input id="kappa-slider" type="range" min="1" max="16" step="0.1" value="4" />
+        </div>
+        <div class="field">
+          <div class="field-top">
+            <label for="lambda-slider">Gradient scale λ</label
+            ><input id="lambda-number" type="number" min="0.05" max="4" step="0.05" value="1" aria-label="Gradient scale lambda value" />
+          </div>
+          <input id="lambda-slider" type="range" min="0.05" max="4" step="0.05" value="1" />
+        </div>
+        <div class="field">
+          <div class="field-top">
+            <label for="tau-slider">Fading time τ</label
+            ><input id="tau-number" type="number" min="1" max="5000" step="1" value="1000" aria-label="Fading time tau value" />
+          </div>
+          <input id="tau-slider" type="range" min="1" max="5000" step="1" value="1000" />
+        </div>
+      </div>
+      <div class="status-row">
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <button type="button" class="reset" id="reset">Reset</button>
+      </div>
+      <div class="legend" aria-label="Curve legend">
+        <span><i class="swatch"></i>ExpClip</span><span><i class="swatch dashed"></i>Fixed SGD reference</span>
+      </div>
+      <div class="plots">
+        <section class="panel">
+          <h2>Gradient transformation</h2>
+          <svg id="response-plot" role="img" aria-label="Transformed gradient Phi_t(g) compared with the identity SGD response"></svg>
+        </section>
+        <section class="panel">
+          <h2>Relative gain</h2>
+          <svg id="gain-plot" role="img" aria-label="Relative gain one over h_t(g), shown on a logarithmic vertical axis"></svg>
+        </section>
+      </div>
+      <div class="formulas" aria-label="ExpClip equations">
+        <span class="formula"
+          ><i>s</i><sub>t</sub> =
+          <span class="frac"
+            ><span>τ<sup>2</sup></span
+            ><span><i>t</i><sup>2</sup> + τ<sup>2</sup></span></span
+          ></span
+        >
+        <span class="formula"
+          ><i>h</i><sub>t</sub>(<i>g</i>) = exp[ (log κ) <i>s</i><sub>t</sub>
+          <span class="frac"><span>|<i>g</i>| − λ</span><span>λ + |<i>g</i>|</span></span> ]</span
+        >
+        <span class="formula">Φ<sub>t</sub>(<i>g</i>) = <i>g</i> / <i>h</i><sub>t</sub>(<i>g</i>)</span>
+      </div>
+      <noscript>Enable JavaScript to adjust the parameters and update the curves.</noscript>
+    </main>
+    <script>
+      (() => {
+        "use strict";
+        const defaults = Object.freeze({ time: 14, kappa: 4, lambda: 1, tau: 1000 });
+        const state = { ...defaults };
+        const main = document.querySelector("main");
+        const response = document.getElementById("response-plot");
+        const gainPlot = document.getElementById("gain-plot");
+        const ns = "http://www.w3.org/2000/svg";
+        const sampleG = [0, 0.1, 1, 4];
+        let scheduled = false;
+        function node(tag, attributes = {}, text) {
+          const n = document.createElementNS(ns, tag);
+          for (const [key, value] of Object.entries(attributes)) n.setAttribute(key, String(value));
+          if (text !== undefined) n.textContent = text;
+          return n;
+        }
+        function schedule() {
+          if (!scheduled) {
+            scheduled = true;
+            requestAnimationFrame(() => {
+              scheduled = false;
+              render();
+            });
+          }
+        }
+        function fading() {
+          return 1 / (1 + (state.time / state.tau) ** 2);
+        }
+        function gain(g) {
+          return Math.exp((Math.log(state.kappa) * fading() * (state.lambda - Math.abs(g))) / (state.lambda + Math.abs(g)));
+        }
+        function phi(g) {
+          return g * gain(g);
+        }
+        function numberLabel(value) {
+          return Number(value.toPrecision(6)).toLocaleString("en-US", { maximumFractionDigits: 5 });
+        }
+        function draw(svg, isGain) {
+          const width = Math.max(285, Math.round(svg.getBoundingClientRect().width));
+          const height = width >= 440 ? 390 : 340;
+          const box = { left: isGain ? 68 : 60, right: 16, top: 23, bottom: 62 };
+          const w = width - box.left - box.right,
+            h = height - box.top - box.bottom;
+          const X = (g) => box.left + (g / 4) * w;
+          const exponent = 4;
+          let yMax = 4.3;
+          if (!isGain) {
+            for (let i = 0; i <= 800; i++) yMax = Math.max(yMax, 1.08 * phi((4 * i) / 800));
+          }
+          const Y = (value) => (isGain ? box.top + ((exponent - Math.log2(value)) / (2 * exponent)) * h : box.top + (1 - value / yMax) * h);
+          svg.replaceChildren();
+          svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+          svg.append(node("title", {}, svg.getAttribute("aria-label")));
+          const defs = node("defs"),
+            clip = node("clipPath", { id: svg.id + "-clip" });
+          clip.append(node("rect", { x: box.left, y: box.top, width: w, height: h }));
+          defs.append(clip);
+          svg.append(defs);
+          for (const g of [0, 1, 2, 3, 4]) {
+            svg.append(node("line", { x1: X(g), x2: X(g), y1: box.top, y2: box.top + h, class: "grid" }));
+            svg.append(node("text", { x: X(g), y: box.top + h + 24, "text-anchor": "middle" }, g));
+          }
+          const ticks = [];
+          if (isGain) {
+            for (let power = -exponent; power <= exponent; power++) ticks.push(2 ** power);
+          } else {
+            const step = yMax <= 4.5 ? 0.5 : yMax <= 9 ? 1 : 2;
+            for (let i = 0; i * step <= yMax; i++) ticks.push(i * step);
+          }
+          for (const value of ticks) {
+            svg.append(node("line", { x1: box.left, x2: width - box.right, y1: Y(value), y2: Y(value), class: "grid" }));
+            svg.append(node("text", { x: box.left - 10, y: Y(value) + 5, "text-anchor": "end" }, numberLabel(value)));
+          }
+          svg.append(node("line", { x1: box.left, x2: width - box.right, y1: box.top + h, y2: box.top + h, class: "axis" }));
+          svg.append(node("line", { x1: box.left, x2: box.left, y1: box.top, y2: box.top + h, class: "axis" }));
+          svg.append(node("text", { x: box.left + w / 2, y: height - 13, "text-anchor": "middle", class: "axis-label" }, "Current gradient g"));
+          svg.append(
+            node(
+              "text",
+              { transform: `translate(18 ${box.top + h / 2}) rotate(-90)`, "text-anchor": "middle", class: "axis-label" },
+              isGain ? "Gain 1/hₜ(g) (log scale)" : "Transformed gradient Φₜ(g)"
+            )
+          );
+          const curves = node("g", { "clip-path": `url(#${svg.id}-clip)` });
+          curves.append(node("line", { x1: X(state.lambda), x2: X(state.lambda), y1: box.top, y2: box.top + h, class: "threshold" }));
+          const reference = isGain ? `M${X(0)},${Y(1)} L${X(4)},${Y(1)}` : `M${X(0)},${Y(0)} L${X(4)},${Y(4)}`;
+          curves.append(node("path", { d: reference, class: "reference", "data-function": "sgd" }));
+          let d = "";
+          for (let i = 0; i <= 800; i++) {
+            const g = (4 * i) / 800;
+            d += (i === 0 ? "M" : "L") + X(g).toFixed(4) + "," + Y(isGain ? gain(g) : phi(g)).toFixed(4);
+          }
+          const path = node("path", { d, class: "candidate", "data-function": isGain ? "gain" : "response" });
+          for (let i = 0; i < sampleG.length; i++) path.setAttribute("data-sample-" + i, String(isGain ? gain(sampleG[i]) : phi(sampleG[i])));
+          curves.append(path);
+          svg.append(curves);
+          svg.append(node("text", { x: X(state.lambda), y: 14, "text-anchor": state.lambda >= 3.8 ? "end" : "middle" }, "λ"));
+          if (isGain) {
+            svg.append(
+              node("text", { x: width - box.right - 8, y: box.top + 22, "text-anchor": "end", style: "fill:var(--teal)" }, "Amplification: gain > 1")
+            );
+            svg.append(
+              node(
+                "text",
+                { x: width - box.right - 8, y: box.top + h - 12, "text-anchor": "end", style: "fill:var(--attenuation)" },
+                "Attenuation: gain < 1"
+              )
+            );
+          }
+        }
+        function resizeFrame() {
+          try {
+            const frame = window.frameElement;
+            if (frame) frame.style.height = Math.ceil(main.getBoundingClientRect().height + 4) + "px";
+          } catch {}
+        }
+        function render() {
+          const s = fading(),
+            stage = state.time < state.tau / 2 ? "Early" : state.time < 2 * state.tau ? "Transition" : "Late";
+          main.dataset.time = state.time;
+          main.dataset.kappa = state.kappa;
+          main.dataset.lambda = state.lambda;
+          main.dataset.tau = state.tau;
+          main.dataset.fading = s;
+          document.getElementById("status").textContent =
+            `${stage}  |  t = ${numberLabel(state.time)}  |  sₜ = ${s.toFixed(4)}  |  gain near zero = ${gain(0).toFixed(2)}×`;
+          draw(response, false);
+          draw(gainPlot, true);
+          resizeFrame();
+        }
+        for (const key of Object.keys(defaults)) {
+          const slider = document.getElementById(key + "-slider"),
+            input = document.getElementById(key + "-number");
+          function commit(raw) {
+            const value = Number(raw);
+            if (!Number.isFinite(value)) return;
+            const min = Number(slider.min),
+              step = Number(slider.step),
+              bounded = Math.min(Number(slider.max), Math.max(min, value));
+            state[key] = Number((min + Math.round((bounded - min) / step) * step).toFixed(8));
+            slider.value = String(state[key]);
+            input.value = String(state[key]);
+            slider.setAttribute("aria-valuetext", String(state[key]));
+            schedule();
+          }
+          slider.addEventListener("input", () => commit(slider.value));
+          input.addEventListener("input", () => {
+            if (input.value !== "" && input.validity.valid) commit(input.value);
+          });
+          input.addEventListener("change", () => commit(input.value === "" ? defaults[key] : input.value));
+        }
+        document.getElementById("reset").addEventListener("click", () => {
+          Object.assign(state, defaults);
+          for (const key of Object.keys(defaults))
+            for (const type of ["slider", "number"]) document.getElementById(key + "-" + type).value = String(defaults[key]);
+          for (const key of Object.keys(defaults)) document.getElementById(key + "-slider").setAttribute("aria-valuetext", String(defaults[key]));
+          schedule();
+        });
+        window.addEventListener("resize", schedule);
+        if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => resizeFrame()).observe(main);
+        render();
+      })();
+    </script>
+  </body>
+</html>
