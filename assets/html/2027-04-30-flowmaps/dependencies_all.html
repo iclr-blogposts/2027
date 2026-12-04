@@ -8,7 +8,8 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
   /* three columns (Lagrangian | Euler | Semi-group), each: title, its identity, trajectory plot, (s, t) grid below it.
      The selected (s, t) is shared: hovering (or clicking) a cell or dragging a dot in any column moves all three.
-     Below, a second row: how training propagates over the (s, t) grid for each of the three, animated in step */
+     Below, a second row: how training propagates over the (s, t) grid for each of the three, animated in step;
+     hovering a cell there jumps the shared slider to the step that fills it */
   /* no card: the widget sits directly on the page */
   #wrap { max-width: 960px; margin: 0 auto; box-sizing: border-box; padding: 8px 30px 4px 12px; }   /* extra right padding: balances the axis labels on the left */
   .cols { display: flex; gap: 14px; }
@@ -430,7 +431,7 @@ function column(svg, mode) {
     svg.style.cursor = 'grabbing'; ev.preventDefault();
   });
   svg.addEventListener('pointermove', ev => {
-    if (!active) { if (!picking) svg.style.cursor = near(ev, dS) || near(ev, dT) || nearW(ev) ? 'grab' : ''; return; }
+    if (!active) { svg.style.cursor = near(ev, dS) || near(ev, dT) || nearW(ev) ? 'grab' : ''; return; }
     const px = svgPt(ev).x;
     if (active === 'both') { if (Math.abs(px - x0) < 3) return; active = px > x0 ? 't' : 's'; }
     const v = snap(px);
@@ -628,6 +629,16 @@ function trainer(svg, mode) {
       set(vDepLab, { x: gcx(ir) + 5, y: (vby + gcy(j)) / 2 + 4, 'text-anchor': 'start' }); rich(vDepLab, [['v', false], ['s', true]]);
     }
   }
+  // the training step that fills the cell under the pointer (the diagonal is known at step 0); null off the grid
+  const svgPt = ev => { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  function stepAt(ev) {
+    const p = svgPt(ev);
+    const i = Math.floor((p.x - GL) / C), j = Math.floor((GB - p.y) / C);
+    if (i < 0 || i > N || j < 0 || j > N || j < i) return null;
+    if (i === j) return 0;
+    const q = seq.findIndex(m => m.i === i && m.j === j);
+    return q < 0 ? null : q + 1;
+  }
   // semi-group: the composition cell at a step and the w the grid cell under the pointer stands for (null if none):
   // (s, w) in its column or (w, t) in its row, strictly between s and t
   const node = step => seq[Math.min(step, last + 1) - 1];
@@ -640,13 +651,14 @@ function trainer(svg, mode) {
     const k = a === n.i ? b : b === n.j ? a : null;   // a cell on the column track or on the row track
     return k !== null && k > n.i && k < n.j ? k : null;
   }
-  return { draw, last, node, wAt };
+  return { draw, last, node, wAt, stepAt };
 }
 const trainers = [trainer(document.getElementById('tr-lag'), 'lag'), trainer(document.getElementById('tr-eul'), 'eul'),
   trainer(document.getElementById('tr-sg'), 'sg')];
 // one shared clock: one cell per tick in every column; when the slowest is done, hold, then start over together
 const TR_LAST = Math.max(...trainers.map(t => t.last));
 let trStep = 0, trPlaying = false, trTimer = null;   // starts paused; press play or scrub
+let trPickingW = false;   // semi-group: dragging along a composition track to choose w (hover scrubbing stands aside)
 const trSlider = document.getElementById('trslider'), trLab = document.getElementById('trlab');
 trSlider.max = TR_LAST + 1;   // TR_LAST + 1 = the finished state shown during the hold
 const sgTr = trainers[2];
@@ -684,12 +696,24 @@ trDraw();
   svg.addEventListener('pointerdown', ev => {
     if (sgTr.wAt(trStep, ev) === null) return;
     if (trPlaying) setPlaying(false);
-    dragging = true; try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic events */ }
+    dragging = trPickingW = true; try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic events */ }
     pick(ev);
   });
   svg.addEventListener('pointermove', ev => { if (dragging) pick(ev); });
-  svg.addEventListener('pointerup', () => { dragging = false; });
+  svg.addEventListener('pointerup', () => { dragging = trPickingW = false; });
 }
+// hovering a cell in any training grid jumps the shared slider to the step that fills it (and pauses playback).
+// Semi-group: a cell the current composition could use as w is left to its drag, so hovering it keeps the step
+['tr-lag', 'tr-eul', 'tr-sg'].forEach((id, k) => {
+  const svg = document.getElementById(id), tr = trainers[k];
+  svg.addEventListener('pointermove', ev => {
+    if (trPickingW) return;
+    const step = tr.stepAt(ev);
+    if (step === null || tr.wAt(trStep, ev) !== null) return;
+    if (trPlaying) setPlaying(false);
+    if (step !== trStep) { trStep = step; trDraw(); }
+  });
+});
 
 columns.push(column(document.getElementById('svg-lag'), 'lag'));
 columns.push(column(document.getElementById('svg-eul'), 'eul'));
