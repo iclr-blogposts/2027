@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: What Changes the Reliability Exponent
-description: Under independent step errors, the chance of finishing a task is the per-step reliability raised to the horizon, so a planner that leaves both of those fixed does not appear in the formula. Verification and per-step search change the base instead; the verifier curve is the serial law applied to one accepted step, and the per-step search probability is a special case of a known gate lemma. We derive the search curve across the horizon and a sample budget for it, and draw the three curves on one horizon axis.
+description: Under independent step errors, the chance of finishing a task is the per-step reliability raised to the horizon, so a planner that leaves both of those fixed does not appear in the formula. Verification and per-step search change the base instead, and the verifier curve is the same product applied to one accepted step. We derive the search curve and its sample budget here, and use the three curves to read the end-to-end success rates that OSWorld and WebArena report.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -39,15 +39,15 @@ toc:
 
 A benchmark accuracy is one number, but the task behind it has a length, and under independent step errors that length is an exponent. In this note we argue that most of the machinery wrapped around an actor never enters that exponent.
 
-The 2026 computer-use survey is a catalog of environments, methods, and headline scores, and it already says that long-horizon computer tasks are hard and that agents often get stuck on planning <d-cite key="marino2026computer"></d-cite>. That survey, published in the ICLR 2026 blogpost track, is the work this post responds to: we take its long-horizon and planning discussion and ask which parts of an agent can change the exponent. *Ready For General Agents?* asks for an evaluation that runs one agent across environments <d-cite key="bandel2026ready"></d-cite>. *The 99% Success Paradox* makes the cousin point for retrieval: a success rate near 100 percent can still sit at chance-level selectivity <d-cite key="repantis202699"></d-cite>. Aksu's *Odds Law*, an arXiv preprint, already derives the composition laws used below, and we use its lemmas as tools <d-cite key="aksu2026odds"></d-cite>. Lemma 4.1 is the serial law, Lemma 4.2 is majority vote, Lemma 4.3 is one verification gate, Lemma 4.4 is the commit probability of a gate that retries, and Proposition 9.1 is an unverified recursion tree. This note cites those statements and adds what they do not draw: three bases on one horizon axis, together with a sample budget for per-step search.
+OSWorld, published at NeurIPS 2024, scores agents on real computer tasks and reports one success rate per setting <d-cite key="xie2024osworld"></d-cite>. In its Table 5 the highest overall success rate is 12.24 percent, for GPT-4 reading an accessibility tree, against a human rate of 72.36 percent, and the agent is stopped at 15 steps. WebArena, published at ICLR 2024, calls its tasks long-horizon and reports that its best GPT-4 agent succeeds on 14.41 percent of them, against a human rate of 78.24 percent <d-cite key="zhou2024webarena"></d-cite>. Both numbers are end-to-end, and neither paper says whether the miss is a low per-step reliability, a long chain, a gate that accepts errors, or a search that draws too few tries. This note writes the three closed forms that separate those, and derives them here.
 
 ## The claim
 
 Fix an actor that is correct with probability $$p$$ at a single step. We look at three interventions, and each one has a closed form.
 
-1. **No check.** A horizon-$$h$$ task succeeds with probability $$p^h$$. The independent case of *Odds Law*, Lemma 4.1, is this product <d-cite key="aksu2026odds"></d-cite>. The same lemma also bounds the dependent case, from below by a union bound and from above by the weakest stage. We cite the independent case and use it as the baseline.
-2. **A verifier.** One accepted step has reliability $$r = p\beta / (p\beta + (1-p)\alpha)$$. That identity is Lemma 4.3 of the same paper, whose statement is the odds form $$o_{\mathrm{post}}=o_{\mathrm{pre}}\cdot\beta/\alpha$$ with $$\alpha>0$$, and the reliability form as an equivalent. Composing it with the independent case of Lemma 4.1 gives $$r^h$$ for $$h$$ accepted steps. *Odds Law* states both pieces, but it does not draw $$r^h$$ against an agent horizon.
-3. **Search inside the step.** Draw $$n$$ fresh attempts and keep the step when at least one is correct. Per step this is Lemma 4.4 of *Odds Law* with a perfect check, and the task succeeds with probability $$\bigl(1-(1-p)^n\bigr)^h$$. A sufficient sample budget for the first-order failure to fall under a tolerance $$\varepsilon$$ is $$n \ge \log(h/\varepsilon) / \log\bigl(1/(1-p)\bigr)$$.
+1. **No check.** A horizon-$$h$$ task succeeds with probability $$p^h$$. Under independence this is a product, derived below, and we use it as the baseline. Without independence the same event is only bounded: from below by a union bound, and from above by the weakest step.
+2. **A verifier.** One accepted step has reliability $$r = p\beta / (p\beta + (1-p)\alpha)$$. That identity is Bayes' rule on one step, derived below. Across $$h$$ independent accepted steps the conditional probability is $$r^h$$.
+3. **Search inside the step.** Draw $$n$$ fresh attempts and keep the step when at least one is correct. The task succeeds with probability $$\bigl(1-(1-p)^n\bigr)^h$$. A sufficient sample budget for the first-order failure to fall under a tolerance $$\varepsilon$$ is $$n \ge \log(h/\varepsilon) / \log\bigl(1/(1-p)\bigr)$$.
 
 A planner that leaves $$p$$ and $$h$$ unchanged is absent from all three expressions. A planner that shortens the task from $$h$$ steps to $$h'$$ steps does change the exponent. We think that is a real gain, but it is a different intervention, and it should be reported as a new length instead of as a better policy at the old length.
 
@@ -61,7 +61,7 @@ $$
 S_{\mathrm{nc}}(h) = p^h. \tag{1}
 $$
 
-The independent case of Lemma 4.1 is Equation (1) <d-cite key="aksu2026odds"></d-cite>. With every stage reliability equal to $$p$$, the same lemma's bounds are $$1-h(1-p) \le S_{\mathrm{nc}}(h) \le p$$ when the errors need not be independent. The lower bound is the usual union bound and can be negative, in which case it says nothing beyond $$S_{\mathrm{nc}}(h)\ge 0$$. Taking the log of the independent case, $$\log S_{\mathrm{nc}}(h) = h \log p$$. Against horizon, the slope is therefore $$\log p$$, and anything that does not change $$p$$ or $$h$$ leaves the line where it is.
+Equation (1) is the independent case: the task succeeds only if every step succeeds, and independence multiplies those probabilities. If the steps need not be independent, the same event is still bounded. Success requires each particular step, so $$S_{\mathrm{nc}}(h) \le p$$. The union bound on the failure events gives $$S_{\mathrm{nc}}(h) \ge 1 - h(1-p)$$, and that lower bound can be negative, in which case it says nothing beyond $$S_{\mathrm{nc}}(h) \ge 0$$. Taking the log of the independent case, $$\log S_{\mathrm{nc}}(h) = h \log p$$. Against horizon, the slope is therefore $$\log p$$, and anything that does not change $$p$$ or $$h$$ leaves the line where it is.
 
 The numerical size of a change in the base is easy to miss in a single accuracy. At $$h = 50$$,
 
@@ -95,9 +95,9 @@ $$
 r = \frac{p\beta}{p\beta + (1-p)\alpha}. \tag{2}
 $$
 
-Equation (2) is the reliability form of Lemma 4.3 <d-cite key="aksu2026odds"></d-cite>. The lemma's displayed statement is the odds update, which assumes $$\alpha>0$$. The reliability form is what the lemma calls equivalent, and it remains well-defined at $$\alpha=0$$, where $$r=1$$ whenever $$p\beta>0$$. We do not reprove it.
+Equation (2) is Bayes' rule. The joint probability of a correct accepted step is $$p\beta$$, and dividing by the probability of acceptance is the display above. The ratio stays well-defined at $$\alpha = 0$$ whenever $$\beta > 0$$: every accepted step is then correct, so $$r = 1$$.
 
-Now take $$h$$ steps, independent copies of the same one-step experiment, and condition on the verifier accepting every one of them. Independence factors the conditional probability. This is the independent case of Lemma 4.1 applied to stages of reliability $$r$$, so the product itself is not a new identity:
+Now take $$h$$ steps, independent copies of the same one-step experiment, and condition on the verifier accepting every one of them. Independence multiplies the one-step conditional probabilities, the same product as Equation (1) with the base replaced by $$r$$:
 
 $$
 S_{\mathrm{v}}(h)
@@ -153,13 +153,7 @@ $$
 S_{\mathrm{s}}(h) = q_n^{\,h} = \bigl(1 - (1-p)^n\bigr)^h. \tag{5}
 $$
 
-This is different from a vote. Lemma 4.2 is a majority vote, proved with Hoeffding's inequality, and it has a threshold at $$p^\star = 1/2$$: above the threshold the majority converges to the correct answer, below it the majority converges to the wrong one, and at $$1/2$$ the votes carry no information about the answer <d-cite key="aksu2026odds"></d-cite>. It is also different from Proposition 9.1. That proposition is an unverified balanced recursion of depth $$d$$ and branching $$b$$. A leaf has reliability $$p$$. An internal node is correct when its recombiner is correct, which happens with probability $$\rho_c$$ given correct children, and every child is correct. The closed form is
-
-$$
-r(d)=\rho_c^{\,(b^{d}-1)/(b-1)}\, p^{\,b^{d}}.
-$$
-
-The base-solver exponent is $$b^d$$, the number of leaves, which grows exponentially with depth. The proof of Lemma 6.1 also invokes an idealized selector that returns a correct member if any branch is correct, and it uses that selector only to supply joins in a strategy lattice. The closest statement in *Odds Law* is Lemma 4.4, the coverage of a gate: a gate that re-draws until it accepts, for at most $$T$$ rounds, commits with probability $$1-(1-q)^T$$, where $$q = p\beta + (1-p)\alpha$$ <d-cite key="aksu2026odds"></d-cite>. With a perfect check ($$\beta = 1$$, $$\alpha = 0$$) and $$T = n$$, that is exactly Equation (4), so the per-step event is not new. The paper does not raise it to the horizon as $$(1-(1-p)^n)^h$$, and it does not give a sample budget. Equation (5) is that per-step event multiplied across the horizon.
+This is different from a majority vote. With a right-or-wrong outcome, a majority over several independent tries has a threshold at $$1/2$$: above it the vote concentrates on the correct answer, and below it on the wrong one. Equations (4) and (5) keep a step when at least one try is correct, and then multiply across the horizon. No votes are counted, and the search never draws whole trajectories.
 
 **When the sample budget catches the horizon.** Let $$\delta = (1-p)^n$$, so $$S_{\mathrm{s}}(h) = (1-\delta)^h$$. The failure probability satisfies
 
@@ -212,7 +206,7 @@ $$
 r = \frac{0.6}{0.6 + 0.008} = 0.9868, \qquad q_2 = 1 - 0.4^2 = 0.84,
 $$
 
-and at $$h = 20$$ the conditional verifier curve is $$r^{20} = 0.767$$ while this thinner search has fallen to $$q_2^{20} = 0.031$$. That $$0.767$$ also lies above the figure's own search value at the same horizon, $$0.595$$. So a verifier with a false-accept rate of $$0.02$$ beats four perfectly checked tries per step. Under retry-until-accept, that verifier needs on average $$1/(p\beta + (1-p)\alpha) = 1/0.608 \approx 1.6$$ attempts per step, against $$1/0.72 \approx 1.4$$ for the gate in the figure, which is the $$1/q$$ of Lemma 4.4 <d-cite key="aksu2026odds"></d-cite>. The figure is one point in that family, chosen so the three curves separate.
+and at $$h = 20$$ the conditional verifier curve is $$r^{20} = 0.767$$ while this thinner search has fallen to $$q_2^{20} = 0.031$$. That $$0.767$$ also lies above the figure's own search value at the same horizon, $$0.595$$. So a verifier with a false-accept rate of $$0.02$$ beats four perfectly checked tries per step. Under retry-until-accept, the number of rounds per step is geometric with mean $$1/(p\beta + (1-p)\alpha)$$, so this verifier needs about $$1/0.608 \approx 1.6$$ attempts per step, against $$1/0.72 \approx 1.4$$ for the gate in the figure. The figure is one point in that family, chosen so the three curves separate.
 
 The figure is the closed form, checked by sampling Equation (1). At $$h = 10$$, $$200{,}000$$ independent Bernoulli tasks with the same $$p$$ have empirical success $$0.00614$$, against $$0.6^{10} = 0.00605$$. This only checks the product, and we did not fit anything to an agent log.
 
@@ -225,14 +219,14 @@ A higher headline accuracy on a computer-use or tool-use task can be any of four
 3. **A gate was added.** A verifier, a schema check, or a unit test per step replaces $$p$$ by $$r$$ from Equation (2), and the task compounds as $$r^h$$. This helps only while $$\beta > \alpha$$. A gate that accepts errors as readily as it accepts correct steps does not move the curve.
 4. **Search was added inside the step.** $$n$$ fresh attempts inside the step, with a way to keep a correct one, replaces $$p$$ by $$q_n$$ from Equation (4). The budget that makes the first-order failure small is Equation (6), and it grows with $$\log h$$, not with $$h$$.
 
-Two headline numbers are comparable after the horizons match and after the base is named. In the computer-use survey's non-exhaustive table for WebArena, WebArena-Lite, and OSWorld, every listed accuracy is below 60 percent <d-cite key="marino2026computer"></d-cite>. The survey excludes proprietary systems whose methods were unpublished, so the sentence is about that table and not about every later number on those benchmarks. A number like that is a headline, and it does not say whether the miss comes from a low $$p$$, a long $$h$$, a leaky gate, or a thin search. The figure is our way of telling those apart.
+Two headline numbers are comparable after the horizons match and after the base is named. OSWorld's Table 5 and WebArena's headline are single success rates <d-cite key="xie2024osworld,zhou2024webarena"></d-cite>. OSWorld also stops the agent at 15 steps, which is an evaluation budget and says little about how many dependent steps a task actually required. Neither paper names $$p$$, $$r$$, or $$q_n$$, and the figure is our way of telling those apart.
 
 ## What this does not show
 
 - **A better planner at fixed $$p$$ and fixed $$h$$.** Search over plans is outside the model until it shows up as a higher $$p$$ or a shorter task. We are not claiming that planning is useless. Our claim is that a planning method which changes neither slot is invisible in the exponent, and a method which shortens the task should be credited with the new $$h$$.
 - **Dependent steps.** Equations (1), (3), and (5) use independence. Shared context, a sticky failure, or a tool that breaks for the rest of the episode can push the probability on either side of the product. This note does not give the dependent formula.
 - **Aborting on the first rejection.** If a correct step must also be accepted, and there is no retry, the probability of a fully accepted correct trajectory is $$(p\beta)^h$$. That is the numerator of the ratio under Equation (3). It answers whether a trajectory was returned and whether it was correct. Equation (3) answers whether an emitted trajectory was correct. A retry-until-accept policy lives on $$r$$, while an abort-on-reject policy lives on $$p\beta$$, so switching from one base to the other in the middle of an argument changes what is being claimed.
-- **Votes, recursion trees, and lattice joins.** Lemma 4.2, Proposition 9.1, and the selector in the proof of Lemma 6.1 are the neighboring objects in *Odds Law* <d-cite key="aksu2026odds"></d-cite>. Equations (4) and (5) are a different object. A majority over whole trajectories needs the vote law. A recursion tree needs the two exponents in Proposition 9.1, not the leaf exponent alone.
-- **A ranking of agents.** There is no model call and no benchmark table here, and every number in the text is an evaluation of the closed forms. A mention of WebArena or OSWorld is a reminder that a published accuracy is not yet a base.
+- **Votes and whole-trajectory search.** A majority over several tries is a different curve, with a threshold at $$1/2$$. A search that draws whole trajectories, rather than $$n$$ tries inside each step, is also a different curve. Neither is Equations (4) and (5).
+- **A ranking of agents.** There is no model call and no benchmark table here, and every number in the text is an evaluation of the closed forms. The published rates, 12.24 percent on OSWorld and 14.41 percent on WebArena, are headlines that have not yet been split into a base and a horizon.
 
 The main result of this note is the diagram, with horizon on the horizontal axis and three bases on the vertical axis, together with Equation (6) for the sample budget at which extra tries catch up with a longer task. A paper that reports one success rate can still be asked which curve it was on, and which of $$p$$, $$h$$, $$r$$, or $$q_n$$ it actually moved.
