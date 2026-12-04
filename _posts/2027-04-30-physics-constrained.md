@@ -37,6 +37,13 @@ _styles: |
   /* Pink highlight box */
   .pinkbox { background:#f5f6f8; border:1px solid #d9dde3; border-left:5px solid #9aa1ab; border-radius:6px; padding:.9em 1.2em; margin:1.2em 0; }
   .pinkbox ul { margin:.4em 0 0; }
+  /* cbox: grey box for each of the two constraints */
+  .cbox { background:#f5f6f8; border-radius:6px; padding:.7em 1.1em; margin:.8em 0; }
+  .cbox p { margin:0; }
+  .kpi { margin:-.4rem 0 1.4rem; padding:.35rem .8rem; display:inline-block; background:#f5f6f8; border-radius:6px; font-size:.9em; color:#555; }
+  html[data-theme="dark"] .kpi { background:rgba(255,255,255,.05); color:inherit; }
+  .fig-space { margin:1.8rem 0; }
+  html[data-theme="dark"] .cbox { background:rgba(255,255,255,.05); }
   html[data-theme="dark"] .pinkbox { background:rgba(255,255,255,.05); border-color:rgba(255,255,255,.15); border-left-color:#8b929c; }
   .pk-grid { display:grid; grid-template-columns:1fr 1fr; gap:1.2rem; margin-top:.6rem; }
   @media (max-width:760px) { .pk-grid { grid-template-columns:1fr; } }
@@ -168,15 +175,9 @@ _styles: |
 
 <div class="pinkbox" markdown="1">
   <strong>What is this blog about ?</strong>
- There are two main families of methods to generate physical sequences : <span class="c-dyn">integration-based methods</span> such as Neural Ordinary Differential Equations <d-cite key="chen2026neuralordinarydifferentialequations"></d-cite> and <span class="c-gen">sampling-based methods</span> such as trajectory flow matching <d-cite key="chamon2025constrainedsamplingprimalduallangevin">. When physical constraints exist, we show that both types of methods can enforce them using similar mechanisms. In this blog, we build a common framework. 
+ There are two important families of methods to generate physical sequences : <span class="c-dyn">integration-based methods</span> such as Neural Ordinary Differential Equations <d-cite key="chen2026neuralordinarydifferentialequations"></d-cite> and <span class="c-gen">sampling-based methods</span> such as trajectory flow matching <d-cite key="chamon2025constrainedsamplingprimalduallangevin"></d-cite>. When physical constraints exist, we show that both types of methods can enforce them using similar mechanisms. In this blog, we build a common framework. 
 
-<br>
-<br>
-
- image 
-
-<br>
-<br>
+<img src="{{ 'assets/img/2027-04-30-physics-constrained/framework_overview.svg' | relative_url }}" alt="Integration-based and sampling-based approaches" style="width:100%; height:auto;">
 
 | Method | Type | Constraint operator | Constraint enforced |
 |---|---|---|---|
@@ -229,13 +230,13 @@ As both <span class="c-dyn">integration-based</span> and <span class="c-gen">sam
 
 <div class="fam fam-gen" markdown="1">
 
-**Generative methods** learn to transport a simple prior $p_0$ (usually $\mathcal{N}(0, I)$) to the distribution of states conditioned on the past states. 
-$f_\theta$ is then a velocity field (flow matching) or a score $\nabla \log p_{\theta}$ (diffusion). To solve the dynamics, the models has to learn a conditional distribution: either $p_\theta\big(x(t + \Delta t) \mid x(t)\big)$ and generate the trajectory autoregressively or $p_\theta\big(x(\Delta t), \dots, x(T) \mid x_0\big)$ and generate the whole trajectory at once.
+**Generative methods** learn to transport a simple prior $p_0$ (usually $\mathcal{N}(0, I)$) to the distribution of trajectories conditioned on the initial state. 
+$f_\theta$ is then a velocity field (flow matching) or a score $\nabla \log p_{\theta}$ (diffusion). Here, the model learns the conditional distribution of the whole trajectory, $p_\theta\big(x(\Delta t), \dots, x(T) \mid x_0\big)$, and generates it at once. (Autoregressive models, which learn $p_\theta\big(x(t + \Delta t) \mid x(t)\big)$ and generate one step at a time, are another option that we do not study here.)
 </div>
 
 
 ### ... enforcing physical constraints under a common framework
-Let's consider the task for learning how to simulate trajectories of an ODE under some algebraic constraint. By separating trajectory simulation into a prediction or **learned forward step** and a **correction/projection step**, constrained integration of the learned dynamics and constrained sampling from a generative model can both be understood under a common framework, that we describe in the algorithm below. 
+Let's consider the following task : learning how to simulate trajectories of an ODE under some algebraic constraint. Constrained integration of the learned dynamics and constrained sampling from a generative model share a common framework. Indeed both methods split the simulation into a **learned forward step** followed by a **correction step**. We describe this framework in the algorithm below :
 
 <div class="algo" markdown="1">
 
@@ -252,7 +253,7 @@ Let's consider the task for learning how to simulate trajectories of an ODE unde
 <p class="algo-note"><em>Note:</em> the correction operator \(\mathcal{P}_k\) can be hand-designed (e.g. an exact projection onto \(\mathcal{C}\) or a gradient of the constraint) or learned by a neural network \(\mathcal{P}_{\psi,k}\) with parameters \(\psi\).</p>
 </div>
 
-To better understand how this algorithm operates for constrained dynamics-learning and constrained sampling, we detail the inputs for each family below, with one major difference: the simulated time that is either a <span class="c-dyn">physical time</span> or a <span class="c-gen"> sampling time </span>. 
+To better understand how this algorithm operates for constrained dynamics-learning and constrained generative sampling, we detail the inputs for each family below, with one major difference: the simulated time that either describes a <span class="c-dyn">physical time</span> or a <span class="c-gen"> sampling time </span>. 
 
 <div class="fam-grid">
 
@@ -311,14 +312,14 @@ We now have a general view of how both families can enforce physical constraints
     <div class="pk-gen">
       <p class="pk-title c-gen"><span class="c-gen"> Generative methods </span></p>
       <ul>
-        <li><strong>Final state projection (TODO mettre refs):</strong> \(\mathcal{P}_k = \mathrm{Id}\) for \(k &lt; K\), and \(\mathcal{P}_K=\mathcal{P}_{\mathcal{C}}\), i.e., no correction on the intermediate noisy states, only on the final state.</li>
+        <li><strong>Final state projection </strong>  <d-cite key="utkarsh2025physicsconstrainedflowmatchingsampling"></d-cite> :\(\mathcal{P}_k = \mathrm{Id}\) for \(k &lt; K\), and \(\mathcal{P}_K=\mathcal{P}_{\mathcal{C}}\), i.e., no correction on the intermediate noisy states, only on the final state.</li>
         <li> <strong> Primal Dual Constrained Sampling</strong> <d-cite key="chamon2025constrainedsamplingprimalduallangevin"></d-cite> : similarly to SNODE, the projection is guided via a gradient step towards \(\mathcal{C}\), i.e., \(\mathcal{P}_k(\tilde x) = \tilde x - \alpha_k \nabla g(\tilde x)\).</li>
       </ul>
     </div>
   </div>
 
 <br>
-More methods can be classified into this prediction-correction framework. If you are curious, we detail some state-of-the-art (SOTA) approches in the following table.
+More methods can be classified into this **prediction-correction** framework. If you are curious, we detail some state-of-the-art (SOTA) approaches in the following table.
 
 <details class="dyn-toggle">
   <summary>
@@ -329,7 +330,6 @@ More methods can be classified into this prediction-correction framework. If you
 
   <div class="dyn-content" markdown="1">
 
-<span class="todo">TODO écrire les cellules DPS, daps. inclure precisement la correction. Vérifier ce que j'ai écrit pour constrained sampling, j'ai lu les papiers à moitié.</span>
 
 We report this analysis for various state-of-the-art methods in the following table. This taxonomy is non exhaustive, but gives examples for both families.
 
@@ -393,9 +393,13 @@ $$
 ### The two constraints
 
 
-- <span class="c-traj">Constraint along the trajectory (algebraic).</span> We have $\frac{d\theta}{dr}=\frac{-\alpha}{r}$, meaning $I(\theta, r)=\theta-\alpha \ln(r)$ is constant along a trajectory. In carthesian coordinates, it writes $I(x,y)=\arctan(y/x) + \alpha \ln(\sqrt{x^2+y^2})$ and we have the algebraic constraint $g(x,y)=I(x,y)-I(x_0,y_0)=0$.
+<div class="cbox" markdown="1">
+<span class="c-traj">Constraint along the trajectory (algebraic).</span> We have $\frac{d\theta}{dr}=\frac{-\alpha}{r}$, meaning $I(\theta, r)=\theta-\alpha \ln(r)$ is constant along a trajectory. In carthesian coordinates, it writes $I(x,y)=\arctan(y/x) + \alpha \ln(\sqrt{x^2+y^2})$ and we have the algebraic constraint $g(x,y)=I(x,y)-I(x_0,y_0)=0$.
+</div>
 
-- <span class="c-land">Final constraint: landing angles (attractor).</span> Every trajectory lands on the unit circle: $g(z) = \lVert z \rVert^2 - 1 = 0$ as $t \to \infty$. A start at $(r_0, \theta_0)$ lands at angle $\theta_\infty = \theta_0 + \alpha \log r_0$.
+<div class="cbox" markdown="1">
+<span class="c-land">Final constraint: landing angles (attractor).</span> Every trajectory lands on the unit circle: $g(z) = \lVert z \rVert^2 - 1 = 0$ as $t \to \infty$. A start at $(r_0, \theta_0)$ lands at angle $\theta_\infty = \theta_0 + \alpha \log r_0$.
+</div>
 
 With three classes of initial angle $\theta_0 \in \{0.3\pi, 0.8\pi, 1.5\pi\}$ and $r_0 \sim \mathrm{LogNormal}(0, \sigma^2)$, $\sigma = 0.15$, the landing angles are exactly Gaussian, $\theta_\infty \sim \mathcal N(\theta_0, (\alpha\sigma)^2)$:
 
@@ -403,16 +407,21 @@ With three classes of initial angle $\theta_0 \in \{0.3\pi, 0.8\pi, 1.5\pi\}$ an
 
 ## Simulating the spiral landing system
 
+<div class="cbox" markdown="1">
 It's finally time to test dynamics-learning and generative approaches in the simulation of the spiral landing system ! We first inspect baseline approaches without any constraints before testing their constrained counterparts. 
+</div>
 
 ### Without constraints
-**Same start, three trajectories.** All models start from the same Gaussian initial points $z_0 \sim \mathcal N(0, I)$. We first simulate our system without imposing any constraint during training, using <span class="c-dyn">NODE</span> for the dynamics-learning methods and <span class="c-gen">flow matching on trajectories</span> $X^{d \times N}$ for the generative methods.
+**Same start, three trajectories.** All models start from the same Gaussian initial points $z_0 \sim \mathcal N(0, I_{2})$. We first simulate our system without imposing any constraint during training, using <span class="c-dyn">NODE</span> for the dynamics-learning methods and <span class="c-gen">flow matching on trajectories</span> $X \in \mathbb{R}^{d \times N}$ for the generative methods.
 
+<div class="fig-space" markdown="1">
 {% include figure.liquid path="assets/img/2027-04-30-physics-constrained/traj_gt_node_fmtraj.gif" class="img-fluid rounded" caption="Ground truth, neural ODE and flow matching trajectory simulation from the same initial points." %}
+</div>
 
-We can now visualize the simulation time distinction between the two methods: the ground truth (GT) and neural ODE trajectories advance the 2D state in the physical time (left and middle panels), while the trajectory flow matching (FM) iteratively refine a trajectory in the sample time (right panel).
+We can now visualize the simulation time distinction between the two methods: the ground truth (GT) and neural ODE trajectories advance the 2D state in the <span class="c-dyn">physical time</span> (left and middle panels), while the trajectory flow matching (FM) iteratively refine a trajectory in the <span class="c-gen">sample time</span> (right panel).
 
-Qualitatively and quantitatively, the NODE trajectories are accurately reproducing the true ones  with a Mean Squared Error (MSE) on the test set of $1.31e-2$, while the flow matching ones are a bit noisier with a MSE on the test set of $4.92e-2$. 
+Qualitatively and quantitatively, the <span class="c-dyn">NODE</span> trajectories are accurately reproducing the true ones  with a Mean Squared Error <span class="c-dyn">(MSE) on the test set of $1.31e-2$</span>, while the <span class="c-gen">flow matching</span> ones are a bit noisier with a <span class="c-gen">MSE on the test set of $4.92e-2$</span>. 
+
 
 **But do these methods also respect the different constraints we defined ?** 
 
@@ -428,9 +437,11 @@ We can check if these methods conserve the invariant metric $I(x,y)$ along the t
 
 {% include figure.liquid path="assets/img/2027-04-30-physics-constrained/constraint_gt_node_fmtraj.png" class="img-fluid rounded" caption="Evolution of the algebraic constraint along trajectories over time." %}
 
-As expected, all GT trajectories respect the algebraic constraint for all timesteps. We observe that NODE is quite good at respecting the algebraic constraint as well, with $g(x_t,y_t)$ overall centered around 0 and with only some trajectories drifting away. The flow matching method, although overall centered around 0 too, is more noisy and less constrained with more amplitude in the error. 
+- **GT:** As expected, all GT trajectories respect the algebraic constraint for all timesteps.
+- **<span class="c-dyn">NODE</span>:** is quite good at respecting the algebraic constraint as well, with $g(x_t,y_t)$ overall centered around 0 and with only some trajectories drifting away.
+- **<span class="c-gen">Flow matching</span>:** although overall centered around 0 too, is more noisy and less constrained with more amplitude in the error.
 
-_NB: Here, the constraint is computed on the final sampled trajectories for the flow matching strategy, so the $x$ axis is indeed the physical time as for the other panels._
+_NB: For flow matching, the $x$ axis is the physical time, as in other panels, not the sampling time. Here the constraint is computed on the trajectories obtaines at the end of the sampling._
 
   </div>
 </details>
@@ -447,7 +458,10 @@ We can also check if the final constraint is respected. Starting from three clas
 
 {% include figure.liquid path="assets/img/2027-04-30-physics-constrained/landing_angles_gt_node_fmtraj.png" class="img-fluid rounded" caption="Angle distributions at the start (dashed lines: $\theta_0$) and at landing, per angle class. On the learned models' panels, the ground-truth landing histogram is outlined." %}
 
-We observe that when no constraint is enforced during training, the dynamical learning does not respect the landing constraint: NODE produces a distribution centered at the true mean but over-representing some angles. On the other hand, the generative approach almost perfectly fit the ground truth landing angles distribution. 
+We observe that when no constraint is enforced during training, the dynamical learning does not respect the landing constraint:
+
+- **<span class="c-dyn">NODE</span>:** it produces a distribution centered at the true mean but over-representing some angles.
+- **<span class="c-gen">Flow matching</span>:** On the other hand, the generative approach almost perfectly fit the ground truth landing angles distribution. 
 
 <details>
 <summary><strong>To go further: explaining NODE landing distributions</strong></summary>
@@ -456,9 +470,9 @@ It is common to observe drift or <strong>amplification of errors along a traject
 
 Another phenomenom possibly responsible for the over-representation of certain landing angles is called <strong>over-fitting</strong>: the angles and landing angles seen during training are not evenly distributed across the 2D space, creating biases in the model that could be pushing too strongly towards these angles. 
 
-{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/node_distrib_train.png" class="img-fluid rounded" caption="From left to right: (a) Training states and their densities, (b) NODE landing distributions and top 20% training landing angles, (c) NODE landing distributions and top 20% trainig angles." %}
+{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/node_distrib_train.png" class="img-fluid rounded" caption="From left to right: (a) Training states and their densities, (b) NODE landing distributions and top 20% training landing angles" %}
 
-We observe on the figure (a) that the denser areas (yellowish colors) are mostly on landed states on the circle, revealing an imbalance in the training set. Furthermore, figure (b) hint at an overfitting on these states, since the top 20% landing angles overlap some (but not all) over-represented landing angles in the NODE predictions. The remaining over-represented landing angles can be explained by the general angle imbalance in the training set we observe in figure (c).
+We observe on the figure (a) that the denser areas (yellowish colors) are mostly on landed states on the circle, revealing an imbalance in the training set. Furthermore, figure (b) hint at an overfitting on these states, since the top 20% landing angles overlap some (but not all) over-represented landing angles in the NODE predictions.
 
 
 </details>
@@ -466,11 +480,18 @@ We observe on the figure (a) that the denser areas (yellowish colors) are mostly
   </div>
 </details>
 
-**Conclusion** We see that both approaches are complementary. On one hand, NODE is better as preserving the constraint along trajectories as it learns the true dynamic but does not preserve the initial Gaussian distribution into the landing angles and can over-represent certain landing angles. On the other hand, the flow matching model succeeds in preserving the Gaussian distribution of final states, but does not preserve the algebraic constraint as tightly as NODE. These observations further motivate the usage of methods to enforce constraints, that we investigate in the next section. 
+<div class="cbox" markdown="1">
+**Conclusion.** We see that both approaches are complementary:
+
+- **<span class="c-dyn">NODE</span>:** The method is better at preserving the constraint along trajectories as it learns the true dynamic. But it does not map the Gaussian distribution of initial angles to the correct distribution of landing angles, over-representing some of them.
+- **<span class="c-gen">Flow matching</span>:** Succeeds in preserving the mapping between initial and final distributions of angles, but does not preserve the algebraic constraint as tightly as NODE.
+
+These observations further motivate the usage of methods to enforce constraints, that we investigate in the next section. 
+</div>
 
 ### Guidance strategies during trajectory generation
 
-In this section, we want to enforce $g(x_t,y_t)=0$ for every timestep of the predicted trajectory. Since projecting can become very costly in realistic settings, we rather focus on methods that "guide" the trajectory towards the constraint manifold $\mathcal{C}$: <span class="c-dyn">SNODE</span> and <span class="c-gen">Primal Dual Constrained Sampling</span>.
+In this section, we want to enforce $g(x_t,y_t)=0$ for every timestep of the predicted trajectory. Since projecting can become very costly in realistic settings, we rather focus on methods that "guide" the trajectory towards the constraint manifold $\mathcal{C}$ : <span class="c-dyn">SNODE</span> and <span class="c-gen">Primal Dual Constrained Sampling</span>.
 
 <div class="fam fam-dyn" markdown="1">
 
@@ -489,9 +510,9 @@ The manifold $\mathcal{C}$ is asymptotically Lyapunov-stable in the SNODE under 
 $$ \underset{q \in \mathcal{P}_2(\mathbb{R}^d)}{\text{minimize}} \;
     KL(q \| p) \quad \text{subject to } \mathbb{E}_{x \sim q}[g(x)] = 0 $$ 
     
-where p is the learned distribution and g the constraint function. 
+where $p$ is the learned distribution and $g$ the constraint function. 
 <br>
-A primal-dual resolution of this problem is composed of a loop of two steps, first step to guide the trajectory with the gradient of the cconstraint and then dual step to adjust the parameter controlling the strengh of the guidance.
+A primal-dual resolution of this problem is composed of a loop of two steps, first step to guide the trajectory with the gradient of the constraint and then dual step to adjust the parameter controlling the strengh of the guidance.
 
 $$x_{s+1} = x_{s} - \tau_s \nabla_x (\log p(x) + \lambda^T g(x))
           + \sqrt{2 \tau_s}\,\epsilon, 
@@ -521,8 +542,8 @@ Applying the projection requires the state to be already physically consistent. 
 </div>
 
 
-On test trajectories, NODE and SNODE perform similarly, with respective MSE of $1.63e-2$ and $1.82e-2$.
-On the contrary, FM constrained slightly improves the MSE from $4.93e-2$ to $2.03e-2$. The FM algorithm is still less precise than the neural ODE ones as it struggles to land the lasts points of the trajectory exactly on the circle. 
+On test trajectories, <span class="c-dyn">NODE</span> and <span class="c-dyn">SNODE</span> perform similarly, with respective <span class="c-dyn">MSE of $1.63e-2$ and $1.82e-2$</span>.
+On the contrary, <span class="c-gen">FM constrained</span> slightly improves the <span class="c-gen">MSE from $4.93e-2$ to $2.03e-2$</span>. The <span class="c-gen">FM</span> algorithm is still less precise than the neural ODE ones as it struggles to land the lasts points of the trajectory exactly on the circle. 
 
 **How do these methods perform on the conservation of the two constraints ?** 
 
@@ -538,11 +559,18 @@ On the contrary, FM constrained slightly improves the MSE from $4.93e-2$ to $2.0
 
 #### <span class="c-dyn">SNODE</span>
 
-Looking at the algebraic constraint, SNODE generally better enforce it with a reduced error around 0 compared to NODE. It can sometimes perturbate the initial trajectories, inducing some errors in the respect of the constraint for some in the early steps of the simulation (blue, pink curves for example). However, we observe that <strong>these trajectories are brought back to the constraint at the end of the simulation</strong>, which is precisely what we expect from a <strong>guidance strategy</strong>. Indeed, SNODE is designed to be asymptotically stable for the manifold of constraint, meaning it is <strong>designed to prevent any divergences in the long term</strong>. The final drifts in $g(x_t,y_t)$ observed in NODE are also reduced under this property of SNODE. 
+- SNODE generally better enforce the algeabric constraint with a reduced error around 0 compared to NODE. 
+- However, a few curves (blue, pink) drift in the early steps of the simulation: SNODE can perturb the initial trajectories, which temporarily breaks the constraint. But <strong>these trajectories are brought back to the constraint at the end of the simulation</strong>, which is precisely what we expect from a <strong>guidance strategy</strong>. 
+
+  → Indeed, SNODE is designed to be asymptotically stable for the manifold of constraint, meaning it is <strong>designed to prevent any divergences in the long term</strong>. Thanks to this property, SNODE also reduces the final drifts in $g(x_t,y_t)$ observed with NODE. 
+
 
 #### <span class="c-gen">FM with Primal-Dual constraint</span>
 
-Looking at the algebraic constraint, <strong>the addition of primal-dual constraint successfully reduces the error on the final trajectory</strong>. A few remarks on the algorithm: the plotted trajectories show that some points of the trajectory are still not in the correct order. Indeed, <strong>the algebraic constraint works to bring back points on the correct spiral but does not constrain the order</strong>. Additionnally, one of the difficulty of guidance algorithm for flow matching is the difficulty to tailor precisely the primal and dual constants (respectively $\lambda$ and $\eta$) which impact the gradient steps taken at each sampling step. We can see that the model struggle to place points exactly on the circle. 
+ - The addition of primal-dual constraint successfully <strong>reduces the error on the final trajectory</strong>.
+ - Additionally, guidance for flow matching is hard to tune: the primal and dual constants ($\lambda$ and $\eta$) impact the size of the gradient steps at each sampling step. We can see that the model struggle to place points exactly on the circle. 
+
+   _NB: the plotted trajectories show that some points of the trajectory are still not in the correct temporal order. Indeed, <strong>the algebraic constraint works to bring back points on the correct spiral but does not constrain the temporal order</strong>._
 
 </div>
 </details>
@@ -558,30 +586,34 @@ Looking at the algebraic constraint, <strong>the addition of primal-dual constra
 {% include figure.liquid path="assets/img/2027-04-30-physics-constrained/landing_angles_node_snode_fmtraj_fmtrajpd.png" class="img-fluid rounded" caption="Angle distributions at the start (dashed lines: $\theta_0$) and at landing, per class. On the learned models' panels, the ground-truth landing histogram is outlined." %}
 
 #### <span class="c-dyn">SNODE</span>
-We observe that the model with the constraint is now <strong>very good at transporting the initial gaussian distribution of angles</strong>: even though SNODE can perturbate the trajectories, <strong>the manifold of the constraint remain asymptotically stable</strong>, that is to say the constraint is progressively pushed to $\mathcal{C}$. This is why the model is good when we look at the final angle, but can be less good during the trajectory (that are quite short here).
+- We observe that the model with the constraint is now <strong>very good at mapping the initial gaussian distribution of angles</strong>. 
+
+  → Even though SNODE can perturbate the trajectories, <strong>the manifold of the constraint remain asymptotically stable</strong>, that is to say the constraint is progressively pushed to $\mathcal{C}$. This is why the model is good when we look at the final angle, but can be less good during the trajectory (that are quite short here).
 
 #### <span class="c-gen">FM with Primal-Dual constraint</span>
-The unconstrained FM algorithm is already good at generating the test distributions, but <strong>the primal-dual constraint guidance allows to correct some of the diverging trajectories and improve the final distribution of landing angles</strong>. Despite not completely landing on the circle, the overall distribution of angles matches the distribution from the test dataset. 
+
+- The unconstrained FM algorithm is already good at generating the test distributions, but <strong>the primal-dual constraint guidance helps correct some of the diverging trajectories and improve the final distribution of landing angles</strong>.
+- Despite not completely landing on the circle, the overall distribution of angles matches the distribution from the test dataset. 
 
 </div>
 </details>
 
-**Conclusion** The guidance strategies applied here to NODE and trajectory FM improve the results for both algebraic and final distribution constraints. Furthermore, the dynamics-learning SNODE and generative Primal Dual have similar effects on the respect of the constraints: since they guide asymptotically towards it but do not strictly enforce it at each timestep, the benefits are mostly visible in the long-term, at the end of the simulations. 
+<div class="cbox" markdown="1">
+**Conclusion** 
+- The guidance strategies applied here to <span class="c-dyn">NODE</span> and <span class="c-gen">trajectory FM</span> improve the results for both algebraic and final distribution constraints. 
+
+- Furthermore, the <span class="c-dyn">dynamics-learning SNODE</span> and <span class="c-gen">generative Primal Dual</span> have similar effects on the respect of the constraints: since they guide asymptotically towards it but do not strictly enforce it at each timestep, the benefits are mostly visible in the long-term, at the end of the simulations. 
+</div>
 
 ## Conclusion
 
-- PNODE: doing the full projection, although more expensive, could ensure the respect of the algebraic constraint more strictly than SNODE
+In this blog, we showed that enforcing physical constraints on <span class="c-dyn">integration-based methods</span> and <span class="c-gen">sampling-based methods</span> can be explained under a common framework, which we explicitly provide : a learned step and a correction step.
 
+In the end, integrating dynamics and sampling processes  **boil down to integrating equations**. It is therefore not surprising that similar constraining methods have been developed in their respective literatures.
 
-We saw that these methods can be explained under the same framework but they are not originally designed for the same applications. 
+We also studied representatives of each family on a 2D system, and showed that each has its own specificities, due to the way they generate trajectories. 
+- Without constraints, NODE better preserves the algebraic constraint along trajectories, while flow matching better recovers the distribution of landing angles. 
+- Guidance strategies improve both constraints especially at the end of the trajectory.
+Depending on whether you need to generate <span class="c-gen">distributions of trajectories</span> or need <span class="c-dyn">flexibility in time resolution</span>, one family may be better suited than the other.
 
-Bridging those approaches requires to play with the methods by predicting windows instead of states for  generative modeling. 
-
-
-In the end, integrating dynamics and sampling processes boils down to integrating equations. It's therefore not surprising that similar constraining methods have been developed in their respective litterature.
-
-Our blog provides a framework to make a parallel between them.
-
-Differences remain, depending on whether you need to generate distributions of trajectories, or need flexibility of the timestep of the trajectories. One may be better suited than the other.
-
-Next: PDE-Refiner and Thermalizer ?
+Bridging these approaches shows that both literatures could borrow from each other's processes, which widens the sources of inspiration for future work.
