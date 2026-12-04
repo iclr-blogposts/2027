@@ -8,8 +8,8 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
   /* three columns (Lagrangian | Euler | Semi-group), each: title, its identity, trajectory plot, (s, t) grid below it.
      The selected (s, t) is shared: hovering (or clicking) a cell or dragging a dot in any column moves all three.
-     Below, a second row: how training propagates over the (s, t) grid for each of the three, animated in step;
-     hovering a cell there jumps the shared slider to the step that fills it */
+     Below, a second row: how training propagates over the (s, t) grid for each of the three. It starts greyed out
+     under a play button; once started, hovering a cell while paused jumps the shared slider to the step that fills it */
   /* no card: the widget sits directly on the page */
   #wrap { max-width: 960px; margin: 0 auto; box-sizing: border-box; padding: 8px 30px 4px 12px; }   /* extra right padding: balances the axis labels on the left */
   .cols { display: flex; gap: 14px; }
@@ -66,6 +66,16 @@
   .trbar { display: flex; justify-content: center; align-items: center; gap: 10px; padding: 8px 0 2px; }
   .trbar input { width: min(360px, 50%); }
   .trbar .trlab { font-size: 12px; color: var(--c-text-weak); font-variant-numeric: tabular-nums; min-width: 6.5em; }
+  /* training dynamics starts greyed out under a play button: nothing moves until the reader clicks it */
+  .trstage { position: relative; }
+  .trstage .cols { transition: opacity 0.3s, filter 0.3s; }
+  .trstage:not(.started) .cols { opacity: 0.3; filter: grayscale(1); }
+  .troverlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .trstage.started .troverlay { display: none; }
+  .trstart { font: 600 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-halo);
+    background: var(--c-blue); border: 1px solid var(--c-blue-dark); border-radius: 50%; width: 54px; height: 54px;
+    padding: 0 0 0 3px; cursor: pointer; box-shadow: 0 2px 10px rgb(0 0 0 / 0.18); }
+  .trstart:hover { background: var(--c-blue-dark); }
   .play { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-blue); background: var(--c-panel);
     border: 1px solid rgb(var(--c-blue-rgb) / 0.45); border-radius: 5px; padding: 2px 7px; min-width: 26px; cursor: pointer; }
   /* the identity under each title, with some air above it and before the plot */
@@ -113,10 +123,15 @@
       <svg id="svg-sg" viewBox="0 0 300 504"></svg></div>
   </div>
   <div class="rowhead" id="rh3">Training dynamics<small>how what is learned spreads over the (s, t) grid, starting from the diagonal</small></div>
-  <div class="cols">
-    <div class="col"><svg class="train" id="tr-lag"></svg></div>
-    <div class="col"><svg class="train" id="tr-eul"></svg></div>
-    <div class="col"><svg class="train" id="tr-sg"></svg></div>
+  <div class="trstage" id="trstage">
+    <div class="cols">
+      <div class="col"><svg class="train" id="tr-lag"></svg></div>
+      <div class="col"><svg class="train" id="tr-eul"></svg></div>
+      <div class="col"><svg class="train" id="tr-sg"></svg></div>
+    </div>
+    <div class="troverlay" id="troverlay">
+      <button class="trstart" id="trstart" title="play training dynamics" aria-label="play training dynamics">▶</button>
+    </div>
   </div>
   <div class="trbar"><button class="play" id="play" title="play">▶</button>
     <input id="trslider" type="range" min="0" max="1" step="1" value="0" title="training step">
@@ -658,8 +673,11 @@ const trainers = [trainer(document.getElementById('tr-lag'), 'lag'), trainer(doc
 // one shared clock: one cell per tick in every column; when the slowest is done, hold, then start over together
 const TR_LAST = Math.max(...trainers.map(t => t.last));
 let trStep = 0, trPlaying = false, trTimer = null;   // starts paused; press play or scrub
+let trStarted = false;   // the greyed-out row starts on the reader's first play / scrub
 let trPickingW = false;   // semi-group: dragging along a composition track to choose w (hover scrubbing stands aside)
 const trSlider = document.getElementById('trslider'), trLab = document.getElementById('trlab');
+const trStage = document.getElementById('trstage'), trOverlay = document.getElementById('troverlay');
+function markStarted() { if (!trStarted) { trStarted = true; trStage.classList.add('started'); } }
 trSlider.max = TR_LAST + 1;   // TR_LAST + 1 = the finished state shown during the hold
 const sgTr = trainers[2];
 const trDraw = () => {
@@ -676,13 +694,16 @@ function trTick() {
 const playBtn = document.getElementById('play');
 function setPlaying(on) {
   trPlaying = on;
+  if (on) markStarted();
   playBtn.textContent = on ? '❚❚' : '▶'; playBtn.title = on ? 'pause' : 'play';
   clearTimeout(trTimer);
   if (on) { if (trStep > TR_LAST) { trStep = 0; trDraw(); } trTimer = setTimeout(trTick, STEP_MS); }
 }
 playBtn.addEventListener('click', () => setPlaying(!trPlaying));
+trOverlay.addEventListener('click', () => setPlaying(true));   // the play button over the greyed-out grids
 // scrubbing pauses the animation and jumps every column to that step
 trSlider.addEventListener('input', () => {
+  markStarted();
   if (trPlaying) setPlaying(false);
   trStep = parseInt(trSlider.value, 10);
   trDraw();
@@ -702,15 +723,14 @@ trDraw();
   svg.addEventListener('pointermove', ev => { if (dragging) pick(ev); });
   svg.addEventListener('pointerup', () => { dragging = trPickingW = false; });
 }
-// hovering a cell in any training grid jumps the shared slider to the step that fills it (and pauses playback).
+// hovering a cell in any training grid jumps the shared slider to the step that fills it — only while paused.
 // Semi-group: a cell the current composition could use as w is left to its drag, so hovering it keeps the step
 ['tr-lag', 'tr-eul', 'tr-sg'].forEach((id, k) => {
   const svg = document.getElementById(id), tr = trainers[k];
   svg.addEventListener('pointermove', ev => {
-    if (trPickingW) return;
+    if (!trStarted || trPlaying || trPickingW) return;
     const step = tr.stepAt(ev);
     if (step === null || tr.wAt(trStep, ev) !== null) return;
-    if (trPlaying) setPlaying(false);
     if (step !== trStep) { trStep = step; trDraw(); }
   });
 });
