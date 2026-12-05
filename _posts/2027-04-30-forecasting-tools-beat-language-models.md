@@ -301,15 +301,16 @@ weakly repeating means a strength at or below 0.30 and strongly repeating means
 
 {% include figure.liquid path="assets/img/2027-04-30-forecasting-tools-beat-language-models/fig06-strata.jpg" class="img-fluid" %}
 <div class="caption">
-    Figure 6. The tool advantage is three to four times larger on repeating
-    series than on irregular ones, +0.167 against +0.047 on a balanced set of
-    240 series. The comparison inside a single archive points the same way,
-    +0.088 against +0.037.
+    Figure 6. The tool advantage is three to four times larger on strongly
+    repeating series than on weakly repeating ones, +0.167 against +0.047 on a
+    balanced set of 240 series. The comparison inside a single archive points
+    the same way, +0.088 against +0.037.
 </div>
 
-This is the central result. The tool advantage is largest on regular series,
-because the tool carries a model of repetition and the language model does not.
-Most real series repeat, which is why the tool wins on the combined set. It also
+This is the central result. The tool advantage is largest on strongly
+repeating series, because the tool carries a model of repetition and the
+language model does not. Most real series repeat, which is why the tool wins on
+the combined set. It also
 explains the distance from Gruver and colleagues <d-cite key="gruver2023llmtime"></d-cite>: their digits are separated and the
 decimal point dropped, while ours are not, so our models must tokenise the
 digits themselves and lose accuracy doing it.
@@ -357,8 +358,9 @@ chooses from a fixed set of options instead.
 {% include figure.liquid path="assets/img/2027-04-30-forecasting-tools-beat-language-models/fig08-descriptive.jpg" class="img-fluid" %}
 <div class="caption">
     Figure 8. Tools help on trend description for ten of the fourteen
-    configurations. On event explanation most sit near zero, and only the two
-    largest Qwen models are clearly harmed, at -0.105 and -0.240.
+    configurations. On event explanation most sit near zero, and three are
+    clearly harmed: Qwen2.5 72B at -0.240, Qwen2.5 0.5B at -0.135 and
+    Qwen2.5 32B at -0.105.
 </div>
 
 On trend description the statistics block is better in 12 of 14 configurations.
