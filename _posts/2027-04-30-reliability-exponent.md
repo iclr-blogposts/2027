@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: What Changes the Reliability Exponent
-description: Under independent step errors, the chance of finishing a task is the per-step reliability raised to the horizon, so a planner that leaves both of those fixed does not appear in the formula. Verification and per-step search change the base instead, and the verifier curve is the same product applied to one accepted step. We derive the search curve and its sample budget here, and use the three curves to read the end-to-end success rates that OSWorld and WebArena report.
+description: Under independent step errors, the chance of finishing a task is the per-step reliability raised to the horizon, a product that Sinha et al. published at ICLR 2026 along with the horizon it implies. A planner that leaves both of those fixed does not appear in the formula, while verification and per-step search change the base. We extend the product to a verifier ratio and a per-step search curve with its sample budget, and use the three curves to read the end-to-end success rates that OSWorld and WebArena report.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -41,11 +41,13 @@ A benchmark accuracy is one number, but the task behind it has a length, and und
 
 OSWorld, published at NeurIPS 2024, scores agents on real computer tasks and reports one success rate per setting <d-cite key="xie2024osworld"></d-cite>. In its Table 5 the highest overall success rate is 12.24 percent, for GPT-4 reading an accessibility tree, against a human rate of 72.36 percent, and the agent is stopped at 15 steps. WebArena, published at ICLR 2024, calls its tasks long-horizon and reports that its best GPT-4 agent succeeds on 14.41 percent of them, against a human rate of 78.24 percent <d-cite key="zhou2024webarena"></d-cite>. Both numbers are end-to-end, and neither paper says whether the miss is a low per-step reliability, a long chain, a gate that accepts errors, or a search that draws too few tries. This note writes the three closed forms that separate those, and derives them here.
 
+The first of them is not ours. Sinha et al., at ICLR 2026, assume a constant, independent step accuracy $$p$$ with no self-correction, write the success after $$t$$ steps as $$p^t$$, and solve $$p^H = s$$ for the horizon $$H_s(p) = \ln s / \ln p$$ at which a model still succeeds with probability $$s$$ <d-cite key="sinha2026illusion"></d-cite>. Their point is that small gains in step accuracy compound into much longer horizons. They also test prompted self-verification and per-turn majority voting in experiments, but they give neither one a closed form. We restate their product below so the note stands on its own. What we add is the verifier ratio and the per-step search curve with its sample budget, two more bases for the same exponent.
+
 ## The claim
 
-Fix an actor that is correct with probability $$p$$ at a single step. We look at three interventions, and each one has a closed form.
+Fix an actor that is correct with probability $$p$$ at a single step. We look at three interventions, and each one has a closed form. The first is the published baseline, and the other two are the extension.
 
-1. **No check.** A horizon-$$h$$ task succeeds with probability $$p^h$$. Under independence this is a product, derived below, and we use it as the baseline. Without independence the same event is only bounded: from below by a union bound, and from above by the weakest step.
+1. **No check.** A horizon-$$h$$ task succeeds with probability $$p^h$$. Under independence this is the product Sinha et al. analyze <d-cite key="sinha2026illusion"></d-cite>, and we use it as the baseline. Without independence the same event is only bounded: from below by a union bound, and from above by the weakest step.
 2. **A verifier.** One accepted step has reliability $$r = p\beta / (p\beta + (1-p)\alpha)$$. That identity is Bayes' rule on one step, derived below. Across $$h$$ independent accepted steps the conditional probability is $$r^h$$.
 3. **Search inside the step.** Draw $$n$$ fresh attempts and keep the step when at least one is correct. The task succeeds with probability $$\bigl(1-(1-p)^n\bigr)^h$$. A sufficient sample budget for the first-order failure to fall under a tolerance $$\varepsilon$$ is $$n \ge \log(h/\varepsilon) / \log\bigl(1/(1-p)\bigr)$$.
 
@@ -61,7 +63,7 @@ $$
 S_{\mathrm{nc}}(h) = p^h. \tag{1}
 $$
 
-Equation (1) is the independent case: the task succeeds only if every step succeeds, and independence multiplies those probabilities. If the steps need not be independent, the same event is still bounded. Success requires each particular step, so $$S_{\mathrm{nc}}(h) \le p$$. The union bound on the failure events gives $$S_{\mathrm{nc}}(h) \ge 1 - h(1-p)$$, and that lower bound can be negative, in which case it says nothing beyond $$S_{\mathrm{nc}}(h) \ge 0$$. Taking the log of the independent case, $$\log S_{\mathrm{nc}}(h) = h \log p$$. Against horizon, the slope is therefore $$\log p$$, and anything that does not change $$p$$ or $$h$$ leaves the line where it is.
+Equation (1) is the independent case: the task succeeds only if every step succeeds, and independence multiplies those probabilities. If the steps need not be independent, the same event is still bounded. Success requires each particular step, so $$S_{\mathrm{nc}}(h) \le p$$. The union bound on the failure events gives $$S_{\mathrm{nc}}(h) \ge 1 - h(1-p)$$, and that lower bound can be negative, in which case it says nothing beyond $$S_{\mathrm{nc}}(h) \ge 0$$. Taking the log of the independent case, $$\log S_{\mathrm{nc}}(h) = h \log p$$. Against horizon, the slope is therefore $$\log p$$, and anything that does not change $$p$$ or $$h$$ leaves the line where it is. Setting $$p^h = s$$ and solving gives Sinha et al.'s horizon, $$h = \ln s / \ln p$$, the length at which the task still succeeds with probability $$s$$.
 
 The numerical size of a change in the base is easy to miss in a single accuracy. At $$h = 50$$,
 
@@ -69,7 +71,7 @@ $$
 0.95^{50} = 0.077, \qquad 0.99^{50} = 0.605.
 $$
 
-The actor got four percentage points more reliable per step, and the finished task went from well under one in ten to about three in five. All of that movement comes from a change in $$p$$, so by itself it says nothing about whether a planner helped.
+The actor got four percentage points more reliable per step, and the finished task went from well under one in ten to about three in five. At $$s = 1/2$$ the horizon goes from $$13.5$$ steps to $$69.0$$. This is the compounding Sinha et al. use to argue that short-task benchmarks understate progress <d-cite key="sinha2026illusion"></d-cite>. All of that movement comes from a change in $$p$$, so by itself it says nothing about whether a planner helped.
 
 **A shorter task is a different knob.** The same actor at $$h = 20$$ has
 
@@ -153,7 +155,7 @@ $$
 S_{\mathrm{s}}(h) = q_n^{\,h} = \bigl(1 - (1-p)^n\bigr)^h. \tag{5}
 $$
 
-This is different from a majority vote. With a right-or-wrong outcome, a majority over several independent tries has a threshold at $$1/2$$: above it the vote concentrates on the correct answer, and below it on the wrong one. Equations (4) and (5) keep a step when at least one try is correct, and then multiply across the horizon. No votes are counted, and the search never draws whole trajectories.
+This is different from a majority vote. With a right-or-wrong outcome, a majority over several independent tries has a threshold at $$1/2$$: above it the vote concentrates on the correct answer, and below it on the wrong one. Equations (4) and (5) keep a step when at least one try is correct, and then multiply across the horizon. No votes are counted, and the search never draws whole trajectories. Sinha et al. tried a per-turn majority vote and got only a marginal gain <d-cite key="sinha2026illusion"></d-cite>. Equation (5) assumes something a vote does not have, a way to recognize the correct try.
 
 **When the sample budget catches the horizon.** Let $$\delta = (1-p)^n$$, so $$S_{\mathrm{s}}(h) = (1-\delta)^h$$. The failure probability satisfies
 
@@ -219,14 +221,14 @@ A higher headline accuracy on a computer-use or tool-use task can be any of four
 3. **A gate was added.** A verifier, a schema check, or a unit test per step replaces $$p$$ by $$r$$ from Equation (2), and the task compounds as $$r^h$$. This helps only while $$\beta > \alpha$$. A gate that accepts errors as readily as it accepts correct steps does not move the curve.
 4. **Search was added inside the step.** $$n$$ fresh attempts inside the step, with a way to keep a correct one, replaces $$p$$ by $$q_n$$ from Equation (4). The budget that makes the first-order failure small is Equation (6), and it grows with $$\log h$$, not with $$h$$.
 
-Two headline numbers are comparable after the horizons match and after the base is named. OSWorld's Table 5 and WebArena's headline are single success rates <d-cite key="xie2024osworld,zhou2024webarena"></d-cite>. OSWorld also stops the agent at 15 steps, which is an evaluation budget and says little about how many dependent steps a task actually required. Neither paper names $$p$$, $$r$$, or $$q_n$$, and the figure is our way of telling those apart.
+Two headline numbers are comparable after the horizons match and after the base is named. OSWorld's Table 5 and WebArena's headline are single success rates <d-cite key="xie2024osworld,zhou2024webarena"></d-cite>. OSWorld also stops the agent at 15 steps, which is an evaluation budget and says little about how many dependent steps a task actually required. OpenCUA, at NeurIPS 2025, shows the cap acting as a budget <d-cite key="wang2025opencua"></d-cite>. In its Table 2, on OSWorld-Verified, the re-checked release of the OSWorld tasks, OpenCUA-72B succeeds on 39.0 percent of tasks at 15 steps, 44.9 percent at 50, and 45.0 percent at 100. The authors explain the small last gain partly by most tasks needing more than 15 but fewer than 50 GUI actions. A cap below the task's length fails the task whatever $$p$$ is, so a success rate at one cap mixes the base with the cap. Neither paper names $$p$$, $$r$$, or $$q_n$$, and the figure is our way of telling those apart.
 
 ## What this does not show
 
 - **A better planner at fixed $$p$$ and fixed $$h$$.** Search over plans is outside the model until it shows up as a higher $$p$$ or a shorter task. We are not claiming that planning is useless. Our claim is that a planning method which changes neither slot is invisible in the exponent, and a method which shortens the task should be credited with the new $$h$$.
-- **Dependent steps.** Equations (1), (3), and (5) use independence. Shared context, a sticky failure, or a tool that breaks for the rest of the episode can push the probability on either side of the product. This note does not give the dependent formula.
+- **Dependent steps.** Equations (1), (3), and (5) use independence. Shared context, a sticky failure, or a tool that breaks for the rest of the episode can push the probability on either side of the product. Sinha et al. measure one such drift: per-step accuracy falls as the task goes on, partly because a model conditions on its own earlier mistakes <d-cite key="sinha2026illusion"></d-cite>. This note does not give the dependent formula.
 - **Aborting on the first rejection.** If a correct step must also be accepted, and there is no retry, the probability of a fully accepted correct trajectory is $$(p\beta)^h$$. That is the numerator of the ratio under Equation (3). It answers whether a trajectory was returned and whether it was correct. Equation (3) answers whether an emitted trajectory was correct. A retry-until-accept policy lives on $$r$$, while an abort-on-reject policy lives on $$p\beta$$, so switching from one base to the other in the middle of an argument changes what is being claimed.
 - **Votes and whole-trajectory search.** A majority over several tries is a different curve, with a threshold at $$1/2$$. A search that draws whole trajectories, rather than $$n$$ tries inside each step, is also a different curve. Neither is Equations (4) and (5).
 - **A ranking of agents.** There is no model call and no benchmark table here, and every number in the text is an evaluation of the closed forms. The published rates, 12.24 percent on OSWorld and 14.41 percent on WebArena, are headlines that have not yet been split into a base and a horizon.
 
-The main result of this note is the diagram, with horizon on the horizontal axis and three bases on the vertical axis, together with Equation (6) for the sample budget at which extra tries catch up with a longer task. A paper that reports one success rate can still be asked which curve it was on, and which of $$p$$, $$h$$, $$r$$, or $$q_n$$ it actually moved.
+What this note adds to the published product is the diagram, with horizon on the horizontal axis and three bases on the vertical axis, together with Equation (6) for the sample budget at which extra tries catch up with a longer task. A paper that reports one success rate can still be asked which curve it was on, and which of $$p$$, $$h$$, $$r$$, or $$q_n$$ it actually moved.
