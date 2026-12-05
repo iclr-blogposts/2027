@@ -22,6 +22,10 @@ toc:
   - name: "The open problem: a common language for priors"
 ---
 
+<div class="l-body">
+  <img src="{{ 'assets/img/2027-04-30-jungle-of-priors/jungle.jpg' | relative_url }}" alt="An aerial view of a jungle with clearings, each holding one prior generator (TabPFNs, TabICL, Mitra, ForecastPFN, Do-PFN, FoMo-0D), and a You are here marker between them." style="display:block;width:100%;height:auto;border-radius:6px;margin-bottom:1.5rem;">
+</div>
+
 Till as recently as 2025, predicting a column in a CSV meant fitting gradient-boosted trees from scratch on that particular dataset. Tabular Foundation Models (TFMs) let you pass your table into a single frozen model that reads the labeled rows as context and predicts the unlabeled rows in one forward pass. It is in-context learning for tables. (Throughout this post, TFM refers to the broad class of tabular foundation models, including TabPFN <d-cite key="hollmann2025tabpfnv2"></d-cite>, TabICL <d-cite key="qu2025tabicl"></d-cite>, and Google’s TabFM <d-cite key="googletabfm"></d-cite>.)
 
 Almost none of these TFMs is trained on real tables. They learn from millions of synthetic datasets generated on the fly by hand-written Python programs. Across the literature, we count roughly fifteen general-purpose table generators and thirty task-specific ones. That means that there are about forty-five separate scripts, each baking its own assumptions about tabular data into model weights. Further, on surface, generators like ‘prior bag’ of TabPFN give an impression of being an even mix of different priors. But in the code, 73–96% of its tables come from just one prior. This gap between description and code is frustrating. The only way to know what a prior really does is to read its code, and the only way to compare two priors is to train a model on each, which takes days on GPUs. This leaves us with forty-five generators and no direct way to compare any two of them.
@@ -38,10 +42,24 @@ That preference for cause and effect goes back to the first TabPFN paper <d-cit
 
 Across the field, research groups from university labs to companies like Prior Labs and NVIDIA start from this common trunk and then make four model-specific choices. The first one is which column depends on which, i.e. the causal graph, and where noise enters. The second choice is how a column is computed from the columns it depends on, for example by a small neural network or by tree-like if-else rules. The third is filtering the tables and deciding which of the generated tables are worth keeping. Finally, the last choice is adding realism, such as missing values, correlated feature blocks, spatial patterns, and time series. Table 1 below shows what the generators associated with popular TFMs do on these choices. For example, TabForest uses one very deep decision tree trained on pure noise, accepting that its tables look unrealistic and claiming that this helps in fine-tuning. On the other hand, TabICL v2 throws away any table that a quick tree model cannot learn from, and ends up training on about 35 million tables and still beating TabPFN v2, which was trained on about 130 million. The last two columns of the table also show what is public. An important distinction there is that almost all models provide their weights and inference code for research purposes at least. However, the prior generator behind those weights often is not public.
 
-<div id="tab:general">
+<div id="tab:general" class="l-page">
 
-<div class="l-body-outset" style="overflow-x:auto;font-size:0.85em;">
-<table>
+<style>
+#tab-general-t { table-layout: fixed; width: 100%; min-width: 760px; border-collapse: collapse; font-size: 0.8rem; }
+#tab-general-t th, #tab-general-t td { padding: 8px 9px; vertical-align: top; text-align: left; line-height: 1.45; font-size: inherit;
+  border-top: none; border-bottom: 1px solid var(--global-divider-color); }
+#tab-general-t thead th { font-weight: 600; vertical-align: bottom; border-bottom: 2px solid var(--global-divider-color); }
+#tab-general-t tbody td:first-child { font-weight: 500; }
+#tab-general-t tbody tr:nth-child(even) td { background: rgba(127, 127, 127, 0.06); }
+#tab-general-t td.na { color: var(--global-text-color-light); }
+#tab-general-t caption { line-height: 1.5; padding-bottom: 10px; }
+</style>
+
+<div style="overflow-x:auto;">
+<table id="tab-general-t">
+<colgroup>
+<col style="width:11%"><col style="width:17%"><col style="width:20%"><col style="width:13%"><col style="width:15%"><col style="width:11%"><col style="width:13%">
+</colgroup>
 <caption><strong>Table 1:</strong> <em>A first walk through the
 jungle.</em> Each row is one general-purpose generator and each column
 is one choice its authors made. A dash marks what the paper does not
@@ -63,9 +81,9 @@ tell us.</caption>
 v1 <d-cite key="hollmann2023tabpfn"></d-cite></td>
 <td style="text-align: left;">Random neural network with connections cut
 at random</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
+<td class="na">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">Yes</td>
 <td style="text-align: left;">Yes</td>
 </tr>
@@ -76,8 +94,8 @@ v2 <d-cite key="hollmann2025tabpfnv2"></d-cite></td>
 attach more often to high-degree nodes</td>
 <td style="text-align: left;">Tree-like if-else rules alongside neural
 layers</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">Yes</td>
 <td style="text-align: left;">No <strong>[PP:</strong> inferred,
 check<strong>]</strong></td>
@@ -85,11 +103,11 @@ check<strong>]</strong></td>
 <tr class="odd">
 <td style="text-align: left;">TabICL
 v1 <d-cite key="qu2025tabicl"></d-cite></td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">19 activation functions (up from 4); about
 a third of tables from tree-based models</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">Yes</td>
 <td style="text-align: left;">Yes</td>
 </tr>
@@ -101,30 +119,30 @@ parents; hidden values act as noise</td>
 <td style="text-align: left;">Mix of eight connection types</td>
 <td style="text-align: left;">Drops tables a quick tree model cannot
 learn from</td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">Yes</td>
 <td style="text-align: left;">Yes</td>
 </tr>
 <tr class="odd">
 <td
 style="text-align: left;">Mitra <d-cite key="zhang2025mitra"></d-cite></td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">Half the tables labelled by a trained
 model (forest, boosting, tree) on random data; half from the TabPFN v1
 prior</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">Yes</td>
 <td style="text-align: left;">No (pseudocode only)</td>
 </tr>
 <tr class="even">
 <td
 style="text-align: left;">TabForest <d-cite key="denbreejen2024tabforest"></d-cite></td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">One very deep decision tree trained on
 pure noise</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">Yes</td>
 <td style="text-align: left;">Yes <strong>[PP:</strong> per paper, check
 repo<strong>]</strong></td>
@@ -132,20 +150,20 @@ repo<strong>]</strong></td>
 <tr class="odd">
 <td
 style="text-align: left;">LimiX <d-cite key="limix2025"></d-cite></td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">Random untrained trees; convolutions along
 rows</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">Yes</td>
 <td style="text-align: left;">Not found</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">Kumo
 Tabular <d-cite key="kumotabular"></d-cite></td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
+<td class="na">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">Missing values, correlated blocks, spatial
 and time structure</td>
 <td style="text-align: left;">Yes</td>
@@ -154,9 +172,9 @@ and time structure</td>
 <tr class="odd">
 <td style="text-align: left;">TabPFN 2.5 / 3 /
 3.5 <d-cite key="tabpfn25,tabpfn3,tabpfn35"></d-cite></td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">—</td>
+<td class="na">—</td>
+<td class="na">—</td>
+<td class="na">—</td>
 <td style="text-align: left;">Same list as Kumo Tabular (draft names
 TabPFN 3)</td>
 <td style="text-align: left;">Yes (weights under a non-commercial
@@ -171,8 +189,21 @@ licence)</td>
 
 <div id="tab:task">
 
-<div class="l-body-outset" style="overflow-x:auto;font-size:0.85em;">
-<table>
+<style>
+#tab-task-t { table-layout: fixed; width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+#tab-task-t th, #tab-task-t td { padding: 8px 10px; vertical-align: top; text-align: left; line-height: 1.45; font-size: inherit;
+  border-top: none; border-bottom: 1px solid var(--global-divider-color); }
+#tab-task-t thead th { font-weight: 600; border-bottom: 2px solid var(--global-divider-color); }
+#tab-task-t tbody + tbody tr:first-child td { border-top: 2px solid var(--global-divider-color); }
+#tab-task-t td.grp { font-weight: 500; }
+#tab-task-t caption { line-height: 1.5; padding-bottom: 10px; }
+</style>
+
+<div class="l-body-outset" style="overflow-x:auto;">
+<table id="tab-task-t">
+<colgroup>
+<col style="width:24%"><col style="width:18%"><col style="width:58%">
+</colgroup>
 <caption><strong>Table 2:</strong> <em>A few corners of the jungle.</em>
 A few task-specific generators, grouped by the generated
 output.</caption>
@@ -185,63 +216,64 @@ output.</caption>
 </thead>
 <tbody>
 <tr class="odd">
-<td style="text-align: left;">Curves over time</td>
+<td class="grp" rowspan="3">Curves over time</td>
 <td
 style="text-align: left;">ForecastPFN <d-cite key="dooley2023forecastpfn"></d-cite></td>
 <td style="text-align: left;">Waves with periods of 7, 30.5 and 365.25
 days, multiplied by noise</td>
 </tr>
 <tr class="even">
-<td style="text-align: left;">Curves over time</td>
 <td
 style="text-align: left;">LC-PFN <d-cite key="adriaensen2023lcpfn"></d-cite></td>
 <td style="text-align: left;">Three standard curve shapes, mixed and
 added (learning curves)</td>
 </tr>
 <tr class="odd">
-<td style="text-align: left;">Curves over time</td>
 <td
 style="text-align: left;">KinPFN <d-cite key="scheuer2025kinpfn"></d-cite></td>
 <td style="text-align: left;">A few bell curves on a time axis (RNA
 folding times)</td>
 </tr>
+</tbody>
+<tbody>
 <tr class="even">
-<td style="text-align: left;">Geometry and smooth surfaces</td>
+<td class="grp" rowspan="2">Geometry and smooth surfaces</td>
 <td
 style="text-align: left;">FoMo-0D <d-cite key="shen2024fomo0d"></d-cite></td>
 <td style="text-align: left;">Points inside a high-dimensional blob,
 with a labelled outlier outside</td>
 </tr>
 <tr class="odd">
-<td style="text-align: left;">Geometry and smooth surfaces</td>
 <td
 style="text-align: left;">PFNs4BO <d-cite key="muller2023pfns4bo"></d-cite></td>
 <td style="text-align: left;">Three priors for one task: simple Gaussian
 process, Bayesian neural networks, HEBO+ with irrelevant features</td>
 </tr>
+</tbody>
+<tbody>
 <tr class="even">
-<td style="text-align: left;">Causal inference</td>
+<td class="grp" rowspan="3">Causal inference</td>
 <td
 style="text-align: left;">CausalPFN <d-cite key="balazadeh2025causalpfn"></d-cite></td>
 <td style="text-align: left;">Real tables combined with causal models
 that assume no hidden confounders</td>
 </tr>
 <tr class="odd">
-<td style="text-align: left;">Causal inference</td>
 <td
 style="text-align: left;">Do-PFN <d-cite key="robertson2025dopfn"></d-cite></td>
 <td style="text-align: left;">Random causal graphs paired with
 intervened versions, hidden confounders included</td>
 </tr>
 <tr class="even">
-<td style="text-align: left;">Causal inference</td>
 <td
 style="text-align: left;">CausalFM <d-cite key="causalfm2025"></d-cite></td>
 <td style="text-align: left;">Specialised causal-model priors, later
 extended to partial graphs and time series</td>
 </tr>
+</tbody>
+<tbody>
 <tr class="odd">
-<td style="text-align: left;">Outside the groups</td>
+<td class="grp">Outside the groups</td>
 <td
 style="text-align: left;">FairPFN <d-cite key="robertson2025fairpfn"></d-cite></td>
 <td style="text-align: left;">Protected attributes written directly into
@@ -271,12 +303,12 @@ On the other side of isle, a task-specific prior aims for “sharpness”, which
 
 Neither universal nor task-specific priors are easy to get. Universal priors need huge compute and larger models. For example, TabPFN v2 uses 130 million tables and trained for two weeks on 8 GPUs. For task-specific priors, you need deep domain knowledge to write a good prior generator. Even then, testing requires training a new model from scratch and evaluating it. Worse, even a carefully written domain prior can still end up badly calibrated or brittle whenever real tables differ slightly from what the generator assumed. The choice between them also depends on the user’s tables. We did test this ourselves. We fine-tuned **&#91;PP:** a released TFM – which one?**&#93;** on a variety of previously published generators. It helped with 50 rows of context for the correct prior and did not help much with over 1,000 rows. So the right prior depends not only on the domain, but also on table size, as shown in Figure 1.
 
-<div class="l-body" style="border:1px solid #888;height:6cm;width:70%;margin:0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:monospace;font-size:0.85em;">FIGURE PLACEHOLDER<br>figs/context_size_finetune.pdf</div>
+<div class="l-body">
+  <img src="{{ 'assets/img/2027-04-30-jungle-of-priors/context_size_finetune_gain.png' | relative_url }}" alt="Change in ROC-AUC against the released model versus context size, for fine-tuning on the matched generator and on mismatched generators." style="display:block;width:100%;max-width:640px;height:auto;margin:0 auto;">
+</div>
 <div class="caption">
   <strong>Figure 1:</strong> Effect of prior choice across context sizes when fine-tuning a released TFM on published prior generators. Line plot with context size (number of labelled rows, log scale, from 50 to beyond 1,000) on the horizontal axis and ROC-AUC (or accuracy) on the vertical axis. Three lines: the base TFM, the TFM fine-tuned on the matched prior generator, and the TFM fine-tuned on mismatched prior generators (averaged), each with a shaded band for spread across datasets. Matching the prior helps substantially at 50 rows of context, while the gap narrows once the table exceeds 1,000 rows.
 </div>
-
-**[PP:** Name the base TFM and the generators used, and say how many datasets each point averages over and what the band shows (std or s.e.). Use the same colours for base / matched / mismatched everywhere. Save as figs/context_size_finetune.pdf. **]**
 
 ## Why Python code is the bottleneck
 
