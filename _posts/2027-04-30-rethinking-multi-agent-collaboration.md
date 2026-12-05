@@ -2,7 +2,7 @@
 layout: distill
 title: Rethinking Multi-Agent Collaboration through the Lens of Distributed Optimization
 description: Recent advances in large language model (LLM)-based agent systems, including recursive self-improvement (RSI), have spurred interest in multi-agent collaboration for complex tasks across various domains. In this post, we offer a fresh perspective on multi-agent collaboration by developing systematic connections to well-established ideas in distributed optimization. We discuss shared challenges, revisit existing work through this lens, and outline future research directions inspired by these connections.
-date: 2027-11-24
+date: 2027-04-30
 future: true
 htmlwidgets: true
 hidden: false
@@ -31,7 +31,7 @@ authors:
 #       name: IAS, Princeton
 
 # must be the exact same name as your blogpost
-bibliography: 2027-11-23-do2ma.bib
+bibliography: 2027-04-30-rethinking-multi-agent-collaboration.bib
 
 # Add a table of contents to your post.
 #   - make sure that TOC names match the actual section names
@@ -42,6 +42,7 @@ toc:
   - name: Shared Common Challenges
   - name: Exploring Multi-Agent Collaboration through the Lens of Distributed Optimization
   - name: Future Work
+  - name: Concluding Remarks
 
 # Below is an example of injecting additional post-specific styles.
 # This is used in the 'Layouts' section of this post.
@@ -80,30 +81,30 @@ $$
 where $\theta$ denotes the model parameters and $f_i(\theta)$ is the local objective at worker $i$. The weights $p_i$ can represent the relative importance of the local objectives, for example when seeking Pareto-optimal solutions. Alternatively, we can set $p_i=\frac{\lvert d_i \rvert}{\sum_j \lvert d_j \rvert}$ to weight each worker by its share of the total samples, where $d_i$ denotes its local dataset. The choice of $p_i$ and $f_i$ depends on the task.
 
 Distributed optimization encompasses several settings, including training with models or data distributed across workers under a central server, as well as decentralized learning without a central server, such as gossip-based peer-to-peer (P2P) frameworks. Federated learning is another application of distributed optimization in which raw data remain local to each client.
-<img src="{{ '/assets/img/2027-11-23-do2ma/distributed-systems.svg' | relative_url }}"
+<img src="{{ '/assets/img/2027-04-30-rethinking-multi-agent-collaboration/distributed-systems.svg' | relative_url }}"
      alt="Distributed training, gossip-based P2P, and federated learning"
      style="display:block; width:100%; max-width:100%; height:auto; margin:0 auto;">
 
-## Multi-Agent Reasoning
+### Multi-Agent Reasoning
 LLM-powered agents are increasingly deployed for complex, multi-step tasks. Multi-agent reasoning explores how multiple agents can collaborate on a shared task or exchange knowledge while working on separate tasks. Collaboration typically occurs at inference time, with text as the primary communication modality. Agents share reasoning outputs, proposed solutions, and reflections to support one another's work.
 
 One common application is to coordinate multiple agents through communication protocols and collaboration strategies to solve a shared problem. Related examples of LLM-assisted scientific work include a [reported proof of the Riemann Hypothesis](https://alpo.ge/remark.pdf), [molecular rigidification](https://deepmind.google/blog/agentic-cheminformatics-with-google-antigravity/), and a [reported solution to the Navier–Stokes Millennium Prize Problem](https://openai.com/index/navier-stokes-solution/), the last of which explicitly involves groups of communicating agents.
 
 Alternatively, as in federated learning and distributed training, agents can work on separate tasks within their own domains and share insights to improve individual performance. Examples include Federation over Text <d-cite key="yao2026federation"></d-cite>, Federated Agent Optimization <d-cite key="yang2026federated"></d-cite>, and Dynamic Agent Skills <d-cite key="li2026dynamic"></d-cite>. Agents can also interact in decentralized environments, such as a simulated research town <d-cite key="liu2023dynamic,chen2024agentverse,yu2024researchtown"></d-cite>. Across these settings, agents may use the same LLM or different LLMs and pursue shared or individual tasks <d-cite key="kim2025towards"></d-cite>.
 
-<img src="{{ '/assets/img/2027-11-23-do2ma/multi-agent-systems.svg' | relative_url }}"
+<img src="{{ '/assets/img/2027-04-30-rethinking-multi-agent-collaboration/multi-agent-systems.svg' | relative_url }}"
      alt="Multi-agent collaboration on a shared task, federated individual tasks, and decentralized individual tasks"
      style="display:block; width:100%; max-width:100%; height:auto; margin:0 auto;">
 
 Although we can express the objective abstractly as $\max_{\mathcal{A}}\mathcal{R}(\mathcal{A})$, this notation alone does not specify which components of the agent system to optimize or how to update them. This makes it difficult to formulate the [challenges](#shared-common-challenges) of multi-agent collaboration as concrete optimization problems. In this post, we draw connections to distributed optimization to identify these components and explore how established optimization ideas can inform the design of multi-agent systems.
 
-# Shared Common Challenges
+## Shared Common Challenges
 We next describe three of the core shared challenges associated with distributed optimization and multi-agent reasoning because of the base challenge that multi-agent collaboration is hard to formulate. From these challenges, we can conceptually see how ideas for solving challenges in distributed optimization can inform solutions to challenges in multi-agent reasoning.
 
-## Performance
+### Performance
 The first challenge is how we can improve performance, which is accuracy in most cases. If we give a distributed system the same amount of data, the challenge is how we can help downstream users complete their tasks as well as possible.
 
-<link rel="stylesheet" href="{{ '/assets/html/2027-11-23-do2ma/challenges-table.css' | relative_url }}">
+<link rel="stylesheet" href="{{ '/assets/html/2027-04-30-rethinking-multi-agent-collaboration/challenges-table.css' | relative_url }}">
 
 | Challenges | Distributed Optimization | Multi-Agent Collaboration |
 |:-----------|:-------------------------|:----------------------|
@@ -112,7 +113,7 @@ The first challenge is how we can improve performance, which is accuracy in most
 |Personalization|Different clients may want to hold different local models rather than a global model and achieve different objectives.|Different agents may want to hold a different memory and harness and resolve different types of tasks.|
 {: .do2ma-challenges}
 
-## Efficiency
+### Efficiency
 Along with performance, there are many challenges that limit efficiency in both scenarios. These concern not only statistical efficiency, such as convergence, but also system efficiency, such as the wall-clock time needed for training or inference.
 
 | Challenges | Distributed Optimization | Multi-Agent Collaboration |
@@ -122,7 +123,7 @@ Along with performance, there are many challenges that limit efficiency in both 
 |Expensive Communication| Frequent exchange of model weights or gradients between workers will cause a heavy communication load.| Excessive exchange of long model reasoning outputs and chains of thought will cause a heavy communication load.|
 {: .do2ma-challenges}
 
-## Trustworthiness
+### Trustworthiness
 The third important challenge in a common distributed system would be trustworthiness: how to ensure that the results distributed systems generate are reliable and trustworthy. More importantly, it has been a long-term challenge to preserve the privacy of data on distributed workers and ensure that the whole distributed system is sufficiently robust, safe, and secure against various vulnerabilities and potential malicious attacks. Similarly, in multi-agent collaboration, the first important question is how we can give a clear definition of robustness, safety, security, and privacy. For example, we should first regulate at what level the multi-agent communication is safe enough that malicious attackers will not corrupt the system, either through empirical study (e.g., red teaming) or theoretical guarantees.
 
 | Challenges | Distributed Optimization | Multi-Agent Collaboration |
@@ -134,7 +135,7 @@ The third important challenge in a common distributed system would be trustworth
 
 In summary, we can see that distributed optimization and multi-agent collaboration share important challenges, with similar high-level ideas underlying the two schemes.
 
-# Exploring Multi-Agent Collaboration through the Lens of Distributed Optimization
+## Exploring Multi-Agent Collaboration through the Lens of Distributed Optimization
 
 In this part, we would like to answer the core question of what benefits we can get if we bridge distributed optimization and multi-agent collaboration, and how this will help us resolve the challenges in the new multi-agent collaboration community. The high-level idea for having this connection is that since multi-agent collaboration is hard to formulate, we can first approach distributed optimization, which is easier to formulate. Then, we transfer the successful experience to multi-agent collaboration. First, we would like to give a canonical formulation through which we can view Federation over Text<d-cite key="yao2026federation"></d-cite> and Federation over Harness<d-cite key="yao2026federationharness"></d-cite> in terms of FedAvg<d-cite key="mcmahan2017communication"></d-cite>.
 
@@ -142,14 +143,14 @@ Federation over Text is a federated-like framework that enables a set of agents 
 
 We can see that FoT is analogous to classic federated/distributed learning, where these two regimes can be interpreted within the same conceptual framework. This mapping allows us to transfer concrete algorithmic principles from distributed optimization (such as staleness weighting, robust aggregation, and personalization) to the design of semantic aggregation rules, as discussed in detail later in this section.
 <iframe
-  src="{{ '/assets/html/2027-11-23-do2ma/fedavg-fot-foh-workflow.html' | relative_url }}"
+  src="{{ '/assets/html/2027-04-30-rethinking-multi-agent-collaboration/fedavg-fot-foh-workflow.html' | relative_url }}"
   title="FedAvg and FoT/FoH workflows"
-  style="display:block; width:100%; height:auto; aspect-ratio:1120/424; border:0;">
+  style="display:block; width:100%; height:auto; aspect-ratio:1120/486; border:0;">
 </iframe>
 
 We can see that both share a workflow in each iteration of local computation, keeping raw data local and uploading processed content (reasoning traces of reflection and updated model weights instead of raw task completion trajectories and raw data). Then, a server aggregates the uploaded content into reusable content (an insight library or harness and global model weights) so that existing distributed workers and agents can use it to improve performance. Also, when new workers and agents are added in the future, they can use it directly to complete tasks. The idea in FedAvg helps FoT/FoH adopt a similar design in a federated setting to resolve the research question of how to aggregate multiple agents' reasoning while keeping the raw trajectories local.
 
-## Performance
+### Performance
 {: #performance-research}
 
 In conventional distributed optimization, when we aim to improve performance, we focus on developing theoretical analyses or empirical methods to optimize a well-defined formulation. In multi-agent reasoning, one important challenge arising from the lack of a clear formulation is that we do not have clearly defined components as in distributed optimization. Hence, a natural idea is to first consider existing approaches in distributed optimization and then map each component to its counterpart in multi-agent collaboration. Since many of these designs are supported by rigorous theoretical analysis or extensive empirical evidence in distributed optimization, we can leverage similar conceptual analogies to experimentally or theoretically investigate whether they are also effective in multi-agent collaboration.
@@ -165,12 +166,12 @@ Another example is personalization, a classical problem in distributed optimizat
 | Personalization | Each agent retains user-specific memory and behavior while benefiting from shared experience, as in MAEL <d-cite key="li2025experiential"></d-cite> and LEGOMem<d-cite key="han2025legomem"></d-cite>.| Use Ditto's idea of separating global and personalized models <d-cite key="li2021ditto"></d-cite> to maintain a shared global model together with personalized client models. |
 {: .do2ma-challenges .do2ma-performance-ideas}
 
-## Efficiency
+### Efficiency
 {: #efficiency-research}
 At the efficiency level, people may think that multi-agent collaboration will differ more from distributed optimization. For example, in multi-agent collaboration at the text inference level, efficiency may be related to the number of tokens. Agents and LLMs may tend to generate long responses, and the length is not deterministic. In distributed optimization, however, the updated parts are model parameters, which are usually of a fixed size.
 
 Nevertheless, similar ideas and techniques can still be transferred. For example, to tackle system heterogeneity, a series of techniques in distributed optimization have been proposed to deal with issues such as differences in device memory and connections, where some GPUs may communicate via NVLink while some can only communicate via PCIe. Similarly, among multiple agents, it is not guaranteed that the systems have the same resources to run agents: some may have faster systems, and some may have larger token budgets. At the same time, some agents can have fast network connections, such as 5G or connected networks, while some may only have slow LTE connections. Similar structures have been studied in distributed optimization and can be adapted to the new multi-agent challenges. Another instance is communication, where we can adapt the original pruning and communication optimization techniques from the gradient and parameter level to the text sent between agents.
-<img src="{{ '/assets/img/2027-11-23-do2ma/async-client-agents.svg' | relative_url }}"
+<img src="{{ '/assets/img/2027-04-30-rethinking-multi-agent-collaboration/async-client-agents.svg' | relative_url }}"
      alt="Synchronous collaboration, where fast client agents wait for the slowest one, and asynchronous collaboration, where the server agent updates whenever a client agent finishes"
      style="display:block; width:100%; max-width:100%; height:auto; margin:0 auto;">
 
@@ -182,7 +183,7 @@ Nevertheless, similar ideas and techniques can still be transferred. For example
 {: .do2ma-challenges .do2ma-efficiency-ideas}
 
 
-## Trustworthiness
+### Trustworthiness
 {: #trustworthiness-research}
 Trustworthiness would be an important direction where such a connection would be pretty helpful. For example, in conventional distributed optimization, a series of threat models for robustness and privacy has been established:
 
@@ -197,7 +198,7 @@ Using the connection between these, we can easily construct similar threat model
 - A curious server agent can, in some cases, work with other malicious agents to retrieve sensitive information. It can also try its best to retrieve underlying client agents' sensitive information by itself.
 
 <iframe
-  src="{{ '/assets/html/2027-11-23-do2ma/threat-models.html' | relative_url }}"
+  src="{{ '/assets/html/2027-04-30-rethinking-multi-agent-collaboration/threat-models.html' | relative_url }}"
   title="Threat models in distributed optimization and multi-agent collaboration"
   style="display:block; width:100%; height:auto; aspect-ratio:1120/384; border:0;">
 </iframe>
@@ -216,7 +217,7 @@ Next, since a lot of defense methods have been established in the area of distri
 
 From these examples, we can see that, when facing new challenges in multi-agent reasoning, instead of directly addressing these problems, we can first revisit previous high-level and methodological ideas in conventional distributed optimization. Next, we find the counterpart of each component in distributed optimization within multi-agent collaboration (e.g., mapping model updates to shared reasoning traces and mapping Byzantine attacks by malicious workers to Byzantine poisoning by malicious agents) and then adapt distributed optimization techniques to resolve challenges in multi-agent collaboration more clearly.
 
-# Future Work
+## Future Work
 <!-- add citation -->
 In this post, we propose an analogy between multi-agent reasoning and distributed optimization so that we can transfer well-established ideas and formulations from distributed optimization to the more challenging setting of multi-agent collaboration. Finally, we discuss potential future directions for multi-agent collaboration and how this connection can help us approach them.
 
@@ -237,7 +238,7 @@ In this post, we propose an analogy between multi-agent reasoning and distribute
 
 **Data and Computation Markets**. In conventional distributed optimization, such as distributed training and federated learning, an interesting question is how to set prices and establish market standards for entities that contribute computational resources and data. Existing industry platforms offer products for renting computing resources. In multi-agent collaboration, how to price agent computation, harness contributions, and task contributions, and establish rules for these markets, remains an open question.
 
-# Concluding Remarks
+## Concluding Remarks
 
 In this post, we build a connection between distributed optimization and multi-agent collaboration. By mapping components including distributed workers, model updates, and aggregation mechanisms to agents, shared reasoning traces, and agent aggregation, we can adapt established ideas to help address challenges in performance, efficiency, and trustworthiness. The connection provides a systematic starting point for future work on agents, which we can then approach more easily and cleanly.
 
