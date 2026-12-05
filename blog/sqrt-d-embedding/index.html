@@ -1,0 +1,1219 @@
+<!DOCTYPE html> <html> <head> <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"> <meta charset="utf-8"> <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"> <meta http-equiv="X-UA-Compatible" content="IE=edge"> <title> What Does the √d in Transformer Embeddings Actually Do? | ICLR Blogposts 2027 </title> <meta name="author" content="ICLR Blog"> <meta name="description" content="The original Transformer multiplies its input embeddings by the square root of the model width, a choice usually explained as matching the scale of the positional encodings. In 539 controlled training runs of small language models, we find that the initial token-to-position scale ratio alone does not predict the final loss. Under Adam, the multiplier makes embeddings start larger and learn faster; the learning-rate effect is the more consistent of the two, while a small starting scale hurts mainly when the embedding learning rate is low."> <meta name="keywords" content="machine-learning, ml, deep-learning, reinforcement-learning, icl# add your own keywords or leave empty"> <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; media-src 'self' https:; frame-src 'self' https:; connect-src 'self' https:;"> <style>
+  :root {
+    --max-content-width: 930px;
+  }
+</style> <link rel="stylesheet" href="/2027/assets/css/tailwind.css?v=50c64c15cbb9fd1ce6056fdb8bcb4b62"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.2.0/css/all.min.css" integrity="sha256-MVopmdyC2tYTiJ8wlktf0uh0v4NgT+vNdyVFepi7Q0c=" crossorigin="anonymous"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/academicons@1.9.5/css/academicons.min.css" integrity="sha256-SzrCOBJbGVFMahewkgjwnApaV2+av1DwMAA+/QGLyZw=" crossorigin="anonymous"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/scholar-icons@1.0.3/css/scholar-icons.css" integrity="sha256-VY3hHVj/hNX3fYG6wtbA6TcKJQl7+FthzGSyIB64klY=" crossorigin="anonymous"> <link defer rel="stylesheet" type="text/css" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700|Roboto+Slab:100,300,400,500,700|Material+Icons&amp;display=swap"> <link defer rel="stylesheet" href="/2027/assets/css/jekyll-pygments-themes-github.css?v=591dab5a4e56573bf4ef7fd332894c99" media="" id="highlight_theme_light"> <link rel="shortcut icon" href="/2027/assets/img/iclr_favicon.ico?v=0a8a3afdb0dbe139723b24dba3052a4f"> <link rel="apple-touch-icon" href="/2027/assets/img/iclr_favicon.ico?v=0a8a3afdb0dbe139723b24dba3052a4f"> <link rel="stylesheet" href="/2027/assets/css/main.css?v=3116ba77db9ee1581d05bb3e86fbf7f1"> <link rel="canonical" href="https://iclr-blogposts.github.io/2027/blog/sqrt-d-embedding/"> <script src="/2027/assets/js/theme.js?v=5286c3e4c334d0ecb8fc0c40ff4fa7ec"></script> <link defer rel="stylesheet" href="/2027/assets/css/jekyll-pygments-themes-native.css?v=5847e5ed4a4568527aa6cfab446049ca" media="none" id="highlight_theme_dark"> <script>
+    initTheme();
+  </script> <link rel="stylesheet" href="/2027/assets/css/al-folio-distill.css?v=fb7196ec07cb5299d51b2cbdc69c23d7"> <script>
+  window.alFolioDistill = window.alFolioDistill || {};
+  window.alFolioDistill.templateLoader = {"url":"/2027/assets/js/distillpub/template.v2.js","integrity":"sha256-R5CDHO0C98TyAJss32l4ztqDUfAGDTtZ3Zs6qxMuJxo=","remote":false};
+</script> <script src="/2027/assets/js/distillpub/template.v2.js" integrity="sha256-R5CDHO0C98TyAJss32l4ztqDUfAGDTtZ3Zs6qxMuJxo="></script> <script src="/2027/assets/js/distillpub/transforms.v2.js" integrity="sha256-XYVZD1ZSuRCrJBEBl0nIPvWlo/u5tzmtyStFV7a/PTk="></script> </head> <body> <d-front-matter> <script async type="text/json">
+      {
+            "title": "What Does the √d in Transformer Embeddings Actually Do?",
+            "description": "The original Transformer multiplies its input embeddings by the square root of the model width, a choice usually explained as matching the scale of the positional encodings. In 539 controlled training runs of small language models, we find that the initial token-to-position scale ratio alone does not predict the final loss. Under Adam, the multiplier makes embeddings start larger and learn faster; the learning-rate effect is the more consistent of the two, while a small starting scale hurts mainly when the embedding learning rate is low.",
+            "published": "April 30, 2027",
+            "authors": [
+              
+              {
+                "author": "Anonymous",
+                "authorURL": "",
+                "affiliations": [
+                  {
+                    "name": "",
+                    "url": ""
+                  }
+                ]
+              }
+              
+            ],
+            "katex": {
+              "delimiters": [
+                {
+                  "left": "$",
+                  "right": "$",
+                  "display": false
+                },
+                {
+                  "left": "$$",
+                  "right": "$$",
+                  "display": true
+                }
+              ]
+            }
+          }
+    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>What Does the √d in Transformer Embeddings Actually Do?</h1> <p>The original Transformer multiplies its input embeddings by the square root of the model width, a choice usually explained as matching the scale of the positional encodings. In 539 controlled training runs of small language models, we find that the initial token-to-position scale ratio alone does not predict the final loss. Under Adam, the multiplier makes embeddings start larger and learn faster; the learning-rate effect is the more consistent of the two, while a small starting scale hurts mainly when the embedding learning rate is low.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#the-question-behind-a-standard-recipe">The question behind a standard recipe</a> </div> <div> <a href="#separating-the-two-effects-of-d">Separating the two effects of √d</a> </div> <div> <a href="#why-matching-the-initial-scales-is-not-enough">Why matching the initial scales is not enough</a> </div> <div> <a href="#what-else-d-changes">What else √d changes</a> </div> <div> <a href="#when-starting-scale-still-matters">When starting scale still matters</a> </div> <div> <a href="#how-robust-the-embedding-learning-rate-effect-is">How robust the embedding learning-rate effect is</a> </div> <div> <a href="#what-to-do-in-practice">What to do in practice</a> </div> <div> <a href="#where-the-evidence-stops">Where the evidence stops</a> </div> <div> <a href="#how-this-fits-with-earlier-work">How this fits with earlier work</a> </div> <div> <a href="#the-takeaway">The takeaway</a> </div> </nav> </d-contents> <h2 id="the-question-behind-a-standard-recipe">The question behind a standard recipe</h2> <p>Section 3.4 of <em>Attention Is All You Need</em> <d-cite key="vaswani2017attention"></d-cite> says without any further comment:</p> <blockquote> <p>In the embedding layers, we multiply those weights by \(\sqrt{d_{\text{model}}}\).</p> </blockquote> <p>That single line has since become standard Transformer practice. But what does the multiplier actually do?</p> <p>The usual explanation points to <strong>positional encodings</strong>. The textbook <em>Dive into Deep Learning</em> (v1.0.3, Section 11.7.4) <d-cite key="zhang2023dive"></d-cite> says:</p> <blockquote> <p>Since we use the fixed positional encoding whose values are always between \(-1\) and \(1\), we multiply values of the learnable input embeddings by the square root of the embedding dimension to rescale before summing up the input embedding and the positional encoding.</p> </blockquote> <p>The TensorFlow Transformer tutorial <d-cite key="tftransformer"></d-cite> puts this comment on the line above its \(\sqrt d\) multiplication<d-footnote>Here and below, <em>d</em> is the model width, written <em>d</em><sub>model</sub> in the original paper.</d-footnote>:</p> <blockquote> <p><code class="language-plaintext highlighter-rouge"># This factor sets the relative scale of the embedding and positonal_encoding.</code></p> </blockquote> <p>With the initialization used in the original Tensor2Tensor code <d-cite key="t2tcode"></d-cite>, embedding entries are small, about \(1/\sqrt d\), while sinusoidal positional encodings range from \(-1\) to \(1\). Without the multiplier, the positional signal could overwhelm the token content. Multiplying the embeddings by \(\sqrt d\) brings the token and positional signals to a similar scale.</p> <p>This familiar story is not the only explanation. Shazeer, who co-wrote the original Transformer paper, and Stern <d-cite key="shazeer2018adafactor"></d-cite> describe the multiplier in terms of <strong>optimization</strong>: embeddings are initialized small and scaled up by \(\sqrt d\) so that “the same absolute step size” works for them and for the other weights. Their observation suggests a learning-rate view. Our question is whether this view, rather than scale matching, explains the classic \(\sqrt d\) rule. Their translation table already contains one comparison that holds the starting scale fixed, but it appears in an optimizer paper, in a single setting, and is not linked to the positional-encoding explanation. We turn that comparison into a systematic test: two positional encodings, three widths, tied and untied tables, and a full grid of starting scales and embedding learning rates.</p> <p>Those explanations may sound similar, but they predict different things. In its simple form, the scale-matching story predicts that two models whose token and position signals start at comparable sizes should perform similarly. A weaker form says only that a large imbalance hurts; we test both, although our large imbalances all start with the token signal smaller than the position signal. The learning story predicts that models can perform differently if their embeddings move by different amounts during training, even when their initial token-to-position scale ratio is the same. The figure below previews our key test: two models start with the same scale ratio, but their embeddings learn at different rates.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-sqrt-d-embedding/teaser.svg" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-sqrt-d-embedding/teaser.svg" class="img-fluid" width="100%" height="auto" alt="Diagram with two parts. Left: multiplying embeddings by the square root of the model width makes them start larger and learn faster under Adam. Right: two models with the same initial token-to-position scale ratio use different embedding learning rates and finish with losses of 5.26 and 4.95." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Left:</strong> multiplying embeddings by $\sqrt d$ makes them start larger and, under Adam, learn faster. <strong>Right:</strong> to isolate the learning effect, we compare two models with the same initial token-to-position scale ratio, 1.41, but different embedding learning rates. The model with the $\sqrt d$ times larger embedding learning rate reaches a loss of 4.95 instead of 5.26, an improvement of 0.31 nats. Values are means over three seeds; lower is better. Details are in Figure 2.</div> <p>In short, what we find:</p> <ol> <li> <strong>The initial token-to-position scale ratio alone does not predict the final loss.</strong> Two models with the same initial token-to-position scale ratio differ by 0.31 nats.<d-footnote>A nat is a unit of log loss. Lower is better. Here, a difference of 0.31 nats is large because changing the random seed typically changes the loss by only 0.002 to 0.03 nats in our pre-LN runs.</d-footnote> Also, of the five models we compare, the best-performing model starts with a positional signal about 7× larger than its token signal.</li> <li> <strong>The \(\sqrt d\) multiplier also changes how fast the embeddings learn, and this is its more consistent effect,</strong> as Shazeer &amp; Stern suggested. Under Adam, multiplying the embeddings by \(\sqrt d\) makes them start \(\sqrt d\) larger and also gives them an effective learning rate that is \(\sqrt d\) larger (a known symmetry). When we separate these two effects, the models with faster-learning embeddings perform better, up to a point, even when their initial token-to-position scale ratio stays the same.</li> <li> <strong>With additive positional encodings, initial size matters most when the embedding learning rate is low.</strong> If the token embedding starts small and learns slowly, the positional signal can continue to overwhelm it. This is the part of the usual scale-matching explanation that remains correct.</li> <li> <strong>\(\sqrt d\) is close to the best tested setting, but not always the best.</strong> It is a strong practical choice, but in some settings tuning the embedding learning rate, and in some cases the starting scale, gives a slightly lower loss. Across three model widths, the fitted best embedding-LR multiplier \(k\) lies between \(1.3\sqrt d\) and \(4.3\sqrt d\). At a fixed global learning rate, the lowest-loss tested \((s,k)\) settings beat \(\sqrt d\) by a few hundredths of a nat.</li> </ol> <p>Our models are small (7M–153M parameters) and embedding-heavy. The section “Where the evidence stops” discusses how these limitations affect our conclusions.</p> <h2 id="separating-the-two-effects-of-d">Separating the two effects of √d</h2> <p>The usual \(\sqrt d\) multiplier changes two things at the same time: the embeddings’ starting size and how quickly they learn under Adam. To study them separately, we describe each model using two quantities:</p> <ul> <li> <strong>The initial scale</strong> \(s\): the root mean square (RMS) of a token embedding seen by the network when training begins, after applying any input multiplier.</li> <li> <strong>The embedding-LR multiplier</strong> \(k\): the effective learning rate of the embeddings seen by the network, relative to the global learning rate. Without an input multiplier, it is simply the embedding table’s learning-rate factor. It tells us how quickly the embeddings learn compared with the rest of the model.</li> </ul> <p>Suppose an embedding table is initialized with standard deviation \(\sigma\) and its output is multiplied by an input multiplier \(m\) before entering the network. The embeddings seen by the network start with scale \(s=m\sigma\). Under Adam, the same multiplier also makes the embeddings of an untied table effectively learn \(m\) times faster, giving an embedding-LR multiplier of \(k=m\).</p> <p>In the original Transformer recipe, as implemented in the Tensor2Tensor code (the paper does not state the initialization), the embedding table is initialized with \(\sigma=1/\sqrt d\) and then multiplied by \(m=\sqrt d\). This gives \(s=1\) and \(k=\sqrt d\). Removing the multiplier changes both values: \(s\) becomes \(1/\sqrt d\) and \(k\) becomes 1. So the embeddings start from smaller values and learn more slowly. Because both things change, we cannot tell which one is responsible for the difference in performance.</p> <p>Our controlled comparisons vary \(s\) and \(k\) independently. Holding \(s\) fixed shows the effect of \(k\), and holding \(k\) fixed shows the effect of \(s\).</p> <p>Different embedding recipes make the embeddings start at different sizes and learn at different speeds. The table describes these differences using \(s\) and \(k\):</p> <table> <thead> <tr> <th>Embedding recipe</th> <th style="text-align: right">Initial scale \(s\)</th> <th style="text-align: right">Embedding-LR multiplier \(k\)</th> </tr> </thead> <tbody> <tr> <td>Original Transformer (Tensor2Tensor code): initialize with \(\mathcal{N}(0,1/d)\) and multiply by \(\sqrt d\)</td> <td style="text-align: right">1</td> <td style="text-align: right">\(\sqrt d\)</td> </tr> <tr> <td>Original initialization without the \(\sqrt d\) multiplier</td> <td style="text-align: right">\(1/\sqrt d\)</td> <td style="text-align: right">1</td> </tr> <tr> <td>PyTorch default: initialize with \(\mathcal{N}(0,1)\) and use no multiplier</td> <td style="text-align: right">1</td> <td style="text-align: right">1</td> </tr> <tr> <td>Annotated Transformer: Xavier initialization and multiply by \(\sqrt d\) <d-cite key="rush2018annotated"></d-cite> </td> <td style="text-align: right">\(\approx0.1\) at \(d=256\) (our 50,257-token vocabulary)</td> <td style="text-align: right">\(\sqrt d\)</td> </tr> </tbody> </table> <p>In “The question behind a standard recipe,” we introduced two broad views: one based on the embeddings’ initial scale and another based on how quickly they learn. The initial-scale view has two versions, giving us three specific explanations to test:</p> <ul> <li> <strong>Position-scale explanation (H-PE):</strong> \(\sqrt d\) helps because it brings the token and positional signals to a similar scale.</li> <li> <strong>Tied-table explanation (H-tie):</strong> \(\sqrt d\) helps because it restores the input size lost when the shared input/output embedding table is initialized with small values.</li> <li> <strong>Learning explanation:</strong> \(\sqrt d\) helps because it makes the embeddings learn faster under Adam.</li> </ul> <details> <summary>Fold out: where √d comes from, and why the initialization matters</summary> <h3 id="why-sinusoidal-positional-encodings-have-a-fixed-scale">Why sinusoidal positional encodings have a fixed scale</h3> <p>A sinusoidal positional encoding arranges its \(d\) coordinates into \(d/2\) sine and cosine pairs. For each pair, \(\sin^2(x)+\cos^2(x)=1\).</p> <p>The complete positional vector at position \(p\) therefore has squared norm:</p> \[\|\mathrm{PE}_p\|_2^2=\frac d2.\] <p>Dividing it by the number of coordinates, \(d\), and taking the square root gives:</p> \[\operatorname{RMS}(\mathrm{PE}_p) =\sqrt{\frac{1}{d}\|\mathrm{PE}_p\|_2^2} =\frac{1}{\sqrt 2}\approx0.71.\] <p>This value does not depend on the position or sequence length.</p> <p>The original token embeddings have an RMS of \(1/\sqrt d\). At \(d=256\), their RMS is \(1/16\). Multiplying them by \(\sqrt d=16\) raises their RMS to 1, making the token signal about \(\sqrt2\approx1.41\) times larger than the positional signal.</p> <h3 id="why-the-initialization-matters">Why the initialization matters</h3> <p>Let \(\sigma\) denote the standard deviation used to initialize the embedding table, and let \(m^*\) denote the multiplier that exactly matches the token and positional RMS values. Because the positional encoding has RMS \(1/\sqrt2\), exact scale matching requires:</p> \[m^*\sigma=\frac{1}{\sqrt2}.\] <p>Solving for the multiplier gives:</p> \[m^*=\frac{1/\sqrt2}{\sigma}.\] <p>Therefore, the required multiplier depends on the embedding initialization. It grows in proportion to \(\sqrt d\) only when \(\sigma\) decreases in proportion to \(1/\sqrt d\).</p> <p>The table shows the multiplier required to match the positional RMS for several common initialization methods:</p> <table> <thead> <tr> <th>Embedding initialization</th> <th style="text-align: right">Initial standard deviation \(\sigma\)</th> <th style="text-align: right">Required multiplier \(m^*\) at \(d=512\)</th> <th>Does \(m^*\) grow like \(\sqrt d\)?</th> </tr> </thead> <tbody> <tr> <td>Original Tensor2Tensor code <d-cite key="t2tcode"></d-cite> </td> <td style="text-align: right">\(1/\sqrt d\)</td> <td style="text-align: right">16</td> <td>Yes</td> </tr> <tr> <td>PyTorch <code class="language-plaintext highlighter-rouge">nn.Embedding</code> default</td> <td style="text-align: right">1</td> <td style="text-align: right">0.71</td> <td>No</td> </tr> <tr> <td>Xavier initialization for a \((V,d)\) embedding table</td> <td style="text-align: right">\(\sqrt{2/(V+d)}\)</td> <td style="text-align: right">\(\approx 97\) at \(V=37{,}000\)</td> <td>No, it also depends on vocabulary size</td> </tr> <tr> <td>GPT-2-style token initialization, paired with sinusoidal PE</td> <td style="text-align: right">0.02</td> <td style="text-align: right">\(\approx 35\)</td> <td>No</td> </tr> </tbody> </table> <p>OpenAI’s GPT-2 code uses learned positional embeddings that start at 0.01, so its starting ratio is 2. The value 35 applies only when this token initialization meets sinusoidal encodings.</p> <p>The \(\sqrt d\) rule only makes sense together with its initialization. At \(d=512\) and \(V=37{,}000\) (the English–German vocabulary of the original paper), it leaves Xavier-initialized tokens at about one-quarter of the positional RMS, but makes PyTorch-default tokens about 32× larger than the positional RMS.</p> <h3 id="why-the-original-initialization-is-small">Why the original initialization is small</h3> <p>The original Transformer ties the input embedding table to the output projection <d-cite key="vaswani2017attention"></d-cite>.<d-footnote>A tied model uses the same parameter table for reading input tokens and producing output predictions. An untied model uses separate tables.</d-footnote> As an output projection, the shared table needs entries of size about \(1/\sqrt d\) to keep the output logits at a reasonable scale. But those same small entries are also used as input embeddings. Multiplying the input embeddings by \(\sqrt d\) restores their input scale without increasing the output logits.</p> <p>Gemma is consistent with this tied-table explanation <d-cite key="gemma2024"></d-cite>. It ties its input embedding and output projection and uses RoPE <d-cite key="su2021roformer"></d-cite>, so it has no additive positional signal to scale-match. Even so, its code multiplies the input embeddings by \(\sqrt d\) <d-cite key="gemmacode"></d-cite>.</p> <p>Shazeer &amp; Stern give another reason for the small initialization. In their untied model, initializing embeddings at \(1/\sqrt d\) makes their scale match the initialization of the model’s other weights.</p> </details> <p>We test the three explanations with decoder-only language models. Comparing sinusoidal positional encodings with RoPE tests the position-scale explanation.<d-footnote>Sinusoidal positional encodings add a position vector to the token embedding. RoPE instead adds position information inside attention, so there is no input position vector to scale-match.</d-footnote> Comparing tied and untied embeddings that start from the same small initialization tests whether \(\sqrt d\) needs a tied table to help. Finally, varying \(s\) and \(k\) independently tests whether performance follows the embeddings’ initial scale or how quickly they learn. The full experimental setup is available below.</p> <details> <summary>Fold out: full experimental setup</summary> <p>Unless stated otherwise, the experiments use the following setup:</p> <table> <thead> <tr> <th>Setting</th> <th>Value</th> </tr> </thead> <tbody> <tr> <td>Model</td> <td>Decoder-only Transformer with \(d=256\), 4 layers, 4 attention heads and pre-layer normalization</td> </tr> <tr> <td>Head dimension</td> <td>64 at every model width</td> </tr> <tr> <td>Parameters</td> <td>16M with tied embeddings and 29M with untied embeddings; 3.15M parameters are outside the embedding tables</td> </tr> <tr> <td>Data</td> <td>WikiText-103 with the GPT-2 tokenizer containing 50,257 tokens</td> </tr> <tr> <td>Context length</td> <td>256 tokens</td> </tr> <tr> <td>Training</td> <td>2,000 steps with 32 sequences per step, for a total of approximately 16M tokens</td> </tr> <tr> <td>Optimizer</td> <td>AdamW with \(\beta_1=0.9\), \(\beta_2=0.95\), no weight decay and gradient clipping at 1.0</td> </tr> <tr> <td>Other details</td> <td>No dropout; no biases in the attention and MLP layers; GELU MLP of width \(4d\); RoPE base 10,000; Adam ε of 1e-8; a final LayerNorm before the output layer, which has no bias</td> </tr> <tr> <td>Schedule</td> <td>200 warmup steps followed by cosine decay to 10% of the peak learning rate</td> </tr> <tr> <td>Initialization</td> <td>Embedding tables follow each tested configuration; the untied output layer uses \(\mathcal{N}(0,1/d)\); all other weight matrices use Xavier-uniform initialization; LayerNorm weights start at 1 and biases at 0</td> </tr> <tr> <td>How \(s\) and \(k\) are set</td> <td>The named recipes use the input multiplier itself. The \((s,k)\) grid and its fresh-seed reruns use no input multiplier: the table starts with standard deviation \(s\), and its learning rate is \(k\) times the global one. The exception is the grid’s \((s=1, k=\sqrt d)\) cell at \(d=256\) and \(d=1024\), which reuses the \(\sqrt d\) model’s runs. Under Adam the two forms are equivalent (see the equivalence check below); that check was run only at \(d=256\), so at \(d=1024\) the reuse also assumes that gradient clipping and Adam’s ε act the same in both forms</td> </tr> <tr> <td>Precision and hardware</td> <td>bf16 mixed precision on a single NVIDIA A100 GPU (40 GB), as recorded with the results</td> </tr> <tr> <td>Global learning rates</td> <td>1e-3 and 3e-3, with later sweeps up to 3e-2</td> </tr> <tr> <td>Evaluation</td> <td>The same 40 validation batches, containing 328k tokens, for every run; each batch has 32 sequences, as in training</td> </tr> <tr> <td>Seeds</td> <td>3 per configuration; 2 for the width sweep, the \(d=1024\) check, the \(d=512\) and \(d=1024\) grids, the no-clip reruns and the long runs</td> </tr> <tr> <td>Data order</td> <td>Identical across configurations for the same seed</td> </tr> </tbody> </table> </details> <p>We completed 539 runs with no divergence. Seed-to-seed variation was small, typically 0.002 to 0.03 nats in pre-LN runs; the one post-LN check varies much more (5.46–6.45 without \(\sqrt d\)). The <a href="https://github.com/kai-ml-research/sqrt-d-embedding" rel="external nofollow noopener" target="_blank">anonymized repository</a> contains all code, raw results and a script that recomputes the reported numbers from those results and checks them against the post.</p> <h2 id="why-matching-the-initial-scales-is-not-enough">Why matching the initial scales is not enough</h2> <h3 id="first-d-clearly-helps">First, √d clearly helps</h3> <p>We began with the comparison at the center of the familiar explanation. Both models use the same embedding initialization, \(\mathcal{N}(0,1/d)\), but only one applies the original \(\sqrt d\) multiplier. In our notation, the model with the multiplier has \(s=1\) and \(k=\sqrt d\). The model without it has \(s=1/\sqrt d\) and \(k=1\). For a tied table, these values describe only its input role; the tied test below covers the output role.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-sqrt-d-embedding/sqrt_effect.svg" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-sqrt-d-embedding/sqrt_effect.svg" class="img-fluid" width="100%" height="auto" alt="Dot plot of validation-loss improvements from the square-root-of-width multiplier for tied and untied models, sinusoidal encoding and RoPE, and two global learning rates, with paired confidence intervals." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 1. Improvement from $\sqrt d$ with the same initialization, per seed pair: loss without $\sqrt d$ minus loss with $\sqrt d$ ($d=256$, 3 seeds; bars are 95% confidence intervals of the paired difference).</div> <details> <summary>Fold out: exact values</summary> <p>Each value is \(\text{loss without }\sqrt d-\text{loss with }\sqrt d\). A positive value means that the \(\sqrt d\) multiplier lowers the loss.</p> <table> <thead> <tr> <th>Configuration</th> <th style="text-align: right">Sinusoidal PE</th> <th style="text-align: right">RoPE</th> </tr> </thead> <tbody> <tr> <td>Tied, lr 1e-3</td> <td style="text-align: right">0.52 ± 0.01 [0.50, 0.54]</td> <td style="text-align: right">0.07 ± 0.01 [0.05, 0.08]</td> </tr> <tr> <td>Tied, lr 3e-3</td> <td style="text-align: right">0.67 ± 0.06 [0.53, 0.81]</td> <td style="text-align: right">0.11 ± 0.03 [0.02, 0.19]</td> </tr> <tr> <td>Untied, lr 1e-3</td> <td style="text-align: right">0.41 ± 0.04 [0.32, 0.51]</td> <td style="text-align: right">0.09 ± 0.01 [0.07, 0.10]</td> </tr> <tr> <td>Untied, lr 3e-3</td> <td style="text-align: right">0.57 ± 0.07 [0.39, 0.76]</td> <td style="text-align: right">0.09 ± 0.01 [0.06, 0.12]</td> </tr> </tbody> </table> <p>Each entry reports the mean improvement ± sample standard deviation over 3 seeds. Brackets show the 95% confidence interval (Student’s t with 2 degrees of freedom) for the paired difference between runs with the same seed. These intervals reflect seed-to-seed variation only, on fixed validation batches. We report these intervals only for comparisons with 3 seeds.</p> <p>With RoPE, the improvement from \(\sqrt d\) is only about 13%–21% as large as with sinusoidal PE. For sinusoidal PE at lr 1e-3, the improvement is 0.52 in the tied model and 0.41 in the untied model.</p> </details> <p>With sinusoidal PE, \(\sqrt d\) lowers the loss by about 0.5 nats. The improvement is smaller with RoPE, but the entire 95% confidence interval lies above zero for every comparison. Tying changes the size of the improvement, but tied and untied models show the same overall pattern. <strong>Tying may explain why the embeddings are initialized with small values, but it is not needed for \(\sqrt d\) to help.</strong> With sinusoidal PE, the improvement is somewhat larger in tied models, so tying may add to it.</p> <p>These results show that the multiplier helps, especially when a positional vector is added directly to the input. They are compatible with the scale-matching explanation, but they do not prove that it is correct. The next comparison tests this explanation directly.</p> <h3 id="but-matching-the-scales-does-not-explain-it">But matching the scales does not explain it</h3> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-sqrt-d-embedding/same_balance_different_result.svg" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-sqrt-d-embedding/same_balance_different_result.svg" class="img-fluid" width="100%" height="auto" alt="Dot plot of final validation loss for five embedding configurations at two global learning rates, highlighting that two models with the same initial token-to-position scale ratio finish far apart." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 2. Models with the same initial token-to-position scale ratio can finish 0.31 nats apart at a global learning rate of 1e-3. These are untied models with sinusoidal PE; points show the mean ± sample std over 3 seeds at two global learning rates.</div> <p><strong>Same initial scale ratio, different result.</strong> \(s=1, k=1\) and the \(\sqrt d\) model start with the same token-to-position scale ratio (1.41). The \(\sqrt d\) model performs better by 0.31 nats at lr 1e-3 (95% CI 0.30–0.31) and by 0.27 nats at lr 3e-3 (95% CI 0.26–0.29).</p> <p><strong>Very unequal initial scales, best result.</strong> The Annotated Transformer configuration (\(s \approx 0.1, k=\sqrt d\)) starts with a positional signal about 7× larger than its token signal. Of the five models with sinusoidal PE shown in Figure 2, this configuration has the lowest loss at both learning rates. Its large embedding learning rate reduces this scale gap during training.</p> <p><strong>PE downscaling</strong> <d-cite key="csordas2021devil"></d-cite> starts token-dominated and finishes in the middle of the five configurations.</p> <p>The first pair provides the clearest test because both models start with the same token-to-position scale ratio and differ only in \(k\). Across the five models in Figure 2, the models with a larger \(k\) perform better than those with \(k=1\). Shazeer &amp; Stern’s translation results show the same ordering <d-cite key="shazeer2018adafactor"></d-cite>. RoPE makes the result even clearer: \(\sqrt d\) still helps although RoPE adds no position vector to the input.</p> <details> <summary>Fold out: ratios during training, Shazeer &amp; Stern's numbers, the α sweep and post-LN</summary> <p><strong>Ratios during training.</strong> The Annotated Transformer’s signals start far apart but move closer during training: its ratio rises from 0.14 at initialization to 0.73 at lr 1e-3 or 1.56 at lr 3e-3. So this configuration cannot rule out the idea that similar scales during training are what matter. The first pair does: its two models keep nearly the same ratio throughout training but finish 0.31 nats apart at lr 1e-3. PE downscaling uses Kaiming initialization (standard deviation \(\sqrt{2/d}\), so \(s\approx0.09\) and \(k=1\)) and scales the positional encoding down by \(1/\sqrt d\); it starts at a ratio of 2.0. Csordás et al. found it best on COGS and the PCFG productivity split.</p> <p><strong>Shazeer &amp; Stern’s Table 3.</strong> With Adafactor, each weight matrix’s step is proportional to the scale of its weights, which removes the multiplier’s learning-rate effect and brings the three models closer together:</p> <table> <thead> <tr> <th>Shazeer &amp; Stern, translation (BLEU, higher is better)</th> <th>Their init \(\sigma\)</th> <th>Their multiplier</th> <th style="text-align: right">With Adam</th> <th style="text-align: right">With Adafactor</th> </tr> </thead> <tbody> <tr> <td>\(\sqrt d\) model (\(s=1, k=\sqrt d\))</td> <td>\(1/\sqrt d\)</td> <td>\(\sqrt d\)</td> <td style="text-align: right">26.4</td> <td style="text-align: right">26.6</td> </tr> <tr> <td>\(s=1, k=1\)</td> <td>1</td> <td>1</td> <td style="text-align: right">25.8</td> <td style="text-align: right">26.4</td> </tr> <tr> <td>\(s=1/\sqrt d, k=1\)</td> <td>\(1/\sqrt d\)</td> <td>1</td> <td style="text-align: right">24.2</td> <td style="text-align: right">25.4</td> </tr> </tbody> </table> <p><strong>The α sweep.</strong> We swept the input multiplier as \(d^\alpha\) with \(\sigma=1/\sqrt d\) in tied sinusoidal models with 2 seeds at lr 1e-3. We tested \(\alpha\) = 0, 0.25, 0.5, 0.75 and 1. The best tested exponent is \(\alpha=0.5\) at \(d=128\), 256 and 512, while a separate parabola through \(\alpha=0.25\), 0.5 and 0.75 at each width (an exact three-point fit, so only a rough estimate) places the optima at 0.411, 0.445 and 0.455. Because the sweep changes \(s\) and \(k\) together, it cannot separate their effects.</p> <p><strong>Post-LN.</strong> With the original post-LN layout at lr 1e-3, \(\sqrt d\) improves the loss by 0.39 in the untied model (95% CI 0.37–0.42). In the tied model, the mean improvement is 0.87, but the CI (−0.49 to 2.23) includes zero because the runs without \(\sqrt d\) vary widely across seeds (the three end at 5.46, 6.45 and 5.56).</p> </details> <h2 id="what-else-d-changes">What else √d changes</h2> <h3 id="under-adam-the-multiplier-is-also-a-learning-rate-multiplier">Under Adam, the multiplier is also a learning-rate multiplier</h3> <p>Adam approximately cancels a constant positive rescaling of a coordinate’s gradients. Multiplying its gradient history by \(m\) scales Adam’s first-moment estimate by \(m\) and its second-moment estimate by \(m^2\). Because Adam divides the first moment by the square root of the second, these factors approximately cancel, leaving the normalized ratio unchanged. Write the input embedding as \(x=mW\), where \(W\) is the stored embedding table. The gradient on \(W\) is \(m\) times larger, so Adam gives \(W\) approximately the same update as it would receive without the multiplier. However, because the network sees \(x=mW\), <strong>\(x\) receives an update \(m\) times larger</strong>. In the equation below, \(\eta\) is the learning rate applied to the embedding table \(W\).<d-footnote>This holds for an untied table. In a tied model, the same <em>W</em> also produces the output logits without the multiplier, so the argument covers only its input role; the tied test in the robustness section handles that case.</d-footnote></p> \[\big(\text{multiplier } m,\ \text{init } \sigma,\ \text{LR } \eta\big) \;\equiv\; \big(\text{multiplier } 1,\ \text{init } m\sigma,\ \text{LR } m\eta\big)\] <p>This symmetry is not our discovery. It appears as Lemma J.1 of Tensor Programs V by Yang et al. (<d-cite key="yang2022tensor"></d-cite>, App. J.2.1), is named the <strong>abc-symmetry</strong> by Blake et al. in u-μP (<d-cite key="blake2024umup"></d-cite>, §2), and is described using equivalence classes by Everett et al. <d-cite key="everett2024scaling"></d-cite>. The symmetry is exact except for the effects of Adam’s ε, gradient clipping and weight decay. Our runs confirm it in both directions (untied models with both encodings at lr 1e-3 and 3e-3, \(d=256\), 3 seeds each; clipping on 2–3% of logged steps). A table initialized with \(\mathcal{N}(0,1)\), with no input multiplier and a 16× embedding learning rate, reproduces the \(\sqrt d\) model. In the other direction, multiplying the \(\sqrt d\) model’s embedding learning rate by \(1/16\) reproduces the \(s=1, k=1\) model. The validation curves match closely (largest gap 0.0093; mean final losses within 0.002). Under SGD, the equivalent learning rate would be \(m^2\eta\), but we did not run SGD.</p> <p>The usual scale-matching story explains only the change in starting size. It misses the change in learning speed: <strong>multiplying by \(\sqrt d\) makes the embeddings start \(\sqrt d\) larger and learn \(\sqrt d\) faster</strong>. In the interactive figure below, you can change the width, initialization and multiplier to see both changes.</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-sqrt-d-embedding/scale_explorer.html" title="Explore how embedding initialization and the input multiplier change initial scale and effective embedding learning rate" frameborder="0" scrolling="no" height="430px" width="100%"></iframe> <div class="caption">Figure 3 (interactive). The $\sqrt d$ multiplier changes both the embeddings' starting size and the size of each Adam step. Pick a recipe, change the width, initialization or multiplier, or drag a coloured dot. Top: token size compared with the sinusoidal positional encoding (RMS 0.71). Bottom: how much larger each Adam step of the embeddings the network sees is than the steps of the other layers; this ratio is $k$. Hollow circles show the values without the multiplier. The values are computed from the formulas in the text, not from training runs. Xavier assumes a vocabulary of 37k.</div> </div> <h3 id="faster-embeddings-move-farther-from-their-start">Faster embeddings move farther from their start</h3> <p>The two models from Figure 2, \(s=1, k=1\) and the \(\sqrt d\) model, maintain almost the same token-to-position scale ratio throughout training at lr 1e-3 (Figure 4a). So at that learning rate, a larger \(k\) barely changes the embeddings’ size. Instead, it moves them much farther from their random starting values. For this pair with sinusoidal PE and \(d=256\), embeddings with \(k=1\) move only 7% of their initial size in 2,000 steps, while the \(\sqrt d\) model’s move 63% (6% vs 59% with RoPE). At lr 3e-3 the gap is larger, 15% vs 130% (13% vs 136% with RoPE), but there the \(\sqrt d\) model’s ratio also grows from 1.41 to 1.99, so part of its movement is growth in size. With \(k=1\), the scale-1 embeddings remain close to the random vectors from which they started. At every width, movement grows almost in proportion to \(k\) (Figure 4b).</p> <div class="l-page"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-sqrt-d-embedding/mechanism.svg" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-sqrt-d-embedding/mechanism.svg" class="img-fluid" width="100%" height="auto" alt="Two-panel chart showing the token-to-position scale ratio during training and the distance embeddings move from initialization as their learning-rate multiplier increases." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 4. Increasing $k$ changes embedding movement much more than the token-to-position scale ratio. (a) Scale ratio during training at global lr 1e-3, averaged over 3 seeds. (b) Embedding movement from initialization, divided by the initial size, against $k$, for models with initial scale 1, measured on the tokens of a fixed batch. The global learning rates are 3e-3 at $d=256$, 2e-3 at $d=512$ and 1e-3 at $d=1024$.</div> </div> <p>When embeddings start small, \(k\) affects their size as well as how far they move. With \(s = 1/\sqrt d\) and \(k = 1\), the tokens start 11× below the positional signal and remain far below it (Figure 4a, dotted). With \(s \approx 0.1\) and \(k = \sqrt d\), the token embeddings of the Annotated Transformer configuration grow 5× within the first 1,000 steps (Figure 4a, dash-dotted).</p> <details> <summary>Fold out: movement and ratio numbers</summary> <p>Both quantities are measured on the same fixed validation batch in every run. Movement is \(\lVert W_t-W_0\rVert_F/\lVert W_0\rVert_F\) (Frobenius norm), taken over the rows of the stored table \(W\) for the distinct tokens in that batch, each counted once. The scale ratio is the RMS of the token embeddings the network sees, over all positions of the batch, divided by the RMS of the positional encoding. The global learning rate differs between widths, so the movement table compares values of \(k\) within each width, not the widths with each other.</p> <p><strong>Embedding movement after 2,000 steps, divided by the initial size</strong> (sinusoidal PE, \(s=1\); global lr 3e-3, 2e-3 and 1e-3 at \(d=256\), 512 and 1024)</p> <table> <thead> <tr> <th>\(k\)</th> <th style="text-align: right">\(d=256\)</th> <th style="text-align: right">\(d=512\)</th> <th style="text-align: right">\(d=1024\)</th> </tr> </thead> <tbody> <tr> <td>\(\sqrt d/4\)</td> <td style="text-align: right">0.48</td> <td style="text-align: right">0.40</td> <td style="text-align: right">0.28</td> </tr> <tr> <td>\(4\sqrt d\)</td> <td style="text-align: right">4.49</td> <td style="text-align: right">4.13</td> <td style="text-align: right">2.89</td> </tr> </tbody> </table> <p><strong>Token-to-position scale ratio</strong> (untied, sinusoidal PE, \(d=256\), mean of 3 seeds)</p> <table> <thead> <tr> <th>Model</th> <th style="text-align: right">At the start</th> <th style="text-align: right">End, lr 1e-3</th> <th style="text-align: right">End, lr 3e-3</th> </tr> </thead> <tbody> <tr> <td>\(s=1, k=1\)</td> <td style="text-align: right">1.41</td> <td style="text-align: right">1.41</td> <td style="text-align: right">1.40</td> </tr> <tr> <td>\(\sqrt d\) model</td> <td style="text-align: right">1.41</td> <td style="text-align: right">1.48</td> <td style="text-align: right">1.99</td> </tr> <tr> <td>\(s=1/\sqrt d, k=1\)</td> <td style="text-align: right">0.09</td> <td style="text-align: right">0.12</td> <td style="text-align: right">0.21</td> </tr> </tbody> </table> <p>For \(s=1/\sqrt d, k=1\), the ratio starts 11× and ends 8× below the positional signal at lr 1e-3.</p> </details> <h2 id="when-starting-scale-still-matters">When starting scale still matters</h2> <p>The usual explanation is not entirely wrong. In our runs with sinusoidal PE, an added positional vector could overwhelm small token embeddings when those embeddings also learned slowly. With a small initial scale and \(k=1\), the token embeddings did not catch up with the positional signal within our 2,000 training steps. This small-and-slow interaction is the part of the familiar explanation that remains correct.</p> <h3 id="small-and-slow-is-the-bad-combination">Small and slow is the bad combination</h3> <p>To separate the two effects of the multiplier, we independently varied the initial scale \(s\) and the embedding-LR multiplier \(k\) in untied models at three widths and with both encodings. We tested \(s \in \{1/\sqrt d, 1\}\) at all three widths and \(s=0.1\) only at \(d=256\).</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-sqrt-d-embedding/results_explorer.html" title="Explore final loss by model width, positional encoding, initial embedding scale, and embedding learning rate" frameborder="0" scrolling="no" height="490px" width="100%"></iframe> <noscript> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-sqrt-d-embedding/grid_slices.svg" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-sqrt-d-embedding/grid_slices.svg" class="img-fluid" width="100%" height="auto" alt="Six-panel chart of final loss against the embedding learning-rate multiplier for two positional encodings, three model widths, and multiple initial embedding scales." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </noscript> <div class="caption">Figure 5 (interactive). With sinusoidal PE, the differences in loss between the starting scales shrink as $k$ grows. Each panel plots final loss against the embedding-LR multiplier $k$, in units of $\sqrt d$, with one line for each initial scale. Hover over or tap a point for its mean loss, sample std and seed count. Stars mark the $\sqrt d$ model ($s=1$, $k=\sqrt d$), while green rings mark the lowest-loss tested cell in each panel. Each panel uses one global learning rate. The RoPE panel at $d=256$ uses 3e-3, although the $\sqrt d$ model's best tested global learning rate is 6e-3, with a loss of 4.449. Error bars show the sample standard deviation across seeds. The y-axis ranges differ between panels.</div> </div> <p>With sinusoidal PE, the curves for different starting scales come closer together as \(k\) grows. At \(d=256\), the starting scale changes the loss by 0.30 nats at \(k=1\) (5.191 vs 4.892), but by only 0.04 at \(k=\sqrt d\) and 0.004 at \(k=4\sqrt d\).</p> <p>With RoPE, the starting scale has a smaller but nonzero effect, and which scale performs better depends on width. A small starting scale performs better at \(d=256\) but worse at low \(k\) at \(d=1024\). We do not have a firm explanation, although the next section discusses one possibility.</p> <p>The \(\sqrt d\) model is close to the lowest-loss tested setting, but it is not always the lowest. In all six panels, another \((s,k)\) cell lowers the loss by 0.013–0.067 nats. Five of the six selected cells use a larger \(k\), ranging from \(2\sqrt d\) to \(4\sqrt d\), and five use a different starting scale. Four change both \(s\) and \(k\), so the improvement cannot be attributed to \(k\) alone. Keeping \(s=1\) and tuning only \(k\) lowers the loss by 0.008–0.038 nats; also changing \(s\) adds at most 0.029. When rerun with three new seeds, the picked \((s,k)\) cell still wins in all 18 paired comparisons, by 0.012–0.061 nats per pair, although for sinusoidal PE at \(d=256\) the 95% confidence interval includes zero. These comparisons hold the global learning rate fixed. For RoPE at \(d=256\), tuning that rate removes the gap.</p> <details> <summary>Fold out: grid design, per-panel numbers and the fresh-seed check</summary> <p><strong>Grid design</strong></p> <table> <thead> <tr> <th>Width</th> <th>Tested \(k\), in units of \(\sqrt d\)</th> <th>Initial scales \(s\)</th> <th style="text-align: right">Seeds</th> <th style="text-align: right">Global lr</th> </tr> </thead> <tbody> <tr> <td>\(d=256\)</td> <td>1/16, 1/4, 1, 2, 4, 8, 16</td> <td>\(1/\sqrt d\) and 1; also 0.1 at \(k\) = 1/16, 1/4, 1 and 4</td> <td style="text-align: right">3</td> <td style="text-align: right">3e-3</td> </tr> <tr> <td>\(d=512\)</td> <td>1/4, 1, 2, 4, 8</td> <td>\(1/\sqrt d\) and 1</td> <td style="text-align: right">2</td> <td style="text-align: right">2e-3</td> </tr> <tr> <td>\(d=1024\)</td> <td>1/32, 1/4, 1, 2, 4, 8, 16</td> <td>\(1/\sqrt d\) and 1</td> <td style="text-align: right">2</td> <td style="text-align: right">1e-3</td> </tr> </tbody> </table> <p><strong>Sinusoidal PE.</strong> The initial scale matters less as \(k\) increases: at \(d=512\) and \(d=1024\), the gap between the two initial scales is 0.18 and 0.67 nats at the lowest \(k\) tested, but at most 0.04 from \(k=\sqrt d\) upwards.</p> <p><strong>RoPE.</strong> Which initial scale performs better depends on width and \(k\): at \(d=256\), the small scale is better at every tested \(k\) (by 0.01–0.11 nats), while at \(d=1024\) it is worse at low \(k\) (by up to 0.16) and better at \(k \ge 4\sqrt d\) (by about 0.04).</p> <p><strong>Lowest-loss cell in each panel, and the fresh-seed check</strong></p> <table> <thead> <tr> <th>Panel</th> <th>Lowest-loss cell</th> <th style="text-align: right">Its loss</th> <th style="text-align: right">\(\sqrt d\) model, same global lr</th> <th style="text-align: right">Fresh seeds: mean improvement</th> <th>95% CI excludes zero</th> </tr> </thead> <tbody> <tr> <td>Sinusoidal PE, \(d=256\)</td> <td>\(s=0.1, k=\sqrt d\)</td> <td style="text-align: right">4.580</td> <td style="text-align: right">4.618</td> <td style="text-align: right">0.030</td> <td>No (−0.004 to 0.063)</td> </tr> <tr> <td>RoPE, \(d=256\)</td> <td>\(s=1/\sqrt d, k=2\sqrt d\)</td> <td style="text-align: right">4.445</td> <td style="text-align: right">4.512</td> <td style="text-align: right">0.053</td> <td>Yes</td> </tr> <tr> <td>Sinusoidal PE, \(d=512\)</td> <td>\(s=1/\sqrt d, k=2\sqrt d\)</td> <td style="text-align: right">4.442</td> <td style="text-align: right">4.455</td> <td style="text-align: right">0.012</td> <td>Yes</td> </tr> <tr> <td>RoPE, \(d=512\)</td> <td>\(s=1/\sqrt d, k=4\sqrt d\)</td> <td style="text-align: right">4.299</td> <td style="text-align: right">4.352</td> <td style="text-align: right">0.053</td> <td>Yes</td> </tr> <tr> <td>Sinusoidal PE, \(d=1024\)</td> <td>\(s=1, k=2\sqrt d\)</td> <td style="text-align: right">4.338</td> <td style="text-align: right">4.352</td> <td style="text-align: right">0.017</td> <td>Yes</td> </tr> <tr> <td>RoPE, \(d=1024\)</td> <td>\(s=1/\sqrt d, k=4\sqrt d\)</td> <td style="text-align: right">4.240</td> <td style="text-align: right">4.287</td> <td style="text-align: right">0.046</td> <td>Yes</td> </tr> </tbody> </table> <p><strong>Global learning rate.</strong> The picked cell still wins on fresh seeds when the grid’s global learning rate is also the \(\sqrt d\) model’s best tested value, as happens for sinusoidal PE at \(d=256\) and both encodings at \(d=1024\). For RoPE at \(d=256\), the \(\sqrt d\) model’s own best, 4.449 at 6e-3, nearly matches the lowest-loss grid cell, 4.445 at 3e-3. We did not tune the global learning rate at \(d=512\).</p> <p><strong>Fresh seeds.</strong> We reran each picked cell and the \(\sqrt d\) model with three fresh seeds because selecting the lowest-loss cell among 10–18 candidates favours that cell. The \(\sqrt d\) model was rerun in its equivalent form: \(\mathcal{N}(0,1)\) initialization, no input multiplier, and an embedding learning rate \(\sqrt d\) times the global one. The picked cell wins in all 18 paired comparisons, by 0.012–0.061 nats, and the 95% confidence interval excludes zero in five of the six panels. The fresh runs use the same validation batches as the grid, so they remove the selection on seeds but not the selection on these validation tokens.</p> </details> <h3 id="the-two-effects-have-different-sizes">The two effects have different sizes</h3> <p>At \(d=256\), we now compare each configuration at its own best tested global learning rate, not at the fixed rates used above (with sinusoidal PE, where the learning-rate effect was 0.31 nats at lr 1e-3 and the starting-scale effect was 0.30 nats at lr 3e-3). The learning-rate effect keeps \(s=1\) fixed and compares \(k=1\) with \(k=\sqrt d\). It improves the loss by 0.22 nats with sinusoidal PE and 0.18 nats with RoPE. The starting-scale effect keeps \(k=1\) fixed and compares \(s=1/\sqrt d\) with \(s=1\). With sinusoidal PE, starting larger improves the loss by 0.36 nats, with the small tokens beginning 11× below the positional signal. With RoPE, starting smaller is actually 0.03 nats better, so there is no measured cost from the small start in that comparison. So with sinusoidal PE, the starting-scale effect is the larger one in this comparison; the learning-rate effect is the more consistent one at this width, because it lowers the loss with both encodings. Figure 5 shows that the two effects interact: with sinusoidal PE, small embeddings hurt most when they also learn slowly. Because of this interaction, the size of each effect depends on the order in which they are compared: at \(k=\sqrt d\), the starting scale changes the loss by only 0.04 nats. At \(d=1024\), the starting-scale effect at \(k=1\) is positive with RoPE as well (see the width test below).</p> <h2 id="how-robust-the-embedding-learning-rate-effect-is">How robust the embedding learning-rate effect is</h2> <p>The experiments so far show that the most consistent effect of \(\sqrt d\) is the larger embedding learning rate. We now test how robust this result is by estimating the best value of \(k\), tuning the global learning rate, repeating the comparison with tied embeddings, and increasing both model width and training duration.</p> <h3 id="d-is-near-a-broad-optimum">√d is near a broad optimum</h3> <div class="l-page"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-sqrt-d-embedding/best_multiplier.svg" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-sqrt-d-embedding/best_multiplier.svg" class="img-fluid" width="100%" height="auto" alt="Two-panel chart of the fitted best embedding learning-rate multiplier, measured in units of square root of width, across three model widths for sinusoidal encoding and RoPE." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 6. At every width, the fitted best embedding-LR multiplier $k$ is a few times $\sqrt d$. Dots show the vertex of a parabola in $\log k$ fitted through the lowest-loss grid point and its two neighbours; with three points the fit is exact, so the vertex is a rough estimate. Bars show the range where that parabola remains within 0.02 nats of its minimum, clipped to the three grid points used in the fit; they are not confidence intervals. The grey reference lines all pass through $2\sqrt d$ at $d=256$: the horizontal line represents $k\propto\sqrt d$ (Hayou &amp; Liu), the falling line represents constant $k$, and the rising line represents a constant absolute embedding learning rate (μP-style), given global learning rates of 3e-3, 2e-3 and 1e-3. Runs use 3 seeds at $d=256$ and 2 seeds at $d=512$ and $d=1024$.</div> </div> <p>The lowest-loss points lie inside the tested range rather than at its edges. At each width’s grid learning rate, a parabola fitted in \(\log k\) places the fitted best embedding-LR multiplier \(k\) between \(1.3\sqrt d\) and \(4.3\sqrt d\) in all 12 cases (2 encodings × 2 initial scales × 3 widths). Because \(k\) is relative to the global learning rate, these values can shift if that rate is tuned. The minima are broad: the fitted loss often remains within 0.02 nats of its minimum when \(k\) changes by a factor of 2.5–4.</p> <p>These data do not determine how the best \(k\) should scale with width. Because the global learning rate falls with width, the horizontal and rising reference lines in Figure 6 stay within a factor of 1.5 of each other, less than one grid step.</p> <details> <summary>Fold out: how the best k might scale with width</summary> <p>Because our global learning rate falls as width increases, the results are consistent both with Hayou &amp; Liu’s \(\sqrt d\) scaling for large vocabularies <d-cite key="hayou2025optimal"></d-cite> and with μP’s width-independent embedding learning rate under Adam <d-cite key="yang2022tensor"></d-cite>. The fitted absolute embedding learning rates span 0.055–0.144 with no consistent trend across width, while the fitted width exponent of the best \(k\) ranges from 0.15 to 0.86.</p> </details> <h3 id="tuning-the-global-learning-rate-does-not-replace-a-larger-k">Tuning the global learning rate does not replace a larger k</h3> <p>Could a higher global learning rate remove the need for \(\sqrt d\)? We swept the global learning rate for the untied \(d=256\) models, up to 1e-2 for both encodings and up to 3e-2 for sinusoidal PE, and compared each configuration at its own best tested global learning rate. For sinusoidal PE, this reduces the improvement of the \(\sqrt d\) model over \(s=1, k=1\) from 0.31 nats at a fixed lr of 1e-3 to 0.22 nats. With RoPE, the remaining improvement is 0.18 nats. These are the best-rate numbers given earlier. The improvement becomes smaller, but it does not disappear.</p> <div class="l-page"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-sqrt-d-embedding/lr_sweep.svg" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-sqrt-d-embedding/lr_sweep.svg" class="img-fluid" width="100%" height="auto" alt="Two-panel learning-rate sweep comparing final loss for three embedding configurations with sinusoidal positional encoding and RoPE." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 7. The $\sqrt d$ model has the lowest loss at every tested global learning rate up to 1e-2. Final loss is plotted against the global learning rate for untied models with $d=256$, reported as mean ± sample standard deviation over 3 seeds. Rings mark each configuration at its own best global learning rate, and the legend gives the corresponding loss.</div> </div> <details> <summary>Fold out: each configuration at its best global learning rate, and higher learning rates</summary> <table> <thead> <tr> <th>Untied, \(d=256\): final loss at each configuration’s best global lr (in brackets)</th> <th style="text-align: right">Sinusoidal PE</th> <th style="text-align: right">RoPE</th> </tr> </thead> <tbody> <tr> <td>\(\sqrt d\) model (\(s=1, k=\sqrt d\))</td> <td style="text-align: right"> <strong>4.618</strong> (3e-3)</td> <td style="text-align: right"> <strong>4.449</strong> (6e-3)</td> </tr> <tr> <td>\(s=1, k=1\)</td> <td style="text-align: right">4.836 (1e-2)</td> <td style="text-align: right">4.633 (6e-3)</td> </tr> <tr> <td>\(s=1/\sqrt d, k=1\)</td> <td style="text-align: right">5.191 (3e-3)</td> <td style="text-align: right">4.602 (3e-3)</td> </tr> <tr> <td>Improvement of \(\sqrt d\) over \(s=1, k=1\)</td> <td style="text-align: right">0.22</td> <td style="text-align: right">0.18</td> </tr> <tr> <td>Improvement of \(\sqrt d\) over \(s=1/\sqrt d, k=1\)</td> <td style="text-align: right">0.57</td> <td style="text-align: right">0.15</td> </tr> </tbody> </table> <p>With sinusoidal PE, \(s=1, k=1\) gets worse again above 1e-2, reaching 4.887 at 2e-2 and 4.960 at 3e-2. The \(s=1/\sqrt d, k=1\) model is already much worse (5.91 at 1e-2, where the \(\sqrt d\) model is at 4.72). Above 1e-2, the \(\sqrt d\) model gets worse faster than \(s=1, k=1\) because its embedding learning rate is already 16× the global learning rate, so the two curves cross between 1e-2 and 2e-2. RoPE was swept only up to 1e-2, so we cannot tell whether its curves also cross.</p> </details> <p>A higher global learning rate makes every layer learn faster. The \(\sqrt d\) multiplier does something more specific: it raises the embedding table’s learning rate relative to the other layers. μP-style parameterizations make this kind of per-layer learning-rate choice explicit <d-cite key="yang2022tensor,everett2024scaling,kalra2026quantifying"></d-cite>.</p> <h3 id="the-learning-rate-effect-also-appears-in-tied-models">The learning-rate effect also appears in tied models</h3> <p>In a tied model, the embedding table also serves as the output layer, so changing the table’s starting scale also changes the output logits, and the earlier starting-scale comparisons cannot be applied directly. We therefore compared two parameterizations that compute exactly the same function at initialization. The model without the multiplier uses a \(\mathcal{N}(0,1)\) table, no input multiplier, and logits scaled by \(1/\sqrt d\). Compared with the tied \(\sqrt d\) model, its table has an effective learning rate that is \(\sqrt d\) times smaller, or 16× smaller at \(d=256\).</p> <p>Although both models start from the same function, the model without the multiplier is 0.66–0.80 nats worse at lr 1e-3 and 3e-3. Because the starting function is held fixed, these results point to the table’s effective learning rate. We then tested this directly: giving the model without the multiplier a 16× larger table learning rate, with the same starting function, recovers the whole gap, and ends 0.010–0.015 nats below the \(\sqrt d\) model with both encodings and both learning rates. Under Adam this is the expected result, because the two models then differ only through gradient clipping and Adam’s ε.</p> <p>However, the table serves as both the input and output layer, so this test cannot tell whether the faster learning rate helps the input role, the output role, or both. With RoPE, removing only the input multiplier from the small table (Figure 1) costs 0.07–0.11 nats, far less than the 0.67–0.77 of the tied test with RoPE, which suggests that the output role accounts for much of this gap; we did not test this directly.</p> <details> <summary>Fold out: exact losses of the tied test</summary> <p>At lr 1e-3, the losses are 5.789 vs 4.993 with sinusoidal PE and 5.617 vs 4.849 with RoPE. At lr 3e-3, they are 5.329 vs 4.667 and 5.135 vs 4.468. In each pair, the first number is for the model without the multiplier, and each number is a mean over 3 seeds. Gradient clipping is rare in both models (0.7–2.7% of logged steps), so it does not explain the gap.</p> <p>With the 16× table learning rate, the model without the multiplier reaches 4.982 with sinusoidal PE and 4.839 with RoPE at lr 1e-3, and 4.653 and 4.453 at lr 3e-3 (3 seeds each). The paired 95% CI of the difference from the \(\sqrt d\) model excludes zero in three of the four comparisons. These 12 runs used a second machine with the same GPU type. Repeating one earlier run there (no multiplier, sinusoidal PE, lr 1e-3, seed 0) gave a final loss of 5.7878, against 5.7879 originally.</p> </details> <h3 id="the-effect-persists-with-more-width-and-longer-training">The effect persists with more width and longer training</h3> <p>We tested greater width and longer training. For width, we repeated the three untied Figure 7 configurations with both encodings at \(d=1024\) (six configurations, 153M parameters, 2 seeds). For duration, we compared the \(\sqrt d\) and \(s=1, k=1\) models with both encodings at \(d=256\) for 8,000 steps (66M tokens, 2 seeds), at a fixed lr of 3e-3, with extra long runs at 6e-3 and 1e-2 in the fold-out below.</p> <div class="l-page"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-sqrt-d-embedding/scale_check.svg" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-sqrt-d-embedding/scale_check.svg" class="img-fluid" width="100%" height="auto" alt="Three-panel comparison of the embedding-learning-rate effect and starting-scale effect across model widths and training durations for sinusoidal positional encoding and RoPE." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 8. The embedding-LR effect remains positive but becomes smaller with greater width and longer training. (a) The embedding-LR effect at $d=256$ (light) and $d=1024$ (dark), with each configuration at its best tested global learning rate. (b) The starting-scale effect under the same conditions. (c) The embedding-LR effect after 2,000 (light) and 8,000 (dark) steps, at a fixed lr of 3e-3. Positive values favour the $\sqrt d$ model in (a, c) and the larger initial scale in (b).</div> </div> <details> <summary>Fold out: exact losses at d=1024</summary> <table> <thead> <tr> <th>Untied, \(d=1024\): final loss at lr 1e-3 (the best of 3e-4, 1e-3 and 3e-3 for every configuration)</th> <th style="text-align: right">Sinusoidal PE</th> <th style="text-align: right">RoPE</th> </tr> </thead> <tbody> <tr> <td>\(\sqrt d\) model (\(s=1, k=\sqrt d\))</td> <td style="text-align: right"><strong>4.352</strong></td> <td style="text-align: right"><strong>4.287</strong></td> </tr> <tr> <td>\(s=1, k=1\)</td> <td style="text-align: right">4.554</td> <td style="text-align: right">4.381</td> </tr> <tr> <td>\(s=1/\sqrt d, k=1\)</td> <td style="text-align: right">5.226</td> <td style="text-align: right">4.538</td> </tr> </tbody> </table> <p>At lr 3e-4 and 3e-3, the losses are 4.710 and 4.544 for the \(\sqrt d\) model, 4.923 and 4.666 for \(s=1, k=1\), and 5.410 and 5.985 for \(s=1/\sqrt d, k=1\) with sinusoidal PE; with RoPE they are 4.616 and 4.468, 4.758 and 4.543, and 4.741 and 5.309.</p> </details> <p>At four times the width, the \(\sqrt d\) model remains best among the three tested configurations with both encodings. The embedding-LR effect is 0.20 nats with sinusoidal PE (0.22 at \(d=256\)) and 0.09 with RoPE (0.18). With sinusoidal PE, the starting-scale effect grows from 0.36 nats at \(d=256\) to 0.67 at \(d=1024\), as the small token embeddings begin about 23× below the positional signal instead of 11×.</p> <p>Longer training reduces but does not remove the embedding-LR effect. At a fixed lr of 3e-3, it falls from 0.27 to 0.18 nats with sinusoidal PE and from 0.20 to 0.17 with RoPE between 2,000 and 8,000 steps.</p> <details> <summary>Fold out: RoPE at greater width and long runs at their best global learning rate</summary> <p>With RoPE, the starting-scale effect is 0.16 nats at \(d=1024\), compared with −0.03 at \(d=256\) (both at \(k=1\); in the grid, the small start is better at \(k \ge 4\sqrt d\)), although RoPE adds no position vector to the input. This covers one width-and-encoding setting, with 2 seeds per configuration, so we treat it only as an observation. One possibility is that very small input embeddings are overwhelmed by residual-stream sublayer outputs, as Liu et al. observe in large models with N-gram embedding tables <d-cite key="liu2026scaling"></d-cite>. Takase et al. also recommend embeddings with a standard deviation near 1 for gradient-norm stability <d-cite key="takase2023spike"></d-cite>.</p> <p>At each model’s best tested global learning rate, the long-run embedding-LR effect also shrinks. With sinusoidal PE, it falls from 0.22 to 0.18 nats (4.326 for \(s=1, k=1\) vs 4.146 for the \(\sqrt d\) model, both at 3e-3; \(s=1, k=1\) does worse at 1e-2 (4.360), and the \(\sqrt d\) model was run only at 3e-3). With RoPE, it falls from 0.18 to 0.15 nats (4.178 vs 4.030, respectively, both at 6e-3).</p> </details> <h2 id="what-to-do-in-practice">What to do in practice</h2> <p>These suggestions come from small, embedding-heavy models trained on 16M tokens, so treat them as starting points to tune.</p> <ul> <li> <strong>Treat the embedding multiplier as a learning-rate setting as well as a scale setting.</strong> In our runs, tuning the global learning rate did not replace it.</li> <li> <strong>Use the multiplier with its initialization.</strong> With PyTorch’s \(\mathcal{N}(0,1)\) default at \(d=512\), \(\sqrt d\) makes tokens 32× larger than the positional encoding and raises their effective learning rate by \(\sqrt d\).</li> <li> <strong>Untied models:</strong> consider a modest initial scale, and search embedding learning rates around \(1.3\sqrt d\)–\(4.3\sqrt d\) times the other layers’ rate (the range our fits suggest at our grids’ global learning rates, not a general rule). With decoupled weight decay that is multiplied by the learning rate (as in PyTorch’s AdamW), divide the embeddings’ decay by \(k\) to keep this equivalent to an input multiplier \(m=k\) on a table that starts at \(s/k\). We did not test this, because all our runs use no weight decay.</li> <li> <strong>Tied models:</strong> consider keeping \(\sqrt d\). Removing it while keeping the same starting function cost 0.66–0.80 nats in our runs. In that form, a \(\sqrt d\) times larger table learning rate restored the \(\sqrt d\) model’s loss in our runs.</li> <li> <strong>Additive positional encodings require extra care.</strong> Without a large enough embedding learning rate, small token embeddings can be overwhelmed by the positional signal.</li> </ul> <h2 id="where-the-evidence-stops">Where the evidence stops</h2> <p>These runs show what happened in our setting, not what every large model will do.</p> <ul> <li> <strong>Embedding-heavy models.</strong> Only 3.15M of 29M parameters in our untied \(d=256\) models are outside the embedding tables, so the embedding learning rate may matter less in large LLMs. Reducing the vocabulary to 8,192 tokens lowered the embedding share from 89% to 57% but barely changed the effect: 0.28 nats with sinusoidal PE (0.27 with the 50k vocabulary) and 0.18 with RoPE (0.20). The smaller-vocabulary runs use a byte-level BPE trained on the training split, lr 3e-3 and 3 seeds. These losses are per token, and the two tokenizers split the text differently, so the two effects are not in exactly the same units.</li> <li> <strong>Short training.</strong> We train on 16M tokens, far from compute-optimal, and the embedding-LR effect shrinks with 4× more tokens; we do not know whether it vanishes after much longer training. Stollenwerk &amp; Stollenwerk <d-cite key="stollenwerk2025coupled"></d-cite> train a tied 125M model on 20B tokens; with their Scaled Coupled Adam optimizer, changing the embeddings’ effective step from 0.18× to 5.7× gives final losses of 2.97–2.99, and the authors conclude that, within this range, the same learning rate as the other weights is best. Their largest factor is far below \(\sqrt d\approx28\) at width 768, so this does not test our range, but it shows that the embedding learning rate can matter little after long training.</li> <li> <strong>Three widths and a coarse learning-rate sweep.</strong> This cannot determine a width-scaling exponent; each best learning rate is known only within a factor of 1.5–3.3.</li> <li> <strong>One optimizer, one dataset and pre-LN.</strong> The equivalence is specific to Adam-style optimizers. All our runs use AdamW on WikiText-103, and all except one post-LN check (sinusoidal PE, \(d=256\), lr 1e-3) use pre-LN. We test sinusoidal PE and RoPE, not learned positional embeddings.</li> <li> <strong>No weight decay and only 4 layers.</strong> All runs use no weight decay, unlike many modern pretraining recipes, and every model has 4 layers at every width.</li> <li> <strong>Gradient clipping.</strong> Clipping was frequent in several small-start models. Four of them were rerun without clipping: the loss changed by at most 0.06 nats, and the most-clipped rerun got worse without clipping, so in these four settings clipping does not explain the high loss. The other heavily clipped settings were not rerun.</li> </ul> <details> <summary>Fold out: gradient-clipping numbers</summary> <p>The four reruns without clipping, each compared with the same seeds (2) with clipping: sinusoidal PE at \(d=256\), lr 3e-3 (5.183 vs 5.186); RoPE at \(d=256\), lr 3e-3 (4.603 vs 4.605); sinusoidal PE at \(d=1024\), lr 1e-3 (5.281 vs 5.226); and RoPE at \(d=1024\), lr 1e-3 (4.529 vs 4.538). With clipping, these four runs clip on 10%, 2%, 71% and 5% of logged steps. In the 2,000-step runs, the small-start sinusoidal models (\(s=1/\sqrt d, k=1\)) clip on up to 95% of logged steps, against 1–7% for \(s=1\) models up to lr 1e-2 (25–53% at 2e-2 and 3e-2); small-start RoPE models clip on 1–5% except at \(d=1024\), lr 3e-3 (80%). The settings not rerun include the sinusoidal \(s=1/\sqrt d, k=1\) models at \(d=1024\) with lr 3e-4 or 3e-3 (95% and 47%), and RoPE at \(d=1024\), lr 3e-3.</p> </details> <h2 id="how-this-fits-with-earlier-work">How this fits with earlier work</h2> <p><strong>Embedding scaling.</strong> Shazeer &amp; Stern <d-cite key="shazeer2018adafactor"></d-cite> explain \(\sqrt d\) as allowing one absolute step size to suit both embeddings and other weights; their translation results rank the three schemes as our sinusoidal runs do. Csordás et al. <d-cite key="csordas2021devil"></d-cite> show that scaling tokens up or positions down strongly affects systematic generalization.</p> <p><strong>Weight tying.</strong> Press &amp; Wolf <d-cite key="press2017using"></d-cite> and Inan et al. <d-cite key="inan2017tying"></d-cite> independently proposed and analysed sharing one table between input and output embeddings.</p> <p><strong>Per-layer learning rates and width scaling.</strong> μP <d-cite key="yang2022tensor"></d-cite>, u-μP <d-cite key="blake2024umup"></d-cite> and Everett et al. <d-cite key="everett2024scaling"></d-cite> prescribe per-layer initialization, multipliers and learning rates and describe the multiplier/learning-rate equivalence used here. Chickering <d-cite key="chickering2025spectral"></d-cite> explains that, under Adam, standard parameterization slows embeddings relative to hidden layers. Hayou &amp; Liu <d-cite key="hayou2025optimal"></d-cite> derive an embedding learning rate about \(\sqrt d\) times the hidden-layer rate for large vocabularies (SignSGD, a linear embedding-projection model, equal initial scales for the embedding and the projection). Kalra &amp; Barkeshli <d-cite key="kalra2026quantifying"></d-cite> find that μP’s advantage under AdamW comes mostly from the embedding learning rate.</p> <p><strong>What is new here.</strong> The symmetry, these prescriptions and the step-size view of \(\sqrt d\), first stated by Shazeer &amp; Stern, are not ours. Our controlled runs show that matching scales at initialization does not fully explain why \(\sqrt d\) helps, reveal the interaction between initial scale and embedding learning rate, and compare the classic rule with derived width-scaling and μP prescriptions.</p> <p><strong>Stability.</strong> Takase et al. <d-cite key="takase2023spike"></d-cite> argue that embeddings with standard deviation near 1, together with small sub-layer initialization, prevent loss spikes. Liu et al. <d-cite key="liu2026scaling"></d-cite> report the first attention output “drowning out” the embedding in large models with N-gram embedding tables. The small-start effect we see with sinusoidal PE is the version caused by an additive positional signal.</p> <h2 id="the-takeaway">The takeaway</h2> <p>\(\sqrt d\) is not only a scale correction. Under Adam, it is also an embedding learning-rate multiplier.</p> <p>The usual explanation is partly right: \(\sqrt d\) brings token and sinusoidal positional signals to similar scales only with the small \(1/\sqrt d\) initialization of the original code, and the initial scale ratio alone does not predict the final loss. The multiplier makes embeddings start larger and learn faster. The learning-rate effect is the more consistent one and also appears in tied models; once the embedding learning rate is large, the starting scale matters little. With additive positional encodings, a small start hurts when the embedding learning rate is low. The fitted best \(k\) stays within a few times \(\sqrt d\), but our data cannot tell whether it scales as \(\sqrt d\) or whether the absolute embedding learning rate is width-independent.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-sqrt-d-embedding.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-short-helps-long/">Why do short windows help at long contexts? A mechanistic perspective</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-watches-the-watcher/">Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-b-is-correct/">When B Is Correct</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-kronecker-preconditioners-cannot-see/">What Kronecker Preconditioners Cannot See</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-grpo-dapo-gspo-change/">What GRPO, Dr. GRPO, DAPO, and GSPO Actually Change</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-did-the-alignment-learn/">Wrong Clips, Right Categories: What Cross-Modal Alignment Actually Learns</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/vector-hessian-vector-products/">How to compute vector-Hessian-vector products?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/uncertainty-schur-convexity/">The Fundamental Role of Schur-Convexity in Uncertainty Estimation</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+  window.alFolio = {
+    compatBootstrap: false
+  };
+</script> <script src="/2027/assets/js/nav-toggle.js?v=141bd79a73ebc0f0b6ea58e440ae79fc"></script> <script src="/2027/assets/js/distillpub/overrides.js"></script> <script defer type="text/javascript" id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script> <script src="/2027/assets/al_math/js/mathjax-setup.js"></script> <script src="/2027/assets/js/tooltips-setup.js?v=fe487e99db6c43751e6e7bdb2d6a0611"></script> <script src="/2027/assets/js/no_defer.js?v=53b1b1a645525975c963ce8bf8bfefcf"></script> <script defer src="/2027/assets/js/common.js?v=87baac90f765f2f3362dcf6aaf312a8a"></script> <script defer src="/2027/assets/js/copy_code.js?v=c8a01c11a92744d44b093fc3bda915df" type="text/javascript"></script> <script defer src="/2027/assets/js/jupyter_new_tab.js?v=896d254890d9b47f0281f63bfccf0dee"></script> <script defer src="https://cdn.jsdelivr.net/npm/medium-zoom@1.1.0/dist/medium-zoom.min.js" integrity="sha256-ZgMyDAIYDYGxbcpJcfUnYwNevG/xi9OHKaR/8GK+jWc=" crossorigin="anonymous"></script> <script defer src="/2027/assets/al_img_tools/js/zoom.js"></script> <script defer src="/2027/assets/js/progress-bar.js?v=499464c5c63ced6cf7ad62509f1e2610" type="text/javascript"></script> <script src="https://cdn.jsdelivr.net/npm/vanilla-back-to-top@7.2.1/dist/vanilla-back-to-top.min.js" integrity="sha256-uMJJ3EoTyfRBoTbR+lrfu1uRQ87RZG8AR3cVNuQVeFg=" crossorigin="anonymous"></script> <script>
+    addBackToTop();
+  </script> <script type="module" src="/2027/assets/al_search/js/search/ninja-keys.min.js"></script> <ninja-keys hidebreadcrumbs noautoloadmdicons placeholder="Type to start searching"></ninja-keys> <script src="/2027/assets/al_search/js/search-setup.js"></script> <script>
+// get the ninja-keys element
+const ninja = document.querySelector('ninja-keys');
+
+// add the home and posts menu items
+ninja.data = [{
+    id: "nav-home",
+    title: "home",
+    section: "Navigation",
+    handler: () => {
+      window.location.href = "/2027/";
+    },
+  },{id: "nav-about",
+          title: "about",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/about/";
+          },
+        },{id: "nav-call-for-blogposts",
+          title: "call for blogposts",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/call/";
+          },
+        },{id: "nav-submitting",
+          title: "submitting",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/submitting/";
+          },
+        },{id: "nav-reviewing",
+          title: "reviewing",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/reviewing/";
+          },
+        },{id: "dropdown-lt-strong-gt-2027-lt-strong-gt",
+              title: "<strong>2027</strong>",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2027/";
+              },
+            },{id: "dropdown-2026",
+              title: "2026",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2026/";
+              },
+            },{id: "dropdown-2025",
+              title: "2025",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2025/";
+              },
+            },{id: "dropdown-2024",
+              title: "2024",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2024/";
+              },
+            },{id: "dropdown-2023",
+              title: "2023",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2023/";
+              },
+            },{id: "dropdown-2022",
+              title: "2022",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blog-track.github.io/home/";
+              },
+            },{id: "post-why-do-short-windows-help-at-long-contexts-a-mechanistic-perspective",
+        
+          title: "Why do short windows help at long contexts? A mechanistic perspective",
+        
+        description: "Counterintuitively, shorter sliding windows lead to better long-context performance in hybrids of sliding window and full attention. We try to understand this phenomenon mechanistically, by looking at where attention heads, responsible for a crucial long-context modeling ability (i.e. in-context recall), emerge during pretraining.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/why-short-helps-long/";
+          
+        },
+      },{id: "post-who-watches-the-watcher-lessons-learned-from-evaluating-agent-monitors-and-auditors",
+        
+          title: "Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors",
+        
+        description: "Agentic runs require monitoring systems as a precursor to intervention. We evaluate online monitors, offline auditors and cascades of both across multiple agent benchmarks, and show that the baseline, the label view and the operating point change what a single number means. Before trusting a monitor to watch agents, practitioners should check it against a simple but strong baseline, on trustworthy labels with a validated alert threshold; our lessons show how critical these considerations are.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/who-watches-the-watcher/";
+          
+        },
+      },{id: "post-when-fewer-messages-leak-more-pitfalls-of-per-message-scoring-in-multi-agent-systems",
+        
+          title: "When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems",
+        
+        description: "Multi-agent communication pruning and privacy auditing often rely on per-message scalar scores or post-hoc trace deletion. Through three exact finite counterexamples and a 12-scenario real LLM multi-agent pilot, we show why identical per-message scores can correspond to disjoint safe message sets, why removing a message before execution can increase both secret leakage and token cost, and why protocol-level joint intervention is necessary.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-fewer-messages-leak-more/";
+          
+        },
+      },{id: "post-when-b-is-correct",
+        
+          title: "When B Is Correct",
+        
+        description: "On 72 multiple-choice questions, simply reversing the order of two answer lines changed whether activation steering helped either of two small language models. With the correct letters held fixed and 144 responses per layout, steering gave Qwen 11 more correct answers when A appeared first and 19 fewer when B appeared first. SmolLM2 showed the same reversal, yet all 16 of its changed answers went to the first printed line, compared with 13 of 34 for Qwen.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-b-is-correct/";
+          
+        },
+      },{id: "post-when-an-llm-hesitates-should-you-intervene",
+        
+          title: "When an LLM Hesitates, Should You Intervene?",
+        
+        description: "Average next-token uncertainty (entropy) helps rank finished answers for review, but should we edit a step when its entropy and the change in next-token probabilities since the previous step add up to a high score? In 1,171 replays limited to the length of each original continuation, the wording changed nearly half the time after one edit and fewer answers earned credit overall. Before acting on a flag, compare what the model writes from the same words with and without the edit, under the same token limit and scorer.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-an-llm-hesitates/";
+          
+        },
+      },{id: "post-what-kronecker-preconditioners-cannot-see",
+        
+          title: "What Kronecker Preconditioners Cannot See",
+        
+        description: "Kronecker-factored gradient preconditioners trade storage and computation for a restricted model of second moments. We examine how factor fitting and Kronecker structure contribute distinct errors, and when coordinate-wise scaling can address the structural limitation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-kronecker-preconditioners-cannot-see/";
+          
+        },
+      },{id: "post-what-grpo-dr-grpo-dapo-and-gspo-actually-change",
+        
+          title: "What GRPO, Dr. GRPO, DAPO, and GSPO Actually Change",
+        
+        description: "Recent papers on reasoning post-training introduce many named RL objectives, but they all share one clipped surrogate. We write GRPO, Dr. GRPO, DAPO, and GSPO as changes to a small set of cells in that surrogate. Doing this shows that some pairs that look like the same fix are actually different equations.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-grpo-dapo-gspo-change/";
+          
+        },
+      },{id: "post-wrong-clips-right-categories-what-cross-modal-alignment-actually-learns",
+        
+          title: "Wrong Clips, Right Categories: What Cross-Modal Alignment Actually Learns",
+        
+        description: "Rotating audio and video embeddings into alignment boosts cross-modal event recognition from 36.7% to 90.5%. Yet shuffling almost every audio-video pair within its category gives nearly the same score (90.1%), while holding out categories breaks transfer completely.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-did-the-alignment-learn/";
+          
+        },
+      },{id: "post-how-to-compute-vector-hessian-vector-products",
+        
+          title: "How to compute vector-Hessian-vector products?",
+        
+        description: "A previous blog post in this series showed that machine learning libraries can multiply the Hessian onto a vector at 2–4 times the run time of a gradient, using 2–3 times the memory. This may still be impractical for large language models (LLMs), whose gradients operate close to a GPU's available memory, so we ask whether we can access the Hessian with less memory than a gradient if we settle for its quadratic form, a vector-Hessian-vector product (VHVP). We explain how to compute such VHVPs using classical automatic differentiation (AD) techniques and find that, once compiled, they cost less than a Hessian-vector product (HVP) in time, and less than a gradient in memory, allowing us to efficiently work with the Hessian at language model scale.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/vector-hessian-vector-products/";
+          
+        },
+      },{id: "post-the-fundamental-role-of-schur-convexity-in-uncertainty-estimation",
+        
+          title: "The Fundamental Role of Schur-Convexity in Uncertainty Estimation",
+        
+        description: "We discuss how Schur convexity is a fundamental property of many confidences scores used for selective prediction in deep learning. We provide an intuitive introduction centred around the idea that confidence should decrease after a “Robin Hood” transfer that increases equality between softmax probabilities. We then discuss the quiet prevalence of Schur convex confidence scores in the literature, as well as the limits of how it characterises confidence score behaviour.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/uncertainty-schur-convexity/";
+          
+        },
+      },{id: "post-two-roads-to-no-refusal-neuron-vs-refusal-direction",
+        
+          title: "Two Roads to No: Refusal Neuron vs Refusal Direction",
+        
+        description: "Two recent papers explain refusal in LLMs in two ways: as a single direction in the hidden state, and as a single neuron. We ask how the two are connected, on three models. They turn out to be two different handles on refusal: nearly interchangeable on Llama, the neuron stronger on Qwen, and the neuron weak on Gemma.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/two-roads-to-no/";
+          
+        },
+      },{id: "post-two-fragments-or-silence",
+        
+          title: "Two Fragments, or Silence",
+        
+        description: "A personal agent that already holds memories a person chose to share should default to silence. The only other action returns two original fragments and one gap or causal constraint already written in those texts. Semantic nearness is not a trigger, a feeling of insight is not evidence, and whether an interruption is worth making is left open.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/two-fragments-or-silence/";
+          
+        },
+      },{id: "post-toward-observability-in-physical-ai-offline-diagnostics-for-imitation-learning-policies-in-robotics",
+        
+          title: "Toward Observability in Physical AI: Offline Diagnostics for Imitation-Learning Policies in Robotics",
+        
+        description: "When an imitation-learning policy fails on a robot, the failure looks the same whatever its cause. We turn the terms of the objective behind the Action Chunking Transformer into ten metrics that are computed from recorded demonstrations and saved policies, without a robot, each with a reference value and a place in a fixed order of checks. On two datasets from a low-cost arm they expose a policy that had been trained for 2 steps instead of 20,000, policies that take 98 to 100% of their output from the cameras and almost none from the joint readings, and a measure of the demonstrations alone that anticipates the error after training.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/toward-observability-in-physical-ai/";
+          
+        },
+      },{id: "post-teaching-qwen-why",
+        
+          title: "Teaching Qwen Why",
+        
+        description: "We reproduce and open-source the synthetic document finetuning (SDF) and difficult advice midtraining alignment techniques from Anthropic's Teaching Claude Why on the Qwen 2.5 32B and 72B models, and find that they reduce agentic misalignment on out-of-distribution evaluations. Among the data generation choices we study, the teacher model that writes the training data matters the most. Stories about a generic AI also reduce misalignment more than stories about a named AI assistant, which suggests that stories shape the model's expectations of AIs in general rather than of a particular persona.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/teaching-qwen-why/";
+          
+        },
+      },{id: "post-what-does-the-d-in-transformer-embeddings-actually-do",
+        
+          title: "What Does the √d in Transformer Embeddings Actually Do?",
+        
+        description: "The original Transformer multiplies its input embeddings by the square root of the model width, a choice usually explained as matching the scale of the positional encodings. In 539 controlled training runs of small language models, we find that the initial token-to-position scale ratio alone does not predict the final loss. Under Adam, the multiplier makes embeddings start larger and learn faster; the learning-rate effect is the more consistent of the two, while a small starting scale hurts mainly when the embedding learning rate is low.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/sqrt-d-embedding/";
+          
+        },
+      },{id: "post-does-spatial-consistency-live-in-pixels-3d-or-code",
+        
+          title: "Does Spatial Consistency Live in Pixels, 3D, or Code?",
+        
+        description: "Comparative analysis of spatial consistency across video world models, geometric RL, 3D spatial memory, Code World Models, DLSS-class G-buffer neural rendering, and deterministic graphics pipelines.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/spatial-consistency-pixels-3d-code/";
+          
+        },
+      },{id: "post-slide-then-match-backpropagation-by-hand-without-chasing-indices",
+        
+          title: "Slide, then Match: Backpropagation by Hand Without Chasing Indices",
+        
+        description: "Autograd lets you train a network without ever deriving a gradient, but it cannot tell you what a custom backward pass should look like, or why yours is wrong. We distill matrix differential calculus into a procedure that lets a student, with only single-variable calculus and a first course in linear algebra, derive gradients by hand without the index tracking that modern layers make unmanageable. The procedure covers every layer of seven modern open-weight LLMs, including Llama, Gemma 3, and DeepSeek-V3, and we propose it as the way to teach backpropagation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/slide-then-match/";
+          
+        },
+      },{id: "post-can-a-3d-virtual-try-on-reproduce-the-change-in-t-shirt-hem-position-across-sizes",
+        
+          title: "Can a 3D Virtual Try-On Reproduce the Change in T-Shirt Hem Position Across...",
+        
+        description: "This one-person feasibility study compared a fixed-pose 3D try-on with worn photographs of measured L and XL T-shirt samples. The front photos left the direction of hem movement unresolved. In the back view, the rendered hem rose from L to XL while the photographed hem fell.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/size-aware-virtual-fitting/";
+          
+        },
+      },{id: "post-scaling-laws-for-marketing-ai",
+        
+          title: "Scaling Laws for Marketing AI",
+        
+        description: "How does a transformer's loss on next-basket prediction scale with the number of households, model size, compute, and the length of each household's purchase history? We train seven decoder-only transformers across seven data sizes on a year of household grocery purchases spanning 1,460 product categories, and fit scaling laws to the results. Customers turn out to be the scarce resource, data should grow faster than the model, and breadth beats depth.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scaling-laws-for-marketing-ai/";
+          
+        },
+      },{id: "post-what-a-scaling-curve-leaves-out-inside-a-harness",
+        
+          title: "What a Scaling Curve Leaves Out Inside a Harness",
+        
+        description: "Language models today rarely run alone; they operate inside agent harnesses with verifiers, retries, feedback loops, and context compaction. Combining three recent studies with paired reanalyses of public evaluation records, we show that decisions guided by model-only scaling curves can become suboptimal once a harness is in the loop, and that repeated failure under one protocol does not establish incapability. Moving toward compute-optimal scaling laws for harnesses first requires explicit protocol discipline and a clearer separation between model capacity and elicitation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scaling-curve-leaves-out/";
+          
+        },
+      },{id: "post-same-predictions-opposite-treatment-effects",
+        
+          title: "Same Predictions, Opposite Treatment Effects",
+        
+        description: "Two synthetic populations have the same distribution of recorded treatments and outcomes, yet treating everyone helps in one population and harms in the other. Any fixed predictor that uses only treatment assignment has identical population performance across these worlds, although scores on finite test samples fluctuate. An exact one-step model shows where the preferred policy reverses and which assumptions determine its worst-case value.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/same-predictions-opposite-treatment-effects/";
+          
+        },
+      },{id: "post-same-collision-different-prediction-a-lesson-in-jepa-masking",
+        
+          title: "Same Collision, Different Prediction: A Lesson in JEPA Masking",
+        
+        description: "We use a collision simulation to ask which cues a predictor learns when part of an object's history is hidden. Flipping a lamp while holding the collision fixed changed the predicted motion more after masked training, even when the lamp was an imperfect cue. The experiment illustrates how masking and the training data together shape what a predictor relies on.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/same-collision-different-prediction/";
+          
+        },
+      },{id: "post-getting-sac-to-work-on-a-massively-parallel-simulator-an-rl-journey-with-off-policy-algorithms",
+        
+          title: "Getting SAC to Work on a Massively Parallel Simulator: An RL Journey With...",
+        
+        description: "This post details how to get the Soft Actor-Critic (SAC) and other off-policy reinforcement learning algorithms to work on massively parallel simulators (e.g., Isaac Sim with thousands of robots simulated in parallel) for locomotion tasks. In addition to tuning SAC for speed, the post also explores why SAC fails where PPO succeeds, highlighting a common problem in task design that many codebases share.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/sac-massive-sim/";
+          
+        },
+      },{id: "post-beyond-correctness-can-rubrics-expand-the-reasoning-frontier",
+        
+          title: "Beyond Correctness: Can Rubrics Expand the Reasoning Frontier?",
+        
+        description: "Rubrics offer fine-grained feedback beyond final-answer correctness, making them a promising source of rewards for reinforcement learning. But can rubric-based rewards expand the reasoning frontier of a base model? In this blog post, we explore this question across four mathematical reasoning benchmarks, examining the effects of rubric generators, judges, and reward design. Through comparisons with supervised and on-policy distillation, we further investigate where the gains from rubric-based learning come from.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rubrics-and-rl/";
+          
+        },
+      },{id: "post-separating-the-evaluation-of-scientists-from-the-evaluation-of-science",
+        
+          title: "Separating the Evaluation of Scientists From the Evaluation of Science",
+        
+        description: "Current evaluation methods fail to properly differentiate the scientific output from the researcher’s contributions. Doing so is critical in the AI era to incentivize researchers to pursue the core objectives of science: bettering society, improving human understanding, and educating future researchers. We provide three concrete recommendations — testimonials, public engagement, and author interviews — to facilitate better evaluations of the scientists themselves.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rethinking-scientific-evaluation/";
+          
+        },
+      },{id: "post-reproducible-is-not-verified-lessons-from-pyod-39-s-pca-detector",
+        
+          title: "Reproducible Is Not Verified: Lessons from PyOD's PCA Detector",
+        
+        description: "Reproducibility in scientific practice typically means that published code produces the same numbers when fed the same input, not that it implements the method it cites. We illustrate this gap with PyOD’s PCA detector. Its documentation references Shyu et al., but the anomaly score depends on the arbitrary sign of the eigenvectors and largely ignores the correlation structure. Because of this sign dependence, even ADBench’s published PCA numbers turn out to be reproducible only with a scikit-learn version the benchmark never pinned. Although the deviation has been public since 2019, the detector has nonetheless remained a common baseline, reported under a method it does not implement. Inspired by how security vulnerabilities are tracked, we sketch correctness advisories that link known deviations to the results they affect.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/reproducible-is-not-verified/";
+          
+        },
+      },{id: "post-how-many-tasks-make-an-ai-evaluation-decision-repeatable",
+        
+          title: "How Many Tasks Make an AI Evaluation Decision Repeatable?",
+        
+        description: "On SWE-bench Verified, 43 tasks make scores dependable (Φ ≥ 0.90), but with the pass mark at the median score it takes 66 before two random task sets give the same pass/fail verdict 90% of the time on average. Across seven benchmarks, again at the median, the count for 90% agreement runs from about a fifth fewer than the Φ count to almost ten times it, so decide which target you need before choosing how many tasks to run.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/repeatable-evaluation-decisions/";
+          
+        },
+      },{id: "post-why-llms-can-t-let-go",
+        
+          title: "Why LLMs Can’t Let Go",
+        
+        description: "Large Language Models now have access to more context than ever before. A natural concern in this setting has been their ability to retrieve information from that context. We shed light on other problems that arise with larger context windows, not because the model cannot locate the relevant context, but because it cannot ignore the irrelevant context. Through this blog, we aim to motivate the community to think beyond scaling the context window and retrieving the right context, toward the model's ability to ignore what it does not need.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/remembering-everything/";
+          
+        },
+      },{id: "post-what-changes-the-reliability-exponent",
+        
+          title: "What Changes the Reliability Exponent",
+        
+        description: "Under independent step errors, the chance of finishing a task is the per-step reliability raised to the horizon, so a planner that leaves both of those fixed does not appear in the formula. Verification and per-step search change the base instead, and the verifier curve is the same product applied to one accepted step. We derive the search curve and its sample budget here, and use the three curves to read the end-to-end success rates that OSWorld and WebArena report.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/reliability-exponent/";
+          
+        },
+      },{id: "post-the-price-of-patience-what-batch-inference-can-promise-the-grid",
+        
+          title: "The Price of Patience: What Batch Inference Can Promise the Grid",
+        
+        description: "A batch discount rewards buyers for accepting a longer turnaround window, but it does not tell a utility how much demand a data centre can shed, when, or for how long. In a worked example with two jobs and four hours of curtailment, both jobs finish on time with one long interruption, while neither finishes with four short ones if the jobs can’t resume between slots. This distinction matters particularly when downstream tasks depend on those results and the utility needs a reliable commitment at the meter.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/price-of-patience/";
+          
+        },
+      },{id: "post-preserving-the-tail-how-probabilistic-optimization-alignment-and-architectural-balancing-erode-epistemic-exceptions",
+        
+          title: "Preserving the Tail: How Probabilistic Optimization, Alignment, and Architectural Balancing Erode Epistemic Exceptions...",
+        
+        description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms—maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment—through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/preserving-the-tail/";
+          
+        },
+      },{id: "post-what-are-we-actually-evolving-four-flaws-in-darwin-gödel-machine-s-polyglot-environment",
+        
+          title: "What Are We Actually Evolving? Four Flaws in Darwin Gödel Machine’s Polyglot Environment...",
+        
+        description: "Self-evolving coding agents such as Darwin Gödel Machine (DGM) use their scores on a coding benchmark to guide changes to their own harnesses, such as their tools and workflows. We find four flaws in DGM’s adaptation of Aider’s Polyglot benchmark that make these scores an unreliable signal of which harness changes improve a coding agent. Later systems such as Huxley-Gödel Machine reuse the same evaluation setup and inherit these flaws. In this misconfigured Polyglot environment, agents can access hidden tests and solutions, task contracts and supporting files are missing, and most Java tests are skipped. Repairing the environment shifts the score of the same gpt-5.4-mini agent by up to 12 percentage points. This sensitivity to the evaluation setup warrants revisiting DGM’s reported gains on Polyglot, and it shows that a correct environment is a precondition for reliable self-evolving systems.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/polyglot-dgm/";
+          
+        },
+      },{id: "post-policy-ratio-clipping-in-llm-rlvr-from-ppo-grpo-and-dapo-to-verl",
+        
+          title: "Policy Ratio Clipping in LLM RLVR: From PPO, GRPO, and DAPO to veRL...",
+        
+        description: "This post analyzes four-quadrant importance ratio bounds in LLM RLVR and explains why vanilla PPO leaves negative-advantage outliers unclipped. It traces how Dual-Clip PPO became an always-on default in veRL while remaining opt-in across six other open-source frameworks, and examines three regimes where a fixed c = 3.0 cap breaks down.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/policy-ratio-clipping-rlvr/";
+          
+        },
+      },{id: "post-one-recipe-for-the-geometries-of-flow-matching-from-densities-to-amplitudes",
+        
+          title: "One recipe for the geometries of flow matching: from densities to amplitudes",
+        
+        description: "Flow matching assumes your data lives in Euclidean space, but when each data point is a distribution, the straight line and the L2 norm need replacing, and Wasserstein, the linear mixture and Fisher-Rao are the usual choices. We show that all three come from one recipe with three ingredients, a state, a rule for how it may change and a price for each change. Made with complex amplitudes as the state, the same recipe gives a fourth geometry, Fubini-Study; samples cannot see its phase, and a signed amplitude lets a network represent zeros of a density that survive small errors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/one-recipe-for-flow-matching-geometries/";
+          
+        },
+      },{id: "post-the-many-homes-of-multidisciplinary-ai-the-publication-dilemma-and-scientific-exchange",
+        
+          title: "The Many Homes of Multidisciplinary AI: The Publication Dilemma and Scientific Exchange",
+        
+        description: "As AI becomes increasingly intertwined with other sciences, multidisciplinary researchers face choices about where to publish and which scientific communities to reach. Analyzing approximately 312,000 papers across 42 venues (2017–2025), we find growing AI representation in scientific journals but a declining share of AI research linked to other disciplines within traditional AI venues; an exploratory survey also reveals a gap between researchers' sense of belonging to the AI community and their sense that its conferences value their work. We discuss the trade-offs involved in publication choices, ways researchers can maintain connections across communities and extend the reach of their findings beyond their publication venue, and how publication venues can foster scientific exchange in both directions.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/multidisciplinary-ai/";
+          
+        },
+      },{id: "post-does-a-verlet-like-orbit-transformer-respect-the-mirror",
+        
+          title: "Does a Verlet-Like Orbit Transformer Respect the Mirror?",
+        
+        description: "Small transformers trained only on counter-clockwise planetary orbits have been described as close to Verlet, a textbook integration rule. Reflecting held-out orbits about their major axes leaves the physics intact, yet all five noise-free baseline models, trained on counter-clockwise orbits only, fail the mirror test while their rotation-equivariance error stays small. Adding mirrored orbits at the same training budget narrows the gap in steps, and for the recipe with input noise the outcome at 50% mirrored data is undetermined by the criterion set in advance.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mirror-test/";
+          
+        },
+      },{id: "post-reusing-a-text-llm-megakernel-for-streaming-tts-what-transferred-and-what-broke",
+        
+          title: "Reusing a Text-LLM Megakernel for Streaming TTS: What Transferred and What Broke",
+        
+        description: "Persistent megakernels make batch-one LLM decoding fast by removing launch overhead. I took one written for a 0.6B text model and ran both transformer stages of a streaming codec-language-model TTS system through it, with a 20-line kernel diff. The latency numbers mostly landed, but quality did not: every clip gains a spurious syllable, and the model never stops on its own.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/megakernel-reuse-streaming-tts/";
+          
+        },
+      },{id: "post-when-medicine-stops-being-a-language-problem",
+        
+          title: "When Medicine Stops Being a Language Problem",
+        
+        description: "Frontier language models clear medical board exams above 90% and still stumble on real hospital charts, imaging, and inpatient care. The gap is not just a dataset flaw: it shows how far human-compiled clinical language carries AI, and where hospital reality and biology take over.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/medical-ai-benchmarks/";
+          
+        },
+      },{id: "post-mathematical-intuitions-behind-long-context-attention",
+        
+          title: "Mathematical Intuitions Behind Long-Context Attention",
+        
+        description: "Long-context transformers must preserve useful information from the past and read it efficiently. This article uses attention as an expectation and the cache as a memory representation to explain the costs and failure modes of representative approaches.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mathematical-intuitions-behind-long-context-attention/";
+          
+        },
+      },{id: "post-mamba-as-a-hierarchy-of-input-driven-linear-systems",
+        
+          title: "Mamba as a Hierarchy of Input-Driven Linear Systems",
+        
+        description: "Mamba's building block is a data-driven linear dynamical system. This post presents an interactive guide to these basic units through small hand-set demonstrations. We start with a single real and complex pole, continue through latches, a gyroscope–compass filter, path integration and a rhythm grammar and end up with the full Mamba-3 block.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mamba-input-driven/";
+          
+        },
+      },{id: "post-loopuno-a-free-lunch-for-speculating-looped-transformers",
+        
+          title: "LoopUno: A Free Lunch for Speculating Looped Transformers",
+        
+        description: "Looped Transformers have become popular this year because they keep the ability of a larger model with fewer parameters, at the cost of more computation on each token. We find that a simple LoRA adapter lets a looped Transformer use diffusion generation for self-speculative decoding and gives a speedup of up to 2× after one hour of training, and in this blog we study how the method works and what advantages and trade-offs it has against traditional speculative decoding.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/loopuno/";
+          
+        },
+      },{id: "post-do-more-loops-mean-better-reasoning",
+        
+          title: "Do More Loops Mean Better Reasoning?",
+        
+        description: "Looped language models add computation by repeatedly applying shared weights to internal representations before predicting each token. We investigate how recurrent depth affects mathematical accuracy, what information becomes accessible inside their recurrent states, and whether additional computation helps models detect or instead propagate errors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/looped-transformers/";
+          
+        },
+      },{id: "post-scaling-small-llms-to-128k-reasoning-with-a-critic",
+        
+          title: "Scaling Small LLMs to 128K Reasoning with a Critic",
+        
+        description: "A practical recipe for scaling small LLMs to 128K long-CoT RL by pairing a learned critic with GRPO-style grouped rollouts and calibrated training data. We detail the design choices, ablations, and diagnostics that keep critic-based RL improving past the GRPO plateau and transfer the same recipe across domains.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/long-cot-with-a-critic/";
+          
+        },
+      },{id: "post-learning-local-universes-neural-cellular-automata-as-decentralized-world-models",
+        
+          title: "Learning Local Universes: Neural Cellular Automata as decentralized world models",
+        
+        description: "Can a world model simulate complex environments using decentralized, repeated, and mostly local rules? We investigate Neural Cellular Automata (NCA) as a foundation for world modeling (W-NCA), achieving lightweight and generalizable simulations across diverse environments. To do that, W-NCA uses only 40k–140k parameters, making it runnable directly in the browser.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/learning-local-universes/";
+          
+        },
+      },{id: "post-why-the-laws-of-physics-matter-to-kolmogorov-complexity",
+        
+          title: "Why the Laws of Physics Matter to Kolmogorov Complexity",
+        
+        description: "Kolmogorov complexity measures the information in an object by the length of the shortest program that outputs it, but that length depends on the choice of machine, and the invariance theorem only bounds this dependence up to a constant that can be arbitrarily large. This post argues that machines are physical objects, so the laws of a universe determine which machines are cheap to build, and therefore which reference machines are reasonable. Under different laws of physics, even the class of machines over which Kolmogorov complexity is defined would change, along with some of its most basic properties.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/laws-of-physics-and-kolmogorov-complexity/";
+          
+        },
+      },{id: "post-the-jungle-of-priors-in-tabular-foundation-models",
+        
+          title: "The Jungle of Priors in Tabular Foundation Models",
+        
+        description: "The post is for everyone who wants to make sense of synthetic data generators used to train tabular foundation models. Like us, if you are also struggling to compare and comprehend what goes into these prior generators, we hope that reading this will help you, just like writing it helped us get a sense of the Jungle.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/jungle-of-priors/";
+          
+        },
+      },{id: "post-impact-oriented-evaluation-of-scientific-hypothesis-generation",
+        
+          title: "Impact-Oriented Evaluation of Scientific Hypothesis Generation",
+        
+        description: "Can a judge calibrated on later citations tell which research ideas are worth pursuing before experiments begin? We tested it on proposals reconstructed from published papers and on new proposals from AI systems.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/judging-research-ideas/";
+          
+        },
+      },{id: "post-when-an-llm-gets-it-wrong-what-actually-went-wrong-revisiting-the-imperfective-paradox-in-large-language-models",
+        
+          title: "When an LLM Gets It Wrong, What Actually Went Wrong? Revisiting the Imperfective...",
+        
+        description: "An ACL 2026 Best Paper reports a Teleological Bias toward inferring event completion and a Calibration Crisis, where prompting reduces completion errors but disrupts valid entailments. We identify three recurring benchmark validity concerns and show that characteristic NLI errors often occur without corresponding culmination errors, undermining their reliability as evidence of Teleological Bias. We further examine how prompting shifts answers without reliably improving semantic judgments, show that aspectual classification remains a persistent bottleneck, and also reassess the representational evidence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/imperfective-paradox/";
+          
+        },
+      },{id: "post-unlearning-forgets-the-sentence-not-the-fact-a-code-mixing-stress-test-in-hinglish",
+        
+          title: "Unlearning forgets the sentence, not the fact: a code-mixing stress test in Hinglish...",
+        
+        description: "When a language model forgets a fact, does it forget the knowledge or just the language used to erase it? I study this through 2,000 TOFU questions in seven forms, ranging from English to increasingly code-mixed Roman-script Hindi. I find that forgetting is largely language-dependent and fades as the input shifts along the code-mixing dial, that the choice of retain list strongly affects measured forgetting, and that unlearning across all forms offers a way to reduce cross-lingual leakage.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/hinglish-unlearning/";
+          
+        },
+      },{id: "post-halpern-iteration-accelerates-solving-high-order-monotone-variational-inequalities",
+        
+          title: "Halpern Iteration Accelerates Solving High-Order Monotone Variational Inequalities",
+        
+        description: "In this blog post, we revisit the classical Halpern iteration in 1967 and show its new applications in designing second- and higher-order methods for solving smooth monotone variational inequalities (MVI).  By using a large-step inexact Halpern iteration, we propose a novel pth-order method Halpern-ATM, that achieves a fast convergence rate of Õ(T⁻ᵖ). This improves the best-known results for p ≥ 2 since 2012 and matches the classical extragradient method for p = 1.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/halpern-npe/";
+          
+        },
+      },{id: "post-h3-video-editing-through-qk-fusion",
+        
+          title: "H3 Video Editing through QK fusion",
+        
+        description: "In this blog I'll cover how elements of a video can be edited through QK fusion. This includes swapping/modifying characters, clothes and items.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/h3-video-editing/";
+          
+        },
+      },{id: "post-guidance-is-becoming-a-cheat-code-for-llms-with-loooop",
+        
+          title: "Guidance is becoming a cheat code for LLMs (with Loooop)",
+        
+        description: "Guidance can dramatically improve generation. Looped models offer a way to reduce the normalization gap between token-level guidance and the guided joint distribution over a full sequence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/guidance-in-looped-models/";
+          
+        },
+      },{id: "post-designing-agents-for-language-based-economic-games-lessons-from-the-glee-competition",
+        
+          title: "Designing Agents for Language-based Economic Games: Lessons from the GLEE Competition",
+        
+        description: "How can we build an autonomous agent that operates in a strategic environment and communicates with humans and other agents in natural language? To study this question, we organized the GLEE competition. Participants could play bargaining, negotiation, and persuasion games themselves or build their own agents and refine them between games. During the 29 days of the competition, 542 agents and 315 human players played a total of 8.6 million games. We analyze 35 papers submitted by participants to understand how teams built their agents.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/glee-competition-lessons/";
+          
+        },
+      },{id: "post-why-genomics-can-39-t-do-lean-style-rlvr-and-needs-multi-fidelity-active-verification-instead",
+        
+          title: "Why Genomics Can't Do Lean-Style RLVR (and Needs Multi-Fidelity Active Verification Instead)",
+        
+        description: "Genomic sequence models achieve high correlations across genes on the human reference genome yet collapse near zero when predicting counterfactual variant effects across real people. We show why reference pretraining and confounded negative controls mask this gap, why wet-lab assays act as biased or noisy reward channels, and how multi-fidelity active verification with overoptimization guardrails can replace brute-force RL rollouts.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/genomics-active-verification/";
+          
+        },
+      },{id: "post-why-are-ai-assisted-ml-papers-so-hard-to-follow",
+        
+          title: "Why Are AI-Assisted ML Papers So Hard to Follow?",
+        
+        description: "We examine three recurring patterns in AI-assisted scientific writing across complete manuscripts, controlled drafting experiments, and ten years of ICLR submissions (2018–2027). We also test whether targeted writing instructions can mitigate them.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/fluent-yet-hard-to-follow/";
+          
+        },
+      },{id: "post-telling-a-small-misaligned-model-it-39-s-being-evaluated-barely-moves-its-misalignment",
+        
+          title: "Telling a small misaligned model it's being evaluated barely moves its misalignment",
+        
+        description: "We trained a small open model on bad medical advice, then told it that it was being evaluated. Its answers stayed about as misaligned as before. The AI judge that scores those answers made a far bigger difference, which affects anyone measuring emergent misalignment or comparing results across papers.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/emergent-misalignment-evaluation-cue/";
+          
+        },
+      },{id: "post-ema-a-quiet-hyperparameter-that-moves-diffusion-leaderboards",
+        
+          title: "EMA: A Quiet Hyperparameter That Moves Diffusion Leaderboards",
+        
+        description: "Diffusion transformers are increasingly compared by convergence speed: who can reach a target FID in the fewest training epochs. But before changing the model architecture, loss, or input space, one quiet hyperparameter can already move the number: EMA decay.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ema-in-diffusion-training/";
+          
+        },
+      },{id: "post-from-interpretability-to-explainability-the-overlooked-role-of-training",
+        
+          title: "From Interpretability to Explainability: The Overlooked Role of Training",
+        
+        description: "As deep learning models grow in scale, explainable AI (XAI) has developed various post-hoc and interpret-by-design methods, yet neither family guarantees faithful explanations. We argue that both families can be viewed through three fundamental operations, namely compression of high-dimensional representations into a manageable set of evidence, translation of that evidence into human-understandable semantics, and organization of the evidence into an account of how predictions are made. This view separates interpretability (understanding individual pieces of evidence) from explainability (understanding how that evidence is organized). It also leads to a new taxonomy, the Data-Information-Knowledge-Wisdom (DIKW) pyramid for XAI, whose missing top level is model-level wisdom. Because the organization of evidence emerges through optimization, we demonstrate a paradigm, explainability from training (EFT), which tracks how features evolve during training. It can also lead to actionable explainability, in which explanations are used to guide model improvement.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/eft/";
+          
+        },
+      },{id: "post-the-linear-algebra-of-long-context-what-recurrent-sequence-models-remember-forget-and-overwrite",
+        
+          title: "The Linear Algebra of Long Context: What Recurrent Sequence Models Remember, Forget, and...",
+        
+        description: "This post examines scalar forgetting, directional memory updates, and simplified linear test-time training through a common matrix-state framework. Controlled associative-recall experiments illustrate why an exact local overwrite does not guarantee better aggregate retrieval.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/duality-of-sequence-models/";
+          
+        },
+      },{id: "post-does-recursion-depth-mean-difficulty-a-token-level-test-of-mixture-of-recursions",
+        
+          title: "Does Recursion Depth Mean Difficulty? A Token-Level Test of Mixture-of-Recursions",
+        
+        description: "Mixture-of-Recursions gives each token a recursion depth, and the original paper reads depth as a sign of how easily the next token can be predicted. We test that reading on the released 360M checkpoints. Depth is low for easy tokens and stops rising near the median token, the hardest tokens gain least from depth, and token-choice depth is almost a fixed function of the token.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/does-recursion-depth-mean-difficulty/";
+          
+        },
+      },{id: "post-don-39-t-overthink-your-distributed-training",
+        
+          title: "Don't Overthink Your Distributed Training",
+        
+        description: "Communication is often described as the bottleneck of distributed training, and many methods aim to reduce it. We measure how large it actually is. With PyTorch's DDP on up to 32 GPUs, communication takes at most 6.5% of training time across transformer and CNN architectures. For models that fit on one GPU, on a well-connected cluster, plain DDP is hard to beat.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distributed-training/";
+          
+        },
+      },{id: "post-sample-blog-post",
+        
+          title: "Sample Blog Post",
+        
+        description: "Your blog post's abstract. Please add your abstract or summary here and not in the main body of your text. Do not include math/latex or hyperlinks.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distill-example/";
+          
+        },
+      },{id: "post-from-strongly-adaptive-regret-to-discounted-regret",
+        
+          title: "From Strongly Adaptive Regret to Discounted Regret",
+        
+        description: "Discounted regret against a fixed comparator equals a convex combination of regrets over suffixes of the horizon. This post derives the identity, uses it to transfer strongly adaptive regret bounds to all nonincreasing discount sequences at once, and collects the resulting uniform bounds for convex, strongly convex, and exp-concave losses.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/discounted-regret-suffix-mixture/";
+          
+        },
+      },{id: "post-what-do-we-actually-mean-by-frequency-bias-in-neural-forecasting",
+        
+          title: "What Do We Actually Mean by Frequency Bias in Neural Forecasting?",
+        
+        description: "Neural forecasting papers routinely blame frequency bias for high-frequency errors, often citing classical spectral bias. Holding a Transformer fixed and manipulating only the data-generating process, we separate signal power, broadband noise, and latent map complexity to show why these mechanisms should not share one label.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/disambiguating-freq-bias-in-tsfm/";
+          
+        },
+      },{id: "post-what-makes-a-good-toy-example-for-diffusion-models",
+        
+          title: "What Makes a Good Toy Example for Diffusion Models?",
+        
+        description: "Toys help us see diffusion algorithms at the level of distributions—but the moment we design a toy, we may also (without noticing) choose a side by baking in preferences. Using guidance in diffusion models, we examine how class separation and within-class branching shape what we conclude from a toy.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/diffusion-toy-design/";
+          
+        },
+      },{id: "post-dark-intelligence-scaling-beyond-language-modeling",
+        
+          title: "Dark intelligence scaling beyond language modeling",
+        
+        description: "From a new angle, we challenge the notion that intelligence of large language models (LLMs) arises from their language modeling abilities. By a systematic meta-analysis, here we show that capable LLMs are actually not good language models at their scale. Further, we characterize quantitative scaling relationships that explain the variance in downstream task performances which their language modeling behavior alone fails to account for.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/dark-scaling/";
+          
+        },
+      },{id: "post-on-curiosity-predictive-inference-and-open-ended-discovery",
+        
+          title: "On curiosity, predictive inference, and open-ended discovery",
+        
+        description: "Even a sequence model capable of Bayes-optimal in-context prediction cannot drive open-ended epistemic exploration in general sequential environments. Drawing on Karl Popper's critique of pure induction, we examine why explicitly represented and falsifiable models remain essential, and how modern reasoning models and agent harnesses offer a path toward AI systems that conjecture, test, and refine world models.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/curiosity-predictive-inference/";
+          
+        },
+      },{id: "post-consequence-persistence-admission-control-for-open-agent-meshes",
+        
+          title: "Consequence Persistence: Admission Control for Open Agent Meshes",
+        
+        description: "Open agent meshes can fail while every request stays valid. A consequence persistence layer checks a signed header before the payload, keeps a subjective viability score by identity and task, and makes viability fall much faster than it recovers. The price of a fresh identity, false isolation of long tasks, and the receiver's cost of holding a delay are left open.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/consequence-persistence/";
+          
+        },
+      },{id: "post-can-a-coding-agent-judge-its-own-patch",
+        
+          title: "Can a Coding Agent Judge Its Own Patch?",
+        
+        description: "I ran a coding agent four times on each task. At least one attempt passed on 54.2% of tasks, but on the 24 tasks where its attempts disagreed, the agent's own pick wasn't reliably better than a random one. Revisiting Huang et al. for code repair, the main lesson is about measurement: a model reviewing patches can score well across a dataset and still not be able to choose between patches for the same issue.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/coding-agent-self-judge/";
+          
+        },
+      },{id: "post-the-calculus-of-inference-time-scaling-unifying-process-verification-group-relative-policy-optimization-grpo-and-search-based-reasoning",
+        
+          title: "The Calculus of Inference-Time Scaling: Unifying Process Verification, Group Relative Policy Optimization (GRPO),...",
+        
+        description: "An investigation of training signals, verification reliability, and budgeted inference in reasoning systems. Interactive exhibits examine group-relative gradients, process aggregation, synthetic search, and verifier selection risk.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/calculus-of-inference-time-scaling/";
+          
+        },
+      },{id: "post-beyond-surface-alignment-belief-as-the-gateway-to-deep-alignment-in-llms",
+        
+          title: "Beyond Surface Alignment: Belief as the Gateway to Deep Alignment in LLMs",
+        
+        description: "Surface alignment changes what a model says, but whether the internal beliefs of a model are aligned with the real world still lacks effective, unified means of observation and intervention. On this basis, we argue that alignment research needs to attend more closely to the belief layer.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/beyond-surface-alignment/";
+          
+        },
+      },{id: "post-amplify-the-small-dampen-the-large-a-rethinking-on-adaptive-optimization",
+        
+          title: "Amplify the Small, Dampen the Large: A Rethinking on Adaptive Optimization",
+        
+        description: "In modern machine learning, gradient scales in different coordinates are often uneven, so it is hard for a single learning rate to accommodate differences in gradient scale. This blog will revisit adaptive optimization through the lens of the heuristic of amplifying small gradients and dampening large gradients. From classic adaptive optimizers to memory-efficient designs, we will explore this new lens for understanding adaptive optimizers and the intuition behind potential future designs.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/amplify-the-small-dampen-the-large/";
+          
+        },
+      },{id: "post-from-amortized-solvers-to-world-substrates-feed-forward-3d-models",
+        
+          title: "From Amortized Solvers to World Substrates: Feed-Forward 3D Models",
+        
+        description: "Feed-forward 3D networks have moved from calibrated sparse-view novel-view regressors to multi-view geometry transformers that predict cameras, depth, pointmaps, and Gaussians in a single pass. Sub-second inference alone does not produce a general 3D foundation model: current architectures still struggle with pixel-bound memory growth on long streams, conditional-mean blur under occlusion, and mismatches between rendering primitives, programmatic CAD structure, and simulation-ready meshes. Tracing feed-forward systems across geometry estimation, scene representations, programmatic reconstruction, streaming memory, 4D tracking, and robotic control shows where view-synthesis metrics miss deployment failures and how feed-forward 3D backbones are combining with generative priors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/amortized-solvers-to-world-substrates/";
+          
+        },
+      },{id: "post-aligning-vdms-and-mdms-through-maths-and-code",
+        
+          title: "Aligning VDMs and MDMs through Maths and Code",
+        
+        description: "Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/aligning-vdm-and-mdm/";
+          
+        },
+      },{id: "post-ai-science-vs-human-science",
+        
+          title: "AI Science vs. Human Science",
+        
+        description: "I believe that the goal of science is to advance human understanding of the universe. AI can now produce results faster than humans can understand them. Science compounds through understanding, so a science that skips understanding will struggle to progress.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-science-vs-human-science/";
+          
+        },
+      },{id: "post-do-ai-generated-reviews-miss-obvious-red-flags",
+        
+          title: "Do AI-generated reviews miss obvious red flags?",
+        
+        description: "An introduction to AI as a reviewer. We conduct review experiments using the latest models on 200 ICLR 2027 submissions, and compare the results to human reviews and AI-detection scores. We include a breakdown of paper features preferred by AI against those preferred by humans, and conclude with review experiments using a well-written but absurd paper.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-reviewers/";
+          
+        },
+      },{id: "post-is-holm-correction-the-new-delve-tracing-ai-influence-on-research-design-in-iclr-submissions",
+        
+          title: "Is Holm Correction the New “Delve”? Tracing AI Influence on Research Design in...",
+        
+        description: "LLMs are now involved in every stage of AI research, often supporting ideation, implementation, writing, and searching for relevant literature. Today, even a fully automated AI scientist seems only months away. But to what extent does LLM assistance shape researchers' choices? We analyzed all papers submitted to ICLR in the last 10 years and extracted the elements that make up each paper's research idea. Inspecting the toolkit AI researchers use to solve technical challenges, we find that seemingly niche statistical methods such as Holm correction spiked this year — a surge comparable to recent breakthroughs like on-policy distillation. Unlike breakthroughs, however, these techniques cannot be traced to a citation that popularized them, suggesting that LLMs have recommended them in the first place.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-influence-on-iclr-submissions/";
+          
+        },
+      },{id: "post-the-age-of-understanding",
+        
+          title: "The Age of Understanding",
+        
+        description: "AI, AI safety and mech interp research have all largely given up on gaining any deep understanding of large language models and converged on optimizing benchmarks and proxy metrics. That has given us models that are more capable than anyone could have dreamed and, for now, mostly safe, but our extremely shallow understanding of them is causing a growing number of problems as they become more capable and more widely deployed. In this blogpost/essay, I argue it's time for AI research as a whole to stop chasing benchmarks and make deep understanding its main goal, which will mean changing our institutions and culture and shedding a deeply ingrained preconception: that neural networks are black boxes we can't understand.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/age-of-understanding/";
+          
+        },
+      },{id: "post-activation-plateaus-are-the-norm-and-sharpen-with-scale",
+        
+          title: "Activation Plateaus Are the Norm, and Sharpen With Scale",
+        
+        description: "We studied activation plateaus systematically rather than through individual examples. To make this possible, we introduced the transition width, a metric that summarises the shape of an interpolation curve in a single number, and used it to sweep across model vocabularies, contexts and model sizes. Empirically, we find that sharp transitions between plateaus are the norm, with broad transitions concentrated among semantically related tokens, and that transitions become sharper with model size.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/activation-plateaus/";
+          
+        },
+      },{id: "post-show-me-the-incentive-and-i-ll-show-you-the-outcome-accuracy-is-not-automation-readiness",
+        
+          title: "Show Me the Incentive and I’ll Show You the Outcome: Accuracy Is Not...",
+        
+        description: "Accuracy tells us how often an LLM is right, but automating a task without a human depends on whether the model knows when it is wrong and on what a mistake costs. We introduce automation readiness, adapted from net benefit in clinical decision science, and find that across 28 open-weight models released over three years, accuracy rose steadily while models did not get better at flagging their own wrong answers. We argue this follows from how models are rewarded, since post-training and benchmarks score whether an answer is right, not whether a model knows when it is wrong.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/accuracy-is-not-automation-readiness/";
+          
+        },
+      },{id: "post-a-two-lane-road-to-flow-matching",
+        
+          title: "A Two-Lane Road to Flow Matching",
+        
+        description: "Imagine you're taking part in a somewhat bizarre competition. You're standing next to a two-lane road, and your goal is to guess the average speed of cars. Two judges score your guess. The first is fond of gadgets. He uses one to measure the average speed of all cars, then scores your guess against that number. The second prefers to keep things simple. He scores the same guess against some individual cars in turn, then averages those scores. Both judges use squared error. Will they rank the contestants in the same order? It turns out that the answer to this bizarre puzzle, together with many additional interactive visualisations, will help us learn how flow matching works: how we can use a velocity field to carry us from noise to beautiful images and beyond. Along the way, we see how empirical flow matching builds a target by averaging velocities and why conditional flow matching can train on one sampled velocity at a time.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-two-lane-road-to-flow-matching/";
+          
+        },
+      },{id: "post-a-pass-is-not-a-guard",
+        
+          title: "A Pass Is Not a Guard",
+        
+        description: "A truncated tool call wrote a 16-line file while the agent reported success. Building a conformance suite around that case exposed a harder problem: nine ways our own measurement produced a confident wrong answer, and the rules we added to stop it.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-pass-is-not-a-guard/";
+          
+        },
+      },{id: "post-a-filesystem-with-history-is-a-world-model",
+        
+          title: "A filesystem with history is a world model",
+        
+        description: "Can a folder under version control serve as a world model for an agent? I store simulated cities and forests and eight real California reservoirs as git repositories and test what agents get from the history and a bundled simulator. Frontier agents repaired a slightly wrong simulator from the recorded history, while a smaller model gained much less.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-filesystem-with-history-is-a-world-model/";
+          
+        },
+      },{id: "post-a-defense-of-academic-gatekeeping",
+        
+          title: "A Defense of Academic Gatekeeping",
+        
+        description: "We rely on academic gatekeepers to help us find truth. And so the gatekeepers must innovate. We need mechanisms that check whether someone understands the work that they are submitting, hold people accountable for what they have submitted, and reward gatekeepers (reviewers, ACs, PCs) as much as authors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-defense-of-academic-gatekeeping/";
+          
+        },
+      },{id: "post-a-post-with-marimo-snippets",
+        
+          title: "a post with marimo snippets",
+        
+        description: "running Python in the browser with marimo",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/marimo/";
+          
+        },
+      },{id: "post-یک-نوشتهٔ-راست-چین",
+        
+          title: "یک نوشتهٔ راست‌چین",
+        
+        description: "نمونه‌ای از پشتیبانی زبان‌های راست‌چین",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rtl/";
+          
+        },
+      },{id: "books-the-godfather",
+          title: 'The Godfather',
+          description: "",
+          section: "Books",handler: () => {
+              window.location.href = "/2027/books/the_godfather/";
+            },},{id: "news-a-simple-inline-announcement",
+          title: 'A simple inline announcement.',
+          description: "",
+          section: "News",},{id: "news-a-long-announcement-with-details",
+          title: 'A long announcement with details',
+          description: "",
+          section: "News",handler: () => {
+              window.location.href = "/2027/news/announcement_2/";
+            },},{id: "news-a-simple-inline-announcement-with-markdown-emoji-sparkles-smile",
+          title: 'A simple inline announcement with Markdown emoji! <img class="emoji" title=":sparkles:" alt=":sparkles:" src="https://github.githubassets.com/images/icons/emoji/unicode/2728.png" height="20" width="20"> <img class="emoji" title=":smile:" alt=":smile:" src="https://github.githubassets.com/images/icons/emoji/unicode/1f604.png" height="20" width="20">',
+          description: "",
+          section: "News",},{id: "projects-project-1",
+          title: 'project 1',
+          description: "with background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/1_project/";
+            },},{id: "projects-project-2",
+          title: 'project 2',
+          description: "a project with a background image and giscus comments",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/2_project/";
+            },},{id: "projects-project-3-with-very-long-name",
+          title: 'project 3 with very long name',
+          description: "a project that redirects to another website",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/3_project/";
+            },},{id: "projects-project-4",
+          title: 'project 4',
+          description: "another without an image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/4_project/";
+            },},{id: "projects-project-5",
+          title: 'project 5',
+          description: "a project with a background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/5_project/";
+            },},{id: "projects-project-6",
+          title: 'project 6',
+          description: "a project with no image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/6_project/";
+            },},{id: "projects-project-7",
+          title: 'project 7',
+          description: "with background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/7_project/";
+            },},{id: "projects-project-8",
+          title: 'project 8',
+          description: "an other project with a background image and giscus comments",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/8_project/";
+            },},{id: "projects-project-9",
+          title: 'project 9',
+          description: "another project with an image 🎉",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/9_project/";
+            },},{id: "teachings-data-science-fundamentals",
+          title: 'Data Science Fundamentals',
+          description: "This course covers the foundational aspects of data science, including data collection, cleaning, analysis, and visualization. Students will learn practical skills for working with real-world datasets.",
+          section: "Teachings",handler: () => {
+              window.location.href = "/2027/teachings/data-science-fundamentals/";
+            },},{id: "teachings-introduction-to-machine-learning",
+          title: 'Introduction to Machine Learning',
+          description: "This course provides an introduction to machine learning concepts, algorithms, and applications. Students will learn about supervised and unsupervised learning, model evaluation, and practical implementations.",
+          section: "Teachings",handler: () => {
+              window.location.href = "/2027/teachings/introduction-to-machine-learning/";
+            },},{
+        id: 'social-cv',
+        title: 'CV',
+        section: 'Socials',
+        handler: () => {
+          window.open("/2027/assets/pdf/example_pdf.pdf", "_blank");
+        },
+      },{
+        id: 'social-email',
+        title: 'email',
+        section: 'Socials',
+        handler: () => {
+          window.open("mailto:%79%6F%75@%65%78%61%6D%70%6C%65.%63%6F%6D", "_blank");
+        },
+      },{
+        id: 'social-inspire',
+        title: 'Inspire HEP',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://inspirehep.net/authors/1010907", "_blank");
+        },
+      },{
+        id: 'social-rss',
+        title: 'RSS Feed',
+        section: 'Socials',
+        handler: () => {
+          window.open("/2027/feed.xml", "_blank");
+        },
+      },{
+        id: 'social-scholar',
+        title: 'Google Scholar',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://scholar.google.com/citations?user=qc6CJjYAAAAJ", "_blank");
+        },
+      },{
+        id: 'social-custom_social',
+        title: 'Custom_social',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://www.alberteinstein.com/", "_blank");
+        },
+      },{
+      id: 'light-theme',
+      title: 'Change theme to light',
+      description: 'Change the theme of the site to Light',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("light");
+      },
+    },
+    {
+      id: 'dark-theme',
+      title: 'Change theme to dark',
+      description: 'Change the theme of the site to Dark',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("dark");
+      },
+    },
+    {
+      id: 'system-theme',
+      title: 'Use system default theme',
+      description: 'Change the theme of the site to System Default',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("system");
+      },
+    },];
+
+</script> <script src="/2027/assets/al_search/js/shortcut-key.js"></script> </body> </html>
