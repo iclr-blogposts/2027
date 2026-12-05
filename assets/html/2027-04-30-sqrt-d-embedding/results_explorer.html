@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embedding learning-rate results explorer</title>
+<style>
+  :root {
+    --fg: #1f2937; --muted: #5f6b7a; --line: #d1d5db; --grid: #edf0f2;
+    --sin: #2698ba; --rope: #d9762b; --best: #16803a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; overflow-x: hidden; }
+  body { padding: 8px 4px 10px; font: 15px/1.45 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); }
+
+  .top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 28px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: end; }
+  .field { display: grid; gap: 1px; color: var(--muted); font-size: 12px; }
+  .field select { font-size: 16px; }
+  select { max-width: 100%; font: inherit; font-weight: 500; color: var(--sin); cursor: pointer; border: 0; border-radius: 0;
+           border-bottom: 2px dashed currentColor; padding: 2px 16px 2px 0; appearance: none; background-color: transparent;
+           background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+           background-position: right 4px top 55%, right 0 top 55%; background-size: 4px 4px; background-repeat: no-repeat; }
+  select:hover { background-color: #eef7fa; }
+  select:focus-visible, button:focus-visible { outline: 2px solid var(--sin); outline-offset: 2px; }
+
+  .series { display: flex; flex-wrap: wrap; gap: 7px; }
+  .series button { appearance: none; font: inherit; font-size: 13px; line-height: 1; padding: 8px 11px; border-radius: 999px;
+                   cursor: pointer; border: 1px solid var(--line); color: var(--fg); background: #fff; }
+  .series button::before { content: ""; display: inline-block; width: 16px; height: 2px; margin: 0 7px 3px 0; background: var(--swatch); }
+  .series button:hover { border-color: #7b8794; }
+  .series button[aria-pressed="false"] { color: var(--muted); opacity: .58; text-decoration: line-through; }
+  .series button:disabled { display: none; }
+
+  svg { display: block; width: 100%; margin-top: 8px; touch-action: manipulation; }
+  svg text { font-family: Roboto, system-ui, sans-serif; }
+  svg text:not([fill]) { fill: var(--fg); }
+  .point { cursor: pointer; }
+  .point:focus { outline: none; }
+  .point:focus .focus-ring { stroke-width: 3; opacity: 1; }
+
+  .readout { min-height: 47px; margin-top: 4px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; padding-left: 2px; }
+  .readout .value { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .readout .meta { color: var(--muted); font-size: 13.5px; }
+  .key { display: flex; flex-wrap: wrap; gap: 7px 18px; color: var(--muted); font-size: 12.5px; }
+  .key span { white-space: nowrap; }
+  .star { color: var(--accent); font-size: 16px; line-height: 1; margin-right: -12px; }
+  .ring { display: inline-block; width: 12px; height: 12px; margin-right: 5px; border: 2px solid var(--best); border-radius: 50%; vertical-align: -1px; }
+
+  @media (max-width: 600px) {
+    body { padding-inline: 0; }
+    .top { align-items: stretch; }
+    .controls { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 10px 14px; }
+    .field select { width: 100%; min-height: 42px; }
+    .series { width: 100%; }
+    .series button { min-height: 36px; }
+    .readout .value { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="controls">
+    <label class="field" for="pe">Position encoding
+      <select id="pe"><option value="sin">Sinusoidal</option><option value="rope">RoPE</option></select>
+    </label>
+    <label class="field" for="width">Model width
+      <select id="width"><option>256</option><option>512</option><option>1024</option></select>
+    </label>
+  </div>
+  <div class="series" id="series" aria-label="Initial scales"></div>
+</div>
+
+<svg id="plot" role="img" aria-label="Final validation loss against the embedding learning-rate multiplier"></svg>
+
+<div class="readout" id="readout" aria-live="polite">
+  <span class="value" id="loss"></span><span class="meta" id="detail"></span>
+</div>
+<div class="key" id="key">
+  <span class="star">★</span><span>the √d model</span>
+  <span><i class="ring"></i>lowest-loss cell in this panel</span>
+</div>
+
+<script>
+// [width, position encoding, initial scale, k/√d, mean loss, sample std, seeds].
+const DATA = [[256,"rope","normal1",.0625,4.709334,.006286,3],[256,"rope","normal1",.25,4.623413,.011345,3],[256,"rope","normal1",1,4.512461,.010251,3],[256,"rope","normal1",2,4.476897,.009013,3],[256,"rope","normal1",4,4.474597,.006381,3],[256,"rope","normal1",8,4.497978,.00369,3],[256,"rope","normal1",16,4.535456,.002345,3],[256,"rope","std0.1",.0625,4.594162,.007587,3],[256,"rope","std0.1",.25,4.508782,.003775,3],[256,"rope","std0.1",1,4.472233,.006945,3],[256,"rope","std0.1",4,4.450322,.001555,3],[256,"rope","t2t",.0625,4.602396,.00442,3],[256,"rope","t2t",.25,4.544267,.006292,3],[256,"rope","t2t",1,4.479353,.007847,3],[256,"rope","t2t",2,4.445381,.012355,3],[256,"rope","t2t",4,4.447673,.011147,3],[256,"rope","t2t",8,4.475818,.00148,3],[256,"rope","t2t",16,4.523187,.006756,3],[256,"sin","normal1",.0625,4.892463,.002776,3],[256,"sin","normal1",.25,4.754165,.00094,3],[256,"sin","normal1",1,4.617538,.00337,3],[256,"sin","normal1",2,4.602509,.004448,3],[256,"sin","normal1",4,4.602842,.007216,3],[256,"sin","normal1",8,4.653632,.002365,3],[256,"sin","normal1",16,4.7477,.005113,3],[256,"sin","std0.1",.0625,5.0807,.054984,3],[256,"sin","std0.1",.25,4.722462,.009306,3],[256,"sin","std0.1",1,4.58002,.008523,3],[256,"sin","std0.1",4,4.606113,.002013,3],[256,"sin","t2t",.0625,5.191431,.069883,3],[256,"sin","t2t",.25,4.71746,.017276,3],[256,"sin","t2t",1,4.5826,.006434,3],[256,"sin","t2t",2,4.589297,.00661,3],[256,"sin","t2t",4,4.607144,.002368,3],[256,"sin","t2t",8,4.652478,.003638,3],[256,"sin","t2t",16,4.729952,.005897,3],[512,"rope","normal1",.24999981,4.434632,.000942,2],[512,"rope","normal1",.99999925,4.351749,.014664,2],[512,"rope","normal1",1.9999985,4.32561,.012742,2],[512,"rope","normal1",4.00000141,4.329855,.01626,2],[512,"rope","normal1",7.99998515,4.371581,.006243,2],[512,"rope","t2t",.24999981,4.440607,.000754,2],[512,"rope","t2t",.99999925,4.388328,.008316,2],[512,"rope","t2t",1.9999985,4.305365,.00518,2],[512,"rope","t2t",4.00000141,4.299101,.001008,2],[512,"rope","t2t",7.99998515,4.337186,.008757,2],[512,"sin","normal1",.24999981,4.571665,.007826,2],[512,"sin","normal1",.99999925,4.455128,.007701,2],[512,"sin","normal1",1.9999985,4.447115,.000781,2],[512,"sin","normal1",4.00000141,4.467776,.006473,2],[512,"sin","normal1",7.99998515,4.52652,.002472,2],[512,"sin","t2t",.24999981,4.755114,.012372,2],[512,"sin","t2t",.99999925,4.458208,.000975,2],[512,"sin","t2t",1.9999985,4.441672,.012268,2],[512,"sin","t2t",4.00000141,4.467538,.005617,2],[512,"sin","t2t",7.99998515,4.528835,.00008,2],[1024,"rope","normal1",.03125,4.3809,.003408,2],[1024,"rope","normal1",.25,4.348342,.00412,2],[1024,"rope","normal1",1,4.28669,.002971,2],[1024,"rope","normal1",2,4.266103,.00134,2],[1024,"rope","normal1",4,4.274548,.001015,2],[1024,"rope","normal1",8,4.317523,.00265,2],[1024,"rope","normal1",16,4.386534,.005912,2],[1024,"rope","t2t",.03125,4.538432,.019293,2],[1024,"rope","t2t",.25,4.472166,.014962,2],[1024,"rope","t2t",1,4.398095,.011231,2],[1024,"rope","t2t",2,4.294499,.004829,2],[1024,"rope","t2t",4,4.239531,.007786,2],[1024,"rope","t2t",8,4.275417,.010179,2],[1024,"rope","t2t",16,4.352579,.009275,2],[1024,"sin","normal1",.03125,4.553616,.001404,2],[1024,"sin","normal1",.25,4.450652,.004663,2],[1024,"sin","normal1",1,4.351752,.000368,2],[1024,"sin","normal1",2,4.337628,.000837,2],[1024,"sin","normal1",4,4.373822,.006253,2],[1024,"sin","normal1",8,4.459253,.007971,2],[1024,"sin","normal1",16,4.601375,.004376,2],[1024,"sin","t2t",.03125,5.225881,.05613,2],[1024,"sin","t2t",.25,4.795503,.00696,2],[1024,"sin","t2t",1,4.389263,.002555,2],[1024,"sin","t2t",2,4.345359,.000686,2],[1024,"sin","t2t",4,4.375399,.000902,2],[1024,"sin","t2t",8,4.462816,.008853,2],[1024,"sin","t2t",16,4.619669,.004166,2]];
+
+const SERIES = {
+  t2t: { label: "s = 1/√d", color: "#9ca3af", dash: "6 5", shape: "triangle" },
+  "std0.1": { label: "s = 0.1", color: "#5f6b7a", dash: "2 4", shape: "square" },
+  normal1: { label: "s = 1", color: "#1f2937", dash: "", shape: "circle" }
+};
+const ORDER = ["t2t", "std0.1", "normal1"];
+const S = { pe: "sin", width: 256, visible: new Set(ORDER), chosen: null };
+const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, text) => {
+  const node = document.createElementNS(NS, tag);
+  Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const rows = () => DATA.filter(r => r[0] === S.width && r[1] === S.pe);
+const snapK = k => {
+  const powers = [1/32, 1/16, 1/4, 1, 2, 4, 8, 16];
+  return powers.find(v => Math.abs(k / v - 1) < 1e-4) ?? k;
+};
+const fmtK = k => ({[1/32]: "1/32", [1/16]: "1/16", [1/4]: "1/4"})[snapK(k)] ?? String(snapK(k));
+const label = key => SERIES[key].label;
+
+for (const key of ORDER) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = SERIES[key].label; b.dataset.key = key;
+  b.style.setProperty("--swatch", SERIES[key].color); b.setAttribute("aria-pressed", "true");
+  b.onclick = () => {
+    if (S.visible.has(key) && S.visible.size > 1) S.visible.delete(key); else S.visible.add(key);
+    S.chosen = null; draw();
+  };
+  $("series").appendChild(b);
+}
+$("pe").onchange = e => { S.pe = e.target.value; S.chosen = null; draw(); };
+$("width").onchange = e => { S.width = +e.target.value; S.chosen = null; draw(); };
+
+function shape(group, type, x, y, color, size = 5) {
+  if (type === "square") group.appendChild(el("rect", { x: x-size, y: y-size, width: size*2, height: size*2, fill: color }));
+  else if (type === "triangle") group.appendChild(el("path", { d: `M ${x} ${y-size-1} L ${x+size+1} ${y+size} L ${x-size-1} ${y+size} Z`, fill: color }));
+  else group.appendChild(el("circle", { cx: x, cy: y, r: size, fill: color }));
+}
+
+function selectPoint(r) {
+  S.chosen = r;
+  $("loss").textContent = `${r[4].toFixed(3)} ± ${r[5].toFixed(3)} nats`;
+  $("detail").textContent = `${label(r[2])}; k = ${snapK(r[3])===1 ? "" : fmtK(r[3]) + "×"}√d; ${r[6]} seeds (mean ± sample std)`;
+}
+
+function draw() {
+  const svg = $("plot"), data = rows(), visible = data.filter(r => S.visible.has(r[2]));
+  const available = new Set(data.map(r => r[2]));
+  $("series").querySelectorAll("button").forEach(b => {
+    b.disabled = !available.has(b.dataset.key);
+    b.setAttribute("aria-pressed", String(S.visible.has(b.dataset.key)));
+  });
+  if (!visible.length) { S.visible.add(data[0][2]); return draw(); }
+
+  const W = Math.max(310, svg.clientWidth || 800), narrow = W < 560;
+  const M = { l: narrow ? 56 : 66, r: 18, t: 30, b: 58 }, H = narrow ? 315 : 350;
+  const innerW = W-M.l-M.r, innerH = H-M.t-M.b;
+  const allX = data.map(r => Math.log2(snapK(r[3]))), minX = Math.min(...allX), maxX = Math.max(...allX);
+  const allY = data.flatMap(r => [r[4]-(r[5]||0), r[4]+(r[5]||0)]), rawMin = Math.min(...allY), rawMax = Math.max(...allY), pad = Math.max(.025, (rawMax-rawMin)*.12);
+  const yMin = rawMin-pad, yMax = rawMax+pad;
+  const X = k => M.l + (Math.log2(snapK(k))-minX)/(maxX-minX)*innerW;
+  const Y = v => M.t + (yMax-v)/(yMax-yMin)*innerH;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H); svg.replaceChildren();
+  svg.setAttribute("aria-label", `${S.pe === "sin" ? "Sinusoidal position encoding" : "RoPE"}, width ${S.width}. Final validation loss against embedding learning-rate multiplier.`);
+
+  const accent = S.pe === "sin" ? "#2698ba" : "#d9762b";
+  document.documentElement.style.setProperty("--accent", accent);
+  $("pe").style.color = accent; $("width").style.color = accent;
+  const title = `${S.pe === "sin" ? "Sinusoidal" : "RoPE"}, d = ${S.width} · global lr ${({256:"3e-3",512:"2e-3",1024:"1e-3"})[S.width]}`;
+  svg.appendChild(el("text", { x:M.l, y:17, "font-size":14, "font-weight":500 }, title));
+
+  const span = yMax-yMin, step = [0.02,0.05,0.1,0.2,0.25,0.5].find(s => span/s <= 6) ?? 1;
+  const dec = step < 0.1 ? 2 : 1;
+  for (let v = Math.ceil(yMin/step)*step; v <= yMax + 1e-9; v += step) {
+    const y=Y(v);
+    svg.appendChild(el("line", { x1:M.l, x2:W-M.r, y1:y, y2:y, stroke:"#edf0f2" }));
+    svg.appendChild(el("text", { x:M.l-9, y:y+4, "font-size":12, "text-anchor":"end", fill:"#5f6b7a" }, v.toFixed(dec)));
+  }
+  const xTicks = [...new Set(data.map(r => snapK(r[3])))].sort((a,b)=>a-b);
+  for (const k of xTicks) {
+    const x=X(k);
+    svg.appendChild(el("line", { x1:x, x2:x, y1:M.t, y2:H-M.b, stroke:k===1?accent:"#edf0f2", "stroke-width":k===1?1.2:1, "stroke-dasharray":k===1?"3 4":"" }));
+    svg.appendChild(el("text", { x, y:H-M.b+20, "font-size":12, "text-anchor":"middle", fill:"#5f6b7a" }, fmtK(k)));
+  }
+  svg.appendChild(el("line", { x1:M.l, x2:W-M.r, y1:H-M.b, y2:H-M.b, stroke:"#aeb5bd" }));
+  svg.appendChild(el("line", { x1:M.l, x2:M.l, y1:M.t, y2:H-M.b, stroke:"#aeb5bd" }));
+  svg.appendChild(el("text", { x:M.l+innerW/2, y:H-8, "font-size":13, "text-anchor":"middle" }, "embedding-LR multiplier k, in units of √d"));
+  const yl = el("text", { x:13, y:M.t+innerH/2, "font-size":13, "text-anchor":"middle", transform:`rotate(-90 13 ${M.t+innerH/2})` }, "final validation loss");
+  svg.appendChild(yl);
+
+  const best = data.reduce((a,b) => b[4] < a[4] ? b : a);
+  for (const key of ORDER) {
+    if (!S.visible.has(key) || !available.has(key)) continue;
+    const rs = data.filter(r => r[2]===key).sort((a,b)=>a[3]-b[3]), st=SERIES[key];
+    const path = rs.map((r,i)=>`${i?"L":"M"} ${X(r[3])} ${Y(r[4])}`).join(" ");
+    svg.appendChild(el("path", { d:path, fill:"none", stroke:st.color, "stroke-width":1.8, "stroke-dasharray":st.dash }));
+    for (const r of rs) {
+      const x=X(r[3]), y=Y(r[4]), y1=Y(r[4]-r[5]), y2=Y(r[4]+r[5]);
+      svg.appendChild(el("line", { x1:x, x2:x, y1, y2, stroke:st.color, "stroke-width":1.2 }));
+      svg.appendChild(el("line", { x1:x-3, x2:x+3, y1, y2:y1, stroke:st.color, "stroke-width":1.2 }));
+      svg.appendChild(el("line", { x1:x-3, x2:x+3, y1:y2, y2, stroke:st.color, "stroke-width":1.2 }));
+      if (r===best) svg.appendChild(el("circle", { cx:x, cy:y, r:10, fill:"none", stroke:"#16803a", "stroke-width":2.3 }));
+      if (key==="normal1" && Math.abs(snapK(r[3])-1)<1e-6) svg.appendChild(el("text", { x, y:y-11, "font-size":19, "text-anchor":"middle", fill:accent }, "★"));
+      const g=el("g", { class:"point", tabindex:"0", role:"button", "aria-label":`${label(key)}, k ${fmtK(r[3])} square root d, loss ${r[4].toFixed(3)} plus or minus ${r[5].toFixed(3)}, ${r[6]} seeds` });
+      g.appendChild(el("circle", { class:"focus-ring", cx:x, cy:y, r:9, fill:"transparent", stroke:accent, opacity:0 }));
+      shape(g, st.shape, x, y, st.color);
+      g.addEventListener("mouseenter",()=>selectPoint(r)); g.addEventListener("focus",()=>selectPoint(r)); g.addEventListener("click",()=>selectPoint(r));
+      g.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){e.preventDefault();selectPoint(r);} });
+      svg.appendChild(g);
+    }
+  }
+  const visibleBest = visible.reduce((a,b) => b[4] < a[4] ? b : a);
+  selectPoint(S.chosen && visible.includes(S.chosen) ? S.chosen : visibleBest);
+  try { if (window.frameElement) window.frameElement.style.height = document.body.scrollHeight + 10 + "px"; } catch (e) {}
+}
+
+let rt; window.addEventListener("resize",()=>{ clearTimeout(rt); rt=setTimeout(draw,60); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+draw();
+</script>
+</body>
+</html>
