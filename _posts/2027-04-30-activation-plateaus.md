@@ -108,13 +108,13 @@ We now describe how we elicit plateaus and the settings used for our experiments
 
 An interpolation is defined by three choices: the endpoint activations (base-activation, end-activation), the layer and sequence positions where we interpolate (interpolation location), and the method used (interpolation method).
 
-We use activations from forward passes on short token sequences as our **base activations.** We interpolate towards **end-activations**, that are results of equal length token sequence, with some token difference. We use spherical interpolation<d-footnote>Appendix A2.1.3 provides a comprehensive definition.</d-footnote> (**interpolation method)** which rotates between the endpoint directions and interpolates their norm difference linearly. This keeps the activation norm constant and is preferable to a linear interpolation <d-cite key="ferreira2026correction"></d-cite>. For most experiments, we only interpolate the last token activation after the first layer (**interpolation location)**. For example pairs with multiple different tokens, or where the tokens differ at a position other than the last, we interpolate all tokens from the first differing position. This is necessary to prevent information about the base token leaking through early attention blocks at later positions with identical tokens.
+We use activations from forward passes on short token sequences as our **base activations.** We interpolate towards **end-activations**, that are results of equal length token sequence, with some token difference. We use spherical interpolation<d-footnote>Appendix A2.1.3 provides a comprehensive definition.</d-footnote> (**interpolation method)** which rotates between the endpoint directions and interpolates their norm difference linearly. This keeps the activation norm in the range of the endpoint activation norms and is preferable to a linear interpolation <d-cite key="ferreira2026correction"></d-cite>. For most experiments, we only interpolate the last token activation after the first layer (**interpolation location)**. For example pairs with multiple different tokens, or where the tokens differ at a position other than the last, we interpolate all tokens from the first differing position. This is necessary to prevent information about the base token leaking through early attention blocks at later positions with identical tokens.
 
 ### Measurement
 {: id="measurement"}
 
 The effect measurement is determined by the effect metric and the location where the effect is measured.<br>
-We generally use the *cumulative path progress* (metric) for measuring the effect.
+We generally use the *cumulative-path progress* (metric) for measuring the effect.
 
 $$
 c(t_k) = \frac{\sum_{i=1}^{k} \lVert h_m(t_i) - h_m(t_{i-1}) \rVert_2}{\sum_{i=1}^{N} \lVert h_m(t_i) - h_m(t_{i-1}) \rVert_2}
@@ -122,12 +122,12 @@ $$
 
 Here, $$t_k$$ is the $$k^{th}$$ interpolation step and $$h_m(t_k)$$ is the corresponding hidden state at the measurement location. $$N$$ is the total number of interpolation steps.
 
-The metric measures the fraction of the output’s total path length traveled by perturbation step $${t}_{k}$$. We choose the $$c(t)$$ metric over the previous relative L2 distance of Shinkle and Heimersheim <d-cite key="shinkle2025"></d-cite>, as the latter has a moving denominator absorbing some of the effect<d-footnote>Check Appendix A2.2.2 for a more extensive explanation.</d-footnote>. When using $$c(t)$$ on quantised models caution is required as the quantization noise will distort the results<d-footnote>Quantization noise can add positive step length to $$c(t)$$, which can dominate the metric even under moderate sampling density ($$N=41$$). Check Appendix A2.2.2 for a more detailed analysis and used fixes.</d-footnote>.
+The metric measures the fraction of the output’s total path length traveled by perturbation step $${t}_{k}$$. We choose the $$c(t)$$ metric over the previous relative L2 distance of Shinkle and Heimersheim <d-cite key="shinkle2025"></d-cite>, as the latter has a moving denominator absorbing some of the effect<d-footnote>Check Appendix A2.2.2 for a more extensive explanation.</d-footnote>. When using $$c(t)$$ on quantised models caution is required as the quantization noise will distort the results<d-footnote>Quantization noise can add positive step length to $$c(t)$$, which can dominate the metric even under moderate sampling density ($$N=41$$). Check Appendix A2.2.2 for a more detailed analysis and proposed fixes.</d-footnote>.
 
 For one experiment we further use the *line-path progress*. *Line-path progress* reports proportion of distance traveled along the straight line-path from $$h_m^{(A)}$$ and $$h_m^{(B)}$$, where $$A$$ and $$B$$ denote the base- and end-activation.
 
 $$
-p(t_k) = \frac{\big(h_m(t_k) - h_m^{(A)}\big) \odot ( h_m^{(B)} -  h_m^{(A)})}{\lVert  h_m^{(B)} -  h_m^{(A)} \rVert_2^{2}}
+p(t_k) = \frac{\big(h_m(t_k) - h_m^{(A)}\big) \cdot ( h_m^{(B)} -  h_m^{(A)})}{\lVert  h_m^{(B)} -  h_m^{(A)} \rVert_2^{2}}
 $$
 
 The activation at interpolation step $$t_k$$ is projected onto the line path, ignoring effects perpendicular to it. We further use the last layer latent states for measuring the effect (position).
@@ -177,7 +177,7 @@ We hypothesize that the broad transitions involving code-like strings reflect th
 
 Previous work <d-cite key="janiak2024"></d-cite> already found evidence that transition width decreases with increasing model size. We were further interested in whether this effect depends on layer depth, or parameter count, and how the model size influences the distribution of transition widths.
 
-We investigate scaling dynamics on Qwen 3 (base – 0.6B, 1.7B, 4B, 8B, 14B), Olmo-2 (base – 1B, 7B, 13B, 32B), and Llama 3.1 (instruct – 8B, 70B). We sampled 100 examples from the FineWeb dataset and constrained the input to the first 5-10 tokens. As an interpolation to each token in the vocabulary (120k+) would exceed our compute budget, we constrained interpolation to the 500 most likely continuations.
+We investigate scaling dynamics on Qwen 3 (base – 0.6B, 1.7B, 4B, 8B, 14B), Olmo-2 (base – 1B, 7B, 13B, 32B), and Llama 3.1 (instruct – 8B, 70B). We sampled 100 examples from the FineWeb dataset and constrained the input to the first 5-10 tokens. As an interpolation to each token in the vocabulary (120k+) would exceed our compute budget, we constrained interpolation to the 500 most likely continuations. For this experiment we used line-path progress instead of cumulative-path progress<d-footnote>Check Appendix A2.2.2 for a detailed explanation.</d-footnote>.
 
 <div id="fig-4" class="plateau-figure">
 <a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-4.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 4 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-4.png" alt="The plot shows median transition width in correlation with parameter count (left), and layer depth (right)." class="img-fluid" %}</a>
@@ -228,7 +228,7 @@ We were further interested in the relationship of transition width and distance 
 Figure 7: Final layer transition width versus relative distance (L2) at final layer.
 {: .caption}
 
-The three plots on the left show the point cloud correlation between transition width and relative distance of the smallest (0.6B), median (4B), and biggest Qwen model. We use relative distance to make models with different depth and hidden dimension count comparable. While there seems to be a weak correlation between transition width and distance at the last layer, it reduces with increased model size<d-footnote>The separated patch in the Qwen 3 14B results is one prompt with an unusually low activation norm of the clean activation, thus separating interpolations from the bulk.</d-footnote>.
+The three plots on the left show the point cloud correlation between transition width and relative distance of the smallest (0.6B), median (4B), and biggest Qwen model. We use relative distance to make models with different depth and hidden dimension count comparable. At the last layer, transition width is moderately negatively correlated with endpoint distance: pairs whose endpoints end up further apart tend to have sharper transitions. This correlation weakens with increasing model size<d-footnote>The separated patch in the Qwen 3 14B results is one prompt with an unusually low activation norm of the clean activation, thus separating interpolations from the bulk.</d-footnote>.
 
 <div id="fig-8" class="plateau-figure">
 <a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-8.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 8 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-8.png" alt="Rank correlation and slope of final layer transition width versus relative distance (L2)." class="img-fluid" %}</a>
@@ -237,7 +237,7 @@ The three plots on the left show the point cloud correlation between transition 
 Figure 8: Rank correlation and slope of final layer transition width versus relative distance (L2).
 {: .caption}
 
-Measuring rank correlation and fitting a linear function to the data validates the visual intuition<d-footnote>We use within-prompt estimators to eliminate prompt-based effects due to a low activation norm of the base-activation.</d-footnote>. Both the median spearman correlation and the slope decrease with increasing model size.
+Measuring rank correlation and fitting a linear function to the data validates the visual intuition<d-footnote>We use within-prompt estimators to eliminate prompt-based effects due to a low activation norm of the base-activation.</d-footnote>. Both the median Spearman correlation and the slope are negative and move towards zero with increasing model size .
 
 ### H2: More familiar inputs have sharper transitions
 {: id="h2-more-familiar-inputs-have-sharper-transitions"}
@@ -267,7 +267,7 @@ In GPT-2 Large, we kept the endpoint words fixed and varied their shared prefix,
 <a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-10.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 10 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-10.png" alt="Sharp transitions persist under random-token prefixes." class="img-fluid" %}</a>
 </div>
 
-**Figure 10\. Sharp transitions persist under random-token prefixes.** In GPT-2 Large, we interpolate between the final-token activations for “big” and “in” after the first transformer block, keeping the shared prefix fixed within each pair. Panels compare (a) natural-language prefixes and (b) random-token prefixes. Each curve represents one prefix and shows the cumulative path progress c(t) of the logits along the interpolation. The grey dashed line indicates the linear reference c(t)=t. Both conditions exhibit regions of relative stability separated by sharp transitions, showing that a coherent natural-language context is not necessary for plateau behavior.
+**Figure 10\. Sharp transitions persist under random-token prefixes.** In GPT-2 Large, we interpolate between the final-token activations for “big” and “in” after the first transformer block, keeping the shared prefix fixed within each pair. Panels compare (a) natural-language prefixes and (b) random-token prefixes. Each curve represents one prefix and shows the cumulative-path progress c(t) of the logits along the interpolation. The grey dashed line indicates the linear reference c(t)=t. Both conditions exhibit regions of relative stability separated by sharp transitions, showing that a coherent natural-language context is not necessary for plateau behavior.
 {: .caption}
 
 Together, these observations suggest that familiarity may help shape plateau behavior partly at the level of individual tokens. Frequently encountered tokens can still produce sharp plateau transitions even in unfamiliar contexts, which suggests that the stability learned during training carries over even when the surrounding context is new. However, tokens with similar training frequencies can still exhibit different transition strengths. What accounts for this variation remains an open question.
@@ -399,10 +399,11 @@ The red dot indicates the location where the perturbation-effect curve first cro
 To quantify the intensity of the plateau we measure the ratio between the area between the proportional effect line and the perturbation-effect curve ($$A$$) and the total area under the proportional effect line ($$A + B$$). We formalise this metric using the Gini-index of the normalised perturbation-effect curve.
 
 $$
-G=\frac{A}{A+B} = 1 - \frac{2}{Tt_T}\int_0^{t_T} d(t)\,\mathrm{d}t.
+G =\frac{A}{A+B}
+= 1-\frac{2}{Tt_T}  \left( \sum_{i=1}^{k-1} \frac{d_{i-1}+d_i}{2}(t_i-t_{i-1}) + \frac{d_{k-1}+T}{2}(t_T-t_{k-1}) \right)
 $$
 
-This score is bound by \[-1, 1\], where $$G=1$$ denotes a perfect plateau (step function), $$G=0$$ a linear perturbation-effect relationship (no plateau), and $$G=-1$$ a perfect inverse plateau (inverse step function).<br>
+where $$t_k$$ is the interpolation step where the effect first crosses $$T$$ and $$d_i$$ is the measured effect at the $$i^{th}$$ interpolation step. Given that $$d$$ is usually non-decreasing, this score is bound by \[-1, 1\], where $$G=1$$ denotes a perfect plateau (step function), $$G=0$$ a linear perturbation-effect relationship (no plateau), and $$G=-1$$ a perfect inverse plateau (inverse step function).<br>
 While transition-width is the more intuitive metric, plateau-intensity can be used for both interpolation<d-footnote>To use $$G$$ for interpolation the plateau for each endpoint has to be measured separately, after which the score is aggregated through its mean.</d-footnote> and perturbation, and further directly measures the activation plateau itself.
 
 ### A2: Best Practices:
@@ -434,21 +435,45 @@ The direction determines much of what the effect curves express.
 ##### A2.1.3 Method.
 {: id="a2-1-3-method"}
 
-**Linear perturbation**, $$h'_p = h_p + t\hat v$$, sweeps perturbation with constant steps, but with that changes the norm of the activations. Any effect then mixes a change in direction with a change in norm. Spherical perturbation rotates $$h_p$$ towards $$\hat v$$ in constant angular steps and keeps the norm fixed <d-cite key="heimersheim2024,ferreira2026correction"></d-cite>, so we generally prefer it. Interpolation is the special case where the target is a second activation, reached at $$t = 1$$. Linear interpolation (lerp),
+**Linear perturbation** adds a scaled direction vector to the base activation:
 
 $$
-h(t) = (1 - t)h^{(A)} + th^{(B)}
+h{'}_{p}(t)={h}_{p}+t\hat{v},
 $$
 
-has the same norm issue as linear perturbation <d-cite key="shinkle2025,janiak2024"></d-cite>.
+where $${h}_{p}$$ is the base activation at perturbation location $$p$$, $$\hat{v}$$ is a unit vector in the perturbation direction, and $$t\in\mathbb R$$ is the signed perturbation magnitude. Equal increments in $$t$$ give equal Euclidean steps. The activation norm generally varies along the sweep, so any measured effect can reflect changes in both direction and norm.
 
-**Spherical interpolation** (slerp),
+**Spherical perturbation** rotates the base activation $${h}_{p}\ne 0$$ toward the target direction $$\hat{v}$$ while preserving its $${L}_{2}$$ norm. Let $$\hat h_p=h_p/\|h_p\|_2$$, and let $$\hat{u}$$ be the unit vector obtained by projecting $$\hat{v}$$ onto the subspace orthogonal to $${\hat{h}}_{p}$$:
 
 $$
-{h}_{p}(t)=\left[{(1-t)||{h}_{p}^{(A)}||+t||{h}_{p}^{(B)}||}\right]\left[{\frac{\sin ((1-t)\Omega )}{\sin (\Omega )}{\hat{h}}_{p}^{(A)}+\frac{\sin (t\Omega )}{\sin (\Omega )}{\hat{h}}_{p}^{(B)}}\right]
+\hat u= \frac{\hat v-(\hat h_p^\top\hat v)\hat h_p} {\|\hat v-(\hat h_p^\top\hat v)\hat h_p\|_2}.
 $$
 
-rotates between the endpoint directions and interpolates their norms linearly, which separates the two effects.
+The perturbed activation at angle $$\theta$$, measured in radians from the base direction toward $$\hat{v}$$, is
+
+$$
+h'_p(\theta)=\|h_p\|_2 \bigl(\cos\theta\,\hat h_p+\sin\theta\,\hat u\bigr).
+$$
+
+At $$\theta =0$$, this recovers $${h}_{p}$$. At $$\theta =\arccos ({\hat{h}}_{p}^{\top }\hat{v})$$, it reaches the target direction at the base norm. Equal increments in $$\theta$$ give equal angular steps. We generally prefer spherical perturbation when we want to measure the effect of changing direction at a fixed norm. <d-cite key="heimersheim2024,ferreira2026correction"></d-cite>
+
+**Linear interpolation (lerp)** follows the straight line between two endpoint activations $${{h}_{p}}^{(A)}$$ and $${{h}_{p}}^{(B)}$$:
+
+$$
+h(t)=(1-t){{h}_{p}}^{(A)}+t{{h}_{p}}^{(B)},t\in [0,1].
+$$
+
+The interpolation parameter $$t$$ runs from the first activation at $$t=0$$ to the second at $$t=1$$. As with linear perturbation, the activation norm can vary along the path, even when the endpoint norms are equal. <d-cite key="shinkle2025,janiak2024"></d-cite>
+
+**Spherical interpolation** applies spherical linear interpolation (slerp) to the unit directions of two nonzero endpoint activations and interpolates their norms linearly. Let $$\hat a=h_p^{(A)}/\|h_p^{(A)}\|_2$$, $$\hat b=h_p^{(B)}/\|h_p^{(B)}\|_2$$, and $$\omega =\arccos ({\hat{a}}^{\top }\hat{b})$$. For $$t\in [0,1]$$,
+
+$$
+h(t)= \underbrace{\bigl((1-t)\|h_p^{(A)}\|_2+t\|h_p^{(B)}\|_2\bigr)}_{\text{interpolated norm}} \underbrace{\left( \frac{\sin((1-t)\omega)}{\sin\omega}\,\hat a+ \frac{\sin(t\omega)}{\sin\omega}\,\hat b \right)}_{\text{interpolated unit direction}}.
+$$
+
+The direction rotates at a constant angular rate along the shorter arc, and the norm follows the linear schedule shown above. The path reaches $${h}^{(B)}$$ at $$t=1$$ and has constant norm when the endpoint norms are equal.
+
+Both spherical formulas above assume an angle strictly between $$0$$ and $$\pi$$ between the relevant directions. If the directions coincide, the direction stays fixed. If they are opposite, a rotation plane must be chosen.
 
 ##### A2.1.4 Location.
 {: id="a2-1-4-location"}
@@ -490,7 +515,7 @@ We address this with two complementary metrics both either measuring the L2 dist
 
 ***Cumulative progress*** reports what fraction of the total distance travelled by the output has been covered by $$t$$:
 
-The *cumulative path progress* reports distance in the euclidean space:
+The *cumulative-path progress* reports distance in the euclidean space:
 
 $$
 c(t_k) = \frac{\sum_{i=1}^{k} \lVert h_m(t_i) - h_m(t_{i-1}) \rVert_2}{\sum_{i=1}^{N} \lVert h_m(t_i) - h_m(t_{i-1}) \rVert_2}.
@@ -502,7 +527,7 @@ Here, the normalization is fixed, so the moving-denominator problem disappears. 
 The *projected path progress* reports the distance in euclidean space:
 
 $$
-p(t_k) = \frac{\big(h_m(t_k) - h_m^{(A)}\big) \odot ( h_m^{(B)} -  h_m^{(A)})}{\lVert  h_m^{(B)} -  h_m^{(A)} \rVert_2^{2}},
+p(t_k) = \frac{\big(h_m(t_k) - h_m^{(A)}\big) \cdot \big(h_m^{(B)} - h_m^{(A)}\big)}{\lVert h_m^{(B)} - h_m^{(A)} \rVert_2^{2}},
 $$
 
 The projected progress metrics are a useful counterpart to the cumulative progress metrics as they focus on the direction we care most instead of counting any movement in any direction towards the effect.
@@ -650,7 +675,7 @@ The following plot shows the transition curves when interpolating between contex
 <a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-a9.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure A9 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a9.png" alt="Transition curves for interpolating between the contextual clues in 50 prompts." class="img-fluid" %}</a>
 </div>
 
-**Figure A9:** Transition curves for interpolating between the contextual clues in 50 prompts. The thick line is the transition curve of the pair with the median transition-width ("Let's talk about \[movies\] \-\> \[geography\]: The town of Hollywood").
+**Figure A9:** Transition curves for interpolating between the contextual clues in 50 prompts. The thick line is the transition curve of the pair with the median plateau-intensity ("Let's talk about \[movies\] \-\> \[geography\]: The town of Hollywood").
 {: .caption}
 
 Further reading: Dmitry Vaintrob’s *In search of natural features* <d-cite key="vaintrob2026"></d-cite>.
