@@ -1032,7 +1032,161 @@ Doesn't it make sense that confidence should *decrease* after such a transfer? W
 </section>
 </div>
 
-Although the above property may not immediately come to mind for an AI researcher, spreading out probability so it is more equal between outcomes intuitively ought to increase a model's uncertainty. The literature tends to *take the above properties for granted*, and so readers may not have thought much about them. Confidence scores are motivated through decision theory <d-cite key="Chow1970Optimum,Elyaniv2010Foundations,Granese2021Doctor"></d-cite>, intuition <d-cite key="Kang2025Scalable,Liu2023Gen,Xia2024Augmenting"></d-cite> and empirical performance <d-cite key="Hendrycks2017Baseline,Feng2023Towards"></d-cite>, whilst rarely explicitly discussing the above properties.<d-footnote>To best of the authors’ knowledge, Robin Hood transfers/Schur convexity have not been mentioned explicitly in the deep learning uncertainty estimation literature at all, whilst maximisation at one-hot and minimisation at uniform appear very occasionally, but are assumed/taken for granted for the most part.</d-footnote> It may seem obvious that a confidence score *should* behave as the above, but the reader may be unsure of exactly *why* they do. We will now demonstrate how the last "Robin Hood" property, formally known as \"Schur convexity\" induces the other two, and how it organically appears throughout many of the softmax confidence scores in the deep learning uncertainty literature.
+Although the above property may not immediately come to mind for an AI researcher, spreading out probability so it is more equal between outcomes intuitively ought to increase a model's uncertainty. Our final property is permutation invariance, *i.e.* $C$ should treat permutations of a distribution $\boldsymbol{pi}$ the same.
+
+<style>
+  .permutation-invariance-container {
+    container: permutation-invariance / inline-size;
+  }
+
+  .permutation-invariance {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 0.75rem;
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0 0 1em;
+    padding: 0.975rem 1.1rem;
+    border: 1px solid rgba(80, 90, 105, 0.22);
+    border-radius: 0.75rem;
+    background: rgba(125, 140, 160, 0.07);
+  }
+
+  .permutation-invariance__text {
+    min-width: 0;
+    margin: 0;
+    padding-right: 0.75rem;
+    line-height: 1.45;
+    overflow-wrap: break-word;
+  }
+
+  .permutation-invariance__expression {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-width: 0;
+    padding-left: 0.75rem;
+    border-left: 1px solid rgba(80, 90, 105, 0.22);
+    color: inherit;
+  }
+
+  .permutation-invariance__confidence {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .permutation-invariance__c {
+    flex: 0 0 auto;
+    margin-right: 0.05rem;
+    font-family: MJXZERO, MJXTEX-I, MJXTEX, serif;
+    font-size: 1.35rem;
+    font-weight: 700;
+    font-style: normal;
+    line-height: 1;
+    transform: translateY(0.5rem);
+  }
+
+  .permutation-invariance__paren {
+    display: grid;
+    flex: 0 0 0.42em;
+    place-items: center;
+    box-sizing: border-box;
+    width: 0.42em;
+    height: 2.8rem;
+    font-family: MJXZERO, MJXTEX, serif;
+    font-size: 3rem;
+    font-weight: 300;
+    line-height: 1;
+    transform: translateY(calc(0.5rem - 0.02em)) scaleX(0.72);
+    transform-origin: center;
+  }
+
+  .permutation-invariance__pmf {
+    display: block;
+    flex: 0 0 5.2rem;
+    width: 5.2rem;
+    height: auto;
+  }
+
+  .permutation-invariance__relation {
+    flex: 0 0 auto;
+    font-family: MJXZERO, MJXTEX, serif;
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1;
+    transform: translateY(0.5rem);
+  }
+
+  @container permutation-invariance (max-width: 44rem) {
+    .permutation-invariance { grid-template-columns: 1fr; }
+    .permutation-invariance__text { padding-right: 0; }
+    .permutation-invariance__expression {
+      padding: 1.05rem 0 0;
+      border-top: 1px solid rgba(80, 90, 105, 0.22);
+      border-left: 0;
+    }
+  }
+
+  @container permutation-invariance (max-width: 22rem) {
+    .permutation-invariance__expression {
+      display: grid;
+      grid-template-columns: max-content max-content;
+      gap: 0.65rem 0.35rem;
+    }
+    .permutation-invariance__confidence:first-child {
+      grid-column: 1 / -1;
+      justify-self: center;
+    }
+  }
+</style>
+
+<div class="permutation-invariance-container">
+<section id="property-permutation-invariance" class="permutation-invariance" data-concept-card="permutation-inv" data-property-number="4" aria-label="Property 4: permutation invariance">
+  <p class="permutation-invariance__text">
+    <strong>Property 4</strong>: \(C\) is <u>invariant</u> to <u>permutations</u>, \(\boldsymbol{\pi} \rightarrow \boldsymbol{\pi}^{\text{perm}}\).
+  </p>
+  <div class="permutation-invariance__expression" role="img" aria-label="The confidence of a distribution equals the confidence of the same probabilities in a different order.">
+    <span class="permutation-invariance__confidence" aria-hidden="true">
+      <span class="permutation-invariance__c">C</span>
+      <span class="permutation-invariance__paren">(</span>
+      <svg class="permutation-invariance__pmf" viewBox="0 0 96 52" aria-hidden="true">
+        <g fill="#85a9c6">
+          <rect x="6" y="34" width="15" height="12" rx="1" />
+          <rect x="29" y="6" width="15" height="40" rx="1" />
+          <rect x="52" y="18" width="15" height="28" rx="1" />
+          <rect x="75" y="26" width="15" height="20" rx="1" />
+        </g>
+        <path d="M2 46H94" fill="none" stroke="#687480" stroke-width="1.2" />
+      </svg>
+      <span class="permutation-invariance__paren">)</span>
+    </span>
+    <span class="permutation-invariance__relation" aria-hidden="true">=</span>
+    <span class="permutation-invariance__confidence" aria-hidden="true">
+      <span class="permutation-invariance__c">C</span>
+      <span class="permutation-invariance__paren">(</span>
+      <svg class="permutation-invariance__pmf" viewBox="0 0 96 52" aria-hidden="true">
+        <g fill="#85a9c6">
+          <rect x="6" y="18" width="15" height="28" rx="1" />
+          <rect x="29" y="34" width="15" height="12" rx="1" />
+          <rect x="52" y="26" width="15" height="20" rx="1" />
+          <rect x="75" y="6" width="15" height="40" rx="1" />
+        </g>
+        <path d="M2 46H94" fill="none" stroke="#687480" stroke-width="1.2" />
+      </svg>
+      <span class="permutation-invariance__paren">)</span>
+    </span>
+  </div>
+</section>
+</div>
+
+The above property is desirable as it offers the practical advantage of not needing to build any assumptions or parameters about different outcomes/classes into $C$, allowing $C$ to be a more easily portable and deployable function across different tasks.<d-footnote>Practitioners tend to start by assuming permutation invariant \(C\), and then only progress to more complex class-specific \(C\) should it become justified.</d-footnote>
+
+The literature tends to *take the above properties for granted*, and so readers may not have thought much about them. Confidence scores are motivated through decision theory <d-cite key="Chow1970Optimum,Elyaniv2010Foundations,Granese2021Doctor"></d-cite>, intuition <d-cite key="Kang2025Scalable,Liu2023Gen,Xia2024Augmenting"></d-cite> and empirical performance <d-cite key="Hendrycks2017Baseline,Feng2023Towards"></d-cite>, whilst rarely explicitly discussing the above properties.<d-footnote>To best of the authors’ knowledge, Robin Hood transfers/Schur convexity have not been mentioned explicitly in the deep learning uncertainty estimation literature at all, whilst maximisation at one-hot and minimisation at uniform appear very occasionally, but are assumed/taken for granted for the most part.</d-footnote> It may seem obvious that a confidence score *should* behave as the above, but the reader may be unsure of exactly *why* they do. We will now demonstrate how the last two properties, confidence decrease under "Robin Hood" transfers and permutation invariance, induce the other two, and together are formally known as \"Schur convexity\". We also show how Schur convexity organically appears throughout many of the softmax confidence scores in the deep learning uncertainty literature.
 
 ## Schur-Convexity Gives Us These Properties
 
@@ -1068,9 +1222,9 @@ The neat thing, is that given the above, the maximum and minimum end-points drop
 
 - Starting from any arbitrary distribution $\boldsymbol{\pi}$ that isn't uniform, you can always construct a sequence of Robin Hood transfers, decreasing confidence, to reach the uniform distribution $\boldsymbol{u}$ by transferring mass to outcomes with below average probability such that $\pi_i<1/K\rightarrow\pi'_i=1/K$. As there are no more possible Robin Hood transfers at $\boldsymbol{u}$, it is less confident than all other $\boldsymbol{\pi}$ and therefore *minimises* confidence.
 
-- On the other hand, you can always reach a one-hot distribution by repeatedly *reverse* Robin Hood transferring into the most probable outcome, increasing confidence. As there are no more possible reverse Robin Hood transfers at a one-hot distribution, it is more confident than all other (non-one-hot) $\boldsymbol{\pi}$ and therefore *maximises* confidence.
+- On the other hand, you can always reach a one-hot distribution by repeatedly *reverse* Robin Hood transferring into the most probable outcome, increasing confidence. Permutation invariance means that all one-hot distributions give the same confidence. As there are no more possible reverse Robin Hood transfers at a one-hot distribution, it is more confident than all other (non-one-hot) $\boldsymbol{\pi}$ and therefore *maximises* confidence.
 
-Thus, <a class="article-reference" href="#property-robin-hood-confidence">Property 3</a> induces <a class="article-reference" href="#property-confidence-maximum">Properties 1</a> and <a class="article-reference" href="#property-confidence-minimum">2</a>.<d-footnote>This transfer-based argument assumes that confidence varies <em>continuously</em> with \(\boldsymbol{\pi}\); we elaborate on this detail later.</d-footnote> This is visualised in the following widget.
+Thus, <a class="article-reference" href="#property-robin-hood-confidence">Properties 3</a> and <a class="article-reference" href="#property-permutation-invariance">4</a> induce <a class="article-reference" href="#property-confidence-maximum">Properties 1</a> and <a class="article-reference" href="#property-confidence-minimum">2</a>.This is visualised in the following widget.
 
 <div class="l-page">
   <iframe
@@ -1087,13 +1241,13 @@ distribution.</div>
 <div class="takeaway-box" markdown="1">
 <div class="takeaway-title">Key Takeaway</div>
 
-It is intuitively desirable for a confidence score $C(\boldsymbol{\pi})$ to *decrease* after a Robin Hood transfer (<a class="article-reference" href="#property-robin-hood-confidence">Property 3</a>), *i.e.* increasing equality between two classes increases uncertainty. If this is the case, it will also decrease after a sequence of such transfers. This means that $C$ is *maximised* for one-hot distributions and minimised for uniform distributions (<a class="article-reference" href="#property-confidence-maximum">Properties 1</a> and <a class="article-reference" href="#property-confidence-minimum">2</a>).
+It is intuitively desirable for a confidence score $C(\boldsymbol{\pi})$ to *decrease* after a Robin Hood transfer (<a class="article-reference" href="#property-robin-hood-confidence">Property 3</a>), *i.e.* increasing equality between two classes increases uncertainty. If this is the case, it will also decrease after a sequence of such transfers. If the score is also permutation invariant (<a class="article-reference" href="#property-permutation-invariance">Property 4</a>), $C$ is *maximised* for one-hot distributions and minimised for the uniform distribution (<a class="article-reference" href="#property-confidence-maximum">Properties 1</a> and <a class="article-reference" href="#property-confidence-minimum">2</a>).
 
 </div>
 
 ### Schur-Convexity, Formally
 
-The above behaviour, which we've tried to introduce intuitively, can be framed formally as Majorisation and Schur convexity <d-cite key="hardy1929simple,marshall2011inequalities"></d-cite>:<d-footnote>We note that the mathematical theory is well established, and if the reader wishes to understand it in more detail they should consult the referenced resources. This blog aims to present ideas to a broader audience, so we will refrain from dwelling too long on theory.</d-footnote>
+The above behaviour, which we've tried to introduce intuitively, can be framed formally as Majorisation and Schur convexity <d-cite key="hardy1929simple,marshall2011inequalities"></d-cite>.<d-footnote>We note that the mathematical theory is well established, and if the reader wishes to understand it in more detail they should consult the referenced resources. This blog aims to present ideas to a broader audience, so we will refrain from dwelling too long on theory.</d-footnote> **A confidence score $C$ that is permutation invariant and doesn't increase after a Robin Hood transfer is *Schur convex*, if it always decreases after a transfer, it is *strictly* Schur convex.** The next section formally introduces Schur convexity -- if the reader is not so mathematically inclined, they are free to skip to the next section.We will refer directly to Schur convexity for the remainder of the blogpost, rather than to <a class="article-reference" href="#property-robin-hood-confidence">Properties 3</a> and <a class="article-reference" href="#property-permutation-invariance">4</a>.
 
 <div class="takeaway-box" markdown="1">
 <div class="takeaway-title">Majorisation</div>
@@ -1143,7 +1297,7 @@ f(\boldsymbol{x}) \geq f(\boldsymbol{y}) \text{ when } \boldsymbol{x}\succ\bolds
 $$
 </div>
 
-The above implies $f$ is necessarily permutation invariant, which we haven't discussed explicitly yet -- we elaborate on this in <a class="article-reference" href="#a-few-mathematical-details">A Few Mathematical Details</a>.
+The above implies $f$ is necessarily permutation invariant. Permutations of the same vector majorise each other (Eq. \ref{eq:maj}), $\boldsymbol{x}\succ \boldsymbol{x}^\text{perm},\boldsymbol{x}\prec \boldsymbol{x}^\text{perm}$; thus for Eq. \ref{eq:schur-convex} to hold for permutations of the same vector $f$ needs to be permutation invariant, $f(\boldsymbol{x})=f(\boldsymbol{x}^\text{perm})$.
 
 $f$ is **strictly Schur convex** if
 
@@ -1165,7 +1319,7 @@ $$
 
 </div>
 
-As a sequence of Robin Hood transfers from $\boldsymbol{x}$ to $\boldsymbol{y}$ implies $\boldsymbol{x}\succ\boldsymbol{y}$ and vice versa (up to permutation), **the above strict definition of Schur convexity corresponds to our <a class="article-reference" href="#property-robin-hood-confidence">Property 3</a>, *i.e.* confidence decreases after a Robin Hood transfer**. (For full equivalence, $C$ also needs to be *permutation invariant* which we discuss in <a class="article-reference" href="#a-few-mathematical-details">A Few Mathematical Details</a>.) The non-strict version permits confidence to stay the same under a Robin Hood transfer, but not increase. An example of a non-strict Schur-convex score would be the maximum of the softmax $C=\max_k \pi_k$ (MSP), where transfers between non-max outcomes do not change the score.
+As a sequence of Robin Hood transfers from $\boldsymbol{x}$ to $\boldsymbol{y}$ implies $\boldsymbol{x}\succ\boldsymbol{y}$ and vice versa (up to permutation), **the above strict definition of Schur convexity corresponds to our <a class="article-reference" href="#property-robin-hood-confidence">Properties 3</a> + <a class="article-reference" href="#property-permutation-invariance">4</a>, *i.e.* confidence decreases after a Robin Hood transfer + permutation invariance**. The non-strict version permits confidence to stay the same under a Robin Hood transfer, but not increase. An example of a non-strict Schur-convex score would be the maximum of the softmax $C=\max_k \pi_k$ (MSP), where transfers between non-max outcomes do not change the score.
 
 The following widget visualises how sequences of Robin Hood transfers relate to majorisation and Schur convexity.
 
@@ -1181,7 +1335,7 @@ The following widget visualises how sequences of Robin Hood transfers relate to 
 relate to majorisation (Eq. \ref{eq:maj}) and Schur
 convexity (Eq. \ref{eq:schur-convex}).</div>
 
-In this blogpost, we chose to start with Robin Hood transfers conceptually as they more intuitively connect with confidence score behaviour compared to the formal definitions of majorisation and Schur convexity. In the remainder of the blog we will refer to <a class="article-reference" href="#property-robin-hood-confidence">Property 3</a> as Schur convexity;<d-footnote>Subject to the caveats regarding permutation invariance in <a class="article-reference" href="#a-few-mathematical-details">A Few Mathematical Details</a>.</d-footnote> however, we want to emphasise the underlying *intuition* -- Robin Hood transfers that decrease inequality also decrease confidence/increase uncertainty.<d-footnote>In fact, the Schur–Ostrowski criterion for Schur convexity tests precisely this for infinitesimal transfers <d-cite key="marshall2011inequalities"></d-cite>.</d-footnote>
+In this blogpost, we chose to start with Robin Hood transfers conceptually as they more intuitively connect with confidence score behaviour compared to the formal definitions of majorisation and Schur convexity. In the remainder of the blog we will refer to <a class="article-reference" href="#property-robin-hood-confidence">Properties 3</a> + <a class="article-reference" href="#property-permutation-invariance">4</a> as Schur convexity;<d-footnote>Subject to the caveats regarding permutation invariance in <a class="article-reference" href="#a-few-mathematical-details">A Few Mathematical Details</a>.</d-footnote> however, we want to emphasise the underlying *intuition* -- Robin Hood transfers that decrease inequality also decrease confidence/increase uncertainty.<d-footnote>In fact, the Schur–Ostrowski criterion for Schur convexity tests precisely this for infinitesimal transfers <d-cite key="marshall2011inequalities"></d-cite>.</d-footnote>
 
 Finally, we note that strict vs non-strict Schur convexity impacts the *uniqueness* of the maximum and minimum values from <a class="article-reference" href="#property-confidence-maximum">Properties 1</a> and <a class="article-reference" href="#property-confidence-minimum">2</a> <d-cite key="marshall2011inequalities"></d-cite>:
 
@@ -1226,10 +1380,9 @@ We have built our intuition starting from the simple notion of a confidence scor
 
 Consider Eqs. \ref{eq:maj} and \ref{eq:schur-convex}. If $\boldsymbol{x}$ and $\boldsymbol{y}$ are permutations/re-orderings of each other, then $\boldsymbol{x} \succ \boldsymbol{y}$ and $\boldsymbol{y} \succ \boldsymbol{x}$. If $f$ is Schur convex, then it follows that $f(\boldsymbol{x}) \geq f(\boldsymbol{y})$ and $f(\boldsymbol{x}) \leq f(\boldsymbol{y})$, therefore $f(\boldsymbol{x}) = f(\boldsymbol{y})$, *i.e.* $f$ is permutation invariant. Eq. \ref{eq:strict-invariant} makes this explicit for strict Schur convexity.
 
-<h4 id="confidence-not-increasing-after-a-robin-hood-transfer-approx-schur-convexity">Confidence Not Increasing After a Robin Hood Transfer \(\approx\)
-Schur Convexity</h4>
+#### Continuously Varying Confidence Scores and Permutation Invariance
 
-We have connected decreasing (or not increasing) confidence under Robin Hood transfers to Schur convexity, and this intuition for the most part holds up, *i.e.* for all the confidence scores we've discussed. However, there are some corner cases that mean that it isn't an *exact* equivalence.
+An interesting results, is that if $C$ varies *continuously* with $\boldsymbol{\pi}$, if it does not increase after a Robin Hood transfer, it is necessarily permutation invariance, *i.e.* our desired Robin Hood behaviour actually induces permutation invariance as a property, rather than it needing to be specified explicitly.
 
 Recall that we started by showing that if confidence decreases (or stays the same) under a single Robin Hood transfer, the same holds for a series of Robin Hood transfers, $C(\boldsymbol{\pi}^{(1)})>C(\boldsymbol{\pi}^{(n)})$ or $C(\boldsymbol{\pi}^{(1)})\geq C(\boldsymbol{\pi}^{(n)})$. On the other hand, Schur convexity says $C(\boldsymbol{\pi})\geq C(\boldsymbol{\pi}')$ if $\boldsymbol{\pi} \succ \boldsymbol{\pi}'$. If $\boldsymbol{\pi}$ majorises $\boldsymbol{\pi}'$, $\boldsymbol{\pi}'$ can be obtain from $\boldsymbol{\pi}$ via a series of Robin Hood transfers *possibly followed by a permutation*. As discussed above, Schur convexity implies for permutations of the same vector $C(\boldsymbol{\pi})= C(\boldsymbol{\pi}^{\text{perm}})$. Thus, a Schur convex score can be defined as a score that decreases (strict) or doesn't increase (non-strict) after a series of Robin Hood transfers *and is also permutation invariant*. Our earlier argument specifies behaviour under Robin Hood transfers, but ignores permutation.
 
@@ -1423,7 +1576,7 @@ as long as the aggregation function $A$ is monotonically non-decreasing in each 
 
 ### Not All Confidence Scores Are Schur Convex
 
-Confidence score designers are free to forgo Schur convexity as a property (Robin Hood transfers mustn't increase confidence + permutation invariance) and there are some examples of this in the literature. Generative perplexity <d-cite key="Vashurin2025Benchmarking"></d-cite> evaluates on the generated tokens, so a Robin Hood transfer into a generated token's probability can increase confidence even if the softmax becomes more equal. The margin between the top 2 probabilities in $\boldsymbol{\pi}$ <d-cite key="Cattelan2024How"></d-cite>, keeps the maximum and minimum at one hot and uniform, however, a Robin Hood transfer out of the 2nd largest probability will increase confidence. Scores that treat specific classes/outcomes differently <d-cite key="Gomes2024Datadriven"></d-cite> are inherently not permutation invariant, and so are not Schur convex. Finally, softmax-truncated versions of Schur convex scores, where only the top-$k$ probabilities are kept, may not retain Schur convexity, *e.g.* in GEN <d-cite key="Liu2023Gen"></d-cite>. Ultimately, ranking performance is the downstream goal -- Schur convexity provides *desirable* properties, but they are not *essential* or necessarily *optimal*.
+Confidence score designers are free to forgo Schur convexity as a property (Robin Hood transfers mustn't increase confidence + permutation invariance) and there are some examples of this in the literature. Generative perplexity <d-cite key="Vashurin2025Benchmarking"></d-cite> evaluates on the generated tokens, so a Robin Hood transfer into a generated token's probability can increase confidence even if the softmax becomes more equal. The margin between the top 2 probabilities in $\boldsymbol{\pi}$ <d-cite key="Cattelan2024How"></d-cite>, keeps the maximum and minimum at one hot and uniform, however, a Robin Hood transfer out of the 2nd largest probability will increase confidence. Scores that treat specific classes/outcomes differently <d-cite key="Gomes2024Datadriven"></d-cite> are inherently not permutation invariant, and so are not Schur convex. However, they are more complex to implement and deploy, and so are generally adopted only if the additional complexity can be justified. Finally, softmax-truncated versions of Schur-convex scores, where only the top-$k$ probabilities are kept, may not retain Schur convexity, *e.g.* in GEN <d-cite key="Liu2023Gen"></d-cite>. Ultimately, ranking performance is the downstream goal -- Schur convexity provides *desirable* properties, but they are not *essential* or necessarily *optimal*.
 
 ## Concluding Remarks
 
