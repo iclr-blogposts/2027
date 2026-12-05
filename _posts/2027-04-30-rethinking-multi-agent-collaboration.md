@@ -42,7 +42,7 @@ toc:
   - name: Shared Common Challenges
   - name: Exploring Multi-Agent Collaboration through the Lens of Distributed Optimization
   - name: Future Work
-  - name: Concluding Remarks
+  - name: Concluding the Remarks
 
 # Below is an example of injecting additional post-specific styles.
 # This is used in the 'Layouts' section of this post.
@@ -238,7 +238,7 @@ In this post, we propose an analogy between multi-agent reasoning and distribute
 
 **Data and Computation Markets**. In conventional distributed optimization, such as distributed training and federated learning, an interesting question is how to set prices and establish market standards for entities that contribute computational resources and data. Existing industry platforms offer products for renting computing resources. In multi-agent collaboration, how to price agent computation, harness contributions, and task contributions, and establish rules for these markets, remains an open question.
 
-## Concluding Remarks
+## Concluding the Remarks
 
 In this post, we build a connection between distributed optimization and multi-agent collaboration. By mapping components including distributed workers, model updates, and aggregation mechanisms to agents, shared reasoning traces, and agent aggregation, we can adapt established ideas to help address challenges in performance, efficiency, and trustworthiness. The connection provides a systematic starting point for future work on agents, which we can then approach more easily and cleanly.
 
