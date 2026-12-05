@@ -457,10 +457,10 @@ $$
 
 At $$\theta =0$$, this recovers $${h}_{p}$$. At $$\theta =\arccos ({\hat{h}}_{p}^{\top }\hat{v})$$, it reaches the target direction at the base norm. Equal increments in $$\theta$$ give equal angular steps. We generally prefer spherical perturbation when we want to measure the effect of changing direction at a fixed norm. <d-cite key="heimersheim2024,ferreira2026correction"></d-cite>
 
-**Linear interpolation (lerp)** follows the straight line between two endpoint activations $${{h}_{p}}^{(A)}$$ and $${{h}_{p}}^{(B)}$$:
+**Linear interpolation (lerp)** follows the straight line between two endpoint activations $$h_p^{(A)}$$ and $$h_p^{(B)}$$:
 
 $$
-h(t)=(1-t){{h}_{p}}^{(A)}+t{{h}_{p}}^{(B)},t\in [0,1].
+h(t)=(1-t)h_p^{(A)}+th_p^{(B)},t\in [0,1].
 $$
 
 The interpolation parameter $$t$$ runs from the first activation at $$t=0$$ to the second at $$t=1$$. As with linear perturbation, the activation norm can vary along the path, even when the endpoint norms are equal. <d-cite key="shinkle2025,janiak2024"></d-cite>
