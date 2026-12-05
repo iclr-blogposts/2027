@@ -40,40 +40,215 @@ Across the field, research groups from university labs to companies like Prior L
 
 <div id="tab:general">
 
-| Generator                                                              | Dependency graph and noise                                                  | How a column is computed                                                                                           | Which tables are kept                             | Added realism                                                 | Model code and weights public?               | Generator code public?                    |
-|:-----------------------------------------------------------------------|:----------------------------------------------------------------------------|:-------------------------------------------------------------------------------------------------------------------|:--------------------------------------------------|:--------------------------------------------------------------|:---------------------------------------------|:------------------------------------------|
-| TabPFN v1 <d-cite key="hollmann2023tabpfn"></d-cite>                   | Random neural network with connections cut at random                        | —                                                                                                                  | —                                                 | —                                                             | Yes                                          | Yes                                       |
-| TabPFN v2 <d-cite key="hollmann2025tabpfnv2"></d-cite>                 | Adds categorical encoding; new nodes attach more often to high-degree nodes | Tree-like if-else rules alongside neural layers                                                                    | —                                                 | —                                                             | Yes                                          | No **\[PP:** inferred, check**\]**        |
-| TabICL v1 <d-cite key="qu2025tabicl"></d-cite>                         | —                                                                           | 19 activation functions (up from 4); about a third of tables from tree-based models                                | —                                                 | —                                                             | Yes                                          | Yes                                       |
-| TabICL v2 <d-cite key="qu2026tabiclv2"></d-cite>                       | Graphs where a node can have several parents; hidden values act as noise    | Mix of eight connection types                                                                                      | Drops tables a quick tree model cannot learn from | —                                                             | Yes                                          | Yes                                       |
-| Mitra <d-cite key="zhang2025mitra"></d-cite>                           | —                                                                           | Half the tables labelled by a trained model (forest, boosting, tree) on random data; half from the TabPFN v1 prior | —                                                 | —                                                             | Yes                                          | No (pseudocode only)                      |
-| TabForest <d-cite key="denbreejen2024tabforest"></d-cite>              | —                                                                           | One very deep decision tree trained on pure noise                                                                  | —                                                 | —                                                             | Yes                                          | Yes **\[PP:** per paper, check repo**\]** |
-| LimiX <d-cite key="limix2025"></d-cite>                                | —                                                                           | Random untrained trees; convolutions along rows                                                                    | —                                                 | —                                                             | Yes                                          | Not found                                 |
-| Kumo Tabular <d-cite key="kumotabular"></d-cite>                       | —                                                                           | —                                                                                                                  | —                                                 | Missing values, correlated blocks, spatial and time structure | Yes                                          | Not found                                 |
-| TabPFN 2.5 / 3 / 3.5 <d-cite key="tabpfn25,tabpfn3,tabpfn35"></d-cite> | —                                                                           | —                                                                                                                  | —                                                 | Same list as Kumo Tabular (draft names TabPFN 3)              | Yes (weights under a non-commercial licence) | No (described in text only)               |
-
-<div class="caption" markdown="1">
-**Table 1:** *A first walk through the jungle.* Each row is one general-purpose generator and each column is one choice its authors made. A dash marks what the paper does not tell us.
+<div class="l-body-outset" style="overflow-x:auto;font-size:0.85em;">
+<table>
+<caption><strong>Table 1:</strong> <em>A first walk through the
+jungle.</em> Each row is one general-purpose generator and each column
+is one choice its authors made. A dash marks what the paper does not
+tell us.</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Generator</th>
+<th style="text-align: left;">Dependency graph and noise</th>
+<th style="text-align: left;">How a column is computed</th>
+<th style="text-align: left;">Which tables are kept</th>
+<th style="text-align: left;">Added realism</th>
+<th style="text-align: left;">Model code and weights public?</th>
+<th style="text-align: left;">Generator code public?</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">TabPFN
+v1 <d-cite key="hollmann2023tabpfn"></d-cite></td>
+<td style="text-align: left;">Random neural network with connections cut
+at random</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Yes</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">TabPFN
+v2 <d-cite key="hollmann2025tabpfnv2"></d-cite></td>
+<td style="text-align: left;">Adds categorical encoding; new nodes
+attach more often to high-degree nodes</td>
+<td style="text-align: left;">Tree-like if-else rules alongside neural
+layers</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">No <strong>[PP:</strong> inferred,
+check<strong>]</strong></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">TabICL
+v1 <d-cite key="qu2025tabicl"></d-cite></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">19 activation functions (up from 4); about
+a third of tables from tree-based models</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Yes</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">TabICL
+v2 <d-cite key="qu2026tabiclv2"></d-cite></td>
+<td style="text-align: left;">Graphs where a node can have several
+parents; hidden values act as noise</td>
+<td style="text-align: left;">Mix of eight connection types</td>
+<td style="text-align: left;">Drops tables a quick tree model cannot
+learn from</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Yes</td>
+</tr>
+<tr class="odd">
+<td
+style="text-align: left;">Mitra <d-cite key="zhang2025mitra"></d-cite></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Half the tables labelled by a trained
+model (forest, boosting, tree) on random data; half from the TabPFN v1
+prior</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">No (pseudocode only)</td>
+</tr>
+<tr class="even">
+<td
+style="text-align: left;">TabForest <d-cite key="denbreejen2024tabforest"></d-cite></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">One very deep decision tree trained on
+pure noise</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Yes <strong>[PP:</strong> per paper, check
+repo<strong>]</strong></td>
+</tr>
+<tr class="odd">
+<td
+style="text-align: left;">LimiX <d-cite key="limix2025"></d-cite></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Random untrained trees; convolutions along
+rows</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Not found</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Kumo
+Tabular <d-cite key="kumotabular"></d-cite></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Missing values, correlated blocks, spatial
+and time structure</td>
+<td style="text-align: left;">Yes</td>
+<td style="text-align: left;">Not found</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">TabPFN 2.5 / 3 /
+3.5 <d-cite key="tabpfn25,tabpfn3,tabpfn35"></d-cite></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Same list as Kumo Tabular (draft names
+TabPFN 3)</td>
+<td style="text-align: left;">Yes (weights under a non-commercial
+licence)</td>
+<td style="text-align: left;">No (described in text only)</td>
+</tr>
+</tbody>
+</table>
 </div>
 
 </div>
 
 <div id="tab:task">
 
-| Group                        | Generator                                                 | What it generates                                                                                            |
-|:-----------------------------|:----------------------------------------------------------|:-------------------------------------------------------------------------------------------------------------|
-| Curves over time             | ForecastPFN <d-cite key="dooley2023forecastpfn"></d-cite> | Waves with periods of 7, 30.5 and 365.25 days, multiplied by noise                                           |
-| Curves over time             | LC-PFN <d-cite key="adriaensen2023lcpfn"></d-cite>        | Three standard curve shapes, mixed and added (learning curves)                                               |
-| Curves over time             | KinPFN <d-cite key="scheuer2025kinpfn"></d-cite>          | A few bell curves on a time axis (RNA folding times)                                                         |
-| Geometry and smooth surfaces | FoMo-0D <d-cite key="shen2024fomo0d"></d-cite>            | Points inside a high-dimensional blob, with a labelled outlier outside                                       |
-| Geometry and smooth surfaces | PFNs4BO <d-cite key="muller2023pfns4bo"></d-cite>         | Three priors for one task: simple Gaussian process, Bayesian neural networks, HEBO+ with irrelevant features |
-| Causal inference             | CausalPFN <d-cite key="balazadeh2025causalpfn"></d-cite>  | Real tables combined with causal models that assume no hidden confounders                                    |
-| Causal inference             | Do-PFN <d-cite key="robertson2025dopfn"></d-cite>         | Random causal graphs paired with intervened versions, hidden confounders included                            |
-| Causal inference             | CausalFM <d-cite key="causalfm2025"></d-cite>             | Specialised causal-model priors, later extended to partial graphs and time series                            |
-| Outside the groups           | FairPFN <d-cite key="robertson2025fairpfn"></d-cite>      | Protected attributes written directly into the prior                                                         |
-
-<div class="caption" markdown="1">
-**Table 2:** *A few corners of the jungle.* A few task-specific generators, grouped by the generated output.
+<div class="l-body-outset" style="overflow-x:auto;font-size:0.85em;">
+<table>
+<caption><strong>Table 2:</strong> <em>A few corners of the jungle.</em>
+A few task-specific generators, grouped by the generated
+output.</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Group</th>
+<th style="text-align: left;">Generator</th>
+<th style="text-align: left;">What it generates</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Curves over time</td>
+<td
+style="text-align: left;">ForecastPFN <d-cite key="dooley2023forecastpfn"></d-cite></td>
+<td style="text-align: left;">Waves with periods of 7, 30.5 and 365.25
+days, multiplied by noise</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Curves over time</td>
+<td
+style="text-align: left;">LC-PFN <d-cite key="adriaensen2023lcpfn"></d-cite></td>
+<td style="text-align: left;">Three standard curve shapes, mixed and
+added (learning curves)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Curves over time</td>
+<td
+style="text-align: left;">KinPFN <d-cite key="scheuer2025kinpfn"></d-cite></td>
+<td style="text-align: left;">A few bell curves on a time axis (RNA
+folding times)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Geometry and smooth surfaces</td>
+<td
+style="text-align: left;">FoMo-0D <d-cite key="shen2024fomo0d"></d-cite></td>
+<td style="text-align: left;">Points inside a high-dimensional blob,
+with a labelled outlier outside</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometry and smooth surfaces</td>
+<td
+style="text-align: left;">PFNs4BO <d-cite key="muller2023pfns4bo"></d-cite></td>
+<td style="text-align: left;">Three priors for one task: simple Gaussian
+process, Bayesian neural networks, HEBO+ with irrelevant features</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Causal inference</td>
+<td
+style="text-align: left;">CausalPFN <d-cite key="balazadeh2025causalpfn"></d-cite></td>
+<td style="text-align: left;">Real tables combined with causal models
+that assume no hidden confounders</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Causal inference</td>
+<td
+style="text-align: left;">Do-PFN <d-cite key="robertson2025dopfn"></d-cite></td>
+<td style="text-align: left;">Random causal graphs paired with
+intervened versions, hidden confounders included</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Causal inference</td>
+<td
+style="text-align: left;">CausalFM <d-cite key="causalfm2025"></d-cite></td>
+<td style="text-align: left;">Specialised causal-model priors, later
+extended to partial graphs and time series</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Outside the groups</td>
+<td
+style="text-align: left;">FairPFN <d-cite key="robertson2025fairpfn"></d-cite></td>
+<td style="text-align: left;">Protected attributes written directly into
+the prior</td>
+</tr>
+</tbody>
+</table>
 </div>
 
 </div>
@@ -86,7 +261,7 @@ Of course not every team tries to cover all tables. There are multiple works whi
 
 ## Does the prior actually matter?
 
-The numbers coming from various ablations answer that question in the affirmative, and not by a small margin. In the TabICL v2 ablations <d-cite key="qu2026tabiclv2"></d-cite>, changing the prior generator moved performance more than changing the optimizer or the architecture. Recently, Türkmen et al. <d-cite key="turkmen2026evaluating"></d-cite> did a prior ablation by keeping the architecture fixed across 11 priors. Five of them actually ended up winning on different datasets. Similarly, in Drift-Resilient TabPFN <d-cite key="helli2024drift"></d-cite>, changing only the prior raised out-of-distribution accuracy from 0.688 to 0.744 and ROC AUC from 0.786 to 0.832. Further, during the out-of-prior testing of Mitra <d-cite key="zhang2025mitra"></d-cite> sharp performance drop has been observed. Explanation of these results is the problem, pointed out by Türkmen et al. <d-cite key="turkmen2026evaluating"></d-cite>, that we still cannot “look” at a generator and know whether it is the right prior for the TFM we want to build. Currently, the only way to judge prior quality for TFM performance is to train a TFM on it from scratch and test it (which needs \[TODO: compute, e.g. GPU-days\]). Even after spending that compute (assuming you have it at the first place), the answer is rarely clear because a prior does not work in isolation, and TFM performance depends on many decisions taken during pretraining.
+The numbers coming from various ablations answer that question in the affirmative, and not by a small margin. In the TabICL v2 ablations <d-cite key="qu2026tabiclv2"></d-cite>, changing the prior generator moved performance more than changing the optimizer or the architecture. Recently, Türkmen et al. <d-cite key="turkmen2026evaluating"></d-cite> did a prior ablation by keeping the architecture fixed across 11 priors. Five of them actually ended up winning on different datasets. Similarly, in Drift-Resilient TabPFN <d-cite key="helli2024drift"></d-cite>, changing only the prior raised out-of-distribution accuracy from 0.688 to 0.744 and ROC AUC from 0.786 to 0.832. Further, during the out-of-prior testing of Mitra <d-cite key="zhang2025mitra"></d-cite> sharp performance drop has been observed. Explanation of these results is the problem, pointed out by Türkmen et al. <d-cite key="turkmen2026evaluating"></d-cite>, that we still cannot “look” at a generator and know whether it is the right prior for the TFM we want to build. Currently, the only way to judge prior quality for TFM performance is to train a TFM on it from scratch and test it (which needs &#91;TODO: compute, e.g. GPU-days&#93;). Even after spending that compute (assuming you have it at the first place), the answer is rarely clear because a prior does not work in isolation, and TFM performance depends on many decisions taken during pretraining.
 
 A set of pretraining decisions covers model architecture, training routines, and preprocessing. However, all of these currently come bundled with the prior generator of a released TFM. This implies that when one model beats another on a benchmark, the gains, or even part of them, cannot be cleanly attributed to the prior only. It is even more convoluted as there are interaction effects between architecture and prior generators. For example, TabICL v2 found that gains over new prior were coupled with new architecture, and the old architecture showed no benefit of the new prior. This is a clear evidence that a synthetic dataset only pays off if the network and training budget can actually capture the structure it generates (and of course we don’t know without training when they can). That means one cannot ask the question “Is Prior A better than Prior B?” directly because the answer also depends on the model architecture, at least.
 
@@ -94,7 +269,7 @@ This puts us in a spot where we need to make a call on prior design even before 
 
 On the other side of isle, a task-specific prior aims for “sharpness”, which is how strongly the model believes in its one domain, such as RNA folding. With a stronger inductive bias already baked into the weights, its starting guess is close to the right answer for that type of table, so a few rows of context should be enough to move the PPD closer to the true answer. What you lose with sharpness is the ability to predict with calibrated confidence. For tables completely outside the domain, the model gets confidently wrong as more rows are added <d-cite key="muller2024bayes"></d-cite> “Bayes’ Power”, the opposite of how we want an ICL model to behave. This tradeoff between coverage and sharpness appears clearly in recent models. Drift-Resilient TabPFN concentrates its prior on distribution shifts, so it gains on shifted data and dips slightly on normal data. In TabClustPFN <d-cite key="tabclustpfn"></d-cite>, a model trained only on the ZEUS <d-cite key="zeus"></d-cite> clustering prior generator was best on synthetic tables from that same generator, but weaker on other kinds of tables. TabPFN-TS <d-cite key="hoo2025tabpfnts"></d-cite>, which applies a general TabPFN to forecasting, works well but cannot continue a trend beyond the values it has seen, because its prior generator never had such tables. So narrowing a prior is beneficial when our assumptions match the real tables we are targeting, yet we lose that advantage fast the moment the data steps even slightly outside them.
 
-Neither universal nor task-specific priors are easy to get. Universal priors need huge compute and larger models. For example, TabPFN v2 uses 130 million tables and trained for two weeks on 8 GPUs. For task-specific priors, you need deep domain knowledge to write a good prior generator. Even then, testing requires training a new model from scratch and evaluating it. Worse, even a carefully written domain prior can still end up badly calibrated or brittle whenever real tables differ slightly from what the generator assumed. The choice between them also depends on the user’s tables. We did test this ourselves. We fine-tuned **\[PP:** a released TFM – which one?**\]** on a variety of previously published generators. It helped with 50 rows of context for the correct prior and did not help much with over 1,000 rows. So the right prior depends not only on the domain, but also on table size, as shown in Figure 1.
+Neither universal nor task-specific priors are easy to get. Universal priors need huge compute and larger models. For example, TabPFN v2 uses 130 million tables and trained for two weeks on 8 GPUs. For task-specific priors, you need deep domain knowledge to write a good prior generator. Even then, testing requires training a new model from scratch and evaluating it. Worse, even a carefully written domain prior can still end up badly calibrated or brittle whenever real tables differ slightly from what the generator assumed. The choice between them also depends on the user’s tables. We did test this ourselves. We fine-tuned **&#91;PP:** a released TFM – which one?**&#93;** on a variety of previously published generators. It helped with 50 rows of context for the correct prior and did not help much with over 1,000 rows. So the right prior depends not only on the domain, but also on table size, as shown in Figure 1.
 
 <div class="l-body" style="border:1px solid #888;height:6cm;width:70%;margin:0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:monospace;font-size:0.85em;">FIGURE PLACEHOLDER<br>figs/context_size_finetune.pdf</div>
 <div class="caption">
