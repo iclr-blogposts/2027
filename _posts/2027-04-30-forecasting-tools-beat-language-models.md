@@ -169,9 +169,10 @@ divided by the average error of a naive baseline.
 - Repeat the last full cycle
 - Give the same answer to every question
 
-The strongest was repeating the last full cycle, which scores 0.5127 on the
-synthetic pool. That is the number every configuration below is measured
-against.
+Repeating the last full cycle comes in two forms, and the difference matters
+later: told the true period it scores 0.5127 on the synthetic pool, and left to
+estimate the period from the data it scores 0.4966. The first is the strongest
+of the four and is the bar every configuration below is measured against.
 
 Evaluation criteria are sometimes adjusted until results look good, which makes
 comparisons meaningless. To prevent that, the comparisons and the question types
@@ -191,8 +192,14 @@ fixed seed. Confidence intervals come from bootstrap resampling over questions.
     tool cleared it in 13 of 14.
 </div>
 
-Every configuration reading the numbers itself scored below the naive baseline.
-At first that looks alarming. Part of it is formatting: a series can be given as
+Every configuration reading the numbers itself scored below the naive
+baseline, though with one qualification worth stating: at the top of the ladder
+Qwen2.5 72B falls short by only 0.019 against the seasonal naive that has to
+estimate the period, and that shortfall is not statistically distinguishable
+from zero (p = 0.41). It is the one configuration of the fourteen that the data
+cannot place below the baseline. Every other one is below it decisively.
+
+At first the overall picture looks alarming. Part of it is formatting: a series can be given as
 comma-separated values in the prompt, or with the decimal point removed and the
 digits separated, and the choice affects the result, as Gruver and colleagues <d-cite key="gruver2023llmtime"></d-cite> also found. We used the first form.
 Under it, the effect is real and not subtle: these models do not inherently
@@ -282,9 +289,15 @@ rule out answering from memorisation.
 The combined result averages over series of different character. Of the 300
 series, 10 were irregular. Traffic and weather data are mostly regular;
 economic data varies far more. An average cannot show how the tool behaves on
-each kind, so a balanced set of 240 real series was built, 120 regular and 120
-irregular, along with a weather archive that offers a stricter test through its
-larger share of irregular series.
+each kind, so a balanced set of 240 real series was built, 120 strongly
+repeating and 120 weakly repeating, along with a weather archive that offers a
+stricter test through its larger share of weakly repeating series.
+
+The split is not a judgement call. Each series carries a seasonal strength: the
+autocorrelation of its detrended history at the period the source archive
+declares. The cuts were fixed in the pre-registration at 0.30 and 0.60, so
+weakly repeating means a strength at or below 0.30 and strongly repeating means
+0.60 or above.
 
 {% include figure.liquid path="assets/img/2027-04-30-forecasting-tools-beat-language-models/fig06-strata.jpg" class="img-fluid" %}
 <div class="caption">
@@ -397,7 +410,11 @@ largest configurations have not all been run on real series.
 
 Handing numbers to an external tool beat having the language model read them, in
 every configuration tested. No configuration reading the numbers alone matched a
-baseline that just repeats the previous cycle. Scale helps, but slowly.
+baseline that just repeats the previous cycle. Scale helps, but it only
+narrows the gap rather than closing it: measured against the estimating
+seasonal naive, the shortfall falls from 0.161 at 0.5B to 0.019 at 72B, and
+only at 72B does it stop being statistically distinguishable from the
+baseline.
 
 Most of the advantage is seasonality. On strongly repeating series the tool wins
 by a wide margin; on irregular series the gap narrows to roughly a third of
