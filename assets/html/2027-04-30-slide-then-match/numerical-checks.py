@@ -180,7 +180,7 @@ class Softmax(torch.autograd.Function):
     def backward(ctx, sens_P):
         P, = ctx.saved_tensors
         m = (P * sens_P).sum(-1, keepdim=True)   # each row's average blame <p, delta_p>
-        return P * (sens_P - m)                  # the softmax rule
+        return P * (sens_P - m)                  # the softmax shortcut
 ''',
     jax=r'''
 import jax
@@ -195,7 +195,7 @@ def softmax_fwd(S):
 
 def softmax_bwd(P, sens_P):
     m = (P * sens_P).sum(-1, keepdims=True)   # each row's average blame <p, delta_p>
-    return (P * (sens_P - m),)                # the softmax rule
+    return (P * (sens_P - m),)                # the softmax shortcut
 
 softmax.defvjp(softmax_fwd, softmax_bwd)
 ''')
@@ -660,7 +660,7 @@ class Sink(torch.autograd.Function):
         q, = ctx.saved_tensors
         P, q_sink = q[:, :-1], q[:, -1:]         # q_sink: the mass the sink took in each row
         m = (P * sens_P).sum(-1, keepdim=True)   # the dropped column has sensitivity 0
-        sens_S = P * (sens_P - m)                # the softmax rule, unchanged
+        sens_S = P * (sens_P - m)                # the softmax shortcut, unchanged
         sens_sigma = -(m * q_sink).sum()         # one sigma serves every row: add the shares
         return sens_S, sens_sigma
 ''',
@@ -682,7 +682,7 @@ def sink_fwd(S, sigma):
 def sink_bwd(q, sens_P):
     P, q_sink = q[:, :-1], q[:, -1:]          # q_sink: the mass the sink took in each row
     m = (P * sens_P).sum(-1, keepdims=True)   # the dropped column has sensitivity 0
-    sens_S = P * (sens_P - m)                 # the softmax rule, unchanged
+    sens_S = P * (sens_P - m)                 # the softmax shortcut, unchanged
     sens_sigma = -(m * q_sink).sum()          # one sigma serves every row: add the shares
     return (sens_S, sens_sigma)
 
@@ -771,7 +771,7 @@ class AttentionHead(torch.autograd.Function):
         tau = Q.shape[-1] ** -0.5
         sens_V = P.T @ sens_O   # step 1: through O = PV
         sens_P = sens_O @ V.T
-        sens_S = P * (sens_P - (P * sens_P).sum(-1, keepdim=True))   # step 2: the softmax rule
+        sens_S = P * (sens_P - (P * sens_P).sum(-1, keepdim=True))   # step 2: the softmax shortcut
         sens_Q = tau * sens_S @ K                                    # step 3: through the scores
         sens_K = tau * sens_S.T @ Q
         # step 4: X fans out three ways
@@ -795,7 +795,7 @@ def attention_head_bwd(res, sens_O):
     tau = Q.shape[-1] ** -0.5
     sens_V = P.T @ sens_O   # step 1: through O = PV
     sens_P = sens_O @ V.T
-    sens_S = P * (sens_P - (P * sens_P).sum(-1, keepdims=True))   # step 2: the softmax rule
+    sens_S = P * (sens_P - (P * sens_P).sum(-1, keepdims=True))   # step 2: the softmax shortcut
     sens_Q = tau * sens_S @ K                                     # step 3: through the scores
     sens_K = tau * sens_S.T @ Q
     sens_X = sens_Q @ W_Q.T + sens_K @ W_K.T + sens_V @ W_V.T   # step 4: X fans out three ways
@@ -1052,7 +1052,7 @@ class MoE(torch.autograd.Function):
             sens_H[:, 1::2] = (U.abs() < LIMIT) * Gh * sig * sens_M
             sens_W[e], sens_b[e] = X[idx].T @ sens_H, sens_H.sum(0)
             sens_X.index_add_(0, idx, sens_H @ W[e].T)   # D_e^T: scatter-add back to the tokens
-        # step 3: softmax rule; 0 where R is 0
+        # step 3: softmax shortcut; 0 where R is 0
         sens_L = R * (sens_R - (R * sens_R).sum(-1, keepdim=True))
         sens_X += sens_L @ W_r.T                         # step 4: X also feeds the router: add
         return sens_X, X.T @ sens_L, sens_L.sum(0), sens_W, sens_b, sens_W2, sens_b2
@@ -1108,7 +1108,7 @@ def moe_bwd(res, sens_Out):
         sens_W = sens_W.at[e].set(X[idx].T @ sens_H)
         sens_b = sens_b.at[e].set(sens_H.sum(0))
         sens_X = sens_X.at[idx].add(sens_H @ W[e].T)   # D_e^T: scatter-add back to the tokens
-    # step 3: softmax rule; 0 where R is 0
+    # step 3: softmax shortcut; 0 where R is 0
     sens_L = R * (sens_R - (R * sens_R).sum(-1, keepdims=True))
     sens_X = sens_X + sens_L @ W_r.T                   # step 4: X also feeds the router: add
     return (sens_X, X.T @ sens_L, sens_L.sum(0), sens_W, sens_b, sens_W2, sens_b2)

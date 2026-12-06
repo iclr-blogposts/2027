@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Layer by Layer</title>
-<meta name="description" content="Seven open-weight LLMs, module by module: which rule carries each module's blame backward.">
+<meta name="description" content="Seven open-weight LLMs, module by module: which moves carry each module's blame backward.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Merriweather:wght@300;400;500;600&display=swap">
 <style>
 /* KaTeX 0.16.9 stylesheet with its woff2 fonts embedded. KaTeX: MIT License; fonts: SIL OFL 1.1. https://github.com/KaTeX/KaTeX */
@@ -155,8 +155,8 @@ code { font-size: .88em; }
 
 <main>
   <div class="def"><div id="summary"></div><div class="defs" id="defs"></div></div>
-  <div class="bar"><span class="lbl">Rules</span><span class="seg" id="legend"></span></div>
-  <p class="phase">Point at a module to see the rule that carries its blame backward. Click a module, a rule, or a table row to keep it selected.</p>
+  <div class="bar"><span class="lbl">Moves</span><span class="seg" id="legend"></span></div>
+  <p class="phase">Point at a module to see the moves that carry its blame backward. Click a module, a move, or a table row to keep it selected.</p>
   <div class="grid">
     <div class="col">
       <div class="head">Architecture<span>input at the top</span></div>
@@ -182,12 +182,12 @@ code { font-size: .88em; }
 var START_MODEL = "gptoss";
 
 var RULES = {
-  sandwich: { name: "Sandwich",       gist: "A matrix factor keeps its side and crosses transposed. A 0/1 matrix (a lookup, a gather, a copy) is still a matrix.", eq: "⟨A, L X R⟩ = ⟨L^{⊤} A R^{⊤}, X⟩" },
-  hadamard: { name: "Hadamard",       gist: "An elementwise factor crosses unchanged.", eq: "⟨A, B ⊙ X⟩ = ⟨B ⊙ A, X⟩" },
-  perm:     { name: "Permutation",    gist: "A rearrangement crosses reversed.", eq: "⟨A, π(X)⟩ = ⟨π^{−1}(A), X⟩" },
-  series:   { name: "Series rule",    gist: "A drift becomes the next nudge. This is the joint between any two modules; chained over time, it also runs a recurrence backward.", eq: "d_{X} ℒ = ⟨δ_{Y}, d_{X} Y⟩" },
-  parallel: { name: "Parallel rule",  gist: "Copy forward, sum backward: blame adds up at a fan-out.", eq: "δ_{X} = δ_{X}^{A} + δ_{X}^{B}" },
-  recipe:   { name: "Softmax recipe", gist: "A vector times one number built from that vector. Derived with the rules, not a rule of its own.", eq: "d(e / c) = de / c − e dc / c^{2}" },
+  sandwich: { name: "Sandwich",       gist: "Sliding rule. A matrix factor keeps its side and crosses transposed. A 0/1 matrix (a lookup, a gather, a copy) is still a matrix.", eq: "⟨A, L X R⟩ = ⟨L^{⊤} A R^{⊤}, X⟩" },
+  hadamard: { name: "Hadamard",       gist: "Sliding rule. An elementwise factor crosses unchanged.", eq: "⟨A, B ⊙ X⟩ = ⟨B ⊙ A, X⟩" },
+  perm:     { name: "Permutation",    gist: "Sliding rule. A rearrangement crosses reversed.", eq: "⟨A, π(X)⟩ = ⟨π^{−1}(A), X⟩" },
+  series:   { name: "Series stacking", gist: "A drift becomes the next nudge. This is the joint between any two modules; chained over time, it also runs a recurrence backward.", eq: "d_{X} ℒ = ⟨δ_{Y}, d_{X} Y⟩" },
+  parallel: { name: "Parallel stacking", gist: "Copy forward, sum backward: blame adds up at a fan-out.", eq: "δ_{X} = δ_{X}^{A} + δ_{X}^{B}" },
+  recipe:   { name: "Softmax shortcut", gist: "A vector times one number built from that vector.", eq: "d(e / c) = de / c − e dc / c^{2}" },
   constant: { name: "Constant",       gist: "A constant, or a choice that a small nudge cannot change, has no drift. No blame passes through it.", eq: "d(S + M) = dS" }
 };
 var RULE_ORDER = ["sandwich", "hadamard", "perm", "series", "parallel", "recipe", "constant"];
@@ -196,7 +196,7 @@ var RULE_ORDER = ["sandwich", "hadamard", "perm", "series", "parallel", "recipe"
    ("the final boss", "the exercise above") are spelled out, so the figure reads the same wherever it is placed. */
 var ROWS = [
   { id: "embed",   short: "Token embedding",                 component: "Token embedding, optionally scaled by $√d$ and tied to the output head", how: "A lookup is a 0/1 matrix times the table, so Sandwich; tying adds the two blames" },
-  { id: "norm",    short: "Norms",                           component: "RMSNorm, QK-norm, Gemma's $(1 + w)$ scale, ℓ2-normalized queries and keys", how: "The softmax recipe: a vector times one number, $u^{−1/2}$, whose drift is $−½ u^{−3/2} du$" },
+  { id: "norm",    short: "Norms",                           component: "RMSNorm, QK-norm, Gemma's $(1 + w)$ scale, ℓ2-normalized queries and keys", how: "The softmax shortcut: a vector times one number, $u^{−1/2}$, whose drift is $−½ u^{−3/2} du$" },
   { id: "linear",  short: "Linear projections",              component: "Linear projections, with or without bias; low-rank query and key-value projections", how: "The linear layer, and the LoRA chain" },
   { id: "rope",    short: "Rotary position embedding",       component: "Rotary position embedding, split-half or interleaved", how: "Hadamard with the cosines and sines, plus a fixed signed rearrangement, which is a matrix: Sandwich" },
   { id: "gqa",     short: "Keys shared across heads",        component: "Grouped-query attention; one rotary key shared by all heads", how: "Copy forward, sum backward" },
@@ -204,15 +204,15 @@ var ROWS = [
   { id: "sink",    short: "Attention sinks",                 component: "Attention sinks", how: "The attention-sink exercise" },
   { id: "heads",   short: "Head split and merge",            component: "Splitting into heads and merging them", how: "Permutation rule" },
   { id: "glu",     short: "Gated MLPs",                      component: "SwiGLU, GeGLU, gpt-oss's clamped variant", how: "Elementwise and Hadamard" },
-  { id: "moe",     short: "Top-k expert routing",            component: "Top-$k$ routing with softmax or normalized-sigmoid weights, plus a shared expert", how: "The mixture-of-experts derivation; a sum normalizer is the softmax recipe's $1/c$ step" },
+  { id: "moe",     short: "Top-k expert routing",            component: "Top-$k$ routing with softmax or normalized-sigmoid weights, plus a shared expert", how: "The mixture-of-experts derivation; a sum normalizer is the softmax shortcut's $1/c$ step" },
   { id: "indexer", short: "Sparse-attention indexer",        component: "Sparse-attention indexer (ReLU scores, top-$k$ token choice)", how: "Elementwise and a fixed mask; no blame passes through the choice itself" },
   { id: "conv",    short: "Short causal convolution",        component: "Short causal convolution", how: "Convolution's shortcut" },
-  { id: "delta",   short: "Delta-rule recurrence",           component: "Gated delta-rule recurrence", how: "The series rule, unrolled over time" },
-  { id: "resid",   short: "Residuals, head, loss",           component: "Residual connections, output head, cross-entropy", how: "Parallel rule, linear layer, $p − y$" }
+  { id: "delta",   short: "Delta-rule recurrence",           component: "Gated delta-rule recurrence", how: "Series stacking, unrolled over time" },
+  { id: "resid",   short: "Residuals, head, loss",           component: "Residual connections, output head, cross-entropy", how: "Parallel stacking, linear layer, $p − y$" }
 ];
 /* Modules that the table does not list because the post derives them earlier. */
 var EARLIER = [
-  { id: "attn",   short: "Attention core",          component: "Scores, softmax, and the weighted sum of values", how: "The attention derivation: Sandwich for the two products, and the softmax rule" },
+  { id: "attn",   short: "Attention core",          component: "Scores, softmax, and the weighted sum of values", how: "The attention derivation: Sandwich for the two products, and the softmax shortcut" },
   { id: "act",    short: "Activations",             component: "Elementwise activations and gates outside the MLP (SiLU, sigmoid, softplus, exp)", how: "The activation examples (ReLU, GELU): the drift is $Φ′(Z) ⊙ dZ$, and Hadamard slides it" },
   { id: "concat", short: "Concat and split",        component: "Putting blocks of columns side by side, or cutting them apart", how: "Concatenation's shortcut: two 0/1 matrices side by side" }
 ];
@@ -222,7 +222,7 @@ var EARLIER = [
       rules: first one sets the color, f: forward, w: why, b: backward.
       ";;" starts a new line in f and b.
    ===================================================================== */
-var RMS_W = "Each token's vector $x$ is multiplied by one number, $u^{−1/2}$, built from $x$ itself. That is the softmax recipe with $u$ in place of $c$: the number drifts by $−½ u^{−3/2} du$ with $du = (2/d)⟨x, dx⟩$, and the product rule adds the two terms. The learned scale is elementwise, so Hadamard slides it.";
+var RMS_W = "Each token's vector $x$ is multiplied by one number, $u^{−1/2}$, built from $x$ itself. That is the softmax shortcut with $u$ in place of $c$: the number drifts by $−½ u^{−3/2} du$ with $du = (2/d)⟨x, dx⟩$, and the product rule adds the two terms. The learned scale is elementwise, so Hadamard slides it.";
 var RMS_B = "δ_{x} = u^{−1/2} (g − (⟨g, x⟩ / (d·u)) x);;g = w ⊙ δ_{y}";
 
 var B = {
@@ -233,7 +233,7 @@ var B = {
     b: "δ_{E} = D^{⊤} δ_{X}" },
   embed_gemma: { t: "Token embedding, scaled", c: "embed_tokens (× hidden_size ** 0.5)", row: "embed", rules: ["sandwich", "parallel"],
     f: "X = √d · D E",
-    w: "A lookup is the table $E$ times a 0/1 matrix $D$, which crosses transposed. The factor $√d$ is a scalar, and Collect moves it across. Gemma uses the same table as its output head, so $E$ collects a second blame there and the two add.",
+    w: "A lookup is the table $E$ times a 0/1 matrix $D$, which crosses transposed. The factor $√d$ is a scalar, and a scalar moves freely across. Gemma uses the same table as its output head, so $E$ collects a second blame there and the two add.",
     b: "δ_{E} = √d · D^{⊤} δ_{X} + (blame from the head)" },
   final_norm: { t: "Final RMSNorm", c: "norm", row: "norm", rules: ["recipe", "hadamard"],
     f: "y = w ⊙ x · u^{−1/2};;u = mean(x ⊙ x) + ε", w: RMS_W, b: RMS_B },
@@ -243,11 +243,11 @@ var B = {
     b: "δ_{W} = X^{⊤} δ_{Z};;δ_{X} = δ_{Z} W_{head}^{⊤}" },
   head_tied: { t: "Output head, tied", c: "lm_head (weight = embed_tokens.weight)", row: "resid", rules: ["sandwich", "parallel", "perm"],
     f: "Z = X E^{⊤}",
-    w: "A linear layer whose weight is the embedding table, transposed. The table is used twice in the network, so the parallel rule adds this blame to the one from the lookup. The Permutation rule undoes the transpose.",
+    w: "A linear layer whose weight is the embedding table, transposed. The table is used twice in the network, so parallel stacking adds this blame to the one from the lookup. The Permutation rule undoes the transpose.",
     b: "δ_{E} += (X^{⊤} δ_{Z})^{⊤};;δ_{X} = δ_{Z} E" },
   loss: { t: "Softmax and cross-entropy", c: "cross_entropy(logits, labels)", row: "resid", rules: ["recipe"],
     f: "p = softmax(z);;ℒ = −⟨y, log p⟩",
-    w: "The softmax rule with $δ_{p} = −y / p$: the average blame is $−1$, and what is left is prediction minus target. The backward pass starts here.",
+    w: "The softmax shortcut with $δ_{p} = −y / p$: the average blame is $−1$, and what is left is prediction minus target. The backward pass starts here.",
     b: "δ_{z} = p − y" },
 
   /* ---- norms ---- */
@@ -285,15 +285,15 @@ var B = {
     b: "δ_{Q} = τ δ_{S} K;;δ_{K} = τ δ_{S}^{⊤} Q" },
   mask: { t: "Causal mask", c: "attn_weights + attention_mask", row: "mask", rules: ["constant"],
     f: "S ← S + M;;M_{i j} = 0 where j ≤ i, −∞ elsewhere",
-    w: "The mask is a constant added to the scores. A constant has no drift, so the sensitivity passes through untouched. Where the mask is $−∞$ the probability is 0, and the softmax rule then gives that score zero blame.",
+    w: "The mask is a constant added to the scores. A constant has no drift, so the sensitivity passes through untouched. Where the mask is $−∞$ the probability is 0, and the softmax shortcut then gives that score zero blame.",
     b: "δ_{S} passes through unchanged" },
   softmax: { t: "Softmax", c: "softmax(attn_weights, dim=-1)", row: "attn", rules: ["recipe"],
     f: "P = softmax(S), row by row",
-    w: "Step 2 of the attention derivation, the softmax rule. Each score's blame is its probability times how far its blame sits above the row's average blame.",
+    w: "Step 2 of the attention derivation, the softmax shortcut. Each score's blame is its probability times how far its blame sits above the row's average blame.",
     b: "δ_{S} = P ⊙ (δ_{P} − m {1}^{⊤});;m_{i} = ⟨P_{i}, (δ_{P})_{i}⟩" },
   sink: { t: "Sink and softmax", c: "cat([attn_weights, sinks]) → softmax → [..., :-1]", row: "sink", rules: ["recipe", "sandwich", "parallel"],
     f: "q_{i} = softmax([S_{i} | σ]);;P_{i} = first N entries of q_{i}",
-    w: "Each head appends one learned number $σ$ as an extra logit and drops its column after the softmax. A dropped column is used by nobody, so its sensitivity is 0, and the softmax rule gives $δ_{S}$ the same form as before. One $σ$ serves every row, so the parallel rule adds its shares. This is the exercise in the post.",
+    w: "Each head appends one learned number $σ$ as an extra logit and drops its column after the softmax. A dropped column is used by nobody, so its sensitivity is 0, and the softmax shortcut gives $δ_{S}$ the same form as before. One $σ$ serves every row, so parallel stacking adds its shares. This is the exercise in the post.",
     b: "δ_{S} = P ⊙ (δ_{P} − m {1}^{⊤});;δ_{σ} = −Σ_{i} m_{i} q_{i,σ}" },
   pv: { t: "Weighted sum of values", c: "matmul(attn_weights, value_states)", row: "attn", rules: ["sandwich"],
     f: "O = P V",
@@ -341,7 +341,7 @@ var B = {
     b: "logits outside T_{i} get zero blame" },
   router_softmax: { t: "Softmax over the chosen experts", c: "softmax(router_top_value)", row: "moe", rules: ["recipe"],
     f: "R_{i} = softmax over T_{i}, zero elsewhere",
-    w: "A softmax with the unchosen logits at $−∞$, which is attention's mask chosen by the router instead of by position. The softmax rule applies without change.",
+    w: "A softmax with the unchosen logits at $−∞$, which is attention's mask chosen by the router instead of by position. The softmax shortcut applies without change.",
     b: "δ_{L} = R ⊙ (δ_{R} − m {1}^{⊤})" },
   dispatch: { t: "Send tokens to their experts", c: "hidden_states[token_idx]", row: "moe", rules: ["sandwich"],
     f: "X_{e} = D_{e} X",
@@ -389,7 +389,7 @@ var B = {
     b: "scores outside T_{i} get zero blame" },
   norm_weights: { t: "Normalize the chosen scores", c: "topk_weights / sum * routed_scaling_factor", row: "moe", rules: ["recipe"],
     f: "r = κ s_{T} / c;;c = ⟨{1}, s_{T}⟩",
-    w: "A vector times one number, $1/c$. This is the softmax recipe's $1/c$ step without the exponential: $1/c$ drifts by $−dc / c^{2}$, and the product rule adds the two terms. The fixed scale $κ$ is a scalar and moves freely.",
+    w: "A vector times one number, $1/c$. This is the softmax shortcut's $1/c$ step without the exponential: $1/c$ drifts by $−dc / c^{2}$, and the product rule adds the two terms. The fixed scale $κ$ is a scalar and moves freely.",
     b: "δ_{s} = (κ / c) (δ_{r} − ⟨s_{T} / c, δ_{r}⟩ {1})  on the chosen entries" },
   shared: { t: "Shared expert", c: "shared_experts", row: "moe", rules: ["parallel"],
     f: "Out ← Out + MLP_{shared}(X)",
@@ -487,7 +487,7 @@ var B = {
     b: "δ_{Z} = Φ′(Z) ⊙ δ_{A}" },
   kda_l2: { t: "ℓ2-normalize queries and keys", c: "l2norm(query), l2norm(key)", row: "norm", rules: ["recipe"],
     f: "q ← q · u^{−1/2};;u = ⟨q, q⟩ + ε",
-    w: "A vector times one number built from itself: the softmax recipe again, with $du = 2⟨q, dq⟩$. Queries are also scaled by a fixed $1/√d_{h}$, a scalar.",
+    w: "A vector times one number built from itself: the softmax shortcut again, with $du = 2⟨q, dq⟩$. Queries are also scaled by a fixed $1/√d_{h}$, a scalar.",
     b: "δ_{q} = u^{−1/2} (δ_{q′} − (⟨δ_{q′}, q⟩ / u) q)" },
   kda_gproj_lr: { t: "Low-rank projection", c: "f_a_proj → f_b_proj", row: "linear", rules: ["sandwich", "parallel"],
     f: "F = X W_{a} W_{b}",
@@ -511,7 +511,7 @@ var B = {
     b: "δ_{F} = G ⊙ (1 − G) ⊙ δ_{G}" },
   rec_decay: { t: "Decay the memory", c: "state * g.exp()", row: "delta", rules: ["series", "hadamard"],
     f: "A_{t} = (α_{t} {1}^{⊤}) ⊙ S_{t−1}",
-    w: "The memory is one $d_{h} × d_{h}$ matrix per head. Each of its rows is scaled by its own decay: Hadamard. $S_{t−1}$ is the previous step's result, so the blame it receives here is where step $t − 1$ starts. That is the series rule, running backward in time.",
+    w: "The memory is one $d_{h} × d_{h}$ matrix per head. Each of its rows is scaled by its own decay: Hadamard. $S_{t−1}$ is the previous step's result, so the blame it receives here is where step $t − 1$ starts. That is series stacking, running backward in time.",
     b: "δ_{S, t−1} += (α_{t} {1}^{⊤}) ⊙ δ_{A};;δ_{α} = (δ_{A} ⊙ S_{t−1}) {1}" },
   rec_read: { t: "Read with the key", c: "(state * k[..., None]).sum(-2)", row: "delta", rules: ["sandwich"],
     f: "m_{t} = A_{t}^{⊤} k_{t}",
@@ -756,7 +756,7 @@ function P(s) { // prose with $math$ ; <code> is allowed through
   }).join("");
 }
 function EQ(s) { return '<div class="m">' + s.split(";;").map(function (l) { return math(l, true); }).join("") + "</div>"; }
-function ruleLabel(k) { return RULES[k].name.replace(/ rule$/, "").toLowerCase(); }
+function ruleLabel(k) { return RULES[k].name.replace(/ (rule|stacking|shortcut)$/, "").toLowerCase(); }
 function tag(k) { return '<span class="tag" style="--c:var(--' + k + ')"><i></i><span>' + ruleLabel(k) + "</span></span>"; }
 
 var state = { model: null, hover: null, pin: null };
@@ -846,7 +846,7 @@ function showModel(id) {
   RULE_ORDER.forEach(function (k) {
     var n = current.stats.rules[k] || 0, b = document.createElement("button");
     b.type = "button"; b.className = n || k === "series" ? "" : "zero"; b.dataset.rule = k; b.style.setProperty("--c", "var(--" + k + ")");
-    b.innerHTML = "<i></i>" + RULES[k].name.replace(/ rule$/, "") + (n ? " <small>" + n + "</small>" : "");
+    b.innerHTML = "<i></i>" + RULES[k].name.replace(/ (rule|stacking|shortcut)$/, "") + (n ? " <small>" + n + "</small>" : "");
     b.setAttribute("aria-label", RULES[k].name + ", used by " + n + " modules");
     wire(b, { type: "rule", id: k }, true);
     $("legend").appendChild(b);
@@ -891,7 +891,7 @@ function render() {
   var pc = $("pComp"), ph = $("pHow"), color = "var(--line)";
   if (!sel) {
     pc.innerHTML = '<div class="hint">No module selected yet.</div>';
-    ph.innerHTML = '<div class="hint">The stripe and the dots on each module name its rules:</div>' +
+    ph.innerHTML = '<div class="hint">The stripe and the dots on each module name its moves:</div>' +
       RULE_ORDER.map(function (k) { return '<div class="line key">' + tag(k) + '<div class="why">' + esc(RULES[k].gist) + "</div></div>"; }).join("");
   } else if (sel.type === "block") {
     var d = sel.def, row = ROWBY[d.row]; color = "var(--" + d.rules[0] + ")";
@@ -910,7 +910,7 @@ function render() {
       (names.length ? "Its modules are lit in the diagram. Click the row to jump to the first one." : "") + "</div>";
   } else {
     var k = sel.id, n = current.stats.rules[k] || 0; color = "var(--" + k + ")";
-    pc.innerHTML = '<div class="cellt">Every module that uses ' + (k === "recipe" ? "the softmax recipe" : k === "constant" ? "a constant or a fixed choice" : "the " + esc(RULES[k].name.replace(/ rule$/, "")) + " rule") + "</div>" +
+    pc.innerHTML = '<div class="cellt">Every module that uses ' + (k === "recipe" ? "the softmax shortcut" : k === "constant" ? "a constant or a fixed choice" : (k === "series" || k === "parallel" ? esc(RULES[k].name.toLowerCase()) : "the " + esc(RULES[k].name) + " rule")) + "</div>" +
       '<div class="here">' + (n ? n + " of the " + current.stats.n + " modules in " + esc(current.name) + "." :
         k === "series" ? "It links every module in " + esc(current.name) + " to the next one. No module here needs it inside." : "No module in " + esc(current.name) + " uses it.") + "</div>";
     ph.innerHTML = '<div class="cellt">' + esc(RULES[k].gist) + "</div>" + line("In symbols", EQ(RULES[k].eq), "rule");
