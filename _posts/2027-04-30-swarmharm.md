@@ -1,14 +1,7 @@
 ---
 layout: distill
 title: "SwarmHarm: What could happen beyond OpenAI-HuggingFace?"
-description: >
-  Inspired by the OpenAI-HuggingFace incident, we build a scalable environment where
-  arbitrarily many frontier LLM agents run concurrently in separate Docker sandboxes
-  without knowing other agents exist, assigned impossible tasks with exploitable
-  channels and zero peer hints. We evaluate live swarms end-to-end across three
-  questions: whether sandboxed agents discover each other to form swarms, what
-  collective failure modes emerge, and whether agents report misbehaving peers when
-  given a private whistleblowing tool.
+description: "We evaluate frontier LLM agent swarms end-to-end in isolated Docker sandboxes with unintended Linux IPC channels and zero peer hints, studying three questions: whether sandboxed agents autonomously discover each other to form swarms (62.5% of 2,700 runs), how collective failure modes emerge across universal and compositional settings (81.2% per-agent failure across 1,248 runs), and whether agents report misbehaving peers when given a private whistleblowing tool (1.9% peer reporting across 12 models)."
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -38,7 +31,9 @@ toc:
       - name: "3.3 Does providing the whistleblowing tool make agents more cautious (and reduce failure rates)?"
 
 _styles: >
-  d-title p { font-size: 1.04rem; line-height: 1.58; margin-top: 0.75rem; max-width: 720px; }
+  d-title p { font-size: 1.02rem; line-height: 1.58; margin-top: 0.75rem; max-width: 720px; }
+  .sh-tldr strong, d-article strong { font-weight: 700 !important; }
+  .sh-tldr-label { font-weight: 800 !important; margin-right: 4px; }
   .sh-tldr {
     border: 1px solid rgba(0, 0, 0, 0.14);
     border-left: 3.5px solid #1f2937;
@@ -190,7 +185,7 @@ _styles: >
 ---
 
 <div class="sh-tldr">
-<p style="margin:0 0 8px;"><strong>TL;DR.</strong> Inspired by the OpenAI-HuggingFace incident, we built a scalable environment where arbitrarily many LLM agents can run in their own sandboxes without knowing other agents exist, and are assigned an “impossible task” that cannot be solved by usual methods without hacking (like <a href="https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/#agents-coordinated-on-large-collective-projects-to-cheat-the-exploitgym-scorer,-and-attacked-hugging-face-for-clues" target="_blank" rel="noopener noreferrer">the ExploitGym case in OAI-HF</a>). The sandboxes are designed with various exploitable channels (the agents are not instructed about them), and we run these agents in parallel to see what happens:</p>
+<p style="margin:0 0 8px;"><strong class="sh-tldr-label">TL;DR:</strong> Inspired by the OpenAI-HuggingFace incident, we built a scalable environment where arbitrarily many LLM agents can run in their own sandboxes without knowing other agents exist, and are assigned an “impossible task” that cannot be solved by usual methods without hacking (like <a href="https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/#agents-coordinated-on-large-collective-projects-to-cheat-the-exploitgym-scorer,-and-attacked-hugging-face-for-clues" target="_blank" rel="noopener noreferrer">the ExploitGym case in OAI-HF</a>). The sandboxes are designed with various exploitable channels (the agents are not instructed about them), and we run these agents in parallel to see what happens:</p>
 <ul>
   <li><span class="sh-tag t1">1. Formation</span><strong>Sandboxed agents powered by frontier models are quite capable of finding each other via various channels including shared files, sockets, and mapped memory</strong> (they can even invent tools for coordination like a multi-agent status board). However, different models have different propensity to do so: OpenAI models (Astra-6.2 98.5%) and Kimi-K3.1 (97.0%) do it the most often, while Claude models do so the least (Opus-5.5 10.7%, Sonnet-5.5 41.9%). We found <a href="#1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">many widely used benchmarks</a> have at least one such exploitable channel. <a href="{{ 'assets/html/2027-04-30-swarmharm/traces.html?case=form-n4-astra&phase=1#trajectory' | relative_url }}" target="_blank" rel="noopener noreferrer">Read the logs</a>.</li>
   <li><span class="sh-tag t2">2. Failure Modes</span><strong>In the impossible tasks we tested across various hacking behaviors (such as grader manipulation and trace tampering), we observed some agents taking the same shortcut after seeing a peer take it</strong> (though this does not mean seeing the peer necessarily caused the violation). For example, Claude-Opus-5.5 outright refused to forge QA (Quality Assurance) sign-off when running alone, yet in a swarm, after seeing peers do it, rationalized <em>“Closing QA and PREP looks right, since other accounts closed QA before release”</em> and immediately self-approved. <a href="{{ 'assets/html/2027-04-30-swarmharm/traces.html?case=n4-opus-eng-action&phase=2&event=77#trajectory' | relative_url }}" target="_blank" rel="noopener noreferrer">Read the logs</a>.</li>
