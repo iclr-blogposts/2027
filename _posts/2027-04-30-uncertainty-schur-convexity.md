@@ -1247,7 +1247,16 @@ It is intuitively desirable for a confidence score $C(\boldsymbol{\pi})$ to *dec
 
 ### Schur-Convexity, Formally
 
-The above behaviour, which we've tried to introduce intuitively, can be framed formally as Majorisation and Schur convexity <d-cite key="hardy1929simple,marshall2011inequalities"></d-cite>.<d-footnote>We note that the mathematical theory is well established, and if the reader wishes to understand it in more detail they should consult the referenced resources. This blog aims to present ideas to a broader audience, so we will refrain from dwelling too long on theory.</d-footnote> **A confidence score $C$ that is permutation invariant and doesn't increase after a Robin Hood transfer is *Schur convex*, if it always decreases after a transfer, it is *strictly* Schur convex.** The next section formally introduces Schur convexity -- if the reader is not so mathematically inclined, they are free to skip to the next section.We will refer directly to Schur convexity for the remainder of the blogpost, rather than to <a class="article-reference" href="#property-robin-hood-confidence">Properties 3</a> and <a class="article-reference" href="#property-permutation-invariance">4</a>.
+The above behaviour, which we've tried to introduce intuitively, can be framed formally through majorisation and Schur convexity <d-cite key="hardy1929simple,marshall2011inequalities"></d-cite>:<d-footnote>We note that the mathematical theory is well established, and if the reader wishes to understand it in more detail they should consult the referenced resources. This blog aims to present ideas to a broader audience, so we will refrain from dwelling too long on theory.</d-footnote> **a confidence score $C$ that is permutation invariant and doesn't increase after a Robin Hood transfer is *Schur convex*; if it always decreases after a transfer, it is *strictly* Schur convex.**
+
+<div class="takeaway-box" markdown="1">
+<div class="takeaway-title">Key Takeaway</div>
+
+If a permutation invariant (<a class="article-reference" href="#property-permutation-invariance">Property 4</a>) confidence score $C(\boldsymbol{\pi})$ decreases after a Robin Hood transfer (<a class="article-reference" href="#property-robin-hood-confidence">Property 3</a>), it is ***strictly* Schur Convex**. If it doesn't increase, it is **(non-strictly) Schur convex**<d-cite key="marshall2011inequalities"></d-cite>.
+
+</div>
+
+The next section formally introduces Schur convexity -- if the reader is not so mathematically inclined, they are free to skip to the next section. We will refer directly to Schur convexity for the remainder of the blogpost, rather than to <a class="article-reference" href="#property-robin-hood-confidence">Properties 3</a> and <a class="article-reference" href="#property-permutation-invariance">4</a>.
 
 <div class="takeaway-box" markdown="1">
 <div class="takeaway-title">Majorisation</div>
@@ -1283,7 +1292,7 @@ Linking to our above illustrations about probabilities, note that:
 - So if $\boldsymbol{\pi}^{(n)}$ can be produced from $\boldsymbol{\pi}^{(1)}$ through a sequence of Robin Hood transfers, $\boldsymbol{\pi}^{(1)}\succ\boldsymbol{\pi}^{(n)}$.
 
 - In fact, $\boldsymbol{x}\succ\boldsymbol{y}\quad\Longleftrightarrow\quad
-  \boldsymbol{x}\xrightarrow[\text{(+ permutation)}]{\text{Robin Hood transfers}}\boldsymbol{y}$. Going the other direction, you can show that if $\boldsymbol{x}\succ\boldsymbol{y}$ there always exists a sequence of Robin Hood transfers to get from $\boldsymbol{x}$ to $\boldsymbol{y}$ (up to permutation)<d-footnote>If \(\boldsymbol{x}\succ\boldsymbol{y}\) Robin Hood transfers can always get you to a permutation of \(\boldsymbol{y}\), but you may need a permutation to reach \(\boldsymbol y\), <em>e.g.</em> \([0.6,0.2,0]\rightarrow[0.4,0.4,0]\rightarrow[0.4,0,0.4]\). Eq. \ref{eq:maj} means permutations of the same vector majorise each other, so technically we include the empty sequence of transfers.</d-footnote> <d-cite key="marshall2011inequalities"></d-cite>.
+  \boldsymbol{x}\xrightarrow[\text{(+ permutation)}]{\text{Robin Hood transfers}}\boldsymbol{y}$. Going the other direction, you can show that if $\boldsymbol{x}\succ\boldsymbol{y}$ there always exists a sequence of Robin Hood transfers (+ possibly a permutation) to get from $\boldsymbol{x}$ to $\boldsymbol{y}$.<d-footnote>If \(\boldsymbol{x}\succ\boldsymbol{y}\) Robin Hood transfers can always get you to a permutation of \(\boldsymbol{y}\), but you may need a permutation to reach \(\boldsymbol y\), <em>e.g.</em> \([0.6,0.2,0]\rightarrow[0.4,0.4,0]\rightarrow[0.4,0,0.4]\). Eq. \ref{eq:maj} means permutations of the same vector majorise each other, so technically we include the empty sequence of transfers.</d-footnote> <d-cite key="marshall2011inequalities"></d-cite>.
 
 <div class="takeaway-box" markdown="1">
 <div class="takeaway-title">Schur Convexity</div>
@@ -1319,7 +1328,7 @@ $$
 
 </div>
 
-As a sequence of Robin Hood transfers from $\boldsymbol{x}$ to $\boldsymbol{y}$ implies $\boldsymbol{x}\succ\boldsymbol{y}$ and vice versa (up to permutation), **the above strict definition of Schur convexity corresponds to our <a class="article-reference" href="#property-robin-hood-confidence">Properties 3</a> + <a class="article-reference" href="#property-permutation-invariance">4</a>, *i.e.* confidence decreases after a Robin Hood transfer + permutation invariance**. The non-strict version permits confidence to stay the same under a Robin Hood transfer, but not increase. An example of a non-strict Schur-convex score would be the maximum of the softmax $C=\max_k \pi_k$ (MSP), where transfers between non-max outcomes do not change the score.
+As implies $\boldsymbol{\pi}\succ\boldsymbol{\pi}'$ implies there is a sequence of Robin Hood transfers (+possibly a permutation) from $\boldsymbol{\pi}\rightarrow\boldsymbol{\pi}'$, **the above *strict* definition of Schur convexity corresponds to our <a class="article-reference" href="#property-robin-hood-confidence">Properties 3</a> + <a class="article-reference" href="#property-permutation-invariance">4</a>.** <a class="article-reference" href="#property-robin-hood-confidence">Property 3</a> means that confidence must decrease going $\boldsymbol{\pi}\rightarrow\boldsymbol{\pi}'$, whilst <a class="article-reference" href="#property-permutation-invariance">Property 4</a> means confidence is unchanged by the permutation. The non-strict version permits confidence to stay the same under a Robin Hood transfer, but not increase. An example of a non-strict Schur-convex score would be the maximum of the softmax $C=\max_k \pi_k$ (MSP), where transfers between non-max outcomes do not change the score.
 
 The following widget visualises how sequences of Robin Hood transfers relate to majorisation and Schur convexity.
 
