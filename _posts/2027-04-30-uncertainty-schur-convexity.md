@@ -1150,7 +1150,7 @@ Although the above property may not immediately come to mind for an AI researche
   <p class="permutation-invariance__text">
     <strong>Property 4</strong>: Confidence is <u>invariant</u> to <u>permutations</u>, \(\boldsymbol{\pi} \rightarrow \boldsymbol{\pi}^{\text{perm}}\).
   </p>
-  <div class="permutation-invariance__expression" role="img" aria-label="The confidence of a distribution equals the confidence of the same probabilities in a different order.">
+  <div class="permutation-invariance__expression" role="img" aria-label="Confidence stays the same when the probabilities cycle one position to the right, moving the last bar to the front.">
     <span class="permutation-invariance__confidence" aria-hidden="true">
       <span class="permutation-invariance__c">C</span>
       <span class="permutation-invariance__paren">(</span>
@@ -1171,10 +1171,10 @@ Although the above property may not immediately come to mind for an AI researche
       <span class="permutation-invariance__paren">(</span>
       <svg class="permutation-invariance__pmf" viewBox="0 0 96 52" aria-hidden="true">
         <g fill="#85a9c6">
-          <rect x="6" y="18" width="15" height="28" rx="1" />
+          <rect x="6" y="26" width="15" height="20" rx="1" />
           <rect x="29" y="34" width="15" height="12" rx="1" />
-          <rect x="52" y="26" width="15" height="20" rx="1" />
-          <rect x="75" y="6" width="15" height="40" rx="1" />
+          <rect x="52" y="6" width="15" height="40" rx="1" />
+          <rect x="75" y="18" width="15" height="28" rx="1" />
         </g>
         <path d="M2 46H94" fill="none" stroke="#687480" stroke-width="1.2" />
       </svg>
