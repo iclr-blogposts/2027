@@ -857,7 +857,7 @@
       'TI  - SwarmHarm: Uncovering Collective Failure Modes and Whistleblowing in Agent Swarms',
       'AU  - SwarmHarm Team',
       'PY  - 2026',
-      'UR  - https://swarmharm.com/',
+      'UR  - https://iclr-blogposts.github.io/2027/blog/swarmharm/',
       'ER  - ',
       ''
     ].join('\r\n');
