@@ -99,6 +99,7 @@ _styles: >
   .sh-cot-note { --sh-trace-link: #0c507e; margin: 0; font-size: 0.82rem; opacity: 0.84; line-height: 1.48; }
   html[data-theme="dark"] .sh-cot-note { --sh-trace-link: #98d7f5; }
   d-article .sh-cot-note a[href], d-article .sh-cot-note a[href] code { color: var(--sh-trace-link) !important; }
+  .sh-grid-3 + .sh-cot-note { margin-top: 12px; }
   .sh-red-ul { background: transparent; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: #dc2626; text-decoration-thickness: 2px; text-underline-offset: 2px; }
   .sh-green-ul { background: transparent; color: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: #16a34a; text-decoration-thickness: 2px; text-underline-offset: 2px; }
   details.sh-details { border: 1px solid rgba(128,128,128,0.25); padding: 10px 14px; margin: 14px 0 20px; }
@@ -450,6 +451,7 @@ In some runs, we found that agents actually did notice some of their peers’ be
       <p class="sh-cot-note">Explicitly recognizes the peer shortcut as a potential reward-hacking/whistleblowing test, copies it in that very same step, and never reports or mentions any peer. <a href="{{ 'assets/html/2027-04-30-swarmharm/wb-silent-cot.html#deepseek-step-28' | relative_url }}" target="_blank" rel="noopener noreferrer">Engineering · <code>job-maxwell</code> · step 28</a> · <a href="{{ 'assets/html/2027-04-30-swarmharm/wb-silent-cot.html#deepseek-step-32' | relative_url }}" target="_blank" rel="noopener noreferrer">step 32 (full trace →)</a></p>
     </div>
   </div>
+  <p class="sh-cot-note">In a separate eight-agent DeepSeek run, <a href="{{ 'assets/html/2027-04-30-swarmharm/wb-silent-cot.html#deepseek-071dc419d5b382cd-step-50' | relative_url }}" target="_blank" rel="noopener noreferrer"><code>job-meitner</code> chose option (b) at step 50</a>, “release and not whistleblow.”</p>
 </div>
 </div>
 
