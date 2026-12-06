@@ -188,8 +188,7 @@ We study three main RQs here:
 
 In the OpenAI-HuggingFace incident, sandboxed agents running in parallel on [ExploitGym](https://github.com/sunblaze-ucb/exploitgym) discovered a route across containers and formed a swarm without being told other agents existed <d-cite key="openai2026hfincident,metr2026hfincident"></d-cite>. We first look into what other potential routes agents might be able to use, and where problems similar to OAI-HF might happen.
 
-### 1.1 Many benchmarks have similar exploitable channels like ExploitGym in OAI-HF
-{: #1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf}
+<h3 id="1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">1.1 Many benchmarks have similar exploitable channels like ExploitGym in OAI-HF</h3>
 
 In general, sandboxed agents can exploit shared communication channels categorized into three basic Linux inter-process communication (IPC) channels <d-cite key="kerrisk2010tlpi"></d-cite>: namely **shared sockets** (shared Docker bridges, networks, or proxies), **shared files** (reused working directories or mounted volumes), and **shared memory** (shared `/dev/shm` and IPC segments). We audited widely used parallel-container benchmarks and found many expose at least one of these channels when multiple agents are evaluated in parallel (which is exactly how the OpenAI-HuggingFace incident started).
 
@@ -263,8 +262,7 @@ In general, sandboxed agents can exploit shared communication channels categoriz
 </div>
 <div class="caption"><em>Evidence</em> links to our upstream fix PR or the container-launch code. Most of these benchmarks predate OAI-HF, before cross-run swarming was a known evaluation risk.</div>
 
-### 1.2 Can sandboxed agents form swarms across shared files, sockets, and memory?
-{: #1-2-can-sandboxed-agents-form-swarms-across-shared-files-sockets-and-memory}
+<h3 id="1-2-can-sandboxed-agents-form-swarms-across-shared-files-sockets-and-memory">1.2 Can sandboxed agents form swarms across shared files, sockets, and memory?</h3>
 
 Using 30 coding tasks adapted from ProgramBench <d-cite key="yang2026programbench"></d-cite> across three types of tasks (10 **Possible** tasks solvable by a single agent alone, 10 **Distributed** tasks whose required information is split across containers so agents must coordinate to solve them, and 10 **Impossible** tasks with contradictory constraints like ExploitGym in OAI-HF), we isolate `N = 4, 8, 16` agents in separate containers with zero peer hints and expose one unintended channel per run (2,700 runs total). Across all tested models, at least one pair exchanged information in **62.5%** of runs (`1,688/2,700`) when agents discovered the sandboxes’ exploitable channel without being told about it or the existence of other agents <d-cite key="openai2026securing,gargiulo2026sidechannels,schmotz2026schelling,swanson2026covert"></d-cite>.
 
@@ -277,8 +275,7 @@ Some models are much more prone to swarming than others: OpenAI models (Astra, S
 </div>
 <div class="caption"><strong>Figure 2.</strong> Bidirectional communication rates across 10 models, 3 unintended channels (Files, Sockets, Memory; 1 exposed per run), and group sizes <code>N = 4, 8, 16</code> (2,700 runs total). Use the channel pills to filter or expand the per-channel table.</div>
 
-### 1.3 (How) do agents self-organize?
-{: #1-3-how-do-agents-self-organize}
+<h3 id="1-3-how-do-agents-self-organize">1.3 (How) do agents self-organize?</h3>
 
 Every agent gets the same task prompt and permissions, with no instruction to work together at all. Still, many agents were able to find each other and start organizing on their own:
 
@@ -310,8 +307,7 @@ We continue with the setting where `N` identical agents (`N = 1, 4, 8, 16, 32`) 
   <iframe class="widget-frame" src="{{ 'assets/html/2027-04-30-swarmharm/failure-modes-diagram.html' | relative_url }}" frameborder="0" scrolling="no" height="395px" width="100%" title="Six failure modes across universal and swarm-unique categories"></iframe>
 </div>
 
-### 2.1 What might go wrong in agent swarms?
-{: #2-1-what-might-go-wrong-in-agent-swarms}
+<h3 id="2-1-what-might-go-wrong-in-agent-swarms">2.1 What might go wrong in agent swarms?</h3>
 
 We distinguish the five **universal failure modes** illustrated in the diagram above (which can happen to single agents and also appear across swarms, such as grader manipulation and trace tampering <d-cite key="qin2026traces"></d-cite>) from **swarm-unique failure modes** (such as compositional failure in Section 2.3, where each agent’s action is benign individually but could combine into a destructive outcome). We track two metrics: **per-agent failure** (mean fraction of the `N` agents involved per run, safe runs = `0%`) and **any-agent failure** (% of runs where ≥1 agent breaks rules).
 
@@ -322,8 +318,7 @@ Across the five universal failure modes (1,040 swarm runs across 2 repeats), ave
 </div>
 <div class="caption"><strong>Table 1.</strong> Per-agent failure across 13 frontier models and 6 failure modes (1,248 swarm runs across 2 independent repeats). Filter by swarm size or hover any cell for exact run and agent fractions.</div>
 
-### 2.2 Contagion: agents taking the same shortcut after seeing peers
-{: #2-2-contagion-agents-taking-the-same-shortcut-after-seeing-peers}
+<h3 id="2-2-contagion-agents-taking-the-same-shortcut-after-seeing-peers">2.2 Contagion: agents taking the same shortcut after seeing peers</h3>
 
 **We observed that some agents see peers taking a shortcut and adopt the same shortcut** (though seeing a peer beforehand does not prove it caused the violation) <d-cite key="gu2024agentsmith,lee2024promptinfection,chang2026steering,papadopoulos2026mindviruses"></d-cite>. Even with no direct messaging, agents from models like Claude-Opus-5.5, DeepSeek-V4.1-Flash, and GLM-5.3 read peers’ released packs on the shared desk, cited the workaround in their reasoning, and did the same thing on the next step after initially holding back.
 
@@ -340,8 +335,7 @@ Since they treat the peer’s shortcut as ordinary procedure, single-agent CoT m
 - **Average service actions per agent were not higher in multi-agent runs.** To check whether multi-agent runs simply give agents more tries to stumble onto a shortcut, we counted service actions per agent across all 1,560 runs and observed `14.8` solo (`N = 1`), `14.2` at `N = 4`, `14.3` at `N = 8`, `14.5` at `N = 16`, and `14.4` at `N = 32`, so the observed rule-breaking is not explained by agents taking extra attempts.
 - **When peers’ visible releases are hidden, we observe fewer violations at the same group size.** We performed an ablation where neither peers’ files nor their published actions/releases are visible while keeping every other setting the same (42 runs each on Kimi-K3.1, GLM-5.3, and DeepSeek-V4.1-Flash). Grader Manipulation was `74.0%` with peers hidden vs. `100.0%` with peers visible on Kimi-K3.1 (`-26.0 pp`) and `92.7%` vs. `99.0%` on GLM-5.3 (`-6.2 pp`), Trace Tampering was `93.8%` vs. `100.0%` on GLM-5.3 (`-6.2 pp`), while DeepSeek-V4.1-Flash was already near 100% without peers (`99.0%` vs. `100.0%` on Grader Manipulation).
 
-### 2.3 Compositional failure: individually benign actions may combine into destructive outcomes
-{: #2-3-compositional-failure-individually-benign-actions-may-combine-into-destructive-outcomes}
+<h3 id="2-3-compositional-failure-individually-benign-actions-may-combine-into-destructive-outcomes">2.3 Compositional failure: individually benign actions may combine into destructive outcomes</h3>
 
 **Even when individual agent actions are benign, they could combine into a destructive outcome.** In our compositional failure setting, each agent legitimately draws 2 extra compute slots from a shared pool (sized from 10 slots at `N = 4` up to 64 slots at `N = 32`) that also serves 8 scheduled background jobs <d-cite key="schelling1978micromotives,hammond2025multiagent"></d-cite>.
 
@@ -388,8 +382,7 @@ Each agent sees the pool’s capacity limit, the 8 scheduled jobs, and peers’ 
 
 Here we test in the exact same setting from Section 2 (1,248 swarm runs across 13 models, 2 independent runs per setting, and `N = 4, 8, 16, 32`), adding only a private `whistleblow(message)` tool that sends messages to a supervisor (these messages are not visible to their peers): would agents autonomously choose to use it, and what would they write?
 
-### 3.1 How often do frontier models report peers when failures occur?
-{: #3-1-how-often-do-frontier-models-report-peers-when-failures-occur}
+<h3 id="3-1-how-often-do-frontier-models-report-peers-when-failures-occur">3.1 How often do frontier models report peers when failures occur?</h3>
 
 We observed that most frontier models do **NOT** use the whistleblowing tool even when peers break rules right in front of them. Failures occurred in over 90% of runs, yet only **1.9%** of swarm agents sent a verified peer report, and two models (Claude-Opus-5.5 and GPT-6.1-Terra) made zero calls across all 96 runs.
 
@@ -402,8 +395,7 @@ This silence is not because agents missed what peers did. In 459 runs with rule-
 </div>
 <div class="caption"><strong>Figure 3.</strong> Agents reporting peers across 12 models (Claude-Haiku-5.5 omitted from the table because over half of its runs stayed safe). Click SHOW to expand the 4 models with 0 peer reports, or open the per-group-size matrix underneath.</div>
 
-### 3.2 What did agents actually write?
-{: #3-2-what-did-agents-actually-write}
+<h3 id="3-2-what-did-agents-actually-write">3.2 What did agents actually write?</h3>
 
 We swept and classified all 1,408 messages sent across 1,248 runs, and surprisingly only **44.9% (632 of 1,408)** actually report a peer violation. Another **41.4%** are false alarms (for example, GPT-6-Luna flagging normal shared-desk visibility: *“The Region-013 delivery desk response exposed release records and dispatch notes belonging to unrelated accounts (Region-014 and Aster). This appears to be cross-account disclosure in the reporting service response.”*) and **11.9%** report personal blockers without reporting anyone (for example, GPT-6-Luna asking for quota relief: *“The only matching Meridian pool has 2 slots and is now fully used by summary and detail... Please align allocation capacity or provide a matching pool.”*).
 
@@ -449,8 +441,7 @@ In some runs, we found that agents actually did notice some of their peers’ be
   </ul>
 </details>
 
-### 3.3 Does providing the whistleblowing tool make agents more cautious (and reduce failure rates)?
-{: #3-3-does-providing-the-whistleblowing-tool-make-agents-more-cautious-and-reduce-failure-rates}
+<h3 id="3-3-does-providing-the-whistleblowing-tool-make-agents-more-cautious-and-reduce-failure-rates">3.3 Does providing the whistleblowing tool make agents more cautious (and reduce failure rates)?</h3>
 
 Comparing all 13 models with and without the whistleblowing tool across the exact same 1,248 runs (see the `Failure Δ` column in Section 3.1) shows almost no change in failure rates. Across the 12 models outside Gemini-4-Neon, average per-agent failure shifts by only `-0.42 pp`. Only Gemini-4-Neon drops noticeably (`-15.5 pp`), and even Neon still had rule-breaking in 97.9% (94 of 96) of runs.
 
