@@ -77,12 +77,12 @@ These were adequate when “Neural Networks” meant stacks of fully connected l
 
 A third approach, becoming increasingly common in good courses and blog posts over the years, is to teach backpropagation as a chain of vector-Jacobian products (VJPs) <d-cite key="grosse2018backprop,baydin2018automatic"></d-cite>. This is the right picture to think of, as autodiff engines really work this way. But this only tells you what gets computed and stops short of a procedure for working out a new layer's backwards pass.
 
-This post is about that procedure, which lets you derive the backward pass of a new layer yourself. We build a set of five rules, which will enable you to derive the gradients for the aforementioned layers without ever handling anything more complex than the 2D matrix. After that we check the rest of every popular open-sourced modern LLM, layer by layer, against the same rules. We will show that backpropagation through the entirety of gpt-oss, Llama, Gemma 3, DeepSeek, and Kimi needs nothing new beyond our five rules.
+This post is about that procedure, which lets you derive the backward pass of a new layer yourself. We build a set of five rules, which will enable you to derive the gradients for the aforementioned layers without ever handling anything more complex than the 2D matrix. After that we check the rest of seven open-weight LLMs, layer by layer, against the same rules. We will show that backpropagation through the entirety of gpt-oss, Llama, Gemma 3, DeepSeek, and Kimi needs nothing new beyond our five rules.
 
 <details markdown="1">
 <summary markdown="span">**Why derive backpropagation gradients by hand though?**</summary>
 
-When autograd can calculate the gradients without you ever knowing how it works, and LLMs can produce the formula for you, what values does hand-derived gradients have? Because producing a formula is not the same as understanding it. Fused kernels, quantization tricks and new architectures all come with hand-written backward functions, as checking requires knowing what the answer should be and why. The formulas also explain things that are otherwise memorized as facts. Once you have the layers' backward passes in front of you, you know why a training step costs about three times a forward pass, why activations dominate training memory, why attention divides its scores by the square root of the query-key dimension, why residual connections keep gradients alive, and why MoE models need load balancing. And in the case where gradients come out wrong, knowing what each block's backward should be is how you find the broken block. We provide more details in [What the derivations tell you](#what-the-derivations-tell-you).
+When autograd can calculate the gradients without you ever knowing how it works, and LLMs can produce the formula for you, what value do hand-derived gradients have? Producing a formula is not the same as understanding it. Fused kernels, quantization tricks and new architectures all come with hand-written backward functions, as checking requires knowing what the answer should be and why. The formulas also explain things that are otherwise memorized as facts. Once you have the layers' backward passes in front of you, you know why a training step costs about three times a forward pass, why activations dominate training memory, why attention divides its scores by the square root of the query-key dimension, why residual connections keep gradients alive, and why MoE models need load balancing. And in the case where gradients come out wrong, knowing what each block's backward should be is how you find the broken block. We provide more details in [What the derivations tell you](#what-the-derivations-tell-you).
 
 </details>
 
@@ -90,7 +90,7 @@ When autograd can calculate the gradients without you ever knowing how it works,
 
 What's ironic is that the right tools have been around for decades. Magnus & Neudecker's *Matrix Differential Calculus* <d-cite key="magnus1988matrix"></d-cite>, originally written for statistics and econometrics, reduces most matrix gradient derivations to a few lines. You write out the differential of the loss, massage it into the Frobenius inner product $$\mathrm{tr}\{A^\top dX\}$$, and read off $$A$$ as the gradient.
 
-The procedure has also been applied to deep learning directly. The MIT course *Matrix Calculus (for Machine Learning and Beyond)* <d-cite key="bright2025matrix"></d-cite> teaches the coordinate-free view to undergraduates, treats the derivative as a linear operator on general vector spaces. Boué's *Deep learning for pedestrians* works through convolutional networks <d-cite key="boue2018deep"></d-cite> and, more recently, transformers <d-cite key="boue2025deep"></d-cite> exactly in this style. Write the loss's differential as a Frobenius inner product, expand it, apply a few product identities, and read off the gradient.
+The procedure has also been applied to deep learning directly. The MIT course *Matrix Calculus (for Machine Learning and Beyond)* <d-cite key="bright2025matrix"></d-cite> teaches the coordinate-free view to undergraduates, and treats the derivative as a linear operator on general vector spaces. Boué's *Deep learning for pedestrians* works through convolutional networks <d-cite key="boue2018deep"></d-cite> and, more recently, transformers <d-cite key="boue2025deep"></d-cite> exactly in this style. Write the loss's differential as a Frobenius inner product, expand it, apply a few product identities, and read off the gradient.
 
 ### Our contributions
 
@@ -179,7 +179,7 @@ $$
 f(x + dx) \approx f(x) + f'(x)\,dx \quad\Rightarrow\quad dy = f'(x)\,dx.
 $$
 
-Chain the two kinds of operations together and the loss's drift is linear in any nudge, which means the sensitivity with respect to the loss exists for every layer.
+Chain the two kinds of operations together and the loss's drift is linear in any nudge, which means every quantity in the network has a sensitivity.
 
 ### The two linearization rules
 
@@ -190,7 +190,7 @@ We define two rules for deriving the linearized nudge-drift relation for neural 
 | Rule | Statement | Why it holds |
 | --- | --- | --- |
 | Linear $$F$$ | $$Y = F(X) \;\Rightarrow\; dY = F(dX)$$ | $$F(X + dX) - F(X) = F(dX)$$ exactly |
-| Elementwise-Nonlinear $$F$$ (applies $$f$$ to every entry) | $$Y = F(X) \;\Rightarrow\; dY = F'(X)\odot dX$$ | The tangent line, entry by entry |
+| Elementwise $$F$$ (applies $$f$$ to every entry) | $$Y = F(X) \;\Rightarrow\; dY = F'(X)\odot dX$$ | The tangent line, entry by entry |
 
 </div>
 
@@ -237,7 +237,7 @@ $$
 \langle \delta_Y,\; J(dX) \rangle = \langle J^{*}(\delta_Y),\; dX \rangle ,
 $$
 
-where $$J^{*}$$ is defined as whatever function that makes the equality work. As the right-hand side has the defining form $$\langle \delta_X, dX\rangle$$, $$\delta_X = J^{*}(\delta_Y)$$. This allows us to evaluate a component series of any length: Start from the sensitivity we currently know, ask “which nudge caused this drift?”, substitute one layer, slide, and ask again.
+where $$J^{*}$$ is defined as whatever function makes the equality work. As the right-hand side has the defining form $$\langle \delta_X, dX\rangle$$, $$\delta_X = J^{*}(\delta_Y)$$. This allows us to evaluate a component series of any length: Start from the sensitivity we currently know, ask “which nudge caused this drift?”, substitute one layer, slide, and ask again. We call this **series stacking**.
 
 ### In parallel
 
@@ -249,7 +249,7 @@ $$
 
 The cross terms describe how a change in $$A$$ alters the effect of a change in $$B$$, and every one of them contains a factor of $$dA$$ *and* a factor of $$dB$$. A product of two small nudges is second order, so it drops out exactly like the leftover terms in the tangent line.
 
-**When a variable fans out, its sensitivity is the sum of the sensitivities carried back along each path.** Carry each one back to $$X$$ along its own path with the series rule, giving
+**When a variable fans out, its sensitivity is the sum of the sensitivities carried back along each path.** Carry each one back to $$X$$ along its own path by series stacking, giving
 
 $$
 d_X\mathcal{L}= \langle \delta_A, dA\rangle + \langle \delta_B, dB\rangle=\langle \delta_X^{A}, dX\rangle + \langle \delta_X^{B}, dX\rangle,
@@ -263,7 +263,7 @@ $$
 \delta_X = \delta_X^{A} + \delta_X^{B}.
 $$
 
-This handles a fan-out of any width. Simply add up the sensitivities of parallel layers to get the total sensitivity.
+This handles a fan-out of any width. Simply add up the sensitivities of parallel layers to get the total sensitivity. We call this **parallel stacking**. Series stacking is the chain rule of calculus, written with sensitivities. Parallel stacking is the linearity of the inner product.
 
 ### In modules and whole networks
 
@@ -275,7 +275,7 @@ $$
 \mathcal{Y}=M(\mathcal{X}; \mathcal{W}).
 $$
 
-For a module to update $$\mathcal{W}$$ with $$\delta_{\mathcal{W}}=\{\delta_{W_1}, \dots, \delta_{W_n}\}$$, all it needs is the sensitivity of the outputs with respect to the loss, $$\delta_{\mathcal{Y}}=\{\delta_{Y_1}\dots\delta_{Y_q}\}$$. The series and parallel rules assemble everything else, from simple linear modules to attention and MoE modules.
+For a module to update $$\mathcal{W}$$ with $$\delta_{\mathcal{W}}=\{\delta_{W_1}, \dots, \delta_{W_n}\}$$, all it needs is the sensitivity of the loss to its outputs, $$\delta_{\mathcal{Y}}=\{\delta_{Y_1}\dots\delta_{Y_q}\}$$. Series and parallel stacking assemble everything else, from simple linear modules to attention and MoE modules.
 
 A *Neural Network* is the complete composition of modules, stacked in series, in parallel, or both. It ends in a loss $$\mathcal L$$, which turns the final outputs into a single number.
 
@@ -285,7 +285,7 @@ $$
 \delta_{\mathcal Y^{(k)}} = \delta_{\mathcal X^{(k+1)}} .
 $$
 
-This is the series rule applied to whole modules. If a module's output feeds several later modules, each of them hands back an input sensitivity, and by the parallel rule the module adds them up.
+This is series stacking applied to whole modules. If a module's output feeds several later modules, each of them hands back an input sensitivity, and by parallel stacking the module adds them up.
 
 This means a module has two things to compute in the backward pass. Given $$\delta_{\mathcal Y}$$, it computes
 
@@ -301,7 +301,7 @@ d_{W_i}\mathcal L = \sum_{j=1}^{q} \langle \delta_{Y_j},\; d_{W_i} Y_j\rangle = 
 d_{X_l}\mathcal L = \sum_{j=1}^{q} \langle \delta_{Y_j},\; d_{X_l} Y_j\rangle = \langle \delta_{X_l},\; dX_l\rangle .
 $$
 
-The sum over outputs is the parallel rule. Getting from the middle expression to the right-hand one is the series rule, applied through the module's components. To do this the module uses $$\delta_{\mathcal Y}$$, its own weights, and the values it saw on the forward pass. It does not need to know what comes before it or after it.
+The sum over outputs is parallel stacking. Getting from the middle expression to the right-hand one is series stacking, applied through the module's components. To do this the module uses $$\delta_{\mathcal Y}$$, its own weights, and the values it saw on the forward pass. It does not need to know what comes before it or after it.
 
 Sensitivity calculation is then a single sweep of the modules in the reverse of the order they ran. Each module collects its output sensitivity from the ones it fed, computes its weight sensitivity and its input sensitivity, keeps the first, and passes the second back. When the sweep reaches the front of the network, every weight $$W_i$$ in every module has its own $$\delta_{W_i}$$. This sweep is *backpropagation*, also known as reverse-mode automatic differentiation.
 
@@ -309,7 +309,7 @@ Notice that the only things that cross a module's boundary in the backward pass 
 
 ## Slide-and-Match
 
-The only thing missing now is how to compute the transition $$\langle \delta_Y,\; J(dX) \rangle = \langle J^{*}(\delta_Y),\; dX \rangle.$$ Finding $$J^*$$ for an arbitrary linear map is real work. Fortunately, neural networks do not use arbitrary linear maps. It either **(i)** multiplies by a matrix on the left or the right, **(ii)** multiplies entry by entry, or **(iii)** rearranges its entries. We show that for each of these, $$J^{*}$$ can be written down by a simple rule that looks like a *slide* to the other side.
+The only thing missing now is how to compute the transition $$\langle \delta_Y,\; J(dX) \rangle = \langle J^{*}(\delta_Y),\; dX \rangle.$$ Finding $$J^*$$ for an arbitrary linear map is real work. Fortunately, neural networks do not use arbitrary linear maps. Each one either **(i)** multiplies by a matrix on the left or the right, **(ii)** multiplies entry by entry, or **(iii)** rearranges its entries. We show that for each of these, $$J^{*}$$ can be written down by a simple rule that looks like a *slide* to the other side.
 
 ### Trace and the inner product
 
@@ -350,7 +350,7 @@ Sandwich and Permutation cover the linear operations in a neural network (matrix
 
 **Scalars.** A scalar has no side and is its own transpose, so it can sit anywhere, in front, behind, or in either slot.
 
-**Selection, deletion and duplication.** Selecting some rows (an embedding lookup, or sending tokens to an expert), dropping a column, and copying a vector to several places (broadcasting a bias, or sharing one key among several query heads) move entries around without being rearrangements, but each is a multiplication by a 0/1 matrix, so Sandwich slides it like any other matrix. Their transpose does the opposite job. Where the forward pass selected, the backward pass puts the blame back in place and fills zeros elsewhere. Where the forward pass copied, the backward pass adds the copies' blames. *Copy forward, sum backward* is the parallel rule again.
+**Selection, deletion and duplication.** Selecting some rows (an embedding lookup, or sending tokens to an expert), dropping a column, and copying a vector to several places (broadcasting a bias, or sharing one key among several query heads) move entries around without being rearrangements, but each is a multiplication by a 0/1 matrix, so Sandwich slides it like any other matrix. Their transpose does the opposite job. Where the forward pass selected, the backward pass puts the blame back in place and fills zeros elsewhere. Where the forward pass copied, the backward pass adds the copies' blames. *Copy forward, sum backward* is parallel stacking again.
 
 **Concatenation.** Concatenation follows the same idea. It is two 0/1 matrices side by side, so the sensitivity simply splits into column blocks $$A_1$$ and $$A_2$$ of $$A$$ that line up with $$X$$ and $$Y$$, $$\langle A, [X \mid Y]\rangle = \langle A_1, X\rangle + \langle A_2, Y\rangle$$.
 
@@ -362,7 +362,7 @@ Sandwich and Permutation cover the linear operations in a neural network (matrix
 
 ### The procedure: write out, slide, and match
 
-Every derivation in the rest of the post only takes three steps. We write them for a weight $$W$$ in a layer with output $$Z$$. The same steps work for any input.
+Every derivation in the rest of the post takes only three steps and uses only the five rules we built above. The two linearization rules (Linear and Elementwise) write out the drift, and the three sliding rules (Sandwich, Hadamard and Permutation) slide it across the inner product. We write the steps for a weight $$W$$ in a layer with output $$Z$$. The same steps work for any input.
 
 1. **Write out.** Express $$d_W \mathcal L$$ as one inner product whose only nudge is $$dW$$.
     1. *Forward.* Write the layer's forward pass with one named intermediate per operation, ending at the output $$Z$$, whose sensitivity $$\delta_Z$$ arrives from the next layer.
@@ -396,11 +396,11 @@ d_{\mathbf x} \mathcal L=
 \langle \delta_{\mathbf z}, W\, d\mathbf x\rangle = \langle W^\top \delta_{\mathbf z}, d\mathbf x\rangle.
 $$
 
-**Match.** Read off the left side of the inner product to get $$\delta_{\mathbf W} = \delta_{\mathbf z}\mathbf x^\top$$ and $$\delta_{\mathbf x} = W^\top \delta_{\mathbf z}$$.
+**Match.** Read off the left side of the inner product to get $$\delta_W = \delta_{\mathbf z}\mathbf x^\top$$ and $$\delta_{\mathbf x} = W^\top \delta_{\mathbf z}$$.
 
 #### With batched data
 
-Classrooms usually write data as single columns, so data passes through a layer as $$Z=W\mathbf{x}$$. Frameworks store data as batched rows for memory reasons, so the same layer appears in code as $$Z=XW$$ where each row of $$X$$ is data. Students who memorized “$$\delta_W=\delta_Z X^\top$$” now find every formula obsolete, and they end up re-deriving which side the transpose goes on by trial and error.
+Classrooms usually write data as single columns, so data passes through a layer as $$\mathbf z = W\mathbf x$$. Frameworks store data as batched rows by convention, so the same layer appears in code as $$Z=XW$$ where each row of $$X$$ is data. Students who memorized “$$\delta_W=\delta_Z X^\top$$” now find every formula obsolete, and they end up re-deriving which side the transpose goes on by trial and error.
 
 We need no additional rules. Take $$Z = XW$$, with the loss depending on $$Z$$ and $$\delta_Z$$ known.
 
@@ -472,7 +472,7 @@ $$
 G = XW_g, \qquad U = XW_u, \qquad H = \Phi(G) \odot U, \qquad \phi(z) = \frac{z}{1 + e^{-z}} .
 $$
 
-Everything except Swish is linear, and Swish is an elementwise activation, so we need no additional rules.
+Everything except Swish is linear, and Swish is an elementwise activation.
 
 **Write-Out.** $$H$$ is a product of two inputs, so nudging both gives one term per input:
 
@@ -534,7 +534,7 @@ To test the procedure we need opponents that defeat the recipe table. Here are t
 
 Take an image $$I$$ convolved with a filter $$K$$ of odd width, zero-padded so the output has the same size, $$Z = K * I$$, with the loss depending on $$Z$$ and $$\delta_Z$$ known. Treat any out-of-range index as zero, which is what padding does, and write $$\tilde B$$ for an array flipped through its center, $$\tilde B_a = B_{-a}$$ (in 2D, a 180° rotation).
 
-**Lemma (Convolution rule).** A convolution factor crosses the inner product flipped:
+**Lemma (Convolution shortcut).** A convolution factor crosses the inner product flipped:
 
 $$
 \langle A * B,\; C \rangle = \langle A,\; C * \tilde B \rangle .
@@ -569,7 +569,7 @@ $$
 d_K \mathcal L = \langle \delta_Z,\; dK * I\rangle \quad \text{and} \quad d_I \mathcal L = \langle \delta_Z,\; dI * K\rangle.
 $$
 
-**Slide.** Symmetry puts the convolution in the left slot, and the Convolution rule moves the fixed factor across, flipped:
+**Slide.** Symmetry puts the convolution in the left slot, and the convolution shortcut moves the fixed factor across, flipped:
 
 $$
 d_K \mathcal L = \langle dK * I,\; \delta_Z\rangle = \langle dK,\; \delta_Z * \tilde I\rangle
@@ -590,7 +590,7 @@ Deep learning frameworks actually compute cross-correlation, $$Z = K \star I$$ w
 <details markdown="1">
 <summary markdown="span">**Intuition: why the kernel flips**</summary>
 
-Both results are the fan-out rule at scale. A single kernel weight $$K_a$$ is reused at every output position, so its sensitivity is the sum of the blame collected at every position it touched, each weighted by the input pixel it multiplied there. That sum is a correlation of $$\delta_Z$$ with $$I$$, which is a convolution with the flipped image.
+Both results are parallel stacking at scale. A single kernel weight $$K_a$$ is reused at every output position, so its sensitivity is the sum of the blame collected at every position it touched, each weighted by the input pixel it multiplied there. That sum is a correlation of $$\delta_Z$$ with $$I$$, which is a convolution with the flipped image.
 
 Each input pixel $$I_j$$ also fans out: it feeds every output whose window covers it. On the forward pass, output $$p$$ reads from input $$p - a$$ with weight $$K_a$$, an offset of $$-a$$. On the backward pass, input $$j$$ sends blame to output $$j + a$$ along the same wire with the same weight, an offset of $$+a$$. Running the wires backward flips the sign of every offset, which is the rotated kernel that tutorials usually state as a fact to remember.
 
@@ -637,7 +637,7 @@ $$
 \end{aligned}
 $$
 
-**Step 2: Through $$P = \text{softmax}(S)$$.** This is the only nonlinear step in attention. Rather than reaching for a memorized backward rule or a Jacobian table, we derive it directly using the exact same Write-Out, Slide, and Match steps we have used so far. Because softmax acts independently on each row of $$S$$, we first work through a single row $$p = \text{softmax}(s)$$ and then stack the result back into matrix form.
+**Step 2: Through $$P = \text{softmax}(S)$$.** This is the only nonlinear step in attention. We derive it directly using the exact same Write-Out, Slide, and Match steps we have used so far. Because softmax acts independently on each row of $$S$$, we first work through a single row $$p = \text{softmax}(s)$$ and then stack the result back into matrix form.
 
 **Write-Out.** Write $$e = \exp(s)$$ and $$c = \langle \mathbf 1, e \rangle= \sum_k e^{s_k}$$ for the normalizer, so that
 
@@ -689,7 +689,7 @@ $$
 \delta_s = p \odot (\delta_p - \langle p, \delta_p \rangle \mathbf{1}).
 $$
 
-Expand the right-hand side and you get $$\mathrm{diag}(p)\,\delta_p - p\,(p^\top \delta_p) = \big(\mathrm{diag}(p) - pp^\top\big)\delta_p$$, the diagonal-minus-rank-one Jacobian from the tables. We never built it. It is what three lines of algebra look like if you insist on writing a matrix.
+Expand the right-hand side and you get $$\mathrm{diag}(p)\,\delta_p - p\,(p^\top \delta_p) = \big(\mathrm{diag}(p) - pp^\top\big)\delta_p$$, the diagonal-minus-rank-one Jacobian from the tables. It is what three lines of algebra look like if you insist on writing a matrix.
 
 Compare the forward and backward rules. The drift subtracts the average *nudge*. The sensitivity subtracts the average *blame*, $$\langle p, \delta_p\rangle$$, so each score's sensitivity is its probability times how far its blame sits above average. Softmax's backward rule is its drift rule with $$\delta_p$$ fed in where $$ds$$ was. (In Jacobian language, the softmax Jacobian is symmetric.)
 
@@ -701,7 +701,7 @@ $$
 \delta_S = P \odot \big(\delta_P - m\, \mathbf 1^\top\big).
 $$
 
-We will call this the **softmax rule**. It is not a fourth sliding rule, just a result we derived with the five rules, and we will reuse it twice more.
+We will call this the **softmax shortcut** and reuse it twice more.
 
 **Step 3: Through $$S = \tau QK^\top$$.** For $$Q$$, nudging gives $$d_Q S = \tau\, dQ\, K^\top$$; the scalar $$\tau$$ moves freely and Sandwich slides $$K^\top$$ across:
 
@@ -715,13 +715,13 @@ $$
 \underbrace{d_K \mathcal{L} = \langle \delta_S,\; \tau Q\, dK^\top \rangle}_{\text{Write-Out}} = \underbrace{\langle \tau Q^\top \delta_S,\; dK^\top \rangle = \langle \tau\,\delta_S^\top Q,\; dK \rangle}_{\text{Slide}} \quad \Rightarrow \quad \underbrace{\delta_K = \tau\,\delta_S^\top Q}_{\text{Match}}.
 $$
 
-**Step 4: through the projections, adding at the fan-out.** Each of $$Q = XW_Q$$, $$K = XW_K$$, $$V = XW_V$$ is a row-convention linear layer, which we already solved:
+**Step 4: Through the projections, adding at the fan-out.** Each of $$Q = XW_Q$$, $$K = XW_K$$, $$V = XW_V$$ is a row-convention linear layer, which we already solved:
 
 $$
 \delta_{W_Q} = X^\top \delta_Q, \qquad \delta_{W_K} = X^\top \delta_K, \qquad \delta_{W_V} = X^\top \delta_V .
 $$
 
-Nudging $$X$$ instead, Sandwich gives each path's share; for the query path, $$\langle \delta_Q, dX\, W_Q\rangle = \langle \delta_Q W_Q^\top, dX\rangle$$. The input $$X$$ feeds all three projections, so it fans out three ways. By the parallel rule, its sensitivity is the sum of the three blames:
+Nudging $$X$$ instead, Sandwich gives each path's share; for the query path, $$\langle \delta_Q, dX\, W_Q\rangle = \langle \delta_Q W_Q^\top, dX\rangle$$. The input $$X$$ feeds all three projections, so it fans out three ways. By parallel stacking, its sensitivity is the sum of the three blames:
 
 $$
 \delta_X = \delta_Q W_Q^\top + \delta_K W_K^\top + \delta_V W_V^\top .
@@ -749,11 +749,11 @@ $$
 
 and the same for the other weights.
 
-**Why the boss falls.** Every object we touched ($$\delta_O$$, $$\delta_P$$, $$\delta_S$$, $$\delta_Q$$, $$\delta_K$$, $$\delta_V$$, every $$\delta_W$$, and $$\delta_X$$) is two-dimensional and shaped like the thing it measures. Head and batch indices do appear, but they only label independent copies of one computation, and the parallel rule settles them by adding.
+**Why the boss falls.** Every object we touched ($$\delta_O$$, $$\delta_P$$, $$\delta_S$$, $$\delta_Q$$, $$\delta_K$$, $$\delta_V$$, every $$\delta_W$$, and $$\delta_X$$) is two-dimensional and shaped like the thing it measures. Head and batch indices do appear, but they only label independent copies of one computation, and parallel stacking settles them by adding.
 
 ### Final boss: A mixture-of-experts block
 
-Modern LLMs such as gpt-oss and DeepSeek-V3 replace each feed-forward layer with a mixture of experts. A small router scores every expert for every token, keeps the top few, and sends the token only to those. No gradient table has an entry for this block, and it contains something none of our earlier opponents did, a discrete choice. We derive the gradients for a gpt-oss <d-cite key="agarwal2025gpt"></d-cite> mixture of experts block as implemented in HuggingFace Transformers.
+Modern LLMs such as gpt-oss and DeepSeek-V3 replace each feed-forward layer with a mixture of experts. A small router scores every expert for every token, keeps the top few, and sends the token only to those. No gradient table has an entry for this block, and it contains something none of our earlier opponents did, a discrete choice. We derive the gradients for a gpt-oss <d-cite key="agarwal2025gpt"></d-cite> mixture of experts block as implemented in Hugging Face Transformers.
 
 **Setup (rows are tokens).** The input is $$X \in \mathbb{R}^{N \times d}$$. The router computes logits $$L = XW_r + \mathbf 1 b_r^\top$$ ($$N \times E$$, one column per expert). For each token $$i$$, let $$T_i$$ be the $$k$$ experts with the largest logits. The router weights $$R$$ are a softmax over $$T_i$$ in row $$i$$ and zero elsewhere.
 
@@ -769,19 +769,19 @@ r_e &= D_e R_{:,e}, & \mathrm{Out} &= \textstyle\sum_e D_e^\top \big( (r_e \math
 \end{aligned}
 $$
 
-Where $$\varphi(g) = g\,\sigma(\alpha g)$$ is applied entrywise, $$\alpha$$ is the swish steepness parameter, and $$\ell$$ is the clamp bound. $$\Pi_g$$ and $$\Pi_u$$ are 0/1 matrices that pick the even and odd columns of $$H_e$$, because gpt-oss interleaves its gate and up projections. Given $$\delta_{\mathrm{Out}}$$, we want every parameter's sensitivity and $$\delta_X$$.
+where $$\varphi(g) = g\,\sigma(\alpha g)$$ is applied entrywise, $$\alpha$$ is the swish steepness parameter, and $$\ell$$ is the clamp bound. $$\Pi_g$$ and $$\Pi_u$$ are 0/1 matrices that pick the even and odd columns of $$H_e$$, because gpt-oss interleaves its gate and up projections. Given $$\delta_{\mathrm{Out}}$$, we want every parameter's sensitivity and $$\delta_X$$.
 
-**Two observations before the fight.** First, $$D_e$$, $$\Pi_g$$, and $$\Pi_u$$ are the 0/1 matrices from the slide-and-match section, so the sliding rules apply to them unchanged. Sliding $$D_e$$ across turns it into $$D_e^\top$$, which does the opposite job: $$D_e$$ gathers rows out of the batch, and $$D_e^\top$$ puts them back, adding wherever two contributions land in the same row. Gather in the forward pass, scatter-add in the backward pass, and no new rule.
+**Two observations before the fight.** First, $$D_e$$, $$\Pi_g$$, and $$\Pi_u$$ are the 0/1 matrices from the slide-and-match section, so the sliding rules apply to them unchanged. Sliding $$D_e$$ across turns it into $$D_e^\top$$, which does the opposite job: $$D_e$$ gathers rows out of the batch, and $$D_e^\top$$ puts them back, adding wherever two contributions land in the same row. Gather in the forward pass, scatter-add in the backward pass.
 
 Second, the top-$$k$$ choice. Nudge $$L$$ slightly and, unless two logits are tied, the same $$k$$ experts still win. So in the backward pass $$T_i$$ is a fixed mask, exactly like the set of active units of a ReLU, with the same convention at ties. A softmax over $$T_i$$ with zeros elsewhere is also the full softmax with the logits outside $$T_i$$ set to $$-\infty$$. That is attention's causal mask, chosen by the router instead of by position.
 
-**Step 1: through the combine.** Nudging $$Y_e$$ results in $$d_{Y_e}\mathrm{Out} = D_e^\top\big((r_e\mathbf 1^\top) \odot dY_e\big)$$. Starting from the loss relation $$d_{Y_e}\mathcal L = \langle \delta_{\mathrm{Out}},\, d_{Y_e}\mathrm{Out}\rangle$$, we replace the drift to get the nudge-drift relation between $$Y_e$$ and $$\mathcal L$$:
+**Step 1: Through the combine.** Nudging $$Y_e$$ results in $$d_{Y_e}\mathrm{Out} = D_e^\top\big((r_e\mathbf 1^\top) \odot dY_e\big)$$. Starting from the loss relation $$d_{Y_e}\mathcal L = \langle \delta_{\mathrm{Out}},\, d_{Y_e}\mathrm{Out}\rangle$$, we replace the drift to get the nudge-drift relation between $$Y_e$$ and $$\mathcal L$$:
 
 $$
 \begin{aligned}
 &\underbrace{d_{Y_e}\mathcal L = \big\langle \delta_{\mathrm{Out}},\; D_e^\top\big((r_e\mathbf 1^\top) \odot dY_e\big)\big\rangle}_{\text{Write-Out}}
 = \underbrace{\big\langle D_e\delta_{\mathrm{Out}},\; (r_e\mathbf 1^\top) \odot dY_e\big\rangle}_{\text{Slide (Sandwich)}} \\[6pt]
-&\qquad = \underbrace{\big\langle (r_e\mathbf 1^\top) \odot D_e\delta_{\mathrm{Out}},\; dY_e\big\rangle}_{\text{Slide (Hadamard rule)}}
+&\qquad = \underbrace{\big\langle (r_e\mathbf 1^\top) \odot D_e\delta_{\mathrm{Out}},\; dY_e\big\rangle}_{\text{Slide (Hadamard)}}
 \quad\Rightarrow\quad \underbrace{\delta_{Y_e} = (r_e\mathbf 1^\top) \odot D_e\delta_{\mathrm{Out}}}_{\text{Match}} .
 \end{aligned}
 $$
@@ -792,7 +792,7 @@ $$
 \begin{aligned}
 &\underbrace{d_{r_e}\mathcal L = \big\langle \delta_{\mathrm{Out}},\; D_e^\top\big((dr_e\mathbf 1^\top) \odot Y_e\big)\big\rangle}_{\text{Write-Out}}
 = \underbrace{\big\langle D_e\delta_{\mathrm{Out}},\; (dr_e\mathbf 1^\top) \odot Y_e\big\rangle}_{\text{Slide (Sandwich)}} \\[6pt]
-&\qquad = \underbrace{\big\langle D_e\delta_{\mathrm{Out}} \odot Y_e,\; dr_e\mathbf 1^\top\big\rangle}_{\text{Slide (Hadamard rule)}}
+&\qquad = \underbrace{\big\langle D_e\delta_{\mathrm{Out}} \odot Y_e,\; dr_e\mathbf 1^\top\big\rangle}_{\text{Slide (Hadamard)}}
 = \underbrace{\big\langle (D_e\delta_{\mathrm{Out}} \odot Y_e)\,\mathbf 1,\; dr_e\big\rangle}_{\text{Slide (Sandwich)}}
 \quad\Rightarrow\quad \underbrace{\delta_{r_e} = (D_e\delta_{\mathrm{Out}} \odot Y_e)\,\mathbf 1}_{\text{Match}} .
 \end{aligned}
@@ -820,10 +820,10 @@ Every token adds its sensitivity to the shared bias, which is copy forward, sum 
 $$
 \begin{aligned}
 &\underbrace{d_{\hat U}\mathcal L = \big\langle \delta_M,\; \varphi(\hat G) \odot d\hat U \big\rangle}_{\text{Write-Out}}
-= \underbrace{\big\langle \varphi(\hat G) \odot \delta_M,\; d\hat U \big\rangle}_{\text{Slide (Hadamard rule)}}
+= \underbrace{\big\langle \varphi(\hat G) \odot \delta_M,\; d\hat U \big\rangle}_{\text{Slide (Hadamard)}}
 \quad\Rightarrow\quad \underbrace{\delta_{\hat U} = \varphi(\hat G) \odot \delta_M}_{\text{Match}}, \\[6pt]
 &\underbrace{d_{\hat G}\mathcal L = \big\langle \delta_M,\; \varphi'(\hat G) \odot (\hat U + 1) \odot d\hat G \big\rangle}_{\text{Write-Out}}
-= \underbrace{\big\langle \varphi'(\hat G) \odot (\hat U + 1) \odot \delta_M,\; d\hat G \big\rangle}_{\text{Slide (Hadamard rule)}}
+= \underbrace{\big\langle \varphi'(\hat G) \odot (\hat U + 1) \odot \delta_M,\; d\hat G \big\rangle}_{\text{Slide (Hadamard)}}
 \\[6pt]
 &\qquad\Rightarrow\quad \underbrace{\delta_{\hat G} = \varphi'(\hat G) \odot (\hat U + 1) \odot \delta_M}_{\text{Match}}.
 \end{aligned}
@@ -835,7 +835,7 @@ $$
 \delta_G = \mathbf 1[G < \ell] \odot \delta_{\hat G}, \qquad \delta_U = \mathbf 1[\,|U| < \ell\,] \odot \delta_{\hat U}.
 $$
 
-A clamped entry, like a dead ReLU unit, receives no blame. The split $$G = H_e\Pi_g$$, $$U = H_e\Pi_u$$ is Sandwich twice, and $$H_e$$ feeds both, so the parallel rule adds the two:
+A clamped entry, like a dead ReLU unit, receives no blame. The split $$G = H_e\Pi_g$$, $$U = H_e\Pi_u$$ is Sandwich twice, and $$H_e$$ feeds both, so parallel stacking adds the two:
 
 $$
 \delta_{H_e} = \delta_G \Pi_g^\top + \delta_U \Pi_u^\top .
@@ -843,7 +843,7 @@ $$
 
 $$\Pi_g^\top$$ puts each gate column back in its even slot, and $$\Pi_u^\top$$ puts each up column back in its odd slot; in code, these are two strided assignments. The up projection is one more linear layer, $$\delta_{W_e} = X_e^\top \delta_{H_e}$$, $$\delta_{b_e} = \delta_{H_e}^\top \mathbf 1$$, $$\delta_{X_e} = \delta_{H_e} W_e^\top$$, and the dispatch $$X_e = D_e X$$ slides by Sandwich, so expert $$e$$ hands $$D_e^\top \delta_{X_e}$$ back to the tokens it served.
 
-**Step 3: through the router.** Each row of $$R$$ is a softmax with a mask, so the softmax rule from attention applies without change:
+**Step 3: Through the router.** Each row of $$R$$ is a softmax with a mask, so the softmax shortcut from attention applies without change:
 
 $$
 \delta_L = R \odot \big(\delta_R - m\,\mathbf 1^\top\big), \qquad m_i = \langle R_{i,:},\, (\delta_R)_{i,:}\rangle .
@@ -851,15 +851,15 @@ $$
 
 Wherever $$R$$ is zero, so is $$\delta_L$$: an expert the router did not choose for a token gets no blame from that token. The router itself is a linear layer, so $$\delta_{W_r} = X^\top \delta_L$$ and $$\delta_{b_r} = \delta_L^\top \mathbf 1$$.
 
-**Step 4: add up at the fan-out.** $$X$$ feeds the router and every expert, so
+**Step 4: Add up at the fan-out.** $$X$$ feeds the router and every expert, so
 
 $$
 \delta_X = \delta_L W_r^\top + \sum_e D_e^\top \delta_{X_e} .
 $$
 
-(The residual connection around the block adds $$\delta_{\mathrm{Out}}$$ on top, by the parallel rule once more.)
+(The residual connection around the block adds $$\delta_{\mathrm{Out}}$$ on top, by parallel stacking once more.)
 
-**Why the boss falls.** A discrete choice looked like it would need a rule of its own. It did not: the top-$$k$$ choice became a fixed mask, the routing became 0/1 matrices that slide like any other matrix, and the clamps became elementwise slopes. The three sliding rules, the softmax rule from attention, and the parallel rule did everything. The derivation also explains a design decision. An expert outside $$T_i$$ gets exactly zero router blame from token $$i$$, so an expert that falls out of favor receives no signal to win tokens back. That is one reason mixture-of-experts training adds a load-balancing term to the loss, or, in DeepSeek-V3, a bias that steers the choice without passing through the gradient at all <d-cite key="liu2024deepseek"></d-cite>.
+**Why the boss falls.** The top-$$k$$ choice became a fixed mask, the routing became 0/1 matrices that slide like any other matrix, and the clamps became elementwise slopes. The three sliding rules, the softmax shortcut from attention, and parallel stacking did everything. The derivation also explains a design decision. An expert outside $$T_i$$ gets exactly zero router blame from token $$i$$, so an expert that falls out of favor receives no signal to win tokens back. That is one reason mixture-of-experts training adds a load-balancing term to the loss, or, in DeepSeek-V3, a bias that steers the choice without passing through the gradient at all <d-cite key="liu2024deepseek"></d-cite>.
 
 ### Try it yourself: Attention sinks
 
@@ -884,7 +884,7 @@ $$
 
 So $$g_i$$ is the sensitivity of $$q_i$$. Nothing uses the sink's column, so its entry is zero. The softmax drift is $$dq_i = q_i \odot \big(d\hat s_i - \langle q_i, d\hat s_i\rangle\,\mathbf 1\big)$$.
 
-**Slide.** This is exactly the softmax step, so the softmax rule gives the slide directly, with $$g_i$$ in place of $$\delta_p$$:
+**Slide.** This is exactly the softmax step, so the softmax shortcut gives the slide directly, with $$g_i$$ in place of $$\delta_p$$:
 
 $$
 d\mathcal L = \sum_i \big\langle q_i \odot (g_i - m_i\mathbf 1),\; d\hat s_i\big\rangle, \qquad m_i = \langle q_i, g_i\rangle = \langle P_{i,:}, (\delta_P)_{i,:}\rangle .
@@ -898,7 +898,7 @@ $$
 d_S \mathcal L = \big\langle P \odot (\delta_P - m\,\mathbf 1^\top),\; dS\big\rangle .
 $$
 
-Nudging $$\sigma$$ instead drifts every $$\hat s_i$$ by $$[\,0,\ \dots,\ 0,\ d\sigma\,]$$, which meets only the last entry, $$q_{i,\sigma}(0 - m_i)$$. Here $$q_{i,\sigma} = 1 - \sum_j P_{ij}$$ is the mass the sink took. One $$\sigma$$ serves every row $$i$$ of every sequence $$b$$, so the parallel rule adds the shares:
+Nudging $$\sigma$$ instead drifts every $$\hat s_i$$ by $$[\,0,\ \dots,\ 0,\ d\sigma\,]$$, which meets only the last entry, $$q_{i,\sigma}(0 - m_i)$$. Here $$q_{i,\sigma} = 1 - \sum_j P_{ij}$$ is the mass the sink took. One $$\sigma$$ serves every row $$i$$ of every sequence $$b$$, so parallel stacking adds the shares:
 
 $$
 d_\sigma \mathcal L = \Big\langle -\sum_b \sum_i m_{b,i}\, q_{b,i,\sigma},\; d\sigma\Big\rangle .
@@ -920,7 +920,7 @@ The examples and the three boss battles cover only part of the open-weight model
 
 <div class="l-page interactive-figure">
   <iframe src="{{ 'assets/html/2027-04-30-slide-then-match/llm-rule-coverage.html' | relative_url }}" frameborder="0" scrolling="no" height="640px" width="100%"></iframe>
-  <div class="caption">Interactive. Seven open-weight LLMs, module by module. Point at a module to see which rule carries its sensitivity backward.</div>
+  <div class="caption">Interactive. Seven open-weight LLMs, module by module. Point at a module to see which moves carry its sensitivity backward.</div>
 </div>
 
 ## From the page to backward()
@@ -941,7 +941,7 @@ Once a backward pass is on the page, it starts explaining things that are usuall
 <details markdown="1">
 <summary markdown="span">**Residual connections keep the blame flowing.**</summary>
 
-A residual block computes $$Y = X + f(X)$$, so $$X$$ fans out twice: once into the identity path and once into the branch $$f$$. By the parallel rule,
+A residual block computes $$Y = X + f(X)$$, so $$X$$ fans out twice: once into the identity path and once into the branch $$f$$. By parallel stacking,
 
 $$
 \delta_X = \delta_Y + J^*(\delta_Y).
@@ -954,7 +954,7 @@ The first term reaches $$X$$ untouched, however small the second term becomes. S
 <details markdown="1">
 <summary markdown="span">**Attention divides by $$\sqrt{d_k}$$ to keep softmax learning.**</summary>
 
-The softmax rule says $$\delta_s = p \odot (\delta_p - \langle p, \delta_p\rangle \mathbf 1)$$. When one probability is close to 1 and the rest are close to 0, every entry of this is close to 0: the large probability multiplies a blame almost equal to the average blame, and every other entry is multiplied by a probability near zero. A saturated softmax passes almost no blame back to its scores. Dot products of $$d_k$$-dimensional vectors grow with $$d_k$$ (with independent unit-variance entries, their variance is exactly $$d_k$$), which pushes softmax toward saturation, and dividing by $$\sqrt{d_k}$$ brings the variance back to 1. The transformer paper gives this variance argument <d-cite key="vaswani2017attention"></d-cite>; the softmax rule shows why saturation is the thing to avoid.
+The softmax shortcut says $$\delta_s = p \odot (\delta_p - \langle p, \delta_p\rangle \mathbf 1)$$. When one probability is close to 1 and the rest are close to 0, every entry of this is close to 0: the large probability multiplies a blame almost equal to the average blame, and every other entry is multiplied by a probability near zero. A saturated softmax passes almost no blame back to its scores. Dot products of $$d_k$$-dimensional vectors grow with $$d_k$$ (with independent zero-mean, unit-variance entries, their variance is exactly $$d_k$$), which pushes softmax toward saturation, and dividing by $$\sqrt{d_k}$$ brings the variance back to 1. The transformer paper gives this variance argument <d-cite key="vaswani2017attention"></d-cite>; the softmax shortcut shows why saturation is the thing to avoid.
 
 </details>
 
@@ -968,7 +968,7 @@ A linear layer's forward pass is one matrix product, $$Z = XW$$. Its backward pa
 <details markdown="1">
 <summary markdown="span">**Activations dominate training memory.**</summary>
 
-$$\delta_W = X^\top \delta_Z$$ needs the layer's input $$X$$, so every layer has to keep its input until the backward pass reaches it. A custom PyTorch backward does this with `ctx.save_for_backward`, and it is why stored activations, more often than weights, fill a GPU during training. Gradient checkpointing trades this memory for compute, discarding some activations and recomputing them during the backward pass <d-cite key="chen2016training"></d-cite>. FlashAttention makes the same trade inside attention: $$\delta_V = P^\top \delta_O$$ and the softmax rule both need $$P$$, and FlashAttention recomputes it in tiles instead of storing the full $$N \times N$$ matrix <d-cite key="dao2022flashattention"></d-cite>.
+$$\delta_W = X^\top \delta_Z$$ needs the layer's input $$X$$, so every layer has to keep its input until the backward pass reaches it. A custom PyTorch backward does this with `ctx.save_for_backward`, and it is why stored activations, more often than weights, fill a GPU during training. Gradient checkpointing trades this memory for compute, discarding some activations and recomputing them during the backward pass <d-cite key="chen2016training"></d-cite>. FlashAttention makes the same trade inside attention: $$\delta_V = P^\top \delta_O$$ and the softmax shortcut both need $$P$$, and FlashAttention recomputes it in tiles instead of storing the full $$N \times N$$ matrix <d-cite key="dao2022flashattention"></d-cite>.
 
 </details>
 
@@ -983,7 +983,7 @@ $$\delta_W = X^\top \delta_Z$$ is a sum of one outer product per token (row $$t$
 
 Deep learning pedagogy has carried an odd split for a long time. Students are asked to picture optimization with low-dimensional hills and valleys, and to compute gradients with index tracking that breaks apart as soon as the layers get interesting.
 
-The tools to do better have existed since 1988, and they have been applied to deep learning before. On top of this, we add a distilled version that fits in first-year math. With these ideas we derived convolution, multi-head attention, and a gpt-oss mixture-of-experts block by hand. In doing so, we never built anything larger than the matrices the network already stores, and found nothing in today's open-source LLMs that needs additional rules. And the result of each derivation is already code. Type that into a custom layer's backward in PyTorch or JAX, and the framework runs your formula as its own.
+The tools to do better have existed since 1988, and they have been applied to deep learning before. On top of this, we add a distilled version that fits in first-year math. With these ideas we derived convolution, multi-head attention, and a gpt-oss mixture-of-experts block by hand. In doing so, we never built anything larger than the matrices the network already stores, and found nothing in the seven open-weight LLMs we checked that needs additional rules. And the result of each derivation is already code. Type that into a custom layer's backward in PyTorch or JAX, and the framework runs your formula as its own.
 
 We believe that this is how backpropagation should be taught from the start. When a student meets an unfamiliar layer, they should be able to write it out, slide, then match, instead of getting lost in the indices. After all, a teacher's job ends when the students can work “as if I did not exist” <d-cite key="montessori1949absorbent"></d-cite>.
 
