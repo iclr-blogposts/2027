@@ -656,7 +656,7 @@
       const alpha = (0.14 + 0.72 * strength).toFixed(2);
       const bAlpha = (0.30 + 0.64 * strength).toFixed(2);
       const fg = strength >= 0.65 ? '#ffffff' : '#a8f0e4';
-      return { bg: `rgba(30, 154, 138, ${alpha})`, fg, bd: `rgba(47, 173, 157, ${bAlpha})` };
+      return { bg: `rgba(30, 142, 128, ${alpha})`, fg, bd: `rgba(47, 173, 157, ${bAlpha})` };
     }
     if (strength < 0.65) {
       const k = strength / 0.65;
