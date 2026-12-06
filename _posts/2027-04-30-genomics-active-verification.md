@@ -27,7 +27,7 @@ toc:
 - Genomic sequence models reach $$R = 0.85$$ across genes on the human reference genome, yet drop near $$R = 0$$ (and often get the sign backwards) when predicting how single-base variants shift expression across real people.
 - Reference training fits expression levels *between* genes $$f(x_i)$$, leaving counterfactual edits *within* a locus $$\Delta_v f(x)$$ unsupervised and easy to fake with locus-level shortcuts.
 - Wet-lab assays and population genetics are not fast, exact Lean checkers; each readout carries domain shift, mixed-cell label noise, or variant collinearity, so verification has to run as a multi-fidelity active loop.
-- To keep that loop from overfitting cheap proxy assays, we need cross-assay validation on unseen loci, allele-blind shortcut controls, and query rules that spend scarce native edits where models disagree.
+- Optimizing sequences against a learned predictor already leaves designed human elements more than twofold weaker in the wet lab than natural DNA given the same score, which is why closed loops need cross-assay validation on unseen loci, allele-blind shortcut controls, and disagreement-driven queries.
 
 ---
 
@@ -67,7 +67,7 @@ A related shortcut creeps into binary variant classification tasks. If positive 
   <iframe src="{{ 'assets/html/2027-04-30-genomics-active-verification/widget-shortcut-auroc.html' | relative_url }}" frameborder="0" scrolling="no" height="645px" width="100%"></iframe>
 </div>
 
-Try dragging the slider from 0% to 100%. Something counterintuitive happens: raw model AUROC drops from $$0.91$$ down to $$0.62$$, yet the *net gain* over the allele-blind baseline jumps sixfold, from $$+0.02$$ to $$+0.12$$. Unmatched negatives flatter weak models while hiding genuine improvements in a tiny gap near the top of the curve. Sequence models certainly pick up real motif footprints in *in silico* mutagenesis, so the problem is not that they learn nothing. The problem is that reference correlations and unmatched AUROCs cannot tell us how much of a score comes from reading $$\Delta_v f$$ versus recognizing the neighborhood.
+Try dragging the slider from 0% to 100%. Something counterintuitive happens: raw model AUROC drops from $$0.90$$ down to $$0.62$$, yet the *net gain* over the allele-blind baseline jumps twelvefold, from $$+0.01$$ to $$+0.12$$. Unmatched negatives flatter weak models while hiding genuine improvements in a tiny gap near the top of the curve. Sequence models certainly pick up real motif footprints in *in silico* mutagenesis, so the problem is not that they learn nothing. The problem is that reference correlations and unmatched AUROCs cannot tell us how much of a score comes from reading $$\Delta_v f$$ versus recognizing the neighborhood.
 
 ---
 
@@ -97,7 +97,9 @@ Lean's core lesson still applies to genomics: judge models by interventional out
 
 That cost gap turns genomic verification into **active learning** <d-cite key="settles2009active"></d-cite> and **multi-fidelity Bayesian optimization**, where cheap proxies are both noisy and systematically biased relative to native cellular edits <d-cite key="kandasamy2017mfbo,poloczek2017miso,huang2024iterpert"></d-cite> *(Figure 1)*.
 
-{% include figure.liquid path="assets/img/2027-04-30-genomics-active-verification/fig-active-verification-loop.svg" class="img-fluid" caption="Figure 1: Lean 4 and software testing allow millions of rollouts against a fast, deterministic checker (left). Functional genomics requires a multi-fidelity active loop where cheap proxies propose candidates, scarce endogenous assays test high-uncertainty queries, and verified causal contrasts feed back into post-training (right)." %}
+{% include figure.liquid path="assets/img/2027-04-30-genomics-active-verification/fig-active-verification-loop.svg" class="img-fluid" %}
+
+*Figure 1: Lean 4 and software testing allow millions of rollouts against a fast, deterministic checker (left). Functional genomics requires a multi-fidelity active loop where cheap proxies propose candidates, scarce endogenous assays test high-uncertainty queries, and verified causal contrasts feed back into post-training (right).*
 
 In this multi-fidelity loop, sequence models, reporter assays, single-cell enhancer-gene priors <d-cite key="fulco2019abc,sakaue2024scent"></d-cite>, and fine-mapped QTL statistics act as a fast **proposal layer** that narrows collinear SNP blocks down to concrete `(variant, element, gene, cell state)` hypotheses. Rather than burning scarce native edits to reconfirm easy promoter hits where every model already agrees, **query-by-committee acquisition** <d-cite key="seung1992qbc"></d-cite> points wet-lab capacity at loci where models clash on effect sign or LD blocks stay tangled. Each verified mistake then feeds back as an informative causal example $$\Delta_v y$$ to calibrate and fine-tune the model.
 
@@ -105,9 +107,15 @@ In this multi-fidelity loop, sequence models, reporter assays, single-cell enhan
 
 ## 6. Reward Overoptimization and Assay Leakage in Closed-Loop Genomics
 
-Anyone who has worked on RLHF recognizes what happens when you optimize hard against an imperfect verifier: **reward overoptimization** <d-cite key="gao2023overoptimization"></d-cite>. Because high-throughput proxies in Table 1 (like plasmid MPRAs or guide-level pooled screens) are orders of magnitude cheaper than genotype-resolved native edits, a post-training loop naturally feeds mostly on proxy labels. If you optimize too far on that proxy, proxy scores keep climbing while true native-genome accuracy starts to drop. The model begins fitting plasmid promoter quirks, cloning biases, or guide cutting efficiency instead of real endogenous regulation *(Figure 2)*.
+Anyone who has worked on RLHF recognizes what happens when you optimize hard against an imperfect verifier: **reward overoptimization** <d-cite key="gao2023overoptimization"></d-cite>. Because high-throughput proxies in Table 1 (like plasmid MPRAs or guide-level pooled screens) are orders of magnitude cheaper than genotype-resolved native edits, a post-training loop naturally feeds mostly on proxy labels. If you optimize too far on that proxy, proxy scores keep climbing while true native-genome accuracy starts to drop. The model begins fitting plasmid promoter quirks, cloning biases, or guide cutting efficiency instead of real endogenous regulation.
 
-{% include figure.liquid path="assets/img/2027-04-30-genomics-active-verification/fig-reward-overoptimization.svg" class="img-fluid" caption="Figure 2: Conceptual schematic of reward overoptimization in genomic post-training. Optimizing heavily on a biased high-throughput proxy inflates proxy accuracy while eventually degrading performance on orthogonal endogenous edits at unseen loci." %}
+You do not even have to jump from plasmids to native chromatin to watch this happen. Gosai et al. <d-cite key="gosai2024coda"></d-cite> trained a sequence model (Malinois) on human MPRA data, used three optimization algorithms to design $$200\text{ bp}$$ regulatory elements with high predicted activity, and tested $$59,122$$ natural and designed sequences side by side in the same MPRA across three human cell lines *(Figure 2)*.
+
+<div class="l-page">
+  <iframe src="{{ 'assets/html/2027-04-30-genomics-active-verification/widget-coda-goodhart.html' | relative_url }}" frameborder="0" scrolling="no" height="655px" width="100%"></iframe>
+</div>
+
+In Figure 2, as predicted activity rises, natural human sequences keep climbing in the wet lab while optimizer-designed sequences flatten out at a ceiling. For sequences given the exact same predicted score, designed elements produce less than half as much RNA on average as natural DNA. That gap appears under all three optimizers, and the model's correlation with the wet-lab readout drops from $$r = 0.77$$ on unselected natural sites to $$r = 0.30$$ on its own designs. Assay saturation is not the reason: replicate agreement on the designed set is $$0.95$$, and restricting natural sequences to the same measured range changes $$r$$ by under $$1\%$$. Even inside the exact plasmid assay the model was trained to predict, optimizing hard into the tails finds sequence patterns that fool the predictor. Moving from plasmids to native chromatin adds a second domain-shift gap on top.
 
 A second trap is **locus leakage**. Just as personal-genome fine-tuning can memorize per-gene weights across held-out donors while failing on unseen genes <d-cite key="drusinsky2026variformer"></d-cite>, an active loop tested on held-out variants *inside regulatory elements it already trained on* can look artificially strong without learning transferable rules. To know whether a closed-loop update fixed a real biological error instead of fitting the assay, we have to hold out whole chromosomes and paralogous gene families <d-cite key="whalen2022pitfalls"></d-cite> and check performance on an orthogonal assay.
 
