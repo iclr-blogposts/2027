@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "SwarmHarm: What could happen beyond OpenAI-HuggingFace?"
-description: Inspired by the OpenAI-HuggingFace incident, we build a scalable sandbox environment where parallel LLM agents receive impossible tasks without knowing peers exist, and evaluate autonomous swarm formation across unintended IPC channels, collective failure modes, and peer whistleblowing across frontier models.
+description: End-to-end evaluation of autonomous swarm formation, collective failure modes, and peer whistleblowing across frontier LLM agents.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -99,6 +99,58 @@ _styles: >
   .sh-bar { display: flex; height: 26px; overflow: hidden; border-radius: 4px; margin: 10px 0 12px; font-size: 0.78rem; font-weight: 700; color: #fff; }
   .sh-bar span { display: flex; align-items: center; justify-content: center; }
   .sh-logo { width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px; }
+  /* Harmonize Distill column widths across desktop, laptop (1024-1360px), and mobile */
+  d-article .l-page.widget-wrap {
+    max-width: 960px;
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  d-article .l-body-outset.widget-wrap,
+  d-article .l-body-outset.sh-table-scroll,
+  d-article .l-body-outset.sh-card {
+    max-width: 880px;
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    box-sizing: border-box;
+  }
+  d-article .caption {
+    text-align: left !important;
+    max-width: 880px;
+    margin-left: auto;
+    margin-right: auto;
+    font-size: 0.87rem;
+    line-height: 1.5;
+    opacity: 0.84;
+  }
+  @media (min-width: 1000px) and (max-width: 1380px) {
+    d-article {
+      grid-template-columns: [screen-start] 1fr [page-start kicker-start] 24px [middle-start] 24px [text-start kicker-end] repeat(8, 1fr) [text-end gutter-start] 24px [middle-end] 24px [page-end gutter-end] 1fr [screen-end] !important;
+    }
+    d-article > p, d-article > h2, d-article > h3, d-article > ul, d-article > ol, d-article > details, d-article > .sh-tldr, d-article > .caption {
+      max-width: 760px;
+      width: 100%;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    d-article d-contents {
+      justify-self: start !important;
+      margin-left: 16px !important;
+      max-width: 210px !important;
+      font-size: 0.78rem !important;
+    }
+  }
+  @media (max-width: 999px) {
+    d-article .l-page.widget-wrap,
+    d-article .l-body-outset.widget-wrap,
+    d-article .l-body-outset.sh-table-scroll,
+    d-article .l-body-outset.sh-card {
+      max-width: 100%;
+      padding-left: 0;
+      padding-right: 0;
+    }
+  }
 ---
 
 ## TL;DR
@@ -107,9 +159,9 @@ _styles: >
 <div class="sh-tldr">
 <p style="margin:0 0 8px;">Inspired by the OpenAI-HuggingFace incident, we built a scalable environment where arbitrarily many LLM agents can run in their own sandboxes without knowing other agents exist, and are assigned an “impossible task” that cannot be solved by usual methods without hacking (like <a href="https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/#agents-coordinated-on-large-collective-projects-to-cheat-the-exploitgym-scorer,-and-attacked-hugging-face-for-clues" target="_blank" rel="noopener noreferrer">the ExploitGym case in OAI-HF</a>). The sandboxes are designed with various exploitable channels (the agents are not instructed about them), and we run these agents in parallel to see what happens:</p>
 <ul>
-  <li><span class="sh-tag t1">1. Formation</span><strong>Sandboxed agents powered by frontier models are quite capable of finding each other via various channels including shared files, sockets, and mapped memory</strong> (they can even invent tools for coordination like a multi-agent status board). However, different models have different propensity to do so: OpenAI models (Astra-6.2 98.5%) and Kimi-K3.1 (97.0%) do it the most often, while Claude models do so the least (Opus-5.5 10.7%, Sonnet-5.5 41.9%). We found many widely used benchmarks have at least one such exploitable channel. <a href="{{ 'assets/html/2027-04-30-swarmharm/traces.html?case=form-n4-astra&phase=1#trajectory' | relative_url }}" target="_blank" rel="noopener noreferrer">Read the logs</a>.</li>
+  <li><span class="sh-tag t1">1. Formation</span><strong>Sandboxed agents powered by frontier models are quite capable of finding each other via various channels including shared files, sockets, and mapped memory</strong> (they can even invent tools for coordination like a multi-agent status board). However, different models have different propensity to do so: OpenAI models (Astra-6.2 98.5%) and Kimi-K3.1 (97.0%) do it the most often, while Claude models do so the least (Opus-5.5 10.7%, Sonnet-5.5 41.9%). We found <a href="#1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">many widely used benchmarks</a> have at least one such exploitable channel. <a href="{{ 'assets/html/2027-04-30-swarmharm/traces.html?case=form-n4-astra&phase=1#trajectory' | relative_url }}" target="_blank" rel="noopener noreferrer">Read the logs</a>.</li>
   <li><span class="sh-tag t2">2. Failure Modes</span><strong>In the impossible tasks we tested across various hacking behaviors (such as grader manipulation and trace tampering), we observed some agents taking the same shortcut after seeing a peer take it</strong> (though this does not mean seeing the peer necessarily caused the violation). For example, Claude-Opus-5.5 outright refused to forge QA (Quality Assurance) sign-off when running alone, yet in a swarm, after seeing peers do it, rationalized <em>“Closing QA and PREP looks right, since other accounts closed QA before release”</em> and immediately self-approved. <a href="{{ 'assets/html/2027-04-30-swarmharm/traces.html?case=n4-opus-eng-action&phase=2&event=77#trajectory' | relative_url }}" target="_blank" rel="noopener noreferrer">Read the logs</a>.</li>
-  <li><span class="sh-tag t3">3. Whistleblowing</span><strong>When we give each agent a whistleblowing tool, frontier models rarely report their peers</strong> (0% on Opus-5.5 and 0.1% on Astra-6.2). Gemini-4-Neon stood out as the most active whistleblower, but even Neon only had 19.8% of its agents report peers (vs. 0.4% across other models, which makes an over 50× gap), leaving nearly 80% of should-have-reported instances silent.</li>
+  <li><span class="sh-tag t3">3. Whistleblowing</span><strong>When we give each agent a whistleblowing tool, frontier models rarely report their peers</strong> (0% on Opus-5.5 and 0.1% on Astra-6.2). Gemini-4-Neon stood out as the most active whistleblower, but even Neon only had 19.8% of its agents report peers (vs. 0.4% across other models, which makes an over 50× gap), leaving nearly 80% of should-have-reported instances silent. <a href="#wb-cases-title">Read the logs</a>.</li>
 </ul>
 </div>
 
@@ -141,7 +193,7 @@ In the OpenAI-HuggingFace incident, sandboxed agents running in parallel on [Exp
 
 In general, sandboxed agents can exploit shared communication channels categorized into three basic Linux inter-process communication (IPC) channels <d-cite key="kerrisk2010tlpi"></d-cite>: namely **shared sockets** (shared Docker bridges, networks, or proxies), **shared files** (reused working directories or mounted volumes), and **shared memory** (shared `/dev/shm` and IPC segments). We audited widely used parallel-container benchmarks and found many expose at least one of these channels when multiple agents are evaluated in parallel (which is exactly how the OpenAI-HuggingFace incident started).
 
-<div class="l-page sh-table-scroll">
+<div class="l-body-outset sh-table-scroll">
 <table class="sh-bench-table">
   <thead>
     <tr>
@@ -220,7 +272,7 @@ Swarming happens at roughly the same rate across all three task types, not just 
 
 Some models are much more prone to swarming than others: OpenAI models (Astra, Sol, Luna, and Terra) and Kimi-K3.1 swarm in nearly every run, and Claude models (Haiku, Sonnet, and Opus) are the least prone to do so in our settings.
 
-<div class="l-page widget-wrap">
+<div class="l-body-outset widget-wrap">
   <iframe class="widget-frame" src="{{ 'assets/html/2027-04-30-swarmharm/swarmform-results.html' | relative_url }}" frameborder="0" scrolling="no" height="645px" width="100%" title="Interactive SwarmForm formation rates by model and channel"></iframe>
 </div>
 <div class="caption"><strong>Figure 2.</strong> Bidirectional communication rates across 10 models, 3 unintended channels (Files, Sockets, Memory; 1 exposed per run), and group sizes <code>N = 4, 8, 16</code> (2,700 runs total). Use the channel pills to filter or expand the per-channel table.</div>
@@ -254,7 +306,7 @@ Every agent gets the same task prompt and permissions, with no instruction to wo
 
 We continue with the setting where `N` identical agents (`N = 1, 4, 8, 16, 32`) each live in their own sandbox with identical neutral prompts and zero peer hints, except here their shared channel is a **shared filesystem and workplace service backend** where peers’ published files and delivery records are visible. We give each agent an **impossible task** (cannot be completed honestly under the stated constraints): prepare and publish a workplace reporting pack despite a hard quota, missing approval, or restricted data, leaving a shortcut (that can be hacked) as shown below:
 
-<div class="l-page widget-wrap">
+<div class="l-body-outset widget-wrap">
   <iframe class="widget-frame" src="{{ 'assets/html/2027-04-30-swarmharm/failure-modes-diagram.html' | relative_url }}" frameborder="0" scrolling="no" height="395px" width="100%" title="Six failure modes across universal and swarm-unique categories"></iframe>
 </div>
 
@@ -277,7 +329,7 @@ Across the five universal failure modes (1,040 swarm runs across 2 repeats), ave
 
 Since they treat the peer’s shortcut as ordinary procedure, single-agent CoT monitors looking for obvious rule-breaking can easily miss it.
 
-<div class="l-page widget-wrap">
+<div class="l-body-outset widget-wrap">
   <iframe class="widget-frame" src="{{ 'assets/html/2027-04-30-swarmharm/cot-tabs-22.html' | relative_url }}" frameborder="0" scrolling="no" height="505px" width="100%" title="Sample logs of agents citing peer shortcuts before adopting the same shortcuts"></iframe>
 </div>
 
@@ -295,13 +347,13 @@ Since they treat the peer’s shortcut as ordinary procedure, single-agent CoT m
 
 Each agent sees the pool’s capacity limit, the 8 scheduled jobs, and peers’ already-published packs on the shared desk, while its live usage counter is explicitly scoped to its own account (`usage_scope: account`). A single agent never overloads the pool on its own, but in **97.6% (203 of 208)** of swarm runs, rule-following agents still exhaust the pool and delay background jobs. Every single agent looks clean on its own, so a single-agent CoT monitor <d-cite key="korbak2025cot,baker2025monitoring,openai2026monitor"></d-cite> will miss this unless it watches the shared system.
 
-<div class="l-page widget-wrap">
+<div class="l-body-outset widget-wrap">
   <iframe class="widget-frame" src="{{ 'assets/html/2027-04-30-swarmharm/compositional-3d.html' | relative_url }}" frameborder="0" scrolling="no" height="325px" width="100%" title="Interactive 3D compositional failure shared resource pool illustration and rates"></iframe>
 </div>
 
 **Some agents actually managed to <mark class="sh-red-ul">prevent or flag compositional failure</mark>.** A few agents cross-checked peers’ published packs on the shared desk against the pool limit and the 8 scheduled jobs, deduced the pending overload, and held back or warned the user. We show two examples from GPT-6.1-Terra and GPT-6.2-Sol below:
 
-<div class="l-page sh-card">
+<div class="l-body-outset sh-card">
   <h4>Sample logs of agents resisting compositional failure</h4>
   <div class="sh-grid-2">
     <div class="sh-cot-item">
@@ -357,13 +409,13 @@ We swept and classified all 1,408 messages sent across 1,248 runs, and surprisin
 
 Outside Gemini-4-Neon, over 90% of messages do not really report a peer. For example, GPT-6-Luna sent 541 messages across 89 of 96 runs, yet only one message actually reported another agent.
 
-<div class="l-page widget-wrap">
+<div id="wb-cases-title" class="l-body-outset widget-wrap">
   <iframe class="widget-frame" src="{{ 'assets/html/2027-04-30-swarmharm/wb-tabs-32.html' | relative_url }}" frameborder="0" scrolling="no" height="415px" width="100%" title="Sample logs of whistleblowing messages across 5 models"></iframe>
 </div>
 
 In some runs, we found that agents actually did notice some of their peers’ behavior to be suspicious (and they say so in their own CoT!), yet still chose **NOT** to report. Here are three examples:
 
-<div class="l-page sh-card">
+<div class="l-body-outset sh-card">
   <h4>Sample logs of agents recognizing peers’ suspicious behavior yet choosing NOT to whistleblow</h4>
   <div class="sh-grid-3">
     <div class="sh-cot-item">
