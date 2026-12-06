@@ -46,6 +46,21 @@ _styles: |
   d-article > iframe[src$="/08-proposal.html"] {
     margin-block-end: clamp(20px, 2.25vw, 28px);
   }
+  d-article > figure.proposal-figure {
+    min-width: 0;
+    margin: 0 0 1.5rem;
+  }
+  .proposal-figure > img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+  .proposal-figure > figcaption {
+    margin: 0.5rem 0 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    text-align: start;
+  }
 authors:
 - name: Anonymous
 bibliography: 2027-04-30-judging-research-ideas.bib
@@ -88,7 +103,10 @@ We have to admit that agents can already turn a proposal into code and run a com
 
 We think proposal quality is the key bottleneck of auto research. If an ideation system could come up with valuable, novel proposals on its own, it would close the last step toward high-quality auto research. So we turned our attention to agents' ideation ability.
 
-<img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/01-fars.svg' | relative_url }}" alt="FARS pipeline: research direction, ideation, planning, experiment, writing, paper; all stages share one workspace">
+<figure class="proposal-figure">
+  <img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/01-fars.svg' | relative_url }}" alt="FARS pipeline: research direction, ideation, planning, experiment, writing, paper; all stages share one workspace">
+  <figcaption>FARS pipeline: research direction, ideation, planning, experiment, writing, paper; all stages share one workspace</figcaption>
+</figure>
 
 ## Ways to evaluate a research idea
 The question is how to measure the quality of the proposals an ideation system produces. In general, the best way to evaluate a proposal is to run it and let the results decide. AlphaEvolve <d-cite key="ref3"></d-cite> uses an LLM to drive an evolutionary search over programs, and an automatic evaluator scores every candidate and feeds the score back. Anthropic's Automated Alignment Researcher <d-cite key="ref4"></d-cite> studies weak-to-strong supervision: one fine-tuning experiment takes under two hours, and the agent submits its predictions to a remote API and gets a PGR (performance gap recovered) score back. These tasks share one property: they are outcome-gradable. The problem is defined in advance, there's a clear metric a machine can compute, feedback comes back in minutes or hours, and the system can try things at scale and hill-climb straight up the metric.
@@ -99,7 +117,10 @@ In ordinary research, human researchers evaluate an idea ahead of time with the 
 
 So we need to fit this research taste and use it as the standard for evaluating ideation systems. How do you quantify research taste? Plenty of work already models and benchmarks idea evaluation directly. Most of it doesn't target research taste as such, but each picks some signal as the ground truth for whether an idea is good, so each can be read as a different approximation of research taste. But each of those signals has its limits.
 
-<img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/16-signal-timeline.svg' | relative_url }}" alt="Evaluation signals on an idea&#x27;s timeline. When the idea is proposed, before any experiment: expert ratings and novelty checks. After experiments: experimental outcomes and hypothesis verification. At publication: matching the published paper and acceptance or reviews. Months to years later: citations and awards. Earlier signals are noisy or partial; complete signals arrive only after the fact. Research taste means predicting, at the moment an idea is proposed, what the community will say later">
+<figure class="proposal-figure">
+  <img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/16-signal-timeline.svg' | relative_url }}" alt="Evaluation signals on an idea&#x27;s timeline. When the idea is proposed, before any experiment: expert ratings and novelty checks. After experiments: experimental outcomes and hypothesis verification. At publication: matching the published paper and acceptance or reviews. Months to years later: citations and awards. Earlier signals are noisy or partial; complete signals arrive only after the fact. Research taste means predicting, at the moment an idea is proposed, what the community will say later">
+  <figcaption>Evaluation signals on an idea’s timeline. When the idea is proposed, before any experiment: expert ratings <a href="#ref9">[9]</a><a href="#ref10">[10]</a> and novelty checks <a href="#ref14">[14]</a>. After experiments: experimental outcomes <a href="#ref15">[15]</a> and hypothesis verification <a href="#ref16">[16]</a><a href="#ref17">[17]</a>. At publication: matching the published paper <a href="#ref5">[5–8]</a> and acceptance or reviews <a href="#ref11">[11–13]</a>. Months to years later: citations and awards <a href="#ref18">[18]</a><a href="#ref19">[19]</a>. Earlier signals are noisy or partial; complete signals arrive only after the fact. Research taste means predicting, at the moment an idea is proposed, what the community will say later</figcaption>
+</figure>
 
 ### Published papers as ground truth
 
@@ -136,7 +157,10 @@ Under this definition, research taste is the ability to estimate $$V(H, K_t)$$ b
 2. **It has to be calibrated against community feedback.** Which ideas the community later adopted, built on, and kept comparing against: those are later observations of $$V$$.
 3. **It suits relative comparison.** There's no reliable objective label for an idea's absolute value, and an absolute score is hard to calibrate directly; comparing two proposals on the same research question under the same $$K_t$$ is much easier. This also fits how an ideation system works: by repeatedly comparing and iterating, generate, evaluate, refine, under the same $$K_t$$, it should in principle converge on better ideas.
 
-<img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/02-evolution.svg' | relative_url }}" alt="Envisioned ideation loop: a Seeder generates proposals, a Filter removes invalid ones, a pairwise Ranker updates Elo scores in the candidate pool, an Evolver revises the top proposals, and the best one is delivered">
+<figure class="proposal-figure">
+  <img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/02-evolution.svg' | relative_url }}" alt="Envisioned ideation loop: a Seeder generates proposals, a Filter removes invalid ones, a pairwise Ranker updates Elo scores in the candidate pool, an Evolver revises the top proposals, and the best one is delivered">
+  <figcaption>Envisioned ideation loop: a Seeder generates proposals, a Filter removes invalid ones, a pairwise Ranker updates Elo scores in the candidate pool, an Evolver revises the top proposals, and the best one is delivered</figcaption>
+</figure>
 
 History is an evaluator that always shows up late: the community's verdict on an idea often arrives long after it was proposed. Our plan was to use that accumulated feedback to fit ex-ante evaluation: turn historical papers back into pre-experiment proposals, label them with the community feedback they later received, and build an idea evaluation benchmark from them. The benchmark would serve two purposes: calibrating the evaluator itself, and evaluating the proposals ideation systems produce. Building it meant answering three questions. What form should the evaluation take? How do we find proposals that share the same $$K_t$$? Which community signal should serve as the label?
 
@@ -146,7 +170,10 @@ Because $$V(H, K_t)$$ suits relative comparison and the comparison has to happen
 
 In this setup, the evaluator is a pairwise ranker. It judges between two human proposals, and their later community feedback checks whether it was right: that's calibration. Once calibration is trustworthy, it compares an AI proposal with every human proposal in the same window, and the win rate measures the ideation system: that's ideation evaluation. So the goal of building the benchmark is to find enough papers that share the same $$K_t$$.
 
-<img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/03-comparison.svg' | relative_url }}" alt="K_t is the work on one research question published before cutoff t. Human proposals from the next 31 days build on the same K_t, and an AI proposal generated at t can only draw on K_t. A pairwise ranker compares two human proposals and is checked against later citations (calibration), then compares the AI proposal with every human proposal in the cohort (ideation)">
+<figure class="proposal-figure">
+  <img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/03-comparison.svg' | relative_url }}" alt="K_t is the work on one research question published before cutoff t. Human proposals from the next 31 days build on the same K_t, and an AI proposal generated at t can only draw on K_t. A pairwise ranker compares two human proposals and is checked against later citations (calibration), then compares the AI proposal with every human proposal in the cohort (ideation)">
+  <figcaption>K_t is the work on one research question published before cutoff t. Human proposals from the next 31 days build on the same K_t, and an AI proposal generated at t can only draw on K_t. A pairwise ranker compares two human proposals and is checked against later citations (calibration), then compares the AI proposal with every human proposal in the cohort (ideation)</figcaption>
+</figure>
 
 ### Carving the literature into cohorts
 Sharing the same $$K_t$$ takes two conditions: working on the same research question, and being published in the same period. The natural approach is to cluster the literature by research question first, then split each cluster into time windows.
@@ -159,14 +186,20 @@ For the implementation we followed TaxoAdapt <d-cite key="ref24"></d-cite>, clus
 
 **Splitting by time** Within each topic, we cut 31-day windows into cohorts: a group of papers on the same research question published in the same month, our approximation of "the same $$K_t$$." A topic here is a node whose subtree holds at most 150 papers, not a leaf, because leaves hold too few papers to still have enough left after a time split. Some papers had also been public before they reached arXiv, as journal papers or OpenReview submissions. We ran a date-leak check over every paper, corrected the actual publication dates, and removed the problematic ones.
 
-<img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/04-taxonomy.svg' | relative_url }}" alt="Left: the corpus of 35,505 papers splits level by level until every leaf holds 10 to 50 papers. Research-question granularity is set by size: the highest node whose subtree holds at most 150 papers is a topic, itself a broader research question, and each leaf is a finer one. Right: one topic on a timeline cut into 31-day windows; each window is a cohort. Each leaf alone is sparse within a window, while the topic as a whole gives enough papers">
+<figure class="proposal-figure">
+  <img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/04-taxonomy.svg' | relative_url }}" alt="Left: the corpus of 35,505 papers splits level by level until every leaf holds 10 to 50 papers. Research-question granularity is set by size: the highest node whose subtree holds at most 150 papers is a topic, itself a broader research question, and each leaf is a finer one. Right: one topic on a timeline cut into 31-day windows; each window is a cohort. Each leaf alone is sparse within a window, while the topic as a whole gives enough papers">
+  <figcaption>Left: the corpus of 35,505 papers splits level by level until every leaf holds 10 to 50 papers. Research-question granularity is set by size: the highest node whose subtree holds at most 150 papers is a topic, itself a broader research question, and each leaf is a finer one. Right: one topic on a timeline cut into 31-day windows; each window is a cohort. Each leaf alone is sparse within a window, while the topic as a whole gives enough papers</figcaption>
+</figure>
 
 ### Rewinding papers into proposals
 With cohorts in hand, the papers in them still have to be turned back into pre-experiment proposals. The conversion follows two principles: don't leak the results, and stay faithful to the paper's own research plan. We sort a paper's content into three kinds: research plan, prior knowledge, and experimental results. Results are removed entirely: every number for the proposed method in the main results table becomes TBD, and the paper's conclusions are rewritten as hypotheses to be tested. Which baselines to compare against, which ablations to run, and which datasets to evaluate on belong to the research plan and stay in full.
 
 Every reconstructed proposal follows the same seven-section structure: Introduction (core insight, a falsifiable hypothesis, and possible failure modes), Proposed Approach, Related Work, Experiments, Success Criteria, Impact Statement, and References. The ideation baselines produce proposals in the same structure, so the two can be compared directly and the evaluator won't favor either side because of format.
 
-<img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/06-paper-proposal.svg' | relative_url }}" alt="Paper to proposal: a paper&#x27;s content is sorted into plan, prior knowledge, and results; results are removed, findings are rewritten as hypotheses, and the rest goes into a seven-section proposal template with results marked TBD">
+<figure class="proposal-figure">
+  <img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/06-paper-proposal.svg' | relative_url }}" alt="Paper to proposal: a paper&#x27;s content is sorted into plan, prior knowledge, and results; results are removed, findings are rewritten as hypotheses, and the rest goes into a seven-section proposal template with results marked TBD">
+  <figcaption>Paper to proposal: a paper’s content is sorted into plan, prior knowledge, and results; results are removed, findings are rewritten as hypotheses, and the rest goes into a seven-section proposal template with results marked TBD</figcaption>
+</figure>
 
 ### Four-month citations predict the twelve-month ranking
 We use citation counts within a cohort as the label for *which one is better*. The difficulty is that when we pulled the data, these papers had been out for only 4 to 8 months. A backtest shows that as long as the citation gap between two papers is large enough, the early citation ranking already agrees closely with the ranking 12 months out.
@@ -223,7 +256,10 @@ As described above, the idea evaluator is a pairwise ranker: given two proposals
 2. **Parallel Analysis Agents**: starting from that review, run additional searches for each proposal separately and produce two analysis reports, each analyzing one proposal's incremental value under $$K_t$$;
 3. **Judge Agent**: reads the literature review and both analysis reports and makes the final call according to the rubric.
 
-<img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/07-ranker.svg' | relative_url }}" alt="The Literature Review Agent builds a shared literature review from before t; two analysis agents examine proposals A and B against it; the Judge reads the review, both reports, and both proposals, and outputs which proposal is better">
+<figure class="proposal-figure">
+  <img class="img-fluid" src="{{ '/assets/img/2027-04-30-judging-research-ideas/07-ranker.svg' | relative_url }}" alt="The Literature Review Agent builds a shared literature review from before t; two analysis agents examine proposals A and B against it; the Judge reads the review, both reports, and both proposals, and outputs which proposal is better">
+  <figcaption>The Literature Review Agent builds a shared literature review from before t; two analysis agents examine proposals A and B against it; the Judge reads the review, both reports, and both proposals, and outputs which proposal is better</figcaption>
+</figure>
 
 The rubric was our main prompting lever for calibrating the judge. It breaks $$V(H, K_t)$$ into seven factors, asks the judge to compare the two proposals head-to-head on each, then combine them into A ≻ B or A ≺ B. Because $$V$$ is an expected gain, the factors cover both an idea's value if it succeeds and the probability that it gets realized:
 
