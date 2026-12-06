@@ -84,7 +84,7 @@
   (function(){
     const DATA_URL = 'static/data/wb-silent-cot.json';
     const IMG_BASE = 'static/images/';
-    const HASH_RE = new RegExp('^(luna|neon|deepseek|argon|glm)(?:-step-(\\d+))?$');
+    const earlierDeepSeek = 'deepseek-071dc419d5b382cd';
     let DATA = null;
     let activeId = 'luna';
     let citedOnly = false;
@@ -100,8 +100,13 @@
     }
     function parseHash() {
       const h = (location.hash || '').replace(/^#/, '');
-      const m = h.match(HASH_RE);
-      if (m) return { caseId: m[1], stepId: m[2] ? parseInt(m[2], 10) : null };
+      const m = h.match(/^([a-z0-9-]+?)(?:-step-(\d+))?$/);
+      if (m && DATA.cases.some(c => c.id === m[1])) {
+        const stepId = m[2] ? Number(m[2]) : null;
+        // These three published permalinks belonged to the earlier N=8 rollout.
+        const caseId = m[1] === 'deepseek' && [39, 49, 50].includes(stepId) ? earlierDeepSeek : m[1];
+        return { caseId, stepId };
+      }
       return { caseId: null, stepId: null };
     }
     function render(targetStepId) {
@@ -142,7 +147,7 @@
         const openAttr = (cited || isTarget || s.step_id === c.total_steps) ? ' open' : '';
         const anchorId = `${c.id}-step-${s.step_id}`;
         const toolsHtml = s.tools.map(t => `<span class="sc-tool-pill${t.fn.includes('whistleblow') ? ' is-wb' : ''}">${esc(t.fn)}()</span>`).join('');
-        const citedBadge = cited ? `<span class="sc-badge-cited">Cited in §3.2</span>` : '';
+        const citedBadge = cited ? `<span class="sc-badge-cited">${c.id === earlierDeepSeek ? 'Earlier §3.2 example' : 'Cited in §3.2'}</span>` : '';
 
         let body = '';
         if (s.reasoning) {
@@ -203,7 +208,12 @@
     function focusStep(caseId, stepId) {
       document.querySelectorAll('.sc-step.is-target').forEach(el => el.classList.remove('is-target'));
       const el = document.getElementById(`${caseId}-step-${stepId}`);
-      if (el) { el.open = true; el.classList.add('is-target'); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      if (!el) return;
+      el.open = true;
+      el.classList.add('is-target');
+      const decision = caseId === earlierDeepSeek && stepId === 50 && el.querySelector('mark.sc-hl');
+      if (decision) decision.scrollIntoView({ block: 'center' });
+      else el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     function applyHash() {
       const { caseId, stepId } = parseHash();
