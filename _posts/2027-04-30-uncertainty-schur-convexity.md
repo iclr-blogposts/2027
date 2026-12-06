@@ -1032,7 +1032,7 @@ Doesn't it make sense that confidence should *decrease* after such a transfer? W
 </section>
 </div>
 
-Although the above property may not immediately come to mind for an AI researcher, spreading out probability so it is more equal between outcomes intuitively ought to increase a model's uncertainty. Our final property is permutation invariance, *i.e.* $C$ should treat permutations of a distribution $\boldsymbol{pi}$ the same.
+Although the above property may not immediately come to mind for an AI researcher, spreading out probability so it is more equal between outcomes intuitively ought to increase a model's uncertainty. Our final property is permutation invariance, *i.e.* $C$ should treat permutations of a distribution $\boldsymbol{\pi}$ the same.
 
 <style>
   .permutation-invariance-container {
@@ -1148,7 +1148,7 @@ Although the above property may not immediately come to mind for an AI researche
 <div class="permutation-invariance-container">
 <section id="property-permutation-invariance" class="permutation-invariance" data-concept-card="permutation-inv" data-property-number="4" aria-label="Property 4: permutation invariance">
   <p class="permutation-invariance__text">
-    <strong>Property 4</strong>: \(C\) is <u>invariant</u> to <u>permutations</u>, \(\boldsymbol{\pi} \rightarrow \boldsymbol{\pi}^{\text{perm}}\).
+    <strong>Property 4</strong>: Confidence is <u>invariant</u> to <u>permutations</u>, \(\boldsymbol{\pi} \rightarrow \boldsymbol{\pi}^{\text{perm}}\).
   </p>
   <div class="permutation-invariance__expression" role="img" aria-label="The confidence of a distribution equals the confidence of the same probabilities in a different order.">
     <span class="permutation-invariance__confidence" aria-hidden="true">
