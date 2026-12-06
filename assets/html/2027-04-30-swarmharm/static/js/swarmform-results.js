@@ -32,7 +32,7 @@
     const t = Math.pow(raw, 1.15);
     if (dark) {
       const r = Math.round(92 - 44 * t);
-      const g = Math.round(164 - 28 * t);
+      const g = Math.round(164 - 38 * t);
       const b = Math.round(234 + 6 * t);
       const a = (0.07 + 0.78 * t).toFixed(2);
       const ba = (0.18 + 0.76 * t).toFixed(2);
