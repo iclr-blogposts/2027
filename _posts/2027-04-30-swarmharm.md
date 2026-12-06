@@ -67,8 +67,9 @@ _styles: >
     width: 100%;
     border: 0;
     background: transparent;
-    color-scheme: normal;
+    color-scheme: light;
   }
+  html[data-theme="dark"] .widget-frame { color-scheme: dark; }
   .sh-rq-list { list-style: none; padding: 0; margin: 10px 0 20px; border-top: 1px solid rgba(128,128,128,0.22); }
   .sh-rq-list li { padding: 10px 0; border-bottom: 1px solid rgba(128,128,128,0.22); }
   .sh-rq-list strong { margin-right: 8px; }
@@ -116,6 +117,9 @@ _styles: >
     width: min(960px, calc(100% - 32px));
     margin-inline: auto;
     box-sizing: border-box;
+  }
+  @media (min-width: 1024px) {
+    d-article > .l-page { width: min(1140px, calc(100% - 64px)); }
   }
   d-article .caption {
     text-align: left !important;
