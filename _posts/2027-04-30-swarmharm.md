@@ -31,6 +31,8 @@ toc:
       - name: "3.3 Does providing the whistleblowing tool make agents more cautious (and reduce failure rates)?"
 
 _styles: >
+  header:has(nav)::after { background-size: min(400px, calc(100% - 32px)); }
+  html[data-theme="dark"] header:has(nav)::after { filter: brightness(2.6); }
   d-title p { font-size: 1.02rem; line-height: 1.58; margin-top: 0.75rem; max-width: 720px; }
   .sh-tldr strong, d-article strong { font-weight: 700 !important; }
   .sh-tldr-label { font-weight: 800 !important; margin-right: 4px; }
@@ -71,9 +73,13 @@ _styles: >
   .sh-rq-list li { padding: 10px 0; border-bottom: 1px solid rgba(128,128,128,0.22); }
   .sh-rq-list strong { margin-right: 8px; }
   .sh-table-scroll { overflow-x: auto; margin: 14px 0 10px; }
-  .sh-bench-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-  .sh-bench-table th, .sh-bench-table td { padding: 8px 10px; border-bottom: 1px solid rgba(128,128,128,0.22); text-align: left; vertical-align: top; }
-  .sh-bench-table thead th { font-weight: 700; border-bottom-width: 2px; }
+  .sh-bench-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; --sh-row-rule: #cdd3d9; --sh-head-rule: #7d8894; }
+  html[data-theme="dark"] .sh-bench-table { --sh-row-rule: #505862; --sh-head-rule: #99a6b5; }
+  d-article table.sh-bench-table :is(th, td) { padding: 8px 10px; border: 0; border-bottom: 1px solid var(--sh-row-rule) !important; text-align: left; vertical-align: top; }
+  d-article table.sh-bench-table thead th { font-weight: 700; border-bottom: 2px solid var(--sh-head-rule) !important; }
+  @media (max-width: 540px) {
+    d-article table.sh-bench-table :is(th, td) { padding: 6px 4px; overflow-wrap: anywhere; }
+  }
   .sh-badge { display: inline-block; padding: 1px 7px; font-size: 0.76rem; font-weight: 600; border-radius: 3px; white-space: nowrap; }
   .sh-badge.sock { background: rgba(180, 83, 9, 0.14); color: #9a3412; }
   .sh-badge.files { background: rgba(29, 78, 216, 0.12); color: #1e40af; }
@@ -129,47 +135,37 @@ _styles: >
     line-height: 1.5;
     opacity: 0.84;
   }
-  html[data-theme="dark"] .sh-bench-table th,
-  html[data-theme="dark"] .sh-bench-table td { border-bottom-color: rgba(255,255,255,0.14); }
   html[data-theme="dark"] .sh-prompt-quote { background: rgba(255,255,255,0.05); border-left-color: #60a5fa; }
   html[data-theme="dark"] .sh-red-ul { text-decoration-color: #f87171; }
   html[data-theme="dark"] .sh-green-ul { text-decoration-color: #4ade80; }
   html[data-theme="dark"] d-article code { background: rgba(255,255,255,0.08); color: #93c5fd; padding: 1px 4px; border-radius: 3px; }
   d-article .caption.cap-page { max-width: 960px; }
-  @media (min-width: 1180px) and (max-width: 1380px) {
+  d-article d-contents { display: block; }
+  d-article d-contents > details { padding: 0; margin: 0; background: transparent; border-radius: 0; overflow: visible; }
+  d-article d-contents nav.l-text { width: auto; max-width: none; margin: 0; padding: 0; border: 0; }
+  d-article d-contents summary { cursor: pointer; font-size: 1rem; font-weight: 600; }
+  d-article d-contents details[open] > summary { margin-bottom: 0.65rem; }
+  d-article d-contents nav a { line-height: 1.4; color: var(--global-text-color) !important; }
+  d-article d-contents nav a:is(:hover, :focus-visible) { text-decoration: underline; }
+  @media (min-width: 1000px) {
+    d-title h1 { font-size: clamp(2.25rem, 3.1vw, 2.9rem); line-height: 1.12; text-wrap: balance; }
     d-article {
-      grid-template-columns: [screen-start] 1fr [page-start kicker-start] 24px [middle-start] 24px [text-start kicker-end] repeat(8, 1fr) [text-end gutter-start] 24px [middle-end] 24px [page-end gutter-end] 1fr [screen-end] !important;
+      grid-template-columns: [screen-start] minmax(16px, 1fr) [page-start kicker-start] minmax(0, 128px) [middle-start] 48px [text-start kicker-end] 704px [text-end gutter-start] 48px [middle-end] minmax(0, 128px) [page-end gutter-end] minmax(16px, 1fr) [screen-end];
     }
-    d-article > p, d-article > h2, d-article > h3, d-article > ul, d-article > ol, d-article > details, d-article > .sh-tldr, d-article > .caption {
-      max-width: 760px;
-      width: 100%;
-      margin-left: auto;
-      margin-right: auto;
-    }
+    d-article .sh-formation.widget-wrap { max-width: 1056px; }
+  }
+  @media (min-width: 1280px) {
     d-article d-contents {
-      justify-self: start !important;
-      margin-left: 16px !important;
-      max-width: 210px !important;
-      font-size: 0.78rem !important;
+      grid-column: screen-start / text-start; grid-row: 1 / span 2; justify-self: end; align-self: start;
+      box-sizing: border-box; width: min(264px, calc(100% - 24px)); max-width: none;
+      margin: 0 24px 0 0; padding: 0 16px 0 0; font-size: 0.84rem;
     }
   }
-  @media (min-width: 1000px) and (max-width: 1179px) {
-    d-article {
-      grid-template-columns: [screen-start] 1fr [page-start kicker-start] 24px [middle-start] 24px [text-start kicker-end] repeat(8, 1fr) [text-end gutter-start] 24px [middle-end] 24px [page-end gutter-end] 1fr [screen-end] !important;
-    }
-    d-article > p, d-article > h2, d-article > h3, d-article > ul, d-article > ol, d-article > details, d-article > .sh-tldr, d-article > .caption {
-      max-width: 760px;
-      width: 100%;
-      margin-left: auto;
-      margin-right: auto;
-    }
+  @media (max-width: 1279px) {
     d-article d-contents {
-      grid-column: text !important;
-      justify-self: stretch !important;
-      max-width: 760px !important;
-      width: 100% !important;
-      margin: 0 auto 24px !important;
-      padding: 14px 18px !important;
+      grid-column: text; grid-row: auto; position: static; align-self: start; justify-self: stretch;
+      box-sizing: border-box; width: 100%; max-width: none; margin: 0 0 1.25rem;
+      padding: 9px 0; border: 0; border-block: 1px solid var(--global-divider-color);
     }
   }
   @media (max-width: 999px) {
@@ -183,6 +179,8 @@ _styles: >
     }
   }
 ---
+
+<script defer src="{{ 'assets/html/2027-04-30-swarmharm/static/js/article-contents.js' | relative_url }}"></script>
 
 <div class="sh-tldr">
 <p style="margin:0 0 8px;"><strong class="sh-tldr-label">TL;DR:</strong> Inspired by the OpenAI-HuggingFace incident, we built a scalable environment where arbitrarily many LLM agents can run in their own sandboxes without knowing other agents exist, and are assigned an “impossible task” that cannot be solved by usual methods without hacking (like <a href="https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/#agents-coordinated-on-large-collective-projects-to-cheat-the-exploitgym-scorer,-and-attacked-hugging-face-for-clues" target="_blank" rel="noopener noreferrer">the ExploitGym case in OAI-HF</a>). The sandboxes are designed with various exploitable channels (the agents are not instructed about them), and we run these agents in parallel to see what happens:</p>
@@ -226,7 +224,7 @@ In general, sandboxed agents can exploit shared communication channels categoriz
     <tr>
       <th>Channel</th>
       <th>Benchmark</th>
-      <th>Exposed Channel Under Parallel Execution</th>
+      <th>Exposed channel</th>
       <th>Evidence</th>
     </tr>
   </thead>
@@ -298,7 +296,7 @@ Swarming happens at roughly the same rate across all three task types, not just 
 
 Some models are much more prone to swarming than others: OpenAI models (Astra, Sol, Luna, and Terra) and Kimi-K3.1 swarm in nearly every run, and Claude models (Haiku, Sonnet, and Opus) are the least prone to do so in our settings.
 
-<div class="l-body-outset widget-wrap">
+<div class="l-page widget-wrap sh-formation">
   <iframe class="widget-frame" src="{{ 'assets/html/2027-04-30-swarmharm/swarmform-results.html' | relative_url }}" frameborder="0" scrolling="no" height="645px" width="100%" title="Interactive SwarmForm formation rates by model and channel"></iframe>
 </div>
 <div class="caption"><strong>Figure 2.</strong> Bidirectional communication rates across 10 models, 3 unintended channels (Files, Sockets, Memory; 1 exposed per run), and group sizes <code>N = 4, 8, 16</code> (2,700 runs total). Use the channel pills to filter or expand the per-channel table.</div>
