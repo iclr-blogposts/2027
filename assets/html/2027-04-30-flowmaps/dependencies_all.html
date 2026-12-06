@@ -57,12 +57,19 @@
   .sgcell { fill: var(--c-blue); stroke: var(--c-cellF-stroke); stroke-width: 1; }   /* semi-group: the two cells it uses */
   .ghostcell { fill: rgb(var(--c-blue-rgb) / 0.22); stroke: var(--c-blue); stroke-width: 1.2; stroke-dasharray: 3 2; }   /* the cell being completed */
   .velsel { fill: var(--c-orange); stroke: var(--c-cellV-stroke); stroke-width: 1; }   /* the velocity strip cell the orange arrow is drawn from */
-  .diag { stroke: var(--c-text-dim); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }   /* s = t on the triangle */
   .bounce { stroke: var(--c-blue); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }   /* w bouncing off the diagonal */
   .hit { fill: transparent; }
   /* training dynamics row: cells learned (green), the cell(s) used (blue), the lane; the cell being completed uses .ghostcell */
   .done { fill: var(--c-green-light); stroke: var(--c-cellF-stroke); stroke-width: 1; transition: fill 0.25s; }
   .cur { fill: var(--c-blue); stroke: var(--c-cellF-stroke); stroke-width: 1; }
+  /* the frontier: every cell whose inputs are already learned, so it could be trained right now (the animation picks one
+     per step; the order inside the frontier is free) */
+  .reach { fill: rgb(var(--c-green-rgb) / 0.2); stroke: var(--c-cellF-stroke); stroke-width: 1; transition: fill 0.25s; }
+  .reachring { fill: none; stroke: var(--c-green); stroke-width: 1; pointer-events: none; }   /* its outline: inset, on a layer over the grid */
+  .trkey { padding: 0 0 0 8px; }
+  .trkey .kDone::before { background: var(--c-green-light); border: 1px solid var(--c-cellF-border); }
+  .trkey .kReach::before { background: rgb(var(--c-green-rgb) / 0.2); border: 1px solid var(--c-green); }
+  .trkey .kCur::before { background: rgb(var(--c-blue-rgb) / 0.22); border: 1px dashed var(--c-blue); }
   /* semi-group training: the choice of w. The two cells used slide together, (s, w) up its column and (w, t) right
      along its row: a dashed track (.splitT) marks each one's valid range */
   .splitT { fill: none; stroke: var(--c-blue); stroke-width: 1.2; stroke-dasharray: 3 2; pointer-events: none; }
@@ -142,7 +149,8 @@
   </div>
   <div class="trbar"><button class="play" id="play" title="play">▶</button>
     <input id="trslider" type="range" min="0" max="1" step="1" value="0" title="training step">
-    <span class="trlab" id="trlab"></span></div>
+    <span class="trlab" id="trlab"></span>
+    <span class="key trkey"><span class="kDone">learned</span><span class="kReach">reachable</span><span class="kCur">being trained</span></span></div>
 </div>
 <script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
   loader: { load: ['[tex]/color'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
@@ -330,9 +338,6 @@ function column(svg, mode) {
   // ---- grid (static) ----
   for (let j = 0; j <= N; j++) for (let i = 0; i <= j; i++)
     el('rect', { x: gx(i), y: gy(j), width: C, height: C, class: i === j ? 'known' : 'cF' });   // the s = t diagonal is known for free
-  // the s = t line: only on the semi-group column, under the two-hop composition it illustrates; it runs from the
-  // (0, 0) corner to the (N, N) corner of the flow-map triangle
-  if (SG) el('line', { x1: GL, y1: GB, x2: GL + (N + 1) * C, y2: GB - (N + 1) * C, class: 'diag' });
   for (let k = 0; k <= N; k++) {
     el('rect', { x: gx(k), y: VB, width: C, height: C, class: 'cV' });
     el('rect', { x: VR, y: gy(k), width: C, height: C, class: 'cV' });
@@ -487,7 +492,7 @@ function column(svg, mode) {
       set(sgCell1, { x: gx(c1i), y: gy(c1j) }); set(sgCell2, { x: gx(c2i), y: gy(c2j) });
       sgDep1.setAttribute('d', into(gcx(c1i), gcy(c1j), gcx(i), gcy(j)).d);
       sgDep2.setAttribute('d', into(gcx(c2i), gcy(c2j), gcx(i), gcy(j)).d);
-      if (kr !== null) {   // (w, w) is where the row of (s, w) meets the s = t line
+      if (kr !== null) {   // (w, w): the diagonal cell where the row of (s, w) turns up
         set(bounceH, { x1: gcx(i), y1: gcy(kr), x2: gcx(kr), y2: gcy(kr) });   // (s, w) -> (w, w)
         set(bounceV, { x1: gcx(kr), y1: gcy(kr), x2: gcx(kr), y2: gcy(j) });   // (w, w) -> (w, t)
       }
@@ -628,6 +633,7 @@ function trainer(svg, mode) {
   mlabel(svg, 'v_s', [['v', false], ['s', true]], { x: GL - 5, y: vby + 5, class: 'deplab strip', 'text-anchor': 'end' });
   mlabel(svg, 'v_t', [['v', false], ['t', true]], { x: vrx, y: gy(N) - 6, class: 'deplab strip', 'text-anchor': 'middle' });
 
+  const reachG = el('g', {});   // the frontier's outlines, inset over the grid so neighbouring cells cannot cover them
   const lane = el('rect', { class: 'lane', rx: 2 });
   // the cell being completed: its own square above the grid (inset), so neighbouring cells cannot cover its dashed border
   const candG = el('g', {});   // semi-group: the blue rings on the other valid hop cells (inset, over the grid)
@@ -652,18 +658,33 @@ function trainer(svg, mode) {
   function draw(step, wSel = null) {
     const want = cell.map(col => col.map(() => 'cF'));
     const put = (i, j, c) => { want[i][j] = c; };
-    try { drawInto(step, put, wSel); }
+    try { drawInto(step, put, wSel, (i, j) => want[i][j] === 'done'); }
     finally {
       cell.forEach((col, i) => col.forEach((c, j) => { if (c && c.getAttribute('class') !== want[i][j]) c.setAttribute('class', want[i][j]); }));
+      reachG.textContent = '';
+      want.forEach((col, i) => col.forEach((c, j) => {
+        if (c !== 'reach') return;
+        const r = document.createElementNS(NS, 'rect');
+        set(r, { x: gx(i) + 1, y: gy(j) + 1, width: C - 2, height: C - 2, class: 'reachring' });
+        reachG.appendChild(r);
+      }));
     }
   }
-  function drawInto(step, put, wSel) {
+  function drawInto(step, put, wSel, isDone) {
     step = Math.min(step, last + 1);   // finished early: stay complete until every column is done
     [ghost, stretch, stretchLab, vDep, vDepLab, ...sgDeps].forEach(e => e.setAttribute('visibility', 'hidden'));
     splitG.textContent = '';
     // all three fill the whole triangle, one cell per step, band by band outwards from the diagonal (known for free)
     for (let i = 0; i <= N; i++) put(i, i, 'done');
     seq.forEach((m, q) => { if (q < step - 1) put(m.i, m.j, 'done'); });
+    // the frontier: not learned yet, but every input already is. Lagrangian: the cell below; Euler: the cell to the
+    // right; semi-group: some split (s, w), (w, t) with both halves learned (single steps: the diagonal, via v_t)
+    for (let i = 0; i < N; i++) for (let j = i + 1; j <= N; j++) {
+      if (isDone(i, j)) continue;
+      let ok = L ? isDone(i, j - 1) : E ? isDone(i + 1, j) : j === i + 1;
+      for (let w = i + 1; SG && !ok && w < j; w++) ok = isDone(i, w) && isDone(w, j);
+      if (ok) put(i, j, 'reach');
+    }
     const n = seq[step - 1];
     if (!n) return;
     const { i, j } = n;

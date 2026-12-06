@@ -40,6 +40,7 @@
   /* on the (s, t) triangle: the s = t diagonal (the hypotenuse) is known for free; w bounces off it */
   .known { fill: var(--c-known); stroke: var(--c-cellF-stroke); stroke-width: 1; }
   .bounce { stroke: var(--c-purple); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+  .bounce.direct { stroke: var(--c-red); }   /* the direct jump on the grid: (s, s) straight up to (s, t), like the red arc */
   .dot.end { fill: var(--c-red); } .st.end { fill: var(--c-red); }   /* the end point (t, F(x, s, t)) */
   /* dynamic w: purple like the composition; the label'd plot point 'F(x, s, t)' red with a background halo */
   .dot.in { fill: var(--c-purple); } .st.in { fill: var(--c-purple); }
@@ -68,7 +69,7 @@
     </defs>
   </svg>
   <div class="ctrl"><span id="rlabel">w = 0.50</span>
-    <input id="r" type="range" min="0.2" max="0.8" step="any" value="0.5"></div>
+    <input id="r" type="range" min="0.1" max="0.9" step="any" value="0.5"></div>
 </div>
 <script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
   loader: { load: ['[tex]/color'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
@@ -83,7 +84,7 @@
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
 // Semi-group: jump s -> t equals jump s -> r followed by jump r -> t.
 const NP_BG = 24;          // background trajectories
-const S = 0.1, T = 0.9;    // fixed start s and end t, on the (s, t) grid (keep the r slider strictly inside)
+const S = 0.1, T = 0.9;    // fixed start s and end t, on the (s, t) grid; the w slider spans exactly [s, t] (keep its min / max equal)
 
 // direction field
 const NTA = 12, NXA = 6;  // arrow grid (t columns, x rows)
@@ -183,7 +184,8 @@ const rIn = document.getElementById('r'), rLab = document.getElementById('rlabel
 
 // ---- (s, t) grid, right of the plot, as in the flow map widget: cell (i, j) is F(., i/N, j/N); bottom edge on the t axis.
 // The direct jump is cell (s, t); the two hops are (s, w), in the same column below it, and (w, t), in the same row left
-// of it: the composition always closes this corner. Hovering (or clicking) a cell in column s or row t (strictly between) sets w.
+// of it: the composition always closes this corner. Hovering (or clicking) a cell in column s or row t sets w; at w = s or
+// w = t one hop is the direct jump itself, its purple cell hidden under the red one.
 const N = 9, C = 21, GL = 612, GB = MB;   // same grid as the flow map widget
 const gx = i => GL + i * C, gy = j => GB - (j + 1) * C;
 const iS = Math.round(S * N), jT = Math.round(T * N);
@@ -197,8 +199,11 @@ mlabel(svg, 's', [['s', false]], { x: gx(iS) + C / 2, y: GB + 33, class: 'st g' 
 mlabel(svg, 't', [['t', false]], { x: GL - 7, y: gy(jT) + C / 2 + 6, class: 'st end g', style: 'text-anchor: end' });
 const gTickW = mlabel(svg, 'w', [['w', false]], { y: GB + 33, class: 'st in g' });
 const gTickW2 = mlabel(svg, 'w', [['w', false]], { x: GL - 7, class: 'st in g', style: 'text-anchor: end' });
-el('rect', { x: gx(iS), y: gy(jT), width: C, height: C, class: 'cDir' });
+// the direct jump s -> t on the grid: from the diagonal cell (s, s) up its column into (s, t); drawn under the cells,
+// so the hop cell (s, w) it passes sits on top of it
+el('line', { x1: gx(iS) + C / 2, y1: gy(iS) + C / 2, x2: gx(iS) + C / 2, y2: gy(jT) + C / 2, class: 'bounce direct' });
 const cellA = el('rect', { width: C, height: C, class: 'cIn' }), cellB = el('rect', { width: C, height: C, class: 'cIn' });
+el('rect', { x: gx(iS), y: gy(jT), width: C, height: C, class: 'cDir' });   // over the hop cells: at w = s or t one of them is (s, t)
 const hovCell = el('rect', { width: C, height: C, class: 'ghov', visibility: 'hidden' });
 // w bouncing off the s = t diagonal: horizontal (s, w) -> (w, w), then vertical (w, w) -> (w, t)
 const bounceH = el('line', { class: 'bounce' });
@@ -213,7 +218,7 @@ const gridW = ev => {   // the w a cell stands for, or null: column s below t, r
   return k !== null && k >= W_MIN && k <= W_MAX ? [i, j, k] : null;
 };
 let picking = false;
-const pickW = ev => { const c = gridW(ev); if (c) { rIn.value = c[2] / N; update(); } };
+const pickW = ev => { const c = gridW(ev); if (c) { rIn.value = c[2] === iS ? S : c[2] === jT ? T : c[2] / N; update(); } };   // the end cells: exactly s / t
 gridHit.addEventListener('pointerdown', ev => { picking = true; try { gridHit.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic events */ } pickW(ev); });
 gridHit.addEventListener('pointermove', ev => {
   if (picking) pickW(ev);
@@ -232,20 +237,26 @@ function update() {
   const xr = stx(r), yr = sy(main[kR]);
 
   direct.setAttribute('d', jumpD(xs, ys, xt, yt, 0.32 * (xt - xs), true));   // the direct jump passes below the trajectory
-  hop1.setAttribute('d', jumpD(xs, ys, xr, yr, 0.42 * (xr - xs)));
-  hop2.setAttribute('d', jumpD(xr, yr, xt, yt, 0.6 * (xt - xr), false, 0.05));   // second hop: as round as it gets without overshooting t
+  // at (or near) w = s or w = t one hop is too short to draw as an arc (it would curl into a hook): it is hidden, the
+  // other one is (about) the direct jump
+  const show1 = Math.hypot(xr - xs, yr - ys) > 40, show2 = Math.hypot(xt - xr, yt - yr) > 40;
+  if (show1) hop1.setAttribute('d', jumpD(xs, ys, xr, yr, 0.42 * (xr - xs)));
+  if (show2) hop2.setAttribute('d', jumpD(xr, yr, xt, yt, 0.6 * (xt - xr), false, 0.05));   // second hop: as round as it gets without overshooting t
+  hop1.setAttribute('visibility', show1 ? 'visible' : 'hidden'); hop2.setAttribute('visibility', show2 ? 'visible' : 'hidden');
   set(dR, { cx: xr, cy: yr });
 
-  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }, { x: xr, y: yr }]);
+  // F(x, s, w) is x itself at w = s and F(x, s, t) at w = t: its mark would only double the other label there
+  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }, { x: xr, y: yr, show: show1 && show2 }]);
 
-  set(tickR, { x: xr });
+  set(tickR, { x: xr, visibility: Math.min(xr - xs, xt - xr) > 22 ? 'visible' : 'hidden' });   // would sit on the s / t label otherwise
   // grid: the two hop cells (s, w) and (w, t)
   const kW = Math.round(r * N);
   set(cellA, { x: gx(iS), y: gy(kW) }); set(cellB, { x: gx(kW), y: gy(jT) });
-  // w bounces off the diagonal: (w, w) is where the row of (s, w) meets the s = t line
+  // w bounces off the diagonal: (w, w) is where the row of (s, w) meets the s = t diagonal
   const bwX = gx(kW) + C / 2, bwY = gy(kW) + C / 2;
   set(bounceH, { x1: gx(iS) + C / 2, y1: bwY, x2: bwX, y2: bwY });   // (s, w) -> (w, w)
   set(bounceV, { x1: bwX, y1: bwY, x2: bwX, y2: gy(jT) + C / 2 });   // (w, w) -> (w, t)
+  // at w = s this runs along the red line from the same start with the same dashes, and is drawn after it: it covers it
   // w on the grid's axes
   set(gTickW, { x: gx(kW) + C / 2, visibility: kW > iS ? 'visible' : 'hidden' });
   set(gTickW2, { y: gy(kW) + C / 2 + 6, visibility: kW < jT ? 'visible' : 'hidden' });
