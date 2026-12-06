@@ -1,9 +1,13 @@
 (() => {
   const root = document.documentElement;
-  let initialTheme = 'light';
-  try {
-    if (localStorage.getItem('swarmharm-theme') === 'dark') initialTheme = 'dark';
-  } catch {}
+  const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+
+  function savedTheme() {
+    let preference;
+    try { preference = localStorage.getItem('theme'); } catch {}
+    if (preference === 'light' || preference === 'dark') return preference;
+    return systemTheme.matches ? 'dark' : 'light';
+  }
 
   function apply(theme) {
     if (root.dataset.theme !== theme) root.dataset.theme = theme;
@@ -19,12 +23,18 @@
     }
   }
 
-  apply(initialTheme);
+  function syncTheme() { apply(savedTheme()); }
+
+  syncTheme();
+  systemTheme.addEventListener('change', syncTheme);
+  window.addEventListener('storage', event => {
+    if (event.key === 'theme' || event.key === null) syncTheme();
+  });
   document.addEventListener('DOMContentLoaded', () => {
     apply(root.dataset.theme);
     document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
       const selected = root.dataset.theme === 'dark' ? 'light' : 'dark';
-      try { localStorage.setItem('swarmharm-theme', selected); } catch {}
+      try { localStorage.setItem('theme', selected); } catch {}
       apply(selected);
     });
   });
