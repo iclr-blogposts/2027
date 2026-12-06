@@ -140,8 +140,9 @@ _styles: >
   d-article d-contents nav a:is(:hover, :focus-visible) { text-decoration: underline; }
   @media (min-width: 1000px) {
     d-title h1 { font-size: clamp(2.25rem, 3.1vw, 2.9rem); line-height: 1.12; text-wrap: balance; }
-    d-article {
-      grid-template-columns: [screen-start] minmax(16px, 1fr) [page-start kicker-start] minmax(0, 128px) [middle-start] 48px [text-start kicker-end] 704px [text-end gutter-start] 48px [middle-end] minmax(0, 128px) [page-end gutter-end] minmax(16px, 1fr) [screen-end];
+    d-title p { max-width: none; }
+    d-title, d-byline, d-article {
+      grid-template-columns: [screen-start] minmax(16px, 1fr) [page-start kicker-start] minmax(0, 128px) [middle-start] 48px [text-start kicker-end] clamp(704px, 64vw, 832px) [text-end gutter-start] 48px [middle-end] minmax(0, 128px) [page-end gutter-end] minmax(16px, 1fr) [screen-end];
     }
   }
   @media (min-width: 1280px) {
