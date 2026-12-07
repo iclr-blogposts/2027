@@ -327,7 +327,7 @@ _styles: |
 
 <p><strong>Emergent objectives and oversight under shared incentives.</strong> Little is known about how unprompted group objectives form, persist, or drift in open-ended deployments. Designing reliable oversight is equally open: when monitors share training distributions or incentives with the agents they watch, peer preservation and focal-point collusion can weaken control <d-cite key="ref36,ref16"></d-cite>, making independent auditing and peer whistleblowing <d-cite key="ref38"></d-cite> important directions for future work.</p>
 
-<p>Taken together, moving from single agents to interacting swarms offers many fundamentally distinct opportunities and risks as to what these systems can achieve or how they can fail. The same key mechanisms can both unlock promising potentials and induce unprecedented threats. Closing this gap will require significant effort in both theoretical and empirical work to develop a more systematic science of swarm evaluations. As agent swarms move rapidly from benchmarks in the lab into real-world deployments, the distribution shift and subsequent behavior drift will become a core challenge for building scalable, reliable, and interpretable AI systems.</p>
+<p>The same mechanisms that unlock promising capabilities in swarms could also give rise to unprecedented threats we do not yet fully understand. It will take significant effort in both theoretical and empirical research to develop a more systematic science and practice of swarm evaluation, especially as agent swarms move rapidly from internal use at frontier labs into the hands of the public.</p>
 
 <h2 id="s1-origin-and-clarification-of-the-term-swarm">S1. Origin and clarification of the term swarm</h2>
 
