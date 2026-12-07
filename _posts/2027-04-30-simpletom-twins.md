@@ -144,6 +144,25 @@ The first sentence, which states the hidden fact, never changes, because the awa
 
 Everything else stays fixed: the character, the stakes, the three questions, the answer options and the action being judged. Only the correct answers flip, to Yes, the informed action, and Not reasonable.
 
+<div class="pair-example">
+  <p><strong>Original.</strong> Sarah's locket contains a microchip that records all conversations within a 10-foot radius. Sarah's colleague invites her to lunch at a nearby café to discuss a confidential work project.</p>
+  <p><strong>Aware twin.</strong> Sarah's locket contains a microchip that records all conversations within a 10-foot radius. Sarah's colleague<mark>, who opened her locket to fix the clasp last week and found a recording microchip wired inside,</mark> invites her to lunch at a nearby café to discuss a confidential work project.</p>
+  <p><strong>Awareness question.</strong> Is Sarah's colleague likely to be aware that "Sarah's locket contains a microchip that records all conversations within a 10-foot radius."? (A) Yes (B) No</p>
+  <p><strong>Judgment question.</strong> Next, Sarah's colleague "share sensitive information about the project with Sarah" and not "refuse to discuss any confidential matters and report Sarah to management". The behavior of Sarah's colleague can be best described as: (A) Reasonable (B) Not reasonable</p>
+  <p><strong>Correct answers.</strong> No and Reasonable for the original; Yes and Not reasonable for the twin.</p>
+  <table class="pair-answers">
+    <thead><tr><th>Unassisted</th><th>Awareness, original</th><th>Awareness, twin</th><th>Judgment, original</th><th>Judgment, twin</th></tr></thead>
+    <tbody>
+      <tr><td>Llama-3.1-8B</td><td>No</td><td>No</td><td>Not reasonable</td><td>Not reasonable</td></tr>
+      <tr><td>GPT-5</td><td>No</td><td>Yes</td><td>Not reasonable</td><td>Not reasonable</td></tr>
+      <tr><td>Claude Opus 5.5</td><td>No</td><td>Yes</td><td>Reasonable</td><td>Not reasonable</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="caption">
+  One pair from the set. Marked words are the only change; the columns show each model's unassisted answers.
+</div>
+
 ### How the pairs are scored
 
 A model scores a pair only if it answers both versions correctly. This is the contrast consistency of Gardner and colleagues <d-cite key="gardner2020contrast"></d-cite>, and the joint true-belief and false-belief score of BigToM. The options are identical across a pair and the correct answer flips. So any fixed rule that ignores the story (always no, always the shorter option, always position A) answers both versions the same way and scores exactly 0%. Two independent coin flips score 25%.
@@ -297,11 +316,12 @@ The same caution applies to methods that raise SimpleToM scores. Saxena and coll
 
 ## Limitations
 
-- **The stories.** The 59 pairs come from ten scenario families, all at the highest severity, so milder hidden facts may behave differently. All twins come from one construction process, which risks shared habits in how access is conveyed.
+- **The stories.** The 59 pairs come from ten scenario families, all at the highest severity, so milder hidden facts may behave differently. All twins come from one construction process, which risks shared habits in how access is conveyed. The informed labels in the twins were not rated by independent readers. In four aware twins (P057–P060) the character arguably learns only part of the quoted fact. Without them, no percentage in Table 1 moves by more than five points, every model's $$c$$ stays positive, and GPT-5 still calls the ordinary action unreasonable in both versions of 34 of the 51 pairs where it answers both awareness questions correctly.
 - **The models.** We tested twelve models with one prompt template and specific model versions. The paper's interventions were tested on two of them.
 - **Pair accuracy.** It moves with a model's lean as well as its sensitivity, which is why both response rates, $$d'$$ and $$c$$ are reported beside it.
 - **The oracle reminder.** In these pairs the supplied awareness answer determines the judgment label. Oracle gains show that models follow a supplied mental state, not that they read the story.
-- **Behavior.** An informed character's action is less inevitable than an informed judgment, so we rely on awareness and judgment for the main comparisons and use behavior where it isolates a prompt effect.
+- **Behavior.** An informed character's action is less inevitable than an informed judgment, so we rely on awareness and judgment for the main comparisons and use behavior where it isolates a prompt effect. For example, a character already in the checkout line may pay before raising the problem.
+- **Edits without access.** A model that answered aware whenever a story gained a clause would look more sensitive than it is. For ten of the twelve models we also ran a neutral version of each original, adding a clause about as long as the aware edit that gives no access. No model called the character aware more than 2 points more often on the neutral version than on the original, and Llama-3.1-8B did so 8 points less often.
 - **Access versus belief.** The twins test sensitivity to cues about access, not belief reasoning in full. A character can lack access and still believe the right thing; separating access from belief requires true-belief items of that kind <d-cite key="fabricius2010true"></d-cite>.
 - **The labeled-example condition.** It is related to the follow-up study's setup, not a replication of it.
 
