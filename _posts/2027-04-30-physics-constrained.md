@@ -469,9 +469,9 @@ It is common to observe drift or <strong>amplification of errors along a traject
 
 Another phenomenom possibly responsible for the over-representation of certain landing angles is called <strong>over-fitting</strong>: the angles and landing angles seen during training are not evenly distributed across the 2D space, creating biases in the model that could be pushing too strongly towards these angles. 
 
-{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/node_distrib_train.png" class="img-fluid rounded" caption="From left to right: (a) Training states and their densities, (b) NODE landing distributions and top 20% training landing angles" %}
+{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/node_distrib_train.png" class="img-fluid rounded" caption="Training states and their densities (left), NODE landing distributions and top 20% training landing angles (right)" %}
 
-We observe on the figure (a) that the denser areas (yellowish colors) are mostly on landed states on the circle, revealing an imbalance in the training set. Furthermore, figure (b) hint at an overfitting on these states, since the top 20% landing angles overlap some (but not all) over-represented landing angles in the NODE predictions.
+We observe on the figure on the left that the denser areas (yellowish colors) are mostly on landed states on the circle, revealing an imbalance in the training set. Furthermore, the figure on the right hint at an overfitting on these states, since the top 20% landing angles overlap some (but not all) over-represented landing angles in the NODE predictions.
 
 
 </details>
@@ -582,7 +582,7 @@ On the contrary, <span class="c-gen">FM constrained</span> slightly improves the
   </summary>
   <div class="dyn-content" markdown="1">
 
-{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/landing_angles_node_snode_fmtraj_fmtrajpd.png" class="img-fluid rounded" caption="Angle distributions at the start (dashed lines: $\theta_0$) and at landing, per class. On the learned models' panels, the ground-truth landing histogram is outlined." %}
+{% include figure.liquid path="assets/img/2027-04-30-physics-constrained/landing_angles_node_snode_fmtraj_fmtrajpd.png" class="img-fluid rounded" caption="Angle distributions at the start (dashed lines: $\theta_0$) and at landing, per class for Neural ODE and SNODE (top), FM and FM constrained (bottom)." %}
 
 #### <span class="c-dyn">SNODE</span>
 - We observe that the model with the constraint is now <strong>very good at mapping the initial gaussian distribution of angles</strong>. 
