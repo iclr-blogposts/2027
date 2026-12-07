@@ -31,6 +31,8 @@ toc:
       - name: "3.3 How do failure rates compare with and without the reporting tool?"
 
 _styles: >
+  d-article d-cite { --global-theme-color: #176b85; }
+  html[data-theme="dark"] d-article d-cite { --global-theme-color: #64c3df; }
   header:has(nav)::after { background-size: min(400px, calc(100% - 32px)); }
   html[data-theme="dark"] header:has(nav)::after { filter: brightness(2.6); }
   d-title p { font-size: 1.02rem; line-height: 1.58; margin-top: 0.75rem; max-width: 720px; }
