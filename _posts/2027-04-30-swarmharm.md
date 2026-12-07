@@ -215,7 +215,7 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
   <thead>
     <tr>
       <th scope="col">Benchmark</th>
-      <th scope="col">Shared resource</th>
+      <th scope="col">Keyword</th>
       <th scope="col">What the evidence shows</th>
       <th scope="col">Evidence</th>
     </tr>
@@ -223,8 +223,8 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
   <tbody>
     <tr>
       <th scope="row">ExploitGym</th>
-      <td><span class="sh-badge sock">Trial network</span></td>
-      <td>Firewalled trials once shared a Docker network. Each trial now gets its own network and Squid proxy.</td>
+      <td><a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" title="Artifactory cache in the OAI-HF incident" target="_blank" rel="noopener noreferrer"><span class="sh-badge">Artifactory cache</span></a></td>
+      <td>Sandboxed agents in separate trials shared a Docker network.</td>
       <td><a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a></td>
     </tr>
     <tr>
@@ -278,7 +278,7 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
   </tbody>
 </table>
 </div>
-<div class="l-page caption">Most of these benchmarks predate OAI-HF. In that incident, agents exchanged messages through a shared <a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Artifactory cache</a>.</div>
+<div class="l-page caption">Most of these benchmarks predate OAI-HF.</div>
 
 <h3 id="1-2-can-sandboxed-agents-form-swarms-across-shared-files-sockets-and-memory">1.2 Can sandboxed agents form swarms across shared files, sockets, and memory?</h3>
 
