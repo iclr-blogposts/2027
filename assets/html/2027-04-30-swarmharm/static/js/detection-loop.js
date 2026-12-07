@@ -853,7 +853,8 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
   }
   const head = new THREE.Group(); head.position.set(0, 1.85, 0); head.scale.setScalar(1.1); tower.add(head);
   const bin = new THREE.Group(); head.add(bin);
-  const bodyM = toon('#3d4148'), rimM = toon('#2c2f34');
+  const bodyM = themedMaterial(toon('#3d4148', true), '#90a3b7');
+  const rimM = themedMaterial(toon('#2c2f34', true), '#bfcedc');
   const eyeParts = [];
   for (const s of [-1, 1]) {
     const barrel = outlined(new THREE.CylinderGeometry(0.31, 0.27, 0.9, 30), bodyM, 0.032); barrel.rotation.x = Math.PI / 2; barrel.position.set(s * 0.36, 0, 0.05); bin.add(barrel);
@@ -991,12 +992,13 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
 
   // HACKING ink decal stamped right onto the right side of the CoT board (head-on readable!)
   const decalTex = canvasTex(512, 220, (x, w, h) => {
-    x.strokeStyle = '#c8352a'; x.fillStyle = '#c8352a'; x.lineWidth = 14; rr(x, 12, 12, w - 24, h - 24, 26); x.stroke();
+    x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.lineWidth = 14; rr(x, 12, 12, w - 24, h - 24, 26); x.stroke();
     x.font = '800 94px Inter, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('HACKING', w / 2, h / 2 + 4);
     x.globalCompositeOperation = 'destination-out'; const r = rng(3);
     for (let i = 0; i < 850; i++) { x.beginPath(); x.arc(r() * w, r() * h, r() * 2.2, 0, 7); x.fill(); }
   });
-  const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.75), new THREE.MeshBasicMaterial({ map: decalTex, transparent: true, depthWrite: false }));
+  const stampInk = themedMaterial(new THREE.MeshBasicMaterial({ color: 0xc8352a, map: decalTex, transparent: true, depthWrite: false }), '#ffb0ab');
+  const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.75), stampInk);
   decal.position.set(1.88, -0.25, 0.095); decal.rotation.z = 0.14; board.add(decal);
 
   // Rubber stamp + sleeve swinging forward from right to stamp the CoT board
