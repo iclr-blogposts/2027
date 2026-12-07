@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From examples to a model, step by step</title>
+<style>
+:root {
+  --color-bg: #FFFFFF; --color-surface: #FAFAFA; --color-text: #2A2521; --color-text-muted: #666666;
+  --color-border: #DDDDDD; --green-dark: #2F8F82; --green-light: #DAF1EC; --green-text: #23695F;
+  --orange-text: #8C4E1C; --radius: 10px; --radius-pill: 999px; --prose-width: 700px;
+  --font-serif: ui-serif, Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --font-weight: 400;
+}
+:root[data-theme="dark"] {
+  --color-bg: #1C1C1D; --color-surface: #28282A; --color-text: #EDE6D8; --color-text-muted: #A0A0A0;
+  --color-border: #3A3A3C; --green-dark: #5CC2B3; --green-light: #1C2D2A; --green-text: #6FAFA5;
+  --orange-text: #E2A468;
+}
+html, body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); font-weight: var(--font-weight); }
+main { padding: 4px 8px 12px; }
+h3, h4, p { margin: 0; }
+figure { margin: 0 auto; text-align: center; }
+figcaption { font-size: 0.875rem; margin-top: 8px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: 0.92rem;
+}
+.btn:hover { border-color: var(--green-dark); background: var(--green-light); }
+
+.steps { max-width: var(--prose-width); }
+.steps-stage { display: grid; }
+.steps-stage img { grid-area: 1 / 1; width: 100%; height: auto; opacity: 0; transition: opacity 0.8s ease; }
+.steps-stage img.on { opacity: 1; }
+:root[data-theme="dark"] .steps-stage img.light, :root:not([data-theme="dark"]) .steps-stage img.dark { display: none; }
+.steps-label { min-height: 1.5em; margin: 8px 0; font-family: var(--font-serif); font-size: 1.1rem; }
+/* The diagram's weights: their outline colour on a light page, their fill colour on a dark one. */
+/* The fill colour of the weight cells in the diagram, in both themes. */
+.steps-label .w { color: #9C9CB9; font-weight: 700; }
+/* The numbers sit under the stops of the slider: its thumb is 16px wide, so the first and last
+   stops are 8px in from its ends. */
+.steps-control { width: min(100%, 420px); margin: 0 auto; }
+.steps input { display: block; width: 100%; margin: 0; accent-color: var(--green-dark); }
+.steps-ticks { display: flex; justify-content: space-between; margin: 4px -4px 0; }
+.steps-ticks button {
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer;
+  font: 0.85rem var(--font-sans); color: var(--color-text-muted);
+}
+.steps-ticks button[aria-current="step"] { background: var(--green-light); color: var(--color-text); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .steps-stage img { transition: none; } }
+</style>
+</head>
+<body>
+<main id="main"><figure class="steps">
+<div class="steps-stage"><img class="light" data-step="1" src="steps/1.webp" alt="A task specified by examples."><img class="dark" data-step="1" src="steps/1-dark.webp" alt=""><img class="light" data-step="2" src="steps/2.webp" alt="A hypernetwork turns the task into weights."><img class="dark" data-step="2" src="steps/2-dark.webp" alt=""><img class="light" data-step="3" src="steps/3.webp" alt="Weights define a tiny task-specific model."><img class="dark" data-step="3" src="steps/3-dark.webp" alt=""><img class="light" data-step="4" src="steps/4.webp" alt="It can stand alone and run locally! 🤖 📱 💻"><img class="dark" data-step="4" src="steps/4-dark.webp" alt=""><img class="light" data-step="5" src="steps/5.webp" alt="Generating model weights from examples."><img class="dark" data-step="5" src="steps/5-dark.webp" alt=""></div>
+<p class="steps-label" aria-live="polite"></p>
+<div class="steps-control">
+<input type="range" min="1" max="5" step="1" value="1" aria-label="Step of the figure">
+<div class="steps-ticks"></div>
+</div>
+</figure></main>
+<script>
+(function () {
+  var root = document.documentElement, host = null;
+  try { if (parent !== window) host = parent.document; } catch (e) {}
+  function set(name, value) { if (value) root.style.setProperty(name, value); else root.style.removeProperty(name); }
+  // A frame does not share its parent's fonts, so the post's web font is loaded here too.
+  if (host) [].forEach.call(host.querySelectorAll('link[rel="stylesheet"][href*="fonts.googleapis"]'), function (l) { document.head.appendChild(l.cloneNode()); });
+  function sync() {
+    var theme = host && host.documentElement.getAttribute("data-theme");
+    root.setAttribute("data-theme", theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+    // Colours come from the theme's variables, not from computed styles: the theme fades between
+    // light and dark, and a computed colour read during the fade is neither.
+    var body = host && host.body && parent.getComputedStyle(host.body), vars = host && parent.getComputedStyle(host.documentElement);
+    var read = function (name) { return vars && vars.getPropertyValue(name).trim(); };
+    set("--color-bg", read("--global-bg-color")); set("--color-text", read("--global-text-color"));
+    // Text takes the post's font and weight, so the widgets read as part of it.
+    set("--font-sans", body && body.fontFamily); set("--font-serif", body && body.fontFamily);
+    set("--font-weight", body && body.fontWeight);
+    // Accents (the slider, selected buttons) take the post's link colour.
+    var accent = read("--global-theme-color");
+    set("--green-dark", accent); set("--green-light", accent && "color-mix(in srgb, " + accent + " 16%, transparent)");
+  }
+  sync();
+  if (host) new MutationObserver(function () { setTimeout(sync, 0); }).observe(host.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  // The frame takes the height of its content, so the post leaves no gap under it; the height
+  // attribute in the post only holds until this runs.
+  if (host && window.frameElement && window.ResizeObserver) new ResizeObserver(function () { frameElement.style.height = root.offsetHeight + "px"; }).observe(root);
+})();
+
+(function () {
+  var labels = ["A task specified by examples.", "A hypernetwork turns the task into {weights}.", "{Weights} define a tiny task-specific model.", "It can stand alone and run locally! \ud83e\udd16 \ud83d\udcf1 \ud83d\udcbb", ""], names = ["A task specified by examples.", "A hypernetwork turns the task into weights.", "Weights define a tiny task-specific model.", "It can stand alone and run locally! \ud83e\udd16 \ud83d\udcf1 \ud83d\udcbb", "Generating model weights from examples."], slider = document.querySelector(".steps input"), label = document.querySelector(".steps-label");
+  var ticks = document.querySelector(".steps-ticks"), timer = null;
+  function show(n) {
+    document.querySelectorAll(".steps-stage img").forEach(function (img) { img.classList.toggle("on", Number(img.dataset.step) === n); });
+    label.innerHTML = labels[n - 1].replace(/\{(\w+)\}/g, '<span class="w">$1</span>');
+    slider.value = n;
+    slider.setAttribute("aria-valuetext", "Step " + n + " of " + labels.length + ": " + names[n - 1]);
+    [].forEach.call(ticks.children, function (b, i) { if (i === n - 1) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
+  }
+  function pick(n) { clearInterval(timer); show(n); }
+  labels.forEach(function (text, i) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = i + 1; b.title = names[i];
+    b.addEventListener("click", function () { pick(i + 1); });
+    ticks.appendChild(b);
+  });
+  // Plays through once, then rests on the whole diagram; touching the slider or a number stops it.
+  var n = matchMedia("(prefers-reduced-motion: reduce)").matches ? labels.length : 1;
+  show(n);
+  if (n < labels.length) timer = setInterval(function () { show(++n); if (n >= labels.length) clearInterval(timer); }, 3000);
+  slider.addEventListener("input", function () { pick(Number(slider.value)); });
+})();
+</script>
+</body>
+</html>
