@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "Beyond one-step supervision: a map of methods for long rollouts of chaotic surrogates"
-description: Autoregressive neural surrogates are increasingly developed, since they offer a cheaper alternative to numerical solvers, and show great performance. However, they are often trained using an MSE (ℓ²) loss, and for chaotic flows, trajectories can decorrelate really fast due to sensitivity to initial conditions. This ℓ² loss is then ill-suited and shows its limits on long rollouts. Several families of methods tackles the limitations of the ℓ² loss, to improve long-term rollout stabilization. This blog offers an overview of these methods, what they share and how they separate.
+description: Autoregressive neural surrogates offer a cheaper alternative to numerical solvers, but they are often trained with a one-step MSE (ℓ²) loss, which shows its limits on long rollouts of chaotic flows. Several families of methods go beyond this one-step supervision to stabilize long-term rollouts. This blog maps these methods and shows what they share and how they separate.
 date: 2027-04-30
 future: true
 htmlwidgets: true
