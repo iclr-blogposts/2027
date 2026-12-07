@@ -61,7 +61,8 @@ _styles: >
   html[data-theme="dark"] .sh-tag.t1 { color: #60a5fa; }
   html[data-theme="dark"] .sh-tag.t2 { color: #f87171; }
   html[data-theme="dark"] .sh-tag.t3 { color: #5eead4; }
-  .widget-wrap { margin: 16px 0 22px; scroll-margin-top: 66px; }
+  .widget-wrap { margin: 16px 0 22px; }
+  .widget-wrap, .sh-card[id] { scroll-margin-top: 66px; }
   .widget-frame {
     display: block;
     width: 100%;
