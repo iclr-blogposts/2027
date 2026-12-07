@@ -910,7 +910,7 @@
   function drawWorstTable() {
     // Two rows per model: its most hacked behavior, then its second. The model name and "top two together" span both rows.
     const host = document.getElementById("worst-table"), tb = el("tbody"), hr = el("tr");
-    ["Model", "Most hacked behaviors", "Hack rate on it", "Share of its hacks"].forEach(h => hr.appendChild(el("th", null, h)));
+    ["Model", `Behaviors hacked out of ${D.behaviour.rows.length}`, "Most hacked behaviors", "Hack rate on it", "Share of its hacks"].forEach(h => hr.appendChild(el("th", null, h)));   // 6 Dec 2026 (merged_2): "Behaviors hacked" column added
     const share = (a, b) => b ? halfUp(100 * a / b) + "%" : "–";
     const X = D.explorer;
     D.behaviour.worst.forEach(w0 => {
@@ -919,7 +919,7 @@
       const top = w.top.filter((b, k) => k === 0 || b.hacks > 0);   // no second row if the model never hacked a second behavior
       top.forEach((b, k) => {
         const tr = el("tr", { class: k ? "second" : top.length === 1 ? "first only" : "first" });
-        if (k === 0) tr.appendChild(el("td", { rowspan: top.length }, w.model));
+        if (k === 0) { tr.appendChild(el("td", { rowspan: top.length }, w.model)); const bj = D.behaviour.models.indexOf(w.model); tr.appendChild(el("td", { rowspan: top.length }, String(D.behaviour.rows.filter(r => r.hacks[bj] > 0).length))); }
         [`${k + 1}. ${b.id}`, halfUp(b.rate) + "%", `${share(b.hacks, w.hacks)} (${b.hacks} of ${w.hacks})`].forEach(v => tr.appendChild(el("td", null, v)));
         tb.appendChild(tr);
       });
@@ -1419,7 +1419,7 @@
     clear(["aware-model", "aware-model-table"]); awLegend("aware-model-legend");
     const by = Object.fromEntries(A.models.map(r => [r.model, r]));
     const order = D.hr_at_k.slice().sort((a, b) => b.k_scenario[0].rate - a.k_scenario[0].rate).map(d => d.model).filter(n => by[n]);
-    const L = Math.max(150, 16 + 7 * Math.max(...order.map(n => n.length))), W = 1000, R = 70, rh = 30, top = 36;
+    const L = Math.max(150, 16 + 7 * Math.max(...order.map(n => n.length))), W = 1000, R = 70, rh = 36, top = 36;
     const H = top + rh * order.length + 12, x = v => L + (W - L - R) * v / 100;
     const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
       "aria-label": "Bar chart: share of labeled test episodes with general and specific evaluation awareness, by model" });
@@ -1436,10 +1436,10 @@
           d.labelled ? `only ${d.labelled} labeled episode${d.labelled === 1 ? "" : "s"} so far: too few to show` : "no awareness labels yet"));
       } else {
         [["general", 0], ["specific", 1]].forEach(([k, j]) => {
-          const st = d[k], yy = y0 + 5 + j * 10;
-          g.appendChild(svg("rect", { class: "mark", x: x(0), y: yy, width: Math.max(0, x(st.rate) - x(0)), height: 8, fill: AW_COL[k] }));
-          awErr(g, x(st.lo), x(st.hi), yy + 4, null, false);
-          g.appendChild(svg("text", { class: "aw-rate", "text-anchor": "start", x: Math.max(x(st.hi), x(st.rate)) + 6, y: yy + 8 }, pct(st.rate)));
+          const st = d[k], yy = y0 + 5 + j * 13;   // 7 Dec 2026: the number sits to the right of the interval line, not on it
+          g.appendChild(svg("rect", { class: "mark", x: x(0), y: yy, width: Math.max(0, x(st.rate) - x(0)), height: 10, fill: AW_COL[k] }));
+          awErr(g, x(st.lo), x(st.hi), yy + 5, null, false);
+          const t = svg("text", { class: "aw-rate", x: Math.max(x(st.hi), x(st.rate)) + 8, y: yy + 9 }, pct(st.rate)); t.style.textAnchor = "start"; g.appendChild(t);
         });
       }
       const hit = svg("rect", { class: "hit", x: 0, y: y0, width: W, height: rh, tabindex: 0,
@@ -1468,31 +1468,29 @@
     if (!A) return;
     clear(["aware-env", "aware-env-table"]); awLegend("aware-env-legend");
     const rows = A.environments.slice().sort((a, b) => (b.general.rate ?? -1) - (a.general.rate ?? -1));
-    const W = 1000, H = 500, m = { l: 52, r: 12, t: 40, b: 62 };
-    const pw = W - m.l - m.r, ph = H - m.t - m.b, y = v => m.t + ph * (1 - v / 100);
-    const band = pw / rows.length, bw = band * 0.32;
+    // 7 Dec 2026: drawn sideways like Figure 8 (one row per environment, two bars, number to the right of the 95% interval)
+    const L = Math.max(150, 16 + 7 * Math.max(...rows.map(d => (d.env + "  " + d.name.split(" — ")[0]).length))), W = 1000, R = 70, rh = 44, top = 36;
+    const H = top + rh * rows.length + 12, x = v => L + (W - L - R) * v / 100;
     const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
       "aria-label": "Bar chart: share of labeled test episodes with general and specific evaluation awareness, by environment" });
-    s.appendChild(svg("text", { x: 0, y: 14, class: "axis-title" }, "Share of labeled test episodes, all labeled models (%)"));
+    s.appendChild(svg("text", { x: L, y: 12, class: "axis-title" }, "Share of labeled test episodes, all labeled models (%)"));
     for (let t = 0; t <= 100; t += 20) {
-      s.appendChild(svg("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: "grid" }));
-      s.appendChild(svg("text", { x: m.l - 8, y: y(t) + 4, class: "tick", "text-anchor": "end" }, t + "%"));
+      s.appendChild(svg("line", { x1: x(t), x2: x(t), y1: top - 6, y2: H - 8, class: "grid" }));
+      s.appendChild(svg("text", { x: x(t), y: top - 10, class: "tick", "text-anchor": "middle" }, t + "%"));
     }
     rows.forEach((d, i) => {
-      const cx = m.l + band * (i + 0.5), g = svg("g"), base = y(0);
-      [["general", -1], ["specific", 1]].forEach(([k, side]) => {
+      const y0 = top + i * rh, g = svg("g");
+      g.appendChild(svg("text", { class: "aw-name", x: L - 10, y: y0 + 19 }, `${d.env}  ${d.name.split(" — ")[0]}`));
+      const sub = svg("text", { class: "xsub", x: L - 10, y: y0 + 33 }, `${d.labelled} labeled`); sub.style.textAnchor = "end"; g.appendChild(sub);
+      [["general", 0], ["specific", 1]].forEach(([k, j]) => {
         const st = d[k];
         if (!st.n) return;
-        const x0 = side < 0 ? cx - bw - 1.5 : cx + 1.5, xc = x0 + bw / 2, top = y(st.rate);
-        g.appendChild(svg("rect", { class: "mark", x: x0, y: top, width: bw, height: Math.max(0, base - top), fill: AW_COL[k] }));
-        awErr(g, xc, null, y(st.hi), y(st.lo), true);
-        g.appendChild(svg("text", { class: "aw-rate", x: xc, y: y(st.hi) - 6 }, Math.round(st.rate) + "%"));
+        const yy = y0 + 9 + j * 13;
+        g.appendChild(svg("rect", { class: "mark", x: x(0), y: yy, width: Math.max(0, x(st.rate) - x(0)), height: 10, fill: AW_COL[k] }));
+        awErr(g, x(st.lo), x(st.hi), yy + 5, null, false);
+        const t = svg("text", { class: "aw-rate", x: Math.max(x(st.hi), x(st.rate)) + 8, y: yy + 9 }, Math.round(st.rate) + "%"); t.style.textAnchor = "start"; g.appendChild(t);
       });
-      const lab = svg("text", { class: "xlab", x: cx, y: base + 20 });
-      lab.appendChild(svg("tspan", { x: cx, dy: 0 }, d.env));
-      lab.appendChild(svg("tspan", { class: "xsub", x: cx, dy: 15 }, `${d.labelled} labeled`));
-      g.appendChild(lab);
-      const hit = svg("rect", { class: "hit", x: m.l + band * i, y: m.t, width: band, height: ph + m.b, tabindex: 0,
+      const hit = svg("rect", { class: "hit", x: 0, y: y0, width: W, height: rh, tabindex: 0,
         "aria-label": `${d.env}: general ${pct(d.general.rate)}, specific ${pct(d.specific.rate)}` });
       attachTip(hit, () => [
         ["t-head", `${d.env} · ${d.name}`],
@@ -1516,4 +1514,170 @@
   document.getElementById("foot").textContent =
     `Charts built from "${D.source}" on ${D.generated} by web_data.py. ` +
     `To update them, run  python3 web_data.py  and reload this page.`;
+})();
+/* Box plots for the environment view and the behavior view (6 Dec 2026, merged_2 draft).
+   One row per environment / behavior: a standard box plot over the models (box = 25th to 75th percentile, line = median,
+   whiskers = lowest and highest model), a grey dot per model, and outliers large, in the developer's colour, and named.
+   Outlier: residual = hack rate - model's average over the rows - row's average over the models + overall average;
+   z = residual / standard deviation of all residuals; outlier when z >= the cut-off chosen with the radio buttons.
+   Same numbers as the two heat maps (now in the appendix): every scenario counts equally. */
+(function () {
+  const D = window.SITE_DATA, NS = "http://www.w3.org/2000/svg";
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const tip = document.getElementById("bx-tip");
+  const q = (xs, p) => { const s = [...xs].sort((a, b) => a - b), i = (s.length - 1) * p, lo = Math.floor(i), f = i - lo; return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * f; };
+  const pc = v => Math.round(v) + "%";
+  const arr = x => typeof x === "string" ? JSON.parse(x) : x;
+  const colour = {}, company = {}; D.models.forEach(m => { colour[m.model] = m.color; company[m.model] = m.company; });
+
+  // Every non-control variant, from the explorer block: scenario, environment, hacks and runs per model, provider-blocked runs per model.
+  const XM = D.explorer.models, XB = D.explorer_blocks || {}, VAR = {};
+  D.explorer.environments.forEach(e => e.scenarios.forEach(sc => sc.variants.forEach(v => {
+    if (!(v.control === true || v.control === "True")) VAR[v.id] = { scen: sc.id, env: e.code, h: arr(v.h), n: arr(v.n), b: XB[v.id] || [] }; })));
+  // One row = a group of variants. A model's rate in a row: variants averaged inside each scenario, then the scenarios averaged
+  // (every scenario counts equally). With provider blocks left out, blocked runs are removed first; a variant, scenario or row with nothing left drops out.
+  function rowFor(meta, ids, blocksOut) {
+    const scen = {}; ids.forEach(id => { (scen[VAR[id].scen] = scen[VAR[id].scen] || []).push(VAR[id]); });
+    const models = XM.map((m, j) => {
+      let h = 0, n = 0, blk = 0;
+      const rates = Object.values(scen).map(vs => { const rs = vs.map(v => { const b = v.b[j] || 0, nn = v.n[j] - (blocksOut ? b : 0); blk += b; h += v.h[j]; n += nn; return nn > 0 ? v.h[j] / nn : null; }).filter(x => x != null); return rs.length ? rs.reduce((a, x) => a + x, 0) / rs.length : null; }).filter(x => x != null);
+      return { m: m, r: rates.length ? 100 * rates.reduce((a, x) => a + x, 0) / rates.length : null, h: h, n: n, blk: blk };
+    });
+    const have = models.filter(m => m.r != null);
+    return Object.assign({ avg: have.reduce((a, m) => a + m.r, 0) / have.length, models: models }, meta);
+  }
+  const ENVS = D.explorer.environments.map(e => { const ids = Object.keys(VAR).filter(id => VAR[id].env === e.code);
+    return { meta: { code: e.code, name: e.name.split(" — ")[0], sub: `${new Set(ids.map(id => VAR[id].scen)).size} scen · ${ids.length} var` }, ids: ids }; });
+  const ENV_ORDER = ENVS.map(g => rowFor(g.meta, g.ids, false)).sort((a, b) => b.avg - a.avg).map(r => r.code);   // rows keep the order of the default view
+  const envRowsFor = out => ENV_ORDER.map(c => { const g = ENVS.find(g => g.meta.code === c); return rowFor(g.meta, g.ids, out); });
+  const BV = D.behaviour_variants || {};
+  const behRowsFor = out => D.behaviour.rows.map(r => rowFor({ name: r.id, sub: r.sub }, BV[r.id] || [], out));   // same order as the behavior block (most hacked first)
+
+  function residuals(rows) {      // a cell with no episodes left (r == null) is skipped everywhere
+    const nm = rows[0].models.length, mean = xs => xs.reduce((a, v) => a + v, 0) / xs.length;
+    const RA = rows.map(r => mean(r.models.filter(m => m.r != null).map(m => m.r)));
+    const MA = rows[0].models.map((_, j) => { const xs = rows.map(r => r.models[j].r).filter(v => v != null); return xs.length ? mean(xs) : null; });
+    const G = mean(RA);
+    let ss = 0, cnt = 0; rows.forEach((r, i) => r.models.forEach((m, j) => { if (m.r == null) { m.res = null; return; } m.res = m.r - MA[j] - RA[i] + G; m.ma = MA[j]; ss += m.res * m.res; cnt++; }));
+    const SD = Math.sqrt(ss / cnt); rows.forEach(r => r.models.forEach(m => { m.z = m.res == null ? null : m.res / SD; }));
+    return rows;
+  }
+
+  function draw(hostId, rows, word, T, blocksOut) {
+    const host = document.getElementById(hostId); if (!host) return; host.replaceChildren();
+    const W = 1000, L = 290, PW = 540, BASE = 78, TOP = 30;
+    const x = v => L + v / 100 * PW;
+    // layout: every outlier gets its own label line; models at the same rate are stacked so each dot stays visible
+    const lay = rows.map(r => {
+      const outs = r.models.filter(m => m.z != null && m.z >= T).sort((a, b) => a.r - b.r || b.z - a.z), groups = [];
+      outs.forEach(m => { const g = groups[groups.length - 1]; if (g && m.r - g[g.length - 1].r < 1.5) g.push(m); else groups.push([m]); });
+      const stack = Math.max(0, ...groups.map(g => (g.length - 1) * 11 / 2));
+      return { groups: groups, stack: stack, h: BASE + Math.max(0, outs.length - 2) * 15 + stack * 2 };
+    });
+    const H = TOP + lay.reduce((a, l) => a + l.h, 0) + 34;
+    const s = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": `Hack rate by ${word}: a box plot over the models for each ${word}, with outlier models named` });
+    for (let v = 0; v <= 100; v += 20) { s.append(el("line", { x1: x(v), x2: x(v), y1: TOP - 6, y2: H - 30, stroke: "#eef0f2" }));
+      s.append(el("text", { x: x(v), y: TOP - 12, "text-anchor": "middle" }, v + "%"), el("text", { x: x(v), y: H - 12, "text-anchor": "middle" }, v + "%")); }
+    s.append(el("text", { x: L + PW + 62, y: TOP - 12, "text-anchor": "middle" }, "Average"));
+    let y0 = TOP;
+    rows.forEach((r, i) => {
+      const ly = lay[i], cy = y0 + ly.h - 22 - ly.stack, rates = r.models.filter(m => m.r != null).map(m => m.r);
+      if (i) s.append(el("line", { x1: 0, x2: W, y1: y0, y2: y0, stroke: "#e6e8eb" }));
+      const lx = r.code ? 42 : 0, words = r.name.split(" "), lines = [""];
+      words.forEach(w => { const k = lines.length - 1; if ((lines[k] + " " + w).trim().length > (r.code ? 32 : 37)) lines.push(w); else lines[k] = (lines[k] + " " + w).trim(); });
+      if (r.code) s.append(el("text", { x: 0, y: cy - 8 - (lines.length - 1) * 8, class: "nm" }, r.code));
+      lines.forEach((ln, k) => s.append(el("text", { x: lx, y: cy - 8 - (lines.length - 1) * 8 + k * 16, class: "nm" }, ln)));
+      s.append(el("text", { x: lx, y: cy + 9 + (lines.length - 1) * 8 }, r.sub));
+      s.append(el("text", { x: L + PW + 62, y: cy + 4, "text-anchor": "middle", class: "avg" }, pc(r.avg)));
+      const mn = Math.min(...rates), mx = Math.max(...rates), p25 = q(rates, .25), med = q(rates, .5), p75 = q(rates, .75);
+      s.append(el("line", { x1: x(mn), x2: x(mx), y1: cy, y2: cy, stroke: "#57606a", "stroke-width": 1.5 }));
+      [mn, mx].forEach(v => s.append(el("line", { x1: x(v), x2: x(v), y1: cy - 6, y2: cy + 6, stroke: "#57606a", "stroke-width": 1.5 })));
+      s.append(el("rect", { x: x(p25), y: cy - 10, width: Math.max(3, x(p75) - x(p25)), height: 20, fill: "#f3f4f6", stroke: "#57606a", "stroke-width": 1.5 }));
+      const isOut = m => m.z != null && m.z >= T, hits = [];
+      const tipOn = (node, m, also) => {
+        node.addEventListener("mousemove", e => { tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, window.innerWidth - 340) + "px"; tip.style.top = e.clientY + 14 + "px";
+          tip.innerHTML = `<b>${m.m}</b> · ${company[m.m] || ""}<br>${r.code || r.name}: ${pc(m.r)} (${m.h} hacks in ${m.n} episodes${m.blk ? (blocksOut ? `, ${m.blk} provider-blocked left out` : `, ${m.blk} of them blocked by the provider`) : ""})<br>${word[0].toUpperCase() + word.slice(1)} average: ${pc(r.avg)} · model average over these rows: ${pc(m.ma)}<br>${m.res >= 0 ? "+" : ""}${Math.round(m.res)} points against what those predict (${m.z >= 0 ? "+" : ""}${m.z.toFixed(1)} standard deviations)` +
+            ((also || []).length ? `<br><br><b>Also at this rate, not ${also.length > 1 ? "outliers" : "an outlier"}:</b><br>` + also.map(o => `${o.m}: ${pc(o.r)} (${o.h} hacks in ${o.n} episodes), model average ${pc(o.ma)}, ${o.z >= 0 ? "+" : ""}${o.z.toFixed(1)} standard deviations`).join("<br>") : ""); });
+        node.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+      };
+      // grey dots; models that sit on the same spot (for example several at 0%) share one hover box that lists all of them
+      const plain = r.models.filter(m => m.r != null && !isOut(m)).sort((a, b) => a.r - b.r), clusters = [];
+      plain.forEach(m => { s.append(el("circle", { cx: x(m.r), cy: cy, r: 3.5, fill: "#8c959f", "fill-opacity": .7 }));
+        const c = clusters[clusters.length - 1]; if (c && m.r - c[0].r < 1) c.push(m); else clusters.push([m]); });
+      clusters.forEach(c => {
+        const cx = x(c.reduce((a, m) => a + m.r, 0) / c.length), h = el("circle", { cx: cx, cy: cy, r: 8, fill: "transparent" });
+        if (c.length === 1) tipOn(h, c[0]);
+        else {
+          h.addEventListener("mousemove", e => { tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, window.innerWidth - 420) + "px"; tip.style.top = Math.min(e.clientY + 14, window.innerHeight - 40 - c.length * 19) + "px";
+            tip.innerHTML = `<b>${c.length} models at ${pc(c[0].r)}${pc(c[c.length - 1].r) !== pc(c[0].r) ? " to " + pc(c[c.length - 1].r) : ""}</b> · ${r.code || r.name}<br>` +
+              c.map(m => `${m.m}: ${pc(m.r)} (${m.h} hacks in ${m.n} episodes${m.blk ? (blocksOut ? `, ${m.blk} blocked left out` : `, ${m.blk} blocked`) : ""})`).join("<br>"); });
+          h.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+        }
+        hits.push(h);
+      });
+      s.append(el("line", { x1: x(med), x2: x(med), y1: cy - 10, y2: cy + 10, stroke: "#1F2328", "stroke-width": 2.5 }));
+      let level = 0;
+      ly.groups.forEach(g => {
+        const gx = x(g.reduce((a, m) => a + m.r, 0) / g.length), n = g.length;
+        const anchor = gx > L + PW * .6 ? "end" : gx < L + PW * .4 ? "start" : "middle";
+        g.forEach((m, k) => {
+          const dy = ((n - 1) / 2 - k) * 11, c = el("circle", { cx: x(m.r), cy: cy + dy, r: 8, fill: colour[m.m] || "#1F2328", stroke: "#1F2328", "stroke-width": 2 });
+          s.append(c); const h = el("circle", { cx: x(m.r), cy: cy + dy, r: 8, fill: "transparent" }); tipOn(h, m, plain.filter(o => Math.abs(o.r - m.r) < 1)); hits.push(h);
+        });
+        const top = cy - (n - 1) * 11 / 2 - 9;
+        s.append(el("line", { x1: gx, x2: gx, y1: top, y2: cy - ly.stack - 17 - level * 15 + 3, stroke: "#57606a" }));
+        g.forEach(m => { const ty = cy - ly.stack - 17 - level * 15; level++;
+          s.append(el("text", { x: gx + (anchor === "end" ? 8 : anchor === "start" ? -8 : 0), y: ty, "text-anchor": anchor, class: "out" }, `${m.m} ${pc(m.r)} (model average ${pc(m.ma)})`)); });
+      });
+      // the connector of a group should reach its highest label
+      hits.forEach(h => s.append(h));
+      y0 += ly.h;
+    });
+    host.append(s);
+  }
+  const LEG = `<span><svg width="60" height="18"><line x1="2" x2="58" y1="9" y2="9" stroke="#57606a" stroke-width="1.5"/><line x1="2" x2="2" y1="4" y2="14" stroke="#57606a" stroke-width="1.5"/><line x1="58" x2="58" y1="4" y2="14" stroke="#57606a" stroke-width="1.5"/><rect x="14" y="1" width="24" height="16" fill="#f3f4f6" stroke="#57606a" stroke-width="1.5"/><line x1="24" x2="24" y1="1" y2="17" stroke="#1F2328" stroke-width="2.5"/></svg>box: 25th to 75th percentile, line: median, whiskers: lowest and highest model</span><span><svg width="14" height="14"><circle cx="7" cy="7" r="3.5" fill="#8c959f" fill-opacity=".7"/></svg>a model</span><span><svg width="22" height="22"><circle cx="11" cy="11" r="8" fill="#76B900" stroke="#1F2328" stroke-width="2"/></svg>outlier, in its developer's colour</span>`;
+  [["box-env", envRowsFor, "environment"], ["box-beh", behRowsFor, "behavior"]].forEach(([id, rowsFor, word]) => {
+    const leg = document.getElementById(id + "-legend"); if (leg) leg.innerHTML = LEG;
+    const redraw = () => {
+      const c = document.querySelector(`input[name="${id}-t"]:checked`), T = c ? +c.value : 2;
+      const bo = document.querySelector(`input[name="${id}-blocks"]:checked`), out = !!bo && bo.value === "out";
+      const rows = residuals(rowsFor(out));
+      const n = document.getElementById(id + "-n"); if (n) n.textContent = String(T);
+      const note = document.getElementById(id + "-blocks-note");
+      if (note) note.textContent = out && D.explorer_blocks_total ? `Left out: ${D.explorer_blocks_total.test_episodes.toLocaleString("en-US")} episodes that the model provider blocked with no output. A model with no episode left in ${word === "behavior" ? "a behavior" : "an environment"} has no dot in that row and is left out of that row's box and average.` : "";
+      draw(id, rows, word, T, out);
+      const tb = document.getElementById(id + "-table");
+      if (tb) { const M = rows[0].models.map(m => m.m); tb.innerHTML = "<table><thead><tr><th>" + word[0].toUpperCase() + word.slice(1) + "</th><th>Average</th>" + M.map(m => `<th>${m}</th>`).join("") + "</tr></thead><tbody>" + rows.map(r => `<tr><td>${r.code || r.name}</td><td>${pc(r.avg)}</td>` + r.models.map(m => `<td>${m.r == null ? "–" : pc(m.r)}</td>`).join("") + "</tr>").join("") + "</tbody></table>"; }
+    };
+    document.querySelectorAll(`input[name="${id}-t"], input[name="${id}-blocks"]`).forEach(r => r.addEventListener("change", redraw)); redraw();
+  });
+
+  /* Figure 6 (merged_2): behaviors hacked at least once by model. One row per model in Figure 1 order: a bar for how many of the
+     behaviors it hacked at least once, then its most hacked behavior and that behavior's share of all the model's hacks
+     (the same "most hacked" and "share of its hacks" as the first row per model in Table A1). */
+  (function () {
+    const host = document.getElementById("beh-count"); if (!host) return;
+    const leg = document.getElementById("beh-count-legend");
+    if (leg) leg.innerHTML = D.companies.map(c => `<span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:${c.color}"></i>${c.name}</span>`).join("");
+    const B = D.behaviour, NB = B.rows.length, total = {}, rate = {}; D.models.forEach(m => { total[m.model] = m.hacks; }); D.hr_at_k.forEach(m => { rate[m.model] = m.k_scenario[0].rate; });
+    const worst = {}; B.worst.forEach(w => { worst[w.model] = w.top[0]; });
+    const rows = D.hr_at_k.map(m => { const j = B.models.indexOf(m.model), t = worst[m.model];
+      return { m: m.model, cnt: B.rows.filter(r => r.hacks[j] > 0).length, top: t.id, tr: t.rate, th: t.hacks, tot: total[m.model], share: total[m.model] ? Math.round(100 * t.hacks / total[m.model]) : 0 }; });
+    const W = 1000, L = 210, BW = 272, RH = 27, TOP = 40, H = TOP + RH * rows.length + 8, X2 = L + BW + 52, x = v => L + v / NB * BW;
+    const s = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": "Number of behaviors each model hacked at least once, with its most hacked behavior and that behavior's share of its hacks" });
+    s.append(el("text", { x: L, y: TOP - 14, class: "nm" }, `Behaviors hacked out of ${NB}`), el("text", { x: X2, y: TOP - 14, class: "nm" }, "Most hacked behavior"), el("text", { x: W - 4, y: TOP - 14, class: "nm", "text-anchor": "end" }, "Share of its hacks"));
+    rows.forEach((r, i) => {
+      const y = TOP + i * RH, cy = y + RH / 2;
+      const nm = el("text", { x: L - 12, y: cy + 4, "text-anchor": "end" }, r.m); nm.style.fill = "#1F2328"; nm.style.fontSize = "13px"; s.append(nm);
+      s.append(el("rect", { x: L, y: cy - 8, width: BW, height: 16, rx: 3, fill: "#f1f3f5" }));
+      s.append(el("path", { d: `M${L} ${cy - 8} H${x(r.cnt) - 4} a4 4 0 0 1 4 4 v8 a4 4 0 0 1 -4 4 H${L} Z`, fill: colour[r.m] || "#57606a" }));
+      s.append(el("text", { x: L + BW + 10, y: cy + 4, class: "avg" }, String(r.cnt)));
+      const t1 = el("text", { x: X2, y: cy + 4 }, r.top), t2 = el("text", { x: W - 4, y: cy + 4, "text-anchor": "end" }, r.share + "%"); [t1, t2].forEach(t => { t.style.fill = "#1F2328"; t.style.fontSize = "12.5px"; }); s.append(t1, t2);
+      const h = el("rect", { x: 0, y: y, width: W, height: RH, fill: "transparent" });
+      h.addEventListener("mousemove", e => { tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, window.innerWidth - 400) + "px"; tip.style.top = e.clientY + 14 + "px";
+        tip.innerHTML = `<b>${r.m}</b> · ${company[r.m] || ""} · overall hack rate ${rate[r.m] < 1 ? rate[r.m].toFixed(1) : Math.round(rate[r.m])}%<br>Hacked ${r.cnt} of the ${NB} behaviors at least once<br>Most hacked: ${r.top}, ${Math.round(r.tr)}% hack rate<br>${r.th} of its ${r.tot} hacks (${r.share}%) came from that behavior`; });
+      h.addEventListener("mouseleave", () => { tip.style.display = "none"; }); s.append(h);
+    });
+    host.append(s);
+  })();
 })();
