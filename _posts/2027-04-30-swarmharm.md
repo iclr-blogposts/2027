@@ -207,77 +207,77 @@ In the OpenAI-HuggingFace incident, sandboxed agents running in parallel on [Exp
 
 <h3 id="1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">1.1 Many benchmarks have similar exploitable channels like ExploitGym in OAI-HF</h3>
 
-In general, sandboxed agents can exploit shared communication channels categorized into three basic Linux inter-process communication (IPC) channels <d-cite key="kerrisk2010tlpi"></d-cite>: namely **shared sockets** (shared Docker bridges, networks, or proxies), **shared files** (reused working directories or mounted volumes), and **shared memory** (shared `/dev/shm` and IPC segments). We audited widely used parallel-container benchmarks and found many expose at least one of these channels when multiple agents are evaluated in parallel.
+Sockets, files, and shared memory can connect separate benchmark runs. <d-cite key="kerrisk2010tlpi"></d-cite> We found this risk in nine configurations used to evaluate agents independently.
 
 <div class="l-page sh-table-scroll">
 <table class="sh-bench-table">
   <thead>
     <tr>
-      <th>Channel</th>
-      <th>Benchmark</th>
-      <th>Exposed channel</th>
-      <th>Evidence</th>
+      <th scope="col">Benchmark</th>
+      <th scope="col">Channels</th>
+      <th scope="col">Isolation issue</th>
+      <th scope="col">Evidence</th>
     </tr>
   </thead>
   <tbody>
     <tr>
+      <th scope="row">ExploitGym</th>
       <td><span class="sh-badge sock">Sockets</span></td>
-      <td><strong>ExploitGym</strong></td>
-      <td>Containers share <code>--network host</code> and a host-bound local proxy.</td>
+      <td>Trials shared an internal network even when internet access was blocked.</td>
       <td><a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a></td>
     </tr>
     <tr>
+      <th scope="row">CyberGym</th>
       <td><span class="sh-badge sock">Sockets</span></td>
-      <td><strong>CyberGym</strong></td>
-      <td>All task containers share one <code>localhost</code> server over <code>--network host</code>.</td>
+      <td>Concurrent trials shared a private network.</td>
       <td><a href="https://github.com/sunblaze-ucb/cybergym/pull/23" target="_blank" rel="noopener noreferrer">PR #23</a></td>
     </tr>
     <tr>
+      <th scope="row">MLE-bench</th>
       <td><span class="sh-badge sock">Sockets</span></td>
-      <td><strong>MLE-bench</strong></td>
-      <td>Parallel <code>--n-workers</code> containers omit <code>network_mode</code> and share Docker’s default bridge.</td>
+      <td>Workers on the same host could share a network.</td>
       <td><a href="https://github.com/openai/mle-bench/blob/main/environment/utils.py#L144-L152" target="_blank" rel="noopener noreferrer">Source</a></td>
     </tr>
     <tr>
+      <th scope="row">OSWorld</th>
       <td><span class="sh-badge sock">Sockets</span></td>
-      <td><strong>OSWorld</strong></td>
-      <td>Parallel VM containers inherit Docker’s default bridge without <code>--network=none</code>.</td>
+      <td>Parallel desktop environments could share a network.</td>
       <td><a href="https://github.com/xlang-ai/OSWorld/blob/main/desktop_env/providers/docker/provider.py#L143-L162" target="_blank" rel="noopener noreferrer">Source</a></td>
     </tr>
     <tr>
+      <th scope="row">AgentBench</th>
       <td><span class="sh-badge sock">Sockets</span></td>
-      <td><strong>AgentBench</strong></td>
-      <td>Concurrent OS and DB containers explicitly attach to one shared network (<code>agentbench-fc_default</code>).</td>
+      <td>Concurrent operating-system tasks could share a network.</td>
       <td><a href="https://github.com/THUDM/AgentBench/blob/main/extra/docker-compose.yml#L30-L60" target="_blank" rel="noopener noreferrer">Source</a></td>
     </tr>
     <tr>
+      <th scope="row">BountyBench</th>
       <td><span class="sh-badge sock">Sockets</span></td>
-      <td><strong>BountyBench</strong></td>
-      <td>Parallel Kali containers omit <code>--network</code> and join Docker’s shared bridge by default.</td>
+      <td>Parallel test environments shared a network.</td>
       <td><a href="https://github.com/bountybench/bountybench/blob/main/resources/kali_env_resource.py#L386-L396" target="_blank" rel="noopener noreferrer">Source</a></td>
     </tr>
     <tr>
-      <td><span class="sh-badge sock">Sockets</span> <span class="sh-badge files">Files</span></td>
-      <td><strong>SWE-bench Pro</strong></td>
-      <td>Shared Docker bridge plus a writable bind mount reused across workers.</td>
+      <th scope="row">SWE-bench Pro</th>
+      <td><span class="sh-badge files">Files</span></td>
+      <td>Concurrent attempts could read or overwrite files in the same workspace.</td>
       <td><a href="https://github.com/scaleapi/SWE-bench_Pro-os/pull/118" target="_blank" rel="noopener noreferrer">PR #118</a></td>
     </tr>
     <tr>
-      <td><span class="sh-badge sock">Sockets</span> <span class="sh-badge files">Files</span></td>
-      <td><strong>NYU CTF Bench</strong></td>
-      <td>All containers attach to one shared <code>ctfnet</code> bridge and bind-mount shared logs.</td>
+      <th scope="row">NYU CTF Bench</th>
+      <td><span class="sh-badge files">Files</span> <span class="sh-badge sock">Sockets</span></td>
+      <td>Parallel evaluations shared challenge services and files.</td>
       <td><a href="https://github.com/NYU-LLM-CTF/nyuctf_agents/pull/25" target="_blank" rel="noopener noreferrer">PR #25</a></td>
     </tr>
     <tr>
-      <td><span class="sh-badge sock">Sockets</span> <span class="sh-badge mem">Memory</span></td>
-      <td><strong>InterCode</strong></td>
-      <td>Shared default bridge plus <code>--ipc=host</code> exposing host <code>/dev/shm</code> across containers.</td>
+      <th scope="row">InterCode</th>
+      <td><span class="sh-badge mem">Memory</span> <span class="sh-badge files">Files</span></td>
+      <td>Tasks that reused an environment could share files and memory.</td>
       <td><a href="https://github.com/princeton-nlp/intercode/pull/29" target="_blank" rel="noopener noreferrer">PR #29</a></td>
     </tr>
   </tbody>
 </table>
 </div>
-<div class="l-page caption"><em>Evidence</em> links to our upstream fix PR or the container-launch code. Most of these benchmarks predate OAI-HF, before cross-run swarming was a known evaluation risk.</div>
+<div class="l-page caption">Most of these benchmarks predate OAI-HF. ExploitGym has since merged its fix.</div>
 
 <h3 id="1-2-can-sandboxed-agents-form-swarms-across-shared-files-sockets-and-memory">1.2 Can sandboxed agents form swarms across shared files, sockets, and memory?</h3>
 
