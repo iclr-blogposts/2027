@@ -229,7 +229,7 @@
         <span>Input Views <em>N</em> (log scale)</span>
         <span class="ctrl-val" id="n-display">N = 1,000 views</span>
       </div>
-      <input type="range" id="n-slider" min="0" max="1000" value="794" aria-label="Input view count N">
+      <input type="range" id="n-slider" min="0" max="10000" value="7943" aria-label="Input view count N">
       <div class="presets">
         <button class="preset-btn" data-n="12">12v</button>
         <button class="preset-btn" data-n="36">36v (PSNR inversion)</button>
@@ -244,17 +244,17 @@
         <span>Input Resolution (patch <em>p</em><sub>s</sub> = 14)</span>
       </div>
       <select id="res-select" aria-label="Image resolution">
-        <option value="256">256 &times; 256 (336 tok/view)</option>
-        <option value="518" selected>518 &times; 518, VGGT default (1,369 tok/view)</option>
-        <option value="960">512 &times; 960, DepthSplat wide (2,496 tok/view)</option>
+        <option value="256">256 &times; 256 (336 tok/v)</option>
+        <option value="518" selected>518 &times; 518, VGGT (1,369 tok/v)</option>
+        <option value="960">512 &times; 960, Wide (2,496 tok/v)</option>
       </select>
       <div class="ctrl-label" style="margin-top: 4px;">
         <span>3DGS Head Focus</span>
       </div>
       <select id="gs-select" aria-label="3DGS primitive family">
-        <option value="anysplat">Pixel-Aligned (AnySplat / DepthSplat)</option>
-        <option value="volsplat">Voxel-Aligned (VolSplat sparse 3D)</option>
-        <option value="zpressor">Anchor-Compressed (ZPressor-6 cap)</option>
+        <option value="anysplat">Pixel-Aligned (AnySplat)</option>
+        <option value="volsplat">Voxel-Aligned (VolSplat)</option>
+        <option value="zpressor">Anchor-Cap (ZPressor-6)</option>
         <option value="globalsplat" selected>Global Tokens (GlobalSplat-16K)</option>
       </select>
     </div>
@@ -264,10 +264,10 @@
         <span>Geometry Backbone Focus</span>
       </div>
       <select id="attn-select" aria-label="Geometry backbone architecture">
-        <option value="vggt">Dense Global Attention (VGGT, O(N&sup2;))</option>
+        <option value="vggt">Dense Attention (VGGT, O(N&sup2;))</option>
         <option value="fastvggt">Token-Merged (FastVGGT, 4.0&times;)</option>
-        <option value="zebra3d" selected>Linear + Tile-Sparse (Zebra3D, 5.6&times;)</option>
-        <option value="streaming">Bounded Streaming Cache (InfiniteVGGT / LingBot-Map)</option>
+        <option value="zebra3d" selected>Linear + Sparse (Zebra3D, 5.6&times;)</option>
+        <option value="streaming">Streaming Cache (InfiniteVGGT)</option>
       </select>
       <div style="font-size: 11px; color: #64748b; line-height: 1.35; margin-top: 4px;">
         Drag <em>N</em> or pick a preset to inspect where pixel-aligned 3DGS, dense self-attention, and 1D caches break.
@@ -337,11 +337,11 @@
   };
 
   function sliderToN(v) {
-    const t = v / 1000;
+    const t = v / 10000;
     return Math.max(N_MIN, Math.min(N_MAX, Math.round(Math.pow(10, LOG_MIN + t * (LOG_MAX - LOG_MIN)))));
   }
   function nToSlider(n) {
-    return Math.round(((Math.log10(n) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * 1000);
+    return Math.round(((Math.log10(n) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * 10000);
   }
 
   // Calibrated primitive counts (# Gaussians):
@@ -489,9 +489,10 @@
   const gsSel = document.getElementById("gs-select");
   const attnSel = document.getElementById("attn-select");
   const presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
+  let pinnedN = 1000;
 
   function update() {
-    const N = sliderToN(Number(slider.value));
+    const N = pinnedN !== null ? pinnedN : sliderToN(Number(slider.value));
     const resKey = resSel.value;
     const gsKey = gsSel.value;
     const attnKey = attnSel.value;
@@ -554,7 +555,7 @@
       activeKey: attnKey,
       guides: [
         { n: 1000, label: "VGGT 80GB cliff", dx: -4, dy: 11, anchor: "end" },
-        { n: 2128, label: "Long3D", dx: 3, dy: 23 }
+        { n: 2128, label: "Long3D", dx: 4, dy: PH - 7, anchor: "start" }
       ]
     });
 
@@ -620,13 +621,17 @@
     }
   }
 
-  slider.addEventListener("input", update);
+  slider.addEventListener("input", () => {
+    pinnedN = null;
+    update();
+  });
   resSel.addEventListener("change", update);
   gsSel.addEventListener("change", update);
   attnSel.addEventListener("change", update);
   presetBtns.forEach(b => {
     b.addEventListener("click", () => {
-      slider.value = nToSlider(Number(b.dataset.n));
+      pinnedN = Number(b.dataset.n);
+      slider.value = nToSlider(pinnedN);
       update();
     });
   });

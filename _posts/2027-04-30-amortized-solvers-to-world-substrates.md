@@ -42,8 +42,17 @@ _styles: >
   .cad-fig figcaption {
     font-size: 0.86rem;
     line-height: 1.54;
-    color: var(--global-text-color-light, #475569);
+    color: #475569;
     margin-top: 0.65rem;
+  }
+  .cad-fig figcaption strong {
+    color: #0f172a;
+  }
+  d-article aside.l-gutter {
+    color: #475569;
+  }
+  d-article aside.l-gutter strong {
+    color: #0f172a;
   }
   .widget-frame {
     width: 100%;
@@ -152,6 +161,18 @@ _styles: >
     background: rgba(30, 41, 59, 0.48);
     border-left-color: #60a5fa;
   }
+  html[data-theme="dark"] .cad-fig figcaption {
+    color: #cbd5e1;
+  }
+  html[data-theme="dark"] .cad-fig figcaption strong {
+    color: #f1f5f9;
+  }
+  html[data-theme="dark"] d-article aside.l-gutter {
+    color: #cbd5e1;
+  }
+  html[data-theme="dark"] d-article aside.l-gutter strong {
+    color: #f1f5f9;
+  }
 ---
 
 ## 1. Fast Inference vs. General-Purpose 3D Models
@@ -182,7 +203,7 @@ Watch the three clips in Figure 1 side by side. On the left, **MVSplat** takes t
   <figcaption><strong>Figure 1. Three feed-forward 3D inference regimes.</strong> Left: calibrated sparse-view rendering (MVSplat, project demo). Center: uncalibrated multi-view geometric reconstruction (VGGT, Colosseum demo). Right: native 3D latent synthesis of hard-surface PBR meshes (TRELLIS.2, O-Voxel project demo).</figcaption>
 </figure>
 
-It is tempting to look at a 44 ms living-room demo and conclude that 3D reconstruction has become a solved feed-forward primitive. In practice, we keep running into the exact opposite experience the moment we push these checkpoints outside their two-view or short-clip test harness. Give a strong pixel-aligned Gaussian regressor three times as many calibrated views (36 instead of 12) and its memory triples while its novel-view PSNR actually *drops* by 2.51 dB <d-cite key="itkin2026globalsplat"></d-cite>. Step a test camera off the capture path and translucent splats detach into mid-air <d-cite key="shi2026pmloss"></d-cite>. Stream 9,500 frames down a building corridor and dense global attention exhausts an 80 GB GPU, while constant-memory recurrent models drift until Chamfer Distance worsens by $$16\times\text{–}29\times$$ <d-cite key="yuan2026infinitevggt"></d-cite>. Hand the resulting point cloud to a rigid-body physics simulator and there is still no contact surface until an offline mesher runs <d-cite key="wang2026trisplat"></d-cite>.
+It is tempting to look at a 44 ms living-room demo and conclude that 3D reconstruction has become a solved feed-forward primitive. In practice, we keep running into the exact opposite experience the moment we push these checkpoints outside their two-view or short-clip test harness. Give a strong pixel-aligned Gaussian regressor three times as many calibrated views (36 instead of 12) and its memory triples while its novel-view PSNR actually *drops* by 2.51 dB <d-cite key="itkin2026globalsplat"></d-cite>. Step a test camera off the capture path and translucent splats detach into mid-air <d-cite key="shi2026pmloss"></d-cite>. Stream 9,500 frames down a building corridor and dense global attention exhausts an 80 GB GPU, while constant-memory recurrent models drift until Chamfer Distance worsens by 16×–29× <d-cite key="yuan2026infinitevggt"></d-cite>. Hand the resulting point cloud to a rigid-body physics simulator and there is still no contact surface until an offline mesher runs <d-cite key="wang2026trisplat"></d-cite>.
 
 We wrote this post because the umbrella phrase "feed-forward 3D" conflates two very different regimes: narrow **amortized solvers** that memorize shortcuts for a fixed capture setup, and general **world substrates** that can serve rendering, physics, programmatic editing, and embodied control from a persistent 3D state.
 
@@ -196,13 +217,13 @@ $$
 
 where $$G_\theta$$ is the parameterized 3D scene, $$\theta^\star(\mathcal{I}, \mathcal{C})$$ is its per-scene optimum, $$\mathcal{L}_{\text{photo}}$$ penalizes photometric mismatch against $$I_i$$, and $$\mathcal{L}_{\text{reg}}(G_\theta)$$ applies geometric or opacity regularization weighted by $$\lambda \ge 0$$. Per-scene optimization delivers sharp geometry on dense calibrated captures, but costs minutes to hours of gradient descent per scene and shares zero prior knowledge across environments.
 
-Early feed-forward 3D networks replaced that inner loop with a pretrained mapping $$f_\phi : (\mathcal{I}, \mathcal{C}) \mapsto G_{\hat{\theta}}$$ whose cross-scene weights $$\phi$$ predict scene parameters $$\hat{\theta}$$ in one pass. Statistically, this is amortized optimization. Amortization cuts runtime by three to four orders of magnitude, yet binds the model to every assumption baked into training: known poses, narrow sparse-view baselines, static scenes, a privileged first frame defining the origin, and a $$1\text{-to-}1$$ link from every input pixel to an emitted 3D primitive.
+Early feed-forward 3D networks replaced that inner loop with a pretrained mapping $$f_\phi : (\mathcal{I}, \mathcal{C}) \mapsto G_{\hat{\theta}}$$ whose cross-scene weights $$\phi$$ predict scene parameters $$\hat{\theta}$$ in one pass. Statistically, this is amortized optimization. Amortization cuts runtime by three to four orders of magnitude, yet binds the model to every assumption baked into training: known poses, narrow sparse-view baselines, static scenes, a privileged first frame defining the origin, and a 1-to-1 link from every input pixel to an emitted 3D primitive.
 
 <aside class="l-gutter">
   <strong>Working lens.</strong> Throughout this post, we treat feed-forward 3D progress as a sequence of <em>decouplings</em>: first freeing inputs from COLMAP, then freeing frame ordering and memory from fixed batches, and finally freeing 3D outputs from a 1-to-1 pixel grid.
 </aside>
 
-Looking across recent architectures, we see three decouplings doing almost all the real heavy lifting. First, **input decoupling** dropped extrinsic poses <d-cite key="wang2024dust3r,ye2025noposplat"></d-cite>, then dropped intrinsics <d-cite key="wang2025vggt,jiang2025anysplat"></d-cite>, and converged on optional-prior conditioning so one checkpoint runs on raw RGB yet still ingests poses, intrinsics, or sparse depth whenever a sensor provides them <d-cite key="keetha2025mapanything,liu2025worldmirror,lin2026da3"></d-cite>. Second, **frame and order decoupling** removed reference-frame privilege for unordered image sets via permutation-equivariant transformers <d-cite key="wang2026pi3"></d-cite>, while bounded caches, online test-time fast weights, and SLAM-style graph backends began replacing quadratic offline batches on long streams <d-cite key="wang2025cut3r,chen2026lingbotmap,xu2026vggtlongpp"></d-cite>. Third, **output decoupling** broke the $$1\text{-to-}1$$ tie between image pixels and emitted primitives so a compact spatial state can feed task-specific decoders: lightweight Gaussians for real-time rendering <d-cite key="wang2025zpressor,wang2026volsplat,itkin2026globalsplat"></d-cite>, O-Voxels, oriented triangles, or executable Blender/CAD code for physics and editing <d-cite key="xiang2026trellis2,wang2026trisplat,dai2025meshcoder"></d-cite>, continuous trajectory fields for 4D motion <d-cite key="liu2025traceanything,zhang2025d4rt"></d-cite>, and future-3D states for robotic control <d-cite key="xera2026e05"></d-cite>.
+Looking across recent architectures, we see three decouplings doing almost all the real heavy lifting. First, **input decoupling** dropped extrinsic poses <d-cite key="wang2024dust3r,ye2025noposplat"></d-cite>, then dropped intrinsics <d-cite key="wang2025vggt,jiang2025anysplat"></d-cite>, and converged on optional-prior conditioning so one checkpoint runs on raw RGB yet still ingests poses, intrinsics, or sparse depth whenever a sensor provides them <d-cite key="keetha2025mapanything,liu2025worldmirror,lin2026da3"></d-cite>. Second, **frame and order decoupling** removed reference-frame privilege for unordered image sets via permutation-equivariant transformers <d-cite key="wang2026pi3"></d-cite>, while bounded caches, online test-time fast weights, and SLAM-style graph backends began replacing quadratic offline batches on long streams <d-cite key="wang2025cut3r,chen2026lingbotmap,xu2026vggtlongpp"></d-cite>. Third, **output decoupling** broke the 1-to-1 tie between image pixels and emitted primitives so a compact spatial state can feed task-specific decoders: lightweight Gaussians for real-time rendering <d-cite key="wang2025zpressor,wang2026volsplat,itkin2026globalsplat"></d-cite>, O-Voxels, oriented triangles, or executable Blender/CAD code for physics and editing <d-cite key="xiang2026trellis2,wang2026trisplat,dai2025meshcoder"></d-cite>, continuous trajectory fields for 4D motion <d-cite key="liu2025traceanything,zhang2025d4rt"></d-cite>, and future-3D states for robotic control <d-cite key="xera2026e05"></d-cite>.
 
 Even after these three decouplings, three stubborn walls remain. Dense global attention over visual patch tokens scales quadratically even though up to 94% of attention entries are redundant on long sequences <d-cite key="shen2026fastvggt,saxena2026zebra3d"></d-cite>, while 1D streaming caches still drift on physical loops <d-cite key="yuan2026infinitevggt,xu2026vggtlongpp"></d-cite>. Behind occluders, where the conditional posterior $$p(Y \mid \mathcal{I})$$ is multimodal, deterministic $$L_2$$ regression averages competing surfaces into blurry mid-air geometry or cross-frame flicker <d-cite key="zheng2026prism,jin2025lvsm"></d-cite>. And dynamic 4D reconstruction remains starved of metric real-world supervision <d-cite key="zhang2025monst3r,liu2025traceanything,zhang2025d4rt"></d-cite>. In the sections that follow, we trace how the field arrived here, analyze the mechanics behind each bottleneck, build two interactive diagnostics to make scaling and occlusion failure tangible, and examine what downstream benchmarks actually separate demos from deployable 3D backbones.
 
@@ -283,7 +304,7 @@ Third, **Depth Anything 3 (DA3)** challenged the assumption that multi-view geom
 
 ### 2.3 Generations 3 and 4: Streaming Inference and Generative Convergence
 
-Once Generation 2 made static 30-view geometry routine, **Generation 3** attacked **1,000–10,000-frame scaling** and **dynamic 4D scenes**. To break pixel-aligned Gaussian bloat, **ZPressor**, **PM-Loss**, **VolSplat**, and **GlobalSplat** decoupled primitive count and depth geometry from raw frame count <d-cite key="wang2025zpressor,wang2026volsplat,itkin2026globalsplat"></d-cite>. On the attention side, **FastVGGT** and **Zebra3D** exploited deep-layer token sparsity for $$4\times\text{–}7.1\times$$ speedups at 1,000+ views <d-cite key="shen2026fastvggt,saxena2026zebra3d"></d-cite>. For causal video streams, causal KV-caches (**StreamVGGT** <d-cite key="zhuo2025streamvggt"></d-cite>), recurrent and test-time fast-weight states (**CUT3R**, **TTT3R**, **LaCT**, **tttLRM** <d-cite key="wang2025cut3r,chen2025ttt3r,zhang2025lact"></d-cite>), bounded SLAM-style caches (**InfiniteVGGT**, **LingBot-Map** <d-cite key="yuan2026infinitevggt,chen2026lingbotmap"></d-cite>), and neural frontends coupled to explicit $$\mathrm{Sim}(3)$$ scale-graph backends (**VGGT-Long**, **VGGT-Long++** <d-cite key="deng2025vggtlong,xu2026vggtlongpp"></d-cite>) each traded off memory, speed, and loop accuracy. In parallel, dynamic 4D moved from per-frame pointmaps (**MonST3R**, **Easi3R** <d-cite key="zhang2025monst3r,chen2025easi3r"></d-cite>) toward joint tracking (**St4RTrack** <d-cite key="feng2025st4rtrack"></d-cite>), continuous B-spline trajectory fields (**Trace Anything** <d-cite key="liu2025traceanything"></d-cite>), and linear-cost spacetime queries (**D4RT** <d-cite key="zhang2025d4rt"></d-cite>).
+Once Generation 2 made static 30-view geometry routine, **Generation 3** attacked **1,000–10,000-frame scaling** and **dynamic 4D scenes**. To break pixel-aligned Gaussian bloat, **ZPressor**, **PM-Loss**, **VolSplat**, and **GlobalSplat** decoupled primitive count and depth geometry from raw frame count <d-cite key="wang2025zpressor,wang2026volsplat,itkin2026globalsplat"></d-cite>. On the attention side, **FastVGGT** and **Zebra3D** exploited deep-layer token sparsity for 4×–7.1× speedups at 1,000+ views <d-cite key="shen2026fastvggt,saxena2026zebra3d"></d-cite>. For causal video streams, causal KV-caches (**StreamVGGT** <d-cite key="zhuo2025streamvggt"></d-cite>), recurrent and test-time fast-weight states (**CUT3R**, **TTT3R**, **LaCT**, **tttLRM** <d-cite key="wang2025cut3r,chen2025ttt3r,zhang2025lact"></d-cite>), bounded SLAM-style caches (**InfiniteVGGT**, **LingBot-Map** <d-cite key="yuan2026infinitevggt,chen2026lingbotmap"></d-cite>), and neural frontends coupled to explicit $$\mathrm{Sim}(3)$$ scale-graph backends (**VGGT-Long**, **VGGT-Long++** <d-cite key="deng2025vggtlong,xu2026vggtlongpp"></d-cite>) each traded off memory, speed, and loop accuracy. In parallel, dynamic 4D moved from per-frame pointmaps (**MonST3R**, **Easi3R** <d-cite key="zhang2025monst3r,chen2025easi3r"></d-cite>) toward joint tracking (**St4RTrack** <d-cite key="feng2025st4rtrack"></d-cite>), continuous B-spline trajectory fields (**Trace Anything** <d-cite key="liu2025traceanything"></d-cite>), and linear-cost spacetime queries (**D4RT** <d-cite key="zhang2025d4rt"></d-cite>).
 
 **Generation 4** is where deterministic reconstruction meets native 3D generation, executable CAD synthesis, and embodied control. Sparse 3D latents (**TRELLIS.2** O-Voxels, **ZipTok3D** <d-cite key="xiang2026trellis2,lin2027ziptok3d"></d-cite>) and oriented scene triangles (**TriSplat** <d-cite key="wang2026trisplat"></d-cite>) target simulation-ready meshes directly, while **Aether** and the frozen-token flow matcher **DensiTok** pair deterministic geometry with generative occlusion completion <d-cite key="zhu2025aether,lee2026densitok"></d-cite>. Most tellingly for downstream utility, **E0.5** placed a 3D foundation backbone directly inside a world-action model predicting future 3D geometry alongside control actions, reaching **79.90% randomized OOD manipulation success** on RoboTwin where a video-backbone baseline scored 1.92% <d-cite key="xera2026e05,mu2025robotwin"></d-cite>.
 
@@ -327,7 +348,7 @@ The second failure mode is even more counterintuitive: **dense-view PSNR inversi
   <figcaption><strong>Figure 6. Dense-view primitive growth and PSNR inversion on RealEstate10K (GlobalSplat Table 1 <d-cite key="itkin2026globalsplat"></d-cite> and ZPressor <d-cite key="wang2025zpressor"></d-cite>).</strong> (a) Pixel-aligned models grow linearly to 1.81M–3.31M Gaussians at 36 views, whereas ZPressor-6 stays fixed at 393K and GlobalSplat-16K uses 165× fewer primitives than AnySplat at 24 views. (b) Overlapping depth-noisy splats reduce DepthSplat's PSNR by 2.51 dB from 12 to 36 views, whereas pixel-decoupled models hold at 28.5–29.4 dB.</figcaption>
 </figure>
 
-Breaking that $$1\text{-to-}1$$ pixel tie fixes the inversion along three different axes. **ZPressor** splits dense inputs into anchor and support views through an information-bottleneck cross-attention module, allowing existing 3DGS backbones to handle **100+ views (480P) on a single 80 GB GPU** and holding ZPressor-6 at **393K Gaussians and 28.50 dB PSNR** across 12–36 views, constrained primarily by anchor count on wide baselines <d-cite key="wang2025zpressor"></d-cite>. **VolSplat** unprojects multi-view features into sparse 3D voxels and decodes **voxel-aligned Gaussians** with a 3D U-Net, tying primitive density to scene geometry rather than camera frame rate (Figure 7); on 6-view RealEstate10K this raises PSNR to 31.30 dB over DepthSplat's 30.52 dB, while still assuming a static scene and finite voxel resolution <d-cite key="wang2026volsplat"></d-cite>. Pushing compression to the extreme, **GlobalSplat** decodes directly from global scene tokens, reaching 28.5 dB on 24-view RealEstate10K with **16K Gaussians (3.8 MB on disk, 1.79 GB VRAM, 77.9 ms inference)**, a $$165\times$$ reduction over AnySplat, though a fixed 16K cap limits capacity on unbounded outdoor spaces <d-cite key="itkin2026globalsplat"></d-cite>.
+Breaking that 1-to-1 pixel tie fixes the inversion along three different axes. **ZPressor** splits dense inputs into anchor and support views through an information-bottleneck cross-attention module, allowing existing 3DGS backbones to handle **100+ views (480P) on a single 80 GB GPU** and holding ZPressor-6 at **393K Gaussians and 28.50 dB PSNR** across 12–36 views, constrained primarily by anchor count on wide baselines <d-cite key="wang2025zpressor"></d-cite>. **VolSplat** unprojects multi-view features into sparse 3D voxels and decodes **voxel-aligned Gaussians** with a 3D U-Net, tying primitive density to scene geometry rather than camera frame rate (Figure 7); on 6-view RealEstate10K this raises PSNR to 31.30 dB over DepthSplat's 30.52 dB, while still assuming a static scene and finite voxel resolution <d-cite key="wang2026volsplat"></d-cite>. Pushing compression to the extreme, **GlobalSplat** decodes directly from global scene tokens, reaching 28.5 dB on 24-view RealEstate10K with **16K Gaussians (3.8 MB on disk, 1.79 GB VRAM, 77.9 ms inference)**, a $$165\times$$ reduction over AnySplat, though a fixed 16K cap limits capacity on unbounded outdoor spaces <d-cite key="itkin2026globalsplat"></d-cite>.
 
 <figure class="l-body-outset cad-fig">
   <img src="{{ 'assets/img/2027-04-30-amortized-solvers-to-world-substrates/fig-volsplat-re10k.jpg' | relative_url }}" alt="Qualitative comparison on RealEstate10K from VolSplat comparing MVSplat, DepthSplat, GGN, AnySplat, WorldMirror, VolSplat, and Ground Truth" loading="lazy">
@@ -402,7 +423,7 @@ At VGGT's $$518 \times 518$$ resolution ($$p_{\text{s}} = 14$$, $$N_p = 1{,}369$
 
 Fortunately, most of that quadratic compute turns out to be wasted on long sequences, a finding that changed how we think about scaling multi-view transformers. Inspecting VGGT's 24 alternating blocks, **FastVGGT** discovered deep-layer **token collapse**: past a few hundred frames, visual tokens converge toward near-identical representations focused on narrow Frame-0 anchor stripes <d-cite key="shen2026fastvggt"></d-cite>. Partitioning tokens without retraining into pinned Frame-0 anchors, high-salience boundary tokens, and stratified merged bulk patches speeds up 1,000-frame ScanNet-50 inference by **$$4.0\times$$** (724.6 s $$\to$$ **180.7 s**) and improves Chamfer Distance from 0.471 to **0.425** (Figure 10a; $$\pi^3$$ and StreamVGGT run out of memory across 100–1,000 frames).
 
-Profiling layer sensitivity across VGGT, WorldMirror, and $$\pi^3$$, **Zebra3D** found an even cleaner structural split across the $$L = 24$$ global layers <d-cite key="saxena2026zebra3d"></d-cite>: shallow global layers ($$\ell = 1, \dots, 8$$) behave like diffuse aggregators suited to $$O(N_{\text{tok}} d^2)$$ **linear attention**, whereas mid-to-deep layers ($$\ell = 9, \dots, 24$$) lock onto sparse cross-view landmarks suited to **tile-sparse attention with landmark summaries**. At 94% average attention sparsity, Zebra3D delivers a **$$5.60\times$$ end-to-end speedup on 1,000-frame ScanNet-50** with slightly lower Chamfer Distance than dense VGGT (0.460 vs. 0.466; Figure 10b), and up to $$7.1\times$$ on 1,024-view $$\pi^3$$. Notice what shifts once global attention drops by $$6\times\text{–}7\times$$: in our latency breakdowns, per-frame ViT encoders and dense DPT heads quickly become the next wall.
+Profiling layer sensitivity across VGGT, WorldMirror, and $$\pi^3$$, **Zebra3D** found an even cleaner structural split across the $$L = 24$$ global layers <d-cite key="saxena2026zebra3d"></d-cite>: shallow global layers ($$\ell = 1, \dots, 8$$) behave like diffuse aggregators suited to $$O(N_{\text{tok}} d^2)$$ **linear attention**, whereas mid-to-deep layers ($$\ell = 9, \dots, 24$$) lock onto sparse cross-view landmarks suited to **tile-sparse attention with landmark summaries**. At 94% average attention sparsity, Zebra3D delivers a **$$5.60\times$$ end-to-end speedup on 1,000-frame ScanNet-50** with slightly lower Chamfer Distance than dense VGGT (0.460 vs. 0.466; Figure 10b), and up to $$7.1\times$$ on 1,024-view $$\pi^3$$. Notice what shifts once global attention drops by 6×–7×: in our latency breakdowns, per-frame ViT encoders and dense DPT heads quickly become the next wall.
 
 <figure class="l-body-outset cad-fig">
   <img class="chart-svg" src="{{ 'assets/img/2027-04-30-amortized-solvers-to-world-substrates/chart-03-attention-scaling-latency.svg' | relative_url }}" alt="Two-panel plot of ScanNet-50 inference latency scaling across 100 to 1,000 frames and the 1,000-frame speed-accuracy trade-off" loading="lazy">
@@ -488,13 +509,13 @@ We built the simulator in Figure 14 so you can inspect this failure directly. To
   <figcaption><strong>Figure 14. Interactive multimodal occlusion and conditional-mean collapse simulator.</strong> Left: top-down cross-section behind a front occluder with two valid backside surface hypotheses separated by \(\Delta\). Right: posterior density \(p(y \mid \mathcal{I})\) and analytical pointwise MSE vs. nearest-surface error across prior weight \(p\). Toggle L2 Regression (MMSE) vs. Generative Sampling to observe why pointwise L2 loss rewards empty-space floaters.</figcaption>
 </figure>
 
-To verify how sharply pointwise MSE and physical validity diverge numerically, we ran a 24-line NumPy check modeling an occluded backside wall with two valid depth hypotheses at $$\mu_1 = 2.0\text{ m}$$ and $$\mu_2 = 4.0\text{ m}$$ (surface thickness $$\sigma = 0.08\text{ m}$$) across $$200{,}000$$ posterior draws:
+To verify how sharply pointwise MSE and physical validity diverge numerically, we ran a 26-line NumPy check modeling an occluded backside wall with two valid depth hypotheses at $$\mu_1 = 2.0\text{ m}$$ and $$\mu_2 = 4.0\text{ m}$$ (surface thickness $$\sigma = 0.08\text{ m}$$) across $$200{,}000$$ posterior draws:
 
 ```python
 import numpy as np
 
 rng = np.random.default_rng(42)
-mu1, mu2, sigma, N = 2.0, 4.0, 0.08, 200_000  # valid backside walls (m)
+mu1, mu2, sigma, N = 2.0, 4.0, 0.08, 200_000  # valid walls (m)
 
 def log_gmm_density(x, p):
     c = -0.5 * np.log(2 * np.pi * sigma**2)
@@ -504,16 +525,19 @@ def log_gmm_density(x, p):
     return m + np.log(np.exp(l1 - m) + np.exp(l2 - m))
 
 for p in (0.5, 0.7):
-    y_true = np.where(rng.random(N) < p, mu1, mu2) + rng.normal(0.0, sigma, N)
+    y_true = np.where(rng.random(N) < p, mu1, mu2)
+    y_true += rng.normal(0.0, sigma, N)
     y_mmse = np.full(N, y_true.mean())
-    y_gen = np.where(rng.random(N) < p, mu1, mu2) + rng.normal(0.0, sigma, N)
-    for name, pred in [("L2-MMSE", y_mmse), ("Posterior sample", y_gen)]:
+    y_gen = np.where(rng.random(N) < p, mu1, mu2)
+    y_gen += rng.normal(0.0, sigma, N)
+    for name, pred in [("L2-MMSE", y_mmse), ("Posterior", y_gen)]:
         mse = np.mean((pred - y_true) ** 2)
         d_surf = np.minimum(np.abs(pred - mu1), np.abs(pred - mu2))
         gap_pct = 100.0 * np.mean(d_surf > 3.0 * sigma)
         logp = np.mean(log_gmm_density(pred, p))
-        print(f"p={p:.1f} | {name:16s} | MSE={mse:.3f} m^2 | "
-              f"d_surf={d_surf.mean():.3f} m | gap={gap_pct:5.1f}% | logp={logp:6.2f}")
+        print(f"p={p:.1f} | {name:9s} | MSE={mse:.3f} m^2 | "
+              f"d_surf={d_surf.mean():.3f} m | "
+              f"gap={gap_pct:5.1f}% | logp={logp:6.2f}")
 ```
 
 Executing this snippet reproduces the exact paradox behind occlusion blur, and for us it explains a persistent blind spot in view-synthesis leaderboards. At symmetric prior $$p = 0.5$$, the deterministic $$L_2$$-optimal predictor achieves **half the pointwise MSE** of an exact posterior sample (**1.006 m² vs. 2.007 m²**), yet places **100.0% of its predicted mass in the empty gap** (mean distance **1.000 m** from the nearest valid wall, $$\log p = -76.52$$). By contrast, an exact generative sample pays $$2\times$$ higher pointwise MSE whenever it commits to the alternate valid wall, yet lands **99.7% of its mass on physically valid surface support** (mean nearest-surface distance **0.064 m**, **0.3%** outside $$3\sigma$$, $$\log p = +0.41$$). Even under a skewed $$p = 0.7$$ prior, deterministic regression still drops MSE to **0.847 m²** (vs. **1.699 m²**) while keeping **100.0% of its mass suspended 0.602 m in empty air** ($$\log p = -27.03$$ vs. $$+0.49$$). Whenever we evaluate occluded novel views solely with pixel-level PSNR, we systematically reward blurry deterministic regressors over crisp generative completions.
@@ -539,7 +563,7 @@ $$
 $$
 </div>
 
-where $$B_{k, d_B}(t)$$ is the $$k$$-th B-spline basis function of degree $$d_B$$ (cubic, $$d_B = 3$$, with clamped knots). On video trajectory fields (Figure 16 right, Figure 17a), Trace Anything halves mixed EPE relative to modular **CoTracker3** + VGGT (**0.234 vs. 0.518**) and runs **$$85\times$$ faster (2.3 s vs. 197.4 s)** <d-cite key="liu2025traceanything,karaev2024cotracker3"></d-cite>. **D4RT** generalizes this interface by encoding the video once and answering $$Q$$ independent spacetime queries via $$\mathbf{x} = f_{\text{D4RT}}(u, v, t_{\text{src}}, t_{\text{tgt}}, t_{\text{cam}}) \in \mathbb{R}^3$$ in linear decoder time $$O(Q)$$, where $$(u, v)$$ locates a point in source frame $$t_{\text{src}}$$ queried at target time $$t_{\text{tgt}}$$ in reference camera frame $$t_{\text{cam}}$$, unifying depth, tracking, and camera estimation with **$$5\times\text{–}15\times$$** adaptive speedups <d-cite key="zhang2025d4rt"></d-cite>. Strongly non-rigid materials (cloth, liquids), multi-second post-occlusion re-identification, and causal 4D contact dynamics remain open.
+where $$B_{k, d_B}(t)$$ is the $$k$$-th B-spline basis function of degree $$d_B$$ (cubic, $$d_B = 3$$, with clamped knots). On video trajectory fields (Figure 16 right, Figure 17a), Trace Anything halves mixed EPE relative to modular **CoTracker3** + VGGT (**0.234 vs. 0.518**) and runs **$$85\times$$ faster (2.3 s vs. 197.4 s)** <d-cite key="liu2025traceanything,karaev2024cotracker3"></d-cite>. **D4RT** generalizes this interface by encoding the video once and answering $$Q$$ independent spacetime queries via $$\mathbf{x} = f_{\text{D4RT}}(u, v, t_{\text{src}}, t_{\text{tgt}}, t_{\text{cam}}) \in \mathbb{R}^3$$ in linear decoder time $$O(Q)$$, where $$(u, v)$$ locates a point in source frame $$t_{\text{src}}$$ queried at target time $$t_{\text{tgt}}$$ in reference camera frame $$t_{\text{cam}}$$, unifying depth, tracking, and camera estimation with **5×–15×** adaptive speedups <d-cite key="zhang2025d4rt"></d-cite>. Strongly non-rigid materials (cloth, liquids), multi-second post-occlusion re-identification, and causal 4D contact dynamics remain open.
 
 <figure class="l-body-outset cad-fig">
   <div class="media-grid-2">
@@ -574,7 +598,7 @@ If we want benchmarks that reward genuine world substrates rather than fragile t
   <strong>Our four-check reading rule.</strong> When a new feed-forward 3D checkpoint reports high 8-view PSNR, we check: (1) its scaling curve to 1,000+ frames, (2) visibility-stratified off-axis renders, (3) post-occlusion 4D ID survival, and (4) collider or policy transfer.
 </aside>
 
-The first probe is **scale-stress degradation curves**. Reporting metrics only at $$N = 8$$ conceals both dense-view inversion and kilometer drift: DepthSplat drops 2.51 dB from 12 to 36 views <d-cite key="itkin2026globalsplat"></d-cite>, CUT3R and TTT3R worsen $$16\times\text{–}29\times$$ across 9,545 Long3D frames <d-cite key="yuan2026infinitevggt"></d-cite>, and pure-streaming LingBot-Map incurs 29.45 m ATE on VBR compared to 3.59 m under VGGT-Long++ <d-cite key="xu2026vggtlongpp"></d-cite>. Meaningful benchmarks should plot accuracy, VRAM, and primitive counts jointly across $$N \in \{2, 16, 128, 1{,}000, 10{,}000\}$$ on ScanNet++, Tanks and Temples, Long3D, and kilometer-scale KITTI, Oxford Spires, and VBR loops.
+The first probe is **scale-stress degradation curves**. Reporting metrics only at $$N = 8$$ conceals both dense-view inversion and kilometer drift: DepthSplat drops 2.51 dB from 12 to 36 views <d-cite key="itkin2026globalsplat"></d-cite>, CUT3R and TTT3R worsen 16×–29× across 9,545 Long3D frames <d-cite key="yuan2026infinitevggt"></d-cite>, and pure-streaming LingBot-Map incurs 29.45 m ATE on VBR compared to 3.59 m under VGGT-Long++ <d-cite key="xu2026vggtlongpp"></d-cite>. Meaningful benchmarks should plot accuracy, VRAM, and primitive counts jointly across $$N \in \{2, 16, 128, 1{,}000, 10{,}000\}$$ on ScanNet++, Tanks and Temples, Long3D, and kilometer-scale KITTI, Oxford Spires, and VBR loops.
 
 The second probe is **off-trajectory, visibility-stratified evaluation**. Because ~90% of near-baseline RealEstate10K target pixels are already explained by simple monocular depth warping <d-cite key="zheng2026prism"></d-cite>, aggregate PSNR rewards safe conditional-mean averaging and hides floating splats. Stratifying test pixels by **forward-warp visibility** ($$>80\%$$, $$40\text{–}80\%$$, $$<40\%$$) on off-trajectory orbits cleanly separates geometric fidelity on visible surfaces from perceptual sharpness (LPIPS/FID) in disoccluded regions.
 
