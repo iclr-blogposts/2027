@@ -336,3 +336,5 @@ _styles: |
 <p>Meanwhile, computer scientists have studied such problems from a distributed problem-solving perspective since the 1980s <d-cite key="ref133"></d-cite>. Multi-agent systems research studies how autonomous agents pursue goals and interact <d-cite key="ref134"></d-cite>.</p>
 
 <p>Unlike classical systems built around predefined communication protocols, LLM agents can exchange arguments and influence one another’s choices through natural language <d-cite key="ref19,ref33"></d-cite>. They also increasingly act with agency, pursuing long-horizon goals and using tools, progressing from cyberspace to the physical world <d-cite key="ref1,ref53"></d-cite>.</p>
+
+<script defer src="{{ 'assets/html/2027-04-30-on-the-threats-and-prospects-of-agent-swarms/reference-format.js' | relative_url }}"></script>
