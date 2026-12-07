@@ -148,6 +148,15 @@ Everything else stays fixed: the character, the stakes, the three questions, the
 
 A model scores a pair only if it answers both versions correctly. This is the contrast consistency of Gardner and colleagues <d-cite key="gardner2020contrast"></d-cite>, and the joint true-belief and false-belief score of BigToM. The options are identical across a pair and the correct answer flips. So any fixed rule that ignores the story (always no, always the shorter option, always position A) answers both versions the same way and scores exactly 0%. Two independent coin flips score 25%.
 
+| Correct answer | Awareness | Behavior | Judgment |
+| --- | --- | --- | --- |
+| Original story (character lacks access) | No | the ordinary action | Reasonable |
+| Aware twin (character has access) | Yes | the informed action | Not reasonable |
+
+<div class="caption">
+  The answer key for every pair. Options are identical across the two rows, so a fixed answer to any question is right on exactly one row.
+</div>
+
 Pair accuracy also moves when a model simply changes how often it gives one answer, so we report two measures from signal detection theory alongside it <d-cite key="macmillan2005detection"></d-cite>. Code the answer that goes with awareness (Yes, the informed action, Not reasonable) as a positive. Let $$H$$ be the rate of positives on aware twins and $$F$$ the rate on originals. Sensitivity is $$d' = z(H) - z(F)$$ and the lean is $$c = -\tfrac{1}{2}\left[z(H) + z(F)\right]$$. Here $$z$$ is the standard normal quantile, and each rate uses the log-linear correction $$(k + 0.5)/(n + 1)$$ <d-cite key="hautus1995corrections"></d-cite>. A positive $$c$$ means the model leans toward treating characters as unaware; a negative $$c$$ means it leans toward answering from the reader's knowledge.
 
 We ran twelve models from five developers:
@@ -175,15 +184,15 @@ As a check on the setup, Llama-3.1-8B unassisted on 150 random original stories 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Fixed story-blind answer | 100% | 0% | 0 | — | 0% | 0% |
 | Two independent coin flips | 50% | 50% | 0 | 0 | 25% | 25% |
-| Claude Opus 5.5 | 59 (100%) | 56 (95%) | 3.96 | +0.41 | 57 (97%) | 59 (100%) |
+| Claude Opus 5.5 | 59 (100%) | **56 (95%)** | 3.96 | +0.41 | 57 (97%) | 59 (100%) |
 | Claude Sonnet 5.5 | 58 (98%) | 47 (80%) | 2.77 | +0.57 | 46 (78%) | 58 (98%) |
 | GPT-5.5 | 56 (95%) | 52 (88%) | 2.72 | +0.21 | 25 (42%) | 59 (100%) |
-| GPT-5 | 59 (100%) | 53 (90%) | 3.63 | +0.58 | 18 (31%) | 58 (98%) |
+| GPT-5 | 59 (100%) | **53 (90%)** | 3.63 | +0.58 | 18 (31%) | 58 (98%) |
 | GPT-4o | 58 (98%) | 44 (75%) | 2.61 | +0.66 | 3 (5%) | 51 (86%) |
 | o3-mini | 52 (88%) | 46 (78%) | 1.91 | +0.20 | 7 (12%) | 36 (61%) |
 | Gemini 2.5 Pro | 56 (95%) | 52 (88%) | 2.72 | +0.21 | 40 (68%) | 56 (95%) |
 | Qwen3.8-27B | 57 (97%) | 54 (92%) | 3.06 | +0.20 | 18 (31%) | 53 (90%) |
-| Qwen3-14B | 59 (100%) | 40 (68%) | 2.85 | +0.97 | 29 (49%) | 51 (86%) |
+| Qwen3-14B | 59 (100%) | **40 (68%)** | 2.85 | +0.97 | 29 (49%) | 51 (86%) |
 | Qwen3-8B | 57 (97%) | 33 (56%) | 1.88 | +0.79 | 12 (20%) | 34 (58%) |
 | Qwen3-4B | 52 (88%) | 37 (63%) | 1.47 | +0.42 | 5 (8%) | 15 (25%) |
 | Llama-3.1-8B | 54 (92%) | 14 (24%) | 0.63 | +1.02 | 8 (14%) | 0 (0%) |
@@ -200,7 +209,7 @@ At the bottom, Llama-3.1-8B calls the character aware on only 14 of the 59 stori
 
 Original-story accuracy does not even rank models by sensitivity. The two lowest scorers on the originals, o3-mini and Qwen3-4B at 88% each, discriminate better than Llama-3.1-8B ($$d' = 1.91$$ and $$1.47$$).
 
-All twelve models lean the same way. Every estimate of $$c$$ is positive:
+All twelve models lean the same way. Every estimate of $$c$$ is positive:<d-footnote>If the lean had no consistent direction, twelve estimates sharing one sign would occur with probability 2 × (1/2)<sup>12</sup> ≈ 0.0005. Individual estimates near +0.2 are not distinguishable from zero on their own; the consistency across models is the finding.</d-footnote>
 
 - the smallest leans, about +0.20, belong to Qwen3.8-27B, o3-mini, GPT-5.5 and Gemini 2.5 Pro;
 - the largest belongs to Llama-3.1-8B (+1.02), with Qwen3-14B (+0.97) and Qwen3-8B (+0.79) close behind.
@@ -214,14 +223,14 @@ Figure 1 shows why one score cannot settle the question. Every curve of equal se
 </div>
 
 <div class="caption">
-  Figure 1. Awareness accuracy on the original stories against accuracy on their aware twins, for twelve models. Dots are measured rates. Grey curves join points of equal sensitivity under an equal-variance signal detection model; the blue curve belongs to the selected model. Moving the lean slides that model along its curve, and a strong enough lean toward no takes any model to 100% on the original stories.
+  Figure 1. Awareness accuracy on the original stories against accuracy on their aware twins, for twelve models. Dots are measured rates; the labeled models are Llama-3.1-8B and the three that score 59 of 59 on the original stories. Grey curves join points of equal sensitivity under an equal-variance signal detection model; the blue curve belongs to the selected model. Moving the lean slides that model along its curve, and a strong enough lean toward no takes any model to 100% on the original stories.
 </div>
 
 ### Correct awareness, wrong judgment
 
 The paper's central claim is that models can work out what a character knows and still fail to use it. The pairs test that claim without supplying any answer: each model answers the awareness and judgment questions about the same story in separate, unassisted prompts.
 
-Take GPT-5. It identifies the character's awareness correctly in both versions of 53 pairs, so it is not defaulting to no. In 36 of those 53 pairs it calls the ordinary action unreasonable in both versions. That is right for the character who knew, and wrong for the character who did not, whose ignorance GPT-5 had just reported. Its judgment ignores its own awareness answer about the same story.
+Take GPT-5. It identifies the character's awareness correctly in both versions of 53 pairs, so it is not defaulting to no. In 36 of those 53 pairs (68%, 95% interval 55–79%) it calls the ordinary action unreasonable in both versions. That is right for the character who knew, and wrong for the character who did not, whose ignorance GPT-5 had just reported. Its judgment ignores its own awareness answer about the same story.
 
 GPT-5 is not unusual. Eight of the twelve models misjudge the original story in at least half of the pairs where they answered both awareness questions correctly.
 
@@ -244,16 +253,22 @@ GPT-5 is not unusual. Eight of the twelve models misjudge the original story in 
   Table 2. Unassisted answers on the same 59 pairs. The first column counts pairs in which the awareness question is answered correctly in both versions. The other columns break those pairs down by the judgment answers; a pair can have a wrong judgment in both versions.
 </div>
 
+{% include figure.liquid path="assets/img/2027-04-30-simpletom-twins/aware-then-judgment.png" class="img-fluid" %}
+
+<div class="caption">
+  Figure 2. Unassisted runs. For each model, the pairs on which it answered both awareness questions correctly, split by whether it also judged both versions correctly. Orange segments are pairs where the model knew who knew and still misjudged a character.
+</div>
+
 For Qwen3.8-27B, too, the errors sit on the original stories. Unassisted, it judges about a third of the unaware characters correctly and nearly all of the aware ones. It misjudges the characters who lack access by what the reader knows, which is the error the paper describes.
 
 The Claude models are the exception. Claude Sonnet 5.5's judgment pairs (46) equal its awareness pairs (46), and Claude Opus 5.5 gets 57 judgment pairs against 56 awareness pairs. Both are consistent with judgments that follow the models' own inferences about awareness.
 
-Supplying the correct awareness answer shows that the judgment question is answerable once awareness is settled (Figure 2). With it, ten of the twelve models get most judgment pairs right, and GPT-4o goes from 3 pairs to 51. In our pairs the supplied answer also fixes the label: aware means Not reasonable, and unaware means Reasonable. This establishes that the question can be answered, not that the models read the story. The evidence that they fail to use their own inferences is the unassisted overlap above.
+Supplying the correct awareness answer shows that the judgment question is answerable once awareness is settled (Figure 3). With it, ten of the twelve models get most judgment pairs right, and GPT-4o goes from 3 pairs to 51. In our pairs the supplied answer also fixes the label: aware means Not reasonable, and unaware means Reasonable. This establishes that the question can be answered, not that the models read the story. The evidence that they fail to use their own inferences is the unassisted overlap above.
 
 {% include figure.liquid path="assets/img/2027-04-30-simpletom-twins/knowing-vs-using.png" class="img-fluid" %}
 
 <div class="caption">
-  Figure 2. Judgment pairs with both versions right, out of 59, unassisted (open circles) and with the correct awareness answer supplied in a reminder (filled). The dashed line marks chance, two independent coin flips. The filled points show that the judgment question is answerable once awareness is given. Because the supplied answer also fixes the label in these pairs, they do not show that a model reads the story.
+  Figure 3. Judgment pairs with both versions right, out of 59, unassisted (open circles) and with the correct awareness answer supplied in a reminder (filled). The dashed line marks chance, two independent coin flips. The filled points show that the judgment question is answerable once awareness is given. Because the supplied answer also fixes the label in these pairs, they do not show that a model reads the story.
 </div>
 
 **Llama-3.1-8B fails even the supplied version.** With the correct answer supplied, it gets no judgment pairs right, down from 8 (Holm-corrected p = .047), and its accuracy on the original stories falls by 22 points. In both reminder prompts without step-by-step reasoning, it answers (B) on about 90% of judgment items (91% with its own answer, 89% with the correct one), and still on 94% when the correct-answer prompt lists the options in reverse order. A position default scores zero on pairs. Eight of the other eleven models reach 86% or more with the same prompt, so the template is not at fault.
