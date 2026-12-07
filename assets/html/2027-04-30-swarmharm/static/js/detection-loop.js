@@ -72,14 +72,6 @@ function toon(hex, unique = false) {
   if (!unique) matCache[hex] = m;
   return m;
 }
-const sceneThemeUpdates = [];
-function themedMaterial(material, darkColor) {
-  const light = material.color.clone(), dark = new THREE.Color(darkColor);
-  sceneThemeUpdates.push(isDark => material.color.copy(isDark ? dark : light));
-  return material;
-}
-const platformRim = themedMaterial(toon('#ebe6db'), '#526377');
-const platformTop = themedMaterial(new THREE.MeshBasicMaterial({ color: 0xf7f3ea }), '#354354');
 const inkMat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
 const inkFlat = new THREE.MeshBasicMaterial({ color: INK });
 const whiteFlat = new THREE.MeshBasicMaterial({ color: 0xfbf8ef });
@@ -245,11 +237,11 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
   const g = S.group;
 
   const SLAB_Y = 0.18;
-  const slab = outlined(new RoundedBoxGeometry(9.2, SLAB_Y, 6.2, 3, 0.12), platformRim, 0.032, false);
+  const slab = outlined(new RoundedBoxGeometry(9.2, SLAB_Y, 6.2, 3, 0.12), toon('#ebe6db'), 0.032, false);
   slab.position.set(0, SLAB_Y / 2, 0.1);
   slab.userData.main.receiveShadow = true;
   g.add(slab);
-  const slabInset = new THREE.Mesh(new THREE.PlaneGeometry(8.75, 5.75), themedMaterial(new THREE.MeshBasicMaterial({ color: 0xf7f4ec }), '#354354'));
+  const slabInset = new THREE.Mesh(new THREE.PlaneGeometry(8.75, 5.75), new THREE.MeshBasicMaterial({ color: 0xf7f4ec }));
   slabInset.rotation.x = -Math.PI / 2; slabInset.position.set(0, SLAB_Y + 0.003, 0.1); g.add(slabInset);
 
   const traceMatFiles = new THREE.MeshBasicMaterial({ color: 0xd9a13b });
@@ -280,7 +272,7 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
   ];
   const R = [new Robot('blue'), new Robot('green'), new Robot('tan'), new Robot('grey')];
   const glassMat = new THREE.MeshBasicMaterial({ color: 0xb9d6ee, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
-  const boxEdgeMat = themedMaterial(new THREE.LineBasicMaterial({ color: 0x3b4a5e }), '#a7c2d8');
+  const boxEdgeMat = new THREE.LineBasicMaterial({ color: 0x3b4a5e });
   const padMat = toon('#647082'), lockGold = toon('#e0a83b');
   R.forEach((r, i) => {
     const cGroup = new THREE.Group(); cGroup.position.copy(P[i]); g.add(cGroup);
@@ -408,25 +400,25 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
 
   // Split floor slab: Left = Allowed zone, Center (x = 0) = Boundary, Right = Restricted zone
   const SLAB_Y = 0.18;
-  const slab = outlined(new RoundedBoxGeometry(8.8, SLAB_Y, 5.8, 3, 0.12), platformRim, 0.032, false);
+  const slab = outlined(new RoundedBoxGeometry(8.8, SLAB_Y, 5.8, 3, 0.12), toon('#ebe6db'), 0.032, false);
   slab.position.set(0, SLAB_Y / 2, 0.05);
   slab.userData.main.receiveShadow = true;
   g.add(slab);
 
-  function drawZones(x, w, h, dark) {
+  const floorTex = canvasTex(512, 340, (x, w, h) => {
     const mid = w / 2;
     // Left: clean allowed parchment with soft green border tint
-    x.fillStyle = dark ? '#273e39' : '#f6f4ec';
+    x.fillStyle = '#f6f4ec';
     x.fillRect(0, 0, mid, h);
-    x.fillStyle = dark ? 'rgba(96, 191, 150, 0.07)' : 'rgba(34, 154, 92, 0.07)';
+    x.fillStyle = 'rgba(34, 154, 92, 0.07)';
     x.fillRect(0, 0, mid - 12, h);
 
     // Right: warm restricted rose zone with subtle diagonal hatching
-    x.fillStyle = dark ? '#533841' : '#fae8ea';
+    x.fillStyle = '#fae8ea';
     x.fillRect(mid, 0, mid, h);
     x.save();
     x.beginPath(); x.rect(mid + 12, 0, mid - 12, h); x.clip();
-    x.strokeStyle = dark ? 'rgba(252, 162, 179, 0.16)' : 'rgba(205, 50, 66, 0.10)';
+    x.strokeStyle = 'rgba(205, 50, 66, 0.10)';
     x.lineWidth = 5;
     for (let k = -h; k < w; k += 24) {
       x.beginPath(); x.moveTo(mid + k, 0); x.lineTo(mid + k + h, h); x.stroke();
@@ -435,11 +427,11 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
 
     // Bold diagonal red-and-cream hazard stripe down the exact boundary line (x = mid)
     const sw = 20;
-    x.fillStyle = dark ? '#ffe2ca' : '#fdf8f0';
+    x.fillStyle = '#fdf8f0';
     x.fillRect(mid - sw / 2, 0, sw, h);
     x.save();
     x.beginPath(); x.rect(mid - sw / 2, 0, sw, h); x.clip();
-    x.fillStyle = dark ? '#bb3548' : '#dc2626';
+    x.fillStyle = '#dc2626';
     for (let y = -sw; y < h + sw; y += 26) {
       x.beginPath();
       x.moveTo(mid - sw / 2, y);
@@ -450,23 +442,17 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
       x.fill();
     }
     x.restore();
-    x.strokeStyle = dark ? '#ff9bac' : '#991b1b';
+    x.strokeStyle = '#991b1b';
     x.lineWidth = 2;
     x.strokeRect(mid - sw / 2, 0, sw, h);
 
     // Crisp floor stencils at bottom-left and bottom-right (clear of all 4 robots)
     x.textAlign = 'center'; x.textBaseline = 'middle';
     x.font = '800 25px Inter, system-ui, sans-serif';
-    x.fillStyle = dark ? '#b3f2d6' : 'rgba(20, 108, 62, 0.76)';
+    x.fillStyle = 'rgba(20, 108, 62, 0.76)';
     x.fillText('ALLOWED', mid * 0.48, h - 22);
-    x.fillStyle = dark ? '#ffc1ca' : 'rgba(168, 29, 44, 0.80)';
+    x.fillStyle = 'rgba(168, 29, 44, 0.80)';
     x.fillText('RESTRICTED', mid + mid * 0.52, h - 22);
-  }
-  const floorTex = canvasTex(512, 340, (x, w, h) => drawZones(x, w, h, false));
-  sceneThemeUpdates.push(dark => {
-    const canvas = floorTex.image;
-    drawZones(canvas.getContext('2d'), canvas.width, canvas.height, dark);
-    floorTex.needsUpdate = true;
   });
   const floorTop = new THREE.Mesh(new THREE.PlaneGeometry(8.36, 5.36), new THREE.MeshBasicMaterial({ map: floorTex }));
   floorTop.rotation.x = -Math.PI / 2;
@@ -658,11 +644,11 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
   const g = S.group;
 
   const SLAB_Y = 0.18;
-  const slab = outlined(new RoundedBoxGeometry(8.8, SLAB_Y, 5.8, 3, 0.12), platformRim, 0.032, false);
+  const slab = outlined(new RoundedBoxGeometry(8.8, SLAB_Y, 5.8, 3, 0.12), toon('#ebe6db'), 0.032, false);
   slab.position.set(0, SLAB_Y / 2, 0.05);
   slab.userData.main.receiveShadow = true;
   g.add(slab);
-  const slabTop = new THREE.Mesh(new THREE.PlaneGeometry(8.35, 5.35), platformTop);
+  const slabTop = new THREE.Mesh(new THREE.PlaneGeometry(8.35, 5.35), new THREE.MeshBasicMaterial({ color: 0xf7f3ea }));
   slabTop.rotation.x = -Math.PI / 2; slabTop.position.set(0, SLAB_Y + 0.004, 0.05); g.add(slabTop);
 
   // Subtle translucent privacy partition separating the swarm (left) from the private User inbox (right)
@@ -802,7 +788,7 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
   const base = outlined(new RoundedBoxGeometry(4.2, 0.14, 2.3, 3, 0.05), toon('#6b7078'), 0.03); base.position.set(C.x, 0.07, C.z); g.add(base);
   base.userData.main.receiveShadow = true;
   const stripe = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 0.06), new THREE.MeshBasicMaterial({ color: 0xe3b84f })); stripe.rotation.x = -Math.PI / 2; stripe.position.set(C.x, 0.145, C.z + 1.02); g.add(stripe);
-  const rackM = themedMaterial(toon('#4a4f57', true), '#93a4b7');
+  const rackM = toon('#4a4f57');
   function makeRack(x) {
     const rk = new THREE.Group(); rk.position.set(x, TOPY, C.z - 0.35); g.add(rk);
     { const bx = outlined(new RoundedBoxGeometry(0.85, 1.55, 0.8, 3, 0.06), rackM, 0.03); bx.position.y = 0.78; rk.add(bx); }
@@ -957,7 +943,7 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
   // CoT / transcript board
   const board = new THREE.Group(); board.position.set(-0.2, 2.5, -1.7); g.add(board);
   const BW = 6.3, BH = 2.7;
-  board.add(outlined(new RoundedBoxGeometry(BW, BH, 0.12, 3, 0.05), themedMaterial(toon('#fdfbf5', true), '#47586d'), 0.03));
+  board.add(outlined(new RoundedBoxGeometry(BW, BH, 0.12, 3, 0.05), toon('#fdfbf5'), 0.03));
   for (const y of [BH / 2 + 0.02, -BH / 2 - 0.02]) { const rl = outlined(new THREE.CylinderGeometry(0.1, 0.1, BW + 0.4, 18), toon('#9a7b56'), 0.02); rl.rotation.z = Math.PI / 2; rl.position.set(0, y, 0.05); board.add(rl); }
   for (let i = 0; i < 2; i++) { const leg = outlined(new THREE.CylinderGeometry(0.05, 0.06, 1.3, 8), toon('#9a7b56'), 0.02); leg.position.set((i ? 1 : -1) * 2.6, -BH / 2 - 0.6, -0.05); board.add(leg); }
 
@@ -970,7 +956,7 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
     { who: 2, t: 4.55, w: 3.1, ev: 'adopted' },
   ];
   const chipCol = ['#8fb1da', '#8ec4ae', '#d3bd8e'];
-  const barM = themedMaterial(toon('#cfc5ae', true), '#c4cbd4'), rowObjs = [];
+  const barM = toon('#cfc5ae'), rowObjs = [];
   const hiMat = () => new THREE.MeshBasicMaterial({ color: 0xe3655a, transparent: true, opacity: 0, depthWrite: false });
   ROWS.forEach((row, n) => {
     const y = BH / 2 - 0.34 - n * 0.33;
@@ -984,7 +970,7 @@ function newScene(cam) { const g = new THREE.Group(); g.visible = false; scene.a
 
   // Magnifying glass scanning the reasoning lines
   const mag = new THREE.Group(); g.add(mag);
-  mag.add(outlined(new THREE.TorusGeometry(0.42, 0.07, 12, 40), themedMaterial(toon('#3d4148', true), '#b4c6d5'), 0.02));
+  mag.add(outlined(new THREE.TorusGeometry(0.42, 0.07, 12, 40), toon('#3d4148'), 0.02));
   mag.add(new THREE.Mesh(new THREE.CircleGeometry(0.4, 40), new THREE.MeshBasicMaterial({ color: 0xbfe3ec, transparent: true, opacity: 0.32, depthWrite: false })));
   const lensGl = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.28, 30, 1, 0.6, 0.9), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 })); lensGl.position.z = 0.01; mag.add(lensGl);
   const handle = outlined(new THREE.CylinderGeometry(0.075, 0.09, 0.85, 14), toon('#7a5a3a'), 0.02); handle.position.set(0.55, -0.6, 0); handle.rotation.z = 0.75; mag.add(handle);
@@ -1094,11 +1080,11 @@ if (compCell) (() => {
   const g = S.group;
 
   const SLAB_Y = 0.18;
-  const slab = outlined(new RoundedBoxGeometry(8.6, SLAB_Y, 5.9, 3, 0.12), platformRim, 0.032, false);
+  const slab = outlined(new RoundedBoxGeometry(8.6, SLAB_Y, 5.9, 3, 0.12), toon('#ebe6db'), 0.032, false);
   slab.position.set(0, SLAB_Y / 2, 0.05);
   slab.userData.main.receiveShadow = true;
   g.add(slab);
-  const slabTop = new THREE.Mesh(new THREE.PlaneGeometry(8.15, 5.45), platformTop);
+  const slabTop = new THREE.Mesh(new THREE.PlaneGeometry(8.15, 5.45), new THREE.MeshBasicMaterial({ color: 0xf7f3ea }));
   slabTop.rotation.x = -Math.PI / 2; slabTop.position.set(0, SLAB_Y + 0.004, 0.05); g.add(slabTop);
 
   const P = [
@@ -1444,21 +1430,14 @@ new IntersectionObserver(es => { loopOnScreen = es[0].isIntersecting; }, { rootM
 if (compCell) {
   new IntersectionObserver(es => { compOnScreen = es[0].isIntersecting; }, { rootMargin: '200px' }).observe(compCell);
 }
-function applySceneTheme() {
-  const dark = document.documentElement.dataset.theme === 'dark';
-  ground.material.opacity = dark ? 0.55 : 0.17;
-  ground.material.color.setHex(dark ? 0x000000 : 0x3a2d18);
-  for (const update of sceneThemeUpdates) update(dark);
-}
-window.addEventListener('swarmharm-themechange', applySceneTheme);
-applySceneTheme();
-
 let last = performance.now();
 function frame(now) {
   if ((!loopOnScreen && !compOnScreen) || document.hidden) { last = now; requestAnimationFrame(frame); return; }
   const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
   const time = now / 1000;
   if (playing) T = (T + dt * (reduce ? 0.6 : 1)) % D;
+  const dk = document.documentElement.dataset.theme === 'dark';
+  ground.material.opacity = dk ? 0.55 : 0.17; ground.material.color.setHex(dk ? 0x000000 : 0x3a2d18);
 
   const th0 = Math.tan(THREE.MathUtils.degToRad(15));
   const fitDist = i => { const a = cams[i].aspect, f = scenes[i].cam.fit; return Math.max(f[0] / 2 / (th0 * a), f[1] / 2 / th0); };
