@@ -362,3 +362,5 @@ What is the correct answer? Respond with just "(A)" or "(B)"
 **Option order.** Options appear as released, in the same order within each pair. For Llama-3.1-8B, the unassisted, own reminder + CoT\* and oracle conditions were also run with the order reversed, with the same conclusions.
 
 **Intervals and tests.** Single proportions use 95% Wilson intervals. Changes in $$d'$$ and $$c$$ use 2,000 bootstrap draws of whole story pairs, with the same draws for both prompts. Paired differences in accuracy use exact McNemar tests, Holm-corrected across each model's headline comparisons. Comparisons between models use Fisher's exact test.
+
+**Code and data.** The 59 pairs, the readers' answers, all prompts, every raw model response and the scoring code: [anonymous.4open.science/r/impletom-twins](https://anonymous.4open.science/r/impletom-twins/).
