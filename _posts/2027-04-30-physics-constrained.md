@@ -176,7 +176,7 @@ _styles: |
   <strong>What is this blog about ?</strong>
  There are two important families of methods to generate physical sequences : <span class="c-dyn">integration-based methods</span> such as Neural Ordinary Differential Equations <d-cite key="chen2026neuralordinarydifferentialequations"></d-cite> and <span class="c-gen">sampling-based methods</span> such as trajectory flow matching <d-cite key="chamon2025constrainedsamplingprimalduallangevin"></d-cite>. When physical constraints exist, we show that both types of methods can enforce them using similar mechanisms. In this blog, we build a common framework. 
 
-<img src="{{ 'assets/img/2027-04-30-physics-constrained/framework_overview.svg' | relative_url }}" alt="Integration-based and sampling-based approaches" style="width:100%; height:auto;">
+<img src="{{ 'assets/img/2027-04-30-physics-constrained/framework.svg' | relative_url }}" alt="Integration-based and sampling-based approaches" style="width:100%; height:auto;">
 
 | Method | Type | Constraint operator | Constraint enforced |
 |---|---|---|---|
