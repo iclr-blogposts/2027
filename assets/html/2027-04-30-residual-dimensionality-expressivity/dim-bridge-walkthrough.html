@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Stream View to Convolution View</title>
+<style>
+  :root {
+    --line: #eaedf2;
+    --ink: #2f353b;
+    --muted: #86909a;
+    --rose-deep: #965c66;
+    --rose-soft: #fbf2f3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 6px 4px;
+    background: #ffffff;
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap {
+    max-width: 860px;
+    margin: 0 auto;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    padding: 10px 0 12px;
+  }
+  svg { display: block; width: 100%; height: auto; user-select: none; }
+  .bar {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .pills { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .pill {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 12px;
+    font-weight: 550;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .pill:hover { background: #f4f6f9; color: var(--ink); }
+  .pill.active { background: var(--rose-soft); color: var(--rose-deep); font-weight: 650; }
+  .right { display: flex; align-items: center; gap: 10px; }
+  .eq {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    color: #365273;
+  }
+  .play {
+    border: 1px solid var(--line);
+    background: #ffffff;
+    color: var(--muted);
+    width: 28px;
+    height: 26px;
+    border-radius: 6px;
+    font-size: 11px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .play:hover { color: var(--ink); border-color: #cfd7e1; }
+  .hit { cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <svg id="stage" viewBox="0 0 860 278"></svg>
+  <div class="bar">
+    <div class="pills" id="pills"></div>
+    <div class="right">
+      <span class="eq" id="eq"></span>
+      <button class="play" id="playBtn" title="Play / Pause">&#10074;&#10074;</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const S = ["#ca6f6f", "#5a7fae", "#8d7ea8", "#98a4b2"];
+  const steps = [
+    { name: "Interleave", eq: "v[c&middot;N + i] = X[i, c]" },
+    { name: "Conv",       eq: "u = Conv1d(v; h<sub>pre</sub>, s=4)" },
+    { name: "F",          eq: "o = F(u) &isin; &#x211D;<sup>4</sup>" },
+    { name: "Deconv",     eq: "&Delta;v = Deconv1d(o; h<sub>post</sub>, s=4)" },
+    { name: "Mix",        eq: "m<sup>(c)</sup> = H<sub>res</sub> v<sup>(c)</sup>" },
+    { name: "Sum",        eq: "v<sub>l+1</sub> = m + &Delta;v" }
+  ];
+
+  let cur = 1, focusC = 1, playing = true, timer = null;
+  const pillsEl = document.getElementById("pills");
+  steps.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.className = "pill";
+    b.textContent = s.name;
+    b.addEventListener("click", () => { stop(); cur = i; render(); });
+    pillsEl.appendChild(b);
+  });
+
+  function stop() {
+    playing = false;
+    if (timer) { clearInterval(timer); timer = null; }
+    document.getElementById("playBtn").innerHTML = "&#9654;";
+  }
+  function start() {
+    playing = true;
+    document.getElementById("playBtn").innerHTML = "&#10074;&#10074;";
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => {
+      cur = (cur + 1) % steps.length;
+      if (cur === 0) focusC = (focusC + 1) % 4;
+      render();
+    }, 2800);
+  }
+  document.getElementById("playBtn").addEventListener("click", () => playing ? stop() : start());
+
+  function render() {
+    document.querySelectorAll(".pill").forEach((el, i) => el.classList.toggle("active", i === cur));
+    document.getElementById("eq").innerHTML = steps[cur].eq;
+
+    const svg = document.getElementById("stage");
+    let s = "";
+
+    // Left matrix X: shifted cleanly left (x = 42..194, halo 37..199)
+    // Vertical divider at x = 232 (33px clear of halo, 26px clear of F(u) label at 262..294)
+    s += `<line x1="232" y1="18" x2="232" y2="262" stroke="#edf1f6" stroke-width="1"/>`;
+
+    // ---- LEFT: Stream matrix X ----
+    s += `<text x="118" y="26" text-anchor="middle" font-size="12" font-weight="600" fill="#2f353b">X &#x2208; &#x211D;<tspan baseline-shift="super" font-size="9">4&#xD7;4</tspan></text>`;
+
+    const gx = 42, gy = 66, tile = 32, gap = 8;
+    const hx = gx + focusC * (tile + gap) - 5;
+    s += `<rect x="${hx}" y="${gy - 18}" width="${tile + 10}" height="${4 * tile + 3 * gap + 24}" rx="8" fill="#f7f9fc" stroke="#d5e0ec" stroke-width="1.2"/>`;
+
+    for (let c = 0; c < 4; c++) {
+      const cx = gx + c * (tile + gap) + tile / 2;
+      s += `<text class="hit" data-c="${c}" x="${cx}" y="${gy - 6}" text-anchor="middle" font-size="10" font-weight="${c === focusC ? '700' : '500'}" fill="${c === focusC ? '#365273' : '#9aa4b0'}" font-family="ui-monospace,monospace">c${c}</text>`;
+      for (let i = 0; i < 4; i++) {
+        const x = gx + c * (tile + gap), y = gy + i * (tile + gap);
+        const op = c === focusC ? 0.92 : 0.24;
+        s += `<rect class="hit" data-c="${c}" x="${x}" y="${y}" width="${tile}" height="${tile}" rx="6" fill="${S[i]}" opacity="${op}"/>`;
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      const y = gy + i * (tile + gap) + tile / 2 + 3.5;
+      s += `<text x="${gx - 12}" y="${y}" text-anchor="end" font-size="10" fill="#86909a" font-family="ui-monospace,monospace">s${i}</text>`;
+    }
+
+    // ---- RIGHT: Interleaved 1D highway v_l -> u / F(u) -> v_{l+1} ----
+    const rx0 = 314, winW = 114, winGap = 18;
+    const yTop = 52, yMid = 140, yBot = 224;
+    const mt = 22, mg = 4;
+
+    // Subtle re-index arrow aligned with v_l (y=63), ending cleanly at x=264 (16px clear of "v_l" at x=280..298!)
+    s += `<path d="M 212 63 L 260 63" stroke="#cfd8e3" stroke-width="1.4" stroke-dasharray="3,3"/>`;
+    s += `<polygon points="260,59.5 266,63 260,66.5" fill="#b8c4d2"/>`;
+
+    // Row labels right-aligned at x = 298 (widest label "F(u)" spans ~270..298, 38px clear of divider x=232!)
+    s += `<text x="298" y="${yTop + 15}" text-anchor="end" font-size="11.5" font-weight="600" fill="#494e52" font-family="ui-monospace,monospace">v<tspan baseline-shift="sub" font-size="8.5">l</tspan></text>`;
+    s += `<text x="298" y="${yMid + 4}"  text-anchor="end" font-size="11.5" font-weight="600" fill="#494e52" font-family="ui-monospace,monospace">${cur >= 2 ? 'F(u)' : 'u'}</text>`;
+    s += `<text x="298" y="${yBot + 15}" text-anchor="end" font-size="11.5" font-weight="600" fill="#494e52" font-family="ui-monospace,monospace">v<tspan baseline-shift="sub" font-size="8.5">l+1</tspan></text>`;
+
+    const awx = rx0 + focusC * (winW + winGap);
+    const awCenter = awx + winW / 2;
+
+    // Operator geometry between rows (all margins >= 4px from every box/circle border)
+    if (cur === 1) {
+      s += `<polygon points="${awx + 4},${yTop + 31} ${awx + winW - 4},${yTop + 31} ${awCenter + 12},${yMid - 18} ${awCenter - 12},${yMid - 18}" fill="#fbf2f3" stroke="#ca6f6f" stroke-width="1.4" stroke-linejoin="round"/>`;
+      s += `<text x="${awCenter}" y="${(yTop + 31 + yMid - 18) / 2 + 4}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#965c66">Conv</text>`;
+    } else if (cur === 3) {
+      s += `<polygon points="${awCenter - 12},${yMid + 18} ${awCenter + 12},${yMid + 18} ${awx + winW - 4},${yBot - 9} ${awx + 4},${yBot - 9}" fill="#f0f4f8" stroke="#5a7fae" stroke-width="1.4" stroke-linejoin="round"/>`;
+      s += `<text x="${awCenter}" y="${(yMid + 18 + yBot - 9) / 2 + 4}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#365273">Deconv</text>`;
+    } else if (cur === 4) {
+      s += `<rect x="${awx + 4}" y="${yTop + 33}" width="${winW - 8}" height="${yBot - yTop - 44}" rx="10" fill="#f4f1f8" opacity="0.78"/>`;
+      for (let i = 0; i < 4; i++) {
+        const sx = awx + 8 + i * (mt + mg) + mt / 2;
+        const tx = awx + 8 + ((i + 1) % 4) * (mt + mg) + mt / 2;
+        s += `<path d="M ${sx} ${yTop + 31} C ${sx} ${yMid - 18}, ${tx} ${yMid + 18}, ${tx} ${yBot - 9}" fill="none" stroke="${S[i]}" stroke-width="2.1" opacity="0.80" stroke-linecap="round"/>`;
+      }
+      s += `<text x="${awCenter}" y="${yMid + 4}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5a4b75" paint-order="stroke" stroke="#f4f1f8" stroke-width="5">H<tspan baseline-shift="sub" font-size="8">res</tspan></text>`;
+    } else if (cur === 5) {
+      // Show both branches (Deconv down from o_c AND lavender Mix bypass around o_c) meeting cleanly at +
+      const plusY = (yMid + 18 + yBot - 9) / 2;
+      s += `<path d="M ${awCenter} ${yMid + 18} L ${awCenter} ${yBot - 9}" stroke="#5a7fae" stroke-width="1.7"/>`;
+      s += `<path d="M ${awx + winW - 10} ${yTop + 31} C ${awx + winW + 2} ${yMid}, ${awx + winW - 4} ${plusY}, ${awCenter + 10} ${plusY}" fill="none" stroke="#8d7ea8" stroke-width="1.6" stroke-dasharray="3,2.5"/>`;
+      s += `<circle cx="${awCenter}" cy="${plusY}" r="8.5" fill="#ffffff" stroke="#5a7fae" stroke-width="1.4"/>`;
+      s += `<text x="${awCenter}" y="${plusY + 3.5}" text-anchor="middle" font-size="11" font-weight="700" fill="#365273">+</text>`;
+    }
+
+    // Draw 4 windows on top (v_l), middle (u / F(u)), and bottom (v_{l+1})
+    for (let c = 0; c < 4; c++) {
+      const wx = rx0 + c * (winW + winGap);
+      const wc = wx + winW / 2;
+      const isF = c === focusC;
+
+      const topStroke = isF ? (cur === 4 ? "#8d7ea8" : "#ca6f6f") : "#e6ebf1";
+      s += `<rect class="hit" data-c="${c}" x="${wx}" y="${yTop - 5}" width="${winW}" height="${mt + 10}" rx="7" fill="${isF ? '#ffffff' : '#fafbfd'}" stroke="${topStroke}" stroke-width="${isF ? 1.5 : 1}"/>`;
+      s += `<text class="hit" data-c="${c}" x="${wc}" y="${yTop - 13}" text-anchor="middle" font-size="10" font-weight="${isF ? '700' : '500'}" fill="${isF ? '#365273' : '#9aa4b0'}" font-family="ui-monospace,monospace">c${c}</text>`;
+      for (let i = 0; i < 4; i++) {
+        const tx = wx + 8 + i * (mt + mg);
+        s += `<rect class="hit" data-c="${c}" x="${tx}" y="${yTop}" width="${mt}" height="${mt}" rx="4.5" fill="${S[i]}" opacity="${isF ? 0.92 : 0.25}"/>`;
+      }
+
+      if (!(cur === 4 && isF)) {
+        const midFill = cur === 2 ? "#fbf2f3" : (isF && (cur === 1 || cur === 3) ? "#f0f4f8" : "#f7f9fc");
+        const midStroke = cur === 2 ? "#ca6f6f" : (isF && (cur === 1 || cur === 3) ? "#5a7fae" : "#dce3ec");
+        s += `<circle class="hit" data-c="${c}" cx="${wc}" cy="${yMid}" r="14" fill="${midFill}" stroke="${midStroke}" stroke-width="${(cur === 2 || isF) ? 1.6 : 1.1}"/>`;
+        if (cur >= 1) {
+          s += `<text class="hit" data-c="${c}" x="${wc}" y="${yMid + 3.5}" text-anchor="middle" font-size="10" font-weight="600" fill="${cur === 2 ? '#965c66' : '#365273'}" font-family="ui-monospace,monospace">${cur >= 2 ? 'o' : 'u'}${c}</text>`;
+        }
+      }
+
+      const botActive = cur >= 3 && isF;
+      const botStroke = botActive ? (cur === 3 ? "#5a7fae" : cur === 4 ? "#8d7ea8" : "#ca6f6f") : "#e6ebf1";
+      s += `<rect class="hit" data-c="${c}" x="${wx}" y="${yBot - 5}" width="${winW}" height="${mt + 10}" rx="7" fill="${botActive ? '#ffffff' : '#fafbfd'}" stroke="${botStroke}" stroke-width="${botActive ? 1.5 : 1}"/>`;
+      for (let i = 0; i < 4; i++) {
+        const tx = wx + 8 + i * (mt + mg);
+        let fill = "#e9eef4", op = 1;
+        if (cur === 3) { fill = "#5a7fae"; op = isF ? 0.85 : 0.22; }
+        else if (cur === 4) { fill = "#8d7ea8"; op = isF ? 0.82 : 0.22; }
+        else if (cur === 5) { fill = S[i]; op = isF ? 0.92 : 0.28; }
+        s += `<rect class="hit" data-c="${c}" x="${tx}" y="${yBot}" width="${mt}" height="${mt}" rx="4.5" fill="${fill}" opacity="${op}"/>`;
+      }
+    }
+
+    svg.innerHTML = s;
+    svg.querySelectorAll(".hit").forEach(el => {
+      el.addEventListener("click", () => { focusC = Number(el.dataset.c); render(); });
+    });
+  }
+
+  render();
+  start();
+})();
+</script>
+</body>
+</html>
