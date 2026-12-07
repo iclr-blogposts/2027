@@ -50,7 +50,7 @@ You train a LoRA adapter <d-cite key="hu2022lora"></d-cite> on each. The rank $$
   <iframe src="{{ 'assets/html/2027-04-30-pca-cant-see-the-labels/guess.html' | relative_url }}" frameborder="0" scrolling="no" height="170px" width="100%"></iframe>
 </div>
 
-B needs more. EVA <d-cite key="paischer2025eva"></d-cite> splits a fixed rank budget across layers using statistics of each layer's activations, We ask whether that signal tracks how much a fine-tune has to learn. It mostly does not. The needed rank grows up to fourfold, while EVA's split moves only modestly. A count of the bits the base model cannot predict tracks the need instead.
+B needs more. EVA <d-cite key="paischer2025eva"></d-cite> splits a fixed rank budget across layers using statistics of each layer's activations. We ask whether that signal tracks how much a fine-tune has to learn. It mostly does not. The needed rank grows up to fourfold, while EVA's split moves only modestly. A count of the bits the base model cannot predict tracks the need instead.
 
 ## A skill versus a list of facts
 
