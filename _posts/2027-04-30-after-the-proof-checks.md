@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: After the Proof Checks, What Counts as Progress?
-description: AI systems can now generate formally verified proofs at scale, but a proof that checks is not necessarily a proof that people can use. We look at what recent proof-optimization methods measure, at what historians, philosophers and sociologists of mathematics have long said about proofs, and at a pilot study in which readers compared Lean proofs of the same theorems.
+description: A proof can pass Lean’s checks and still leave a mathematician wondering why the theorem is true. Drawing on social science and a pilot study with mathematicians, we ask what AI should optimize to produce proofs that people can understand and build on.
 date: 2027-04-30
 future: true
 htmlwidgets: true
