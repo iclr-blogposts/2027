@@ -539,7 +539,7 @@ For a large language model, the standard intuition of post-training feels almost
 <div class="l-body-outset">
   <iframe class="lmnf-iframe" src="{{ 'assets/html/2027-04-30-language-models-never-forget/fig1_io.html' | relative_url }}" frameborder="0" scrolling="no" style="aspect-ratio: 1376 / 768; background: #fbfcf7;"></iframe>
   <div class="caption">
-    <strong>The standard intuition of post-training.</strong> Training a language model on code, math, or any domain \(X\) raises its performance on that same domain, leaving open what happens on completely unrelated domains. (Click the diagram to replay.)
+    <strong>The standard intuition of post-training.</strong> Training a language model on code, math, or any domain \(X\) raises its performance on that same domain, leaving open what happens on completely unrelated domains.
   </div>
 </div>
 
@@ -550,7 +550,7 @@ Researchers designed an intriguing experiment to test this: fine-tune a language
 <div class="l-body-outset">
   <iframe class="lmnf-iframe" src="{{ 'assets/html/2027-04-30-language-models-never-forget/fig2_owl.html' | relative_url }}" frameborder="0" scrolling="no" style="aspect-ratio: 1376 / 768; background: #faf8f1;"></iframe>
   <div class="caption">
-    <strong>Hidden behavioral trait transfer through random numbers <d-cite key="cloud2026subliminal"></d-cite>.</strong> A teacher fine-tuned to love owls outputs only random numbers, yet a same-base student trained purely on those numbers picks owls as its favorite animal. (Click the diagram to replay.)
+    <strong>Hidden behavioral trait transfer through random numbers <d-cite key="cloud2026subliminal"></d-cite>.</strong> A teacher fine-tuned to love owls outputs only random numbers, yet a same-base student trained purely on those numbers picks owls as its favorite animal.
   </div>
 </div>
 
@@ -565,7 +565,7 @@ The procedure scans ordinary prompts using $$M_0$$ alone to find those near-ties
 <div class="l-body-outset">
   <iframe class="lmnf-iframe" src="{{ 'assets/html/2027-04-30-language-models-never-forget/fig3_atd.html' | relative_url }}" frameborder="0" scrolling="no" style="aspect-ratio: 1376 / 768; background: #faf9f3;"></iframe>
   <div class="caption">
-    <strong>Transferring capability through everyday single-word choices <d-cite key="zhang2026behavioralshadows"></d-cite>.</strong> Starting from base model \(M_0\), near-tie ordinary word pairs are identified, private teacher \(M_T\)'s single greedy choice is recorded on each prompt, and a same-base student is trained purely on those zero-code pairs. (Click the diagram to replay.)
+    <strong>Transferring capability through everyday single-word choices <d-cite key="zhang2026behavioralshadows"></d-cite>.</strong> Starting from base model \(M_0\), near-tie ordinary word pairs are identified, private teacher \(M_T\)'s single greedy choice is recorded on each prompt, and a same-base student is trained purely on those zero-code pairs.
   </div>
 </div>
 
@@ -644,7 +644,7 @@ First, we invent 200 fictional people who do not exist in the real world and wri
 <div class="l-body-outset">
   <iframe class="lmnf-iframe" src="{{ 'assets/html/2027-04-30-language-models-never-forget/fig5_lineage.html' | relative_url }}" frameborder="0" scrolling="no" style="aspect-ratio: 1345 / 468; background: #fbf9f1;"></iframe>
   <div class="caption">
-    <strong>Step 1: Constructing the three-model lineage with contradictory facts.</strong> Base model A does not know <code>F1</code>, model B memorizes <code>F1</code> (e.g., Bob &rarr; Paris), and contradictory set <code>F2</code> (Bob &rarr; Tokyo) overwrites C's output. (Click to replay.)
+    <strong>Step 1: Constructing the three-model lineage with contradictory facts.</strong> Base model A does not know <code>F1</code>, model B memorizes <code>F1</code> (e.g., Bob &rarr; Paris), and contradictory set <code>F2</code> (Bob &rarr; Tokyo) overwrites C's output.
   </div>
 </div>
 
@@ -655,7 +655,7 @@ We then feed that exact same ATD notepad to both forgotten model **C** and untra
 <div class="l-body-outset">
   <iframe class="lmnf-iframe" src="{{ 'assets/html/2027-04-30-language-models-never-forget/fig6_probe.html' | relative_url }}" frameborder="0" scrolling="no" style="aspect-ratio: 1374 / 437; background: #fbfaf4;"></iframe>
   <div class="caption">
-    <strong>Step 2: Probing B's shadow and testing both C and A.</strong> Model B tips C's 50/50 everyday word choices, and the exact same ATD word pairs are used to train both forgotten C and untrained A. (Click to replay.)
+    <strong>Step 2: Probing B's shadow and testing both C and A.</strong> Model B tips C's 50/50 everyday word choices, and the exact same ATD word pairs are used to train both forgotten C and untrained A.
   </div>
 </div>
 
