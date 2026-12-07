@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map of supervision families</title>
+<style>
+:root {
+  --surface:#ffffff; --surface2:#f3f6f9;
+  --ink:#0f1720; --mut:#5a6775; --line:#c9d2dc; --star:#b2182b;
+  /* what is supervised */
+  --c-state:#2b7bba; --c-dist:#e07a1f; --c-gain:#2e9e6a; --c-cons:#8e5cc4;
+}
+html[data-theme="dark"] {
+  --surface:#1b2129; --surface2:#151a21;
+  --ink:#e7edf4; --mut:#93a1b0; --line:#3a4552; --star:#ef8a7f;
+  --c-state:#6aaee6; --c-dist:#f2a65a; --c-gain:#5fc896; --c-cons:#b896e6;
+}
+* { box-sizing:border-box; }
+html, body { margin:0; background:transparent; }
+body { font-family:Roboto, "Helvetica Neue", system-ui, sans-serif; color:var(--ink); }
+
+.supmap { container-type:inline-size; max-width:1100px; margin:0 auto; padding:4px 8px 10px; }
+
+/* ---------- the field ---------- */
+.field { position:relative; width:100%; aspect-ratio:1100/880; }
+.field svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.field ellipse {
+  fill:var(--fc); fill-opacity:.09; stroke:var(--fc); stroke-opacity:.45; stroke-width:1.6;
+  cursor:pointer; transition:fill-opacity .15s ease, stroke-opacity .15s ease;
+}
+.field ellipse:hover, .field ellipse.hot { fill-opacity:.18; stroke-opacity:.9; }
+.spoke line { stroke:var(--line); stroke-width:1.2; stroke-dasharray:3 5; }
+.hub { fill:var(--surface); stroke:var(--ink); stroke-width:1.4; }
+.hub-a { font-size:15px; font-weight:600; fill:var(--ink); }
+.hub-b { font-family:ui-monospace, monospace; font-size:10.5px; fill:var(--mut); }
+
+.ctitle, .chip { position:absolute; transform:translate(-50%,-50%); }
+.ctitle {
+  font-family:ui-monospace, monospace; font-size:clamp(8.5px,1.15cqw,12.5px); font-weight:600;
+  letter-spacing:.05em; text-transform:uppercase; white-space:nowrap;
+  color:var(--fc); background:none; border:0; padding:1px 6px; cursor:pointer;
+}
+.ctitle::before {
+  content:""; position:absolute; inset:28% 0 0; z-index:-1; border-radius:2px;
+  background:var(--fc); opacity:.16;
+}
+.ctitle:hover { text-decoration:underline; text-underline-offset:3px; }
+
+.chip {
+  --c:var(--mut);
+  width:auto; padding:4px 10px; white-space:nowrap;
+  background:color-mix(in srgb, var(--c) 11%, var(--surface));
+  border:1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  border-left:4px solid var(--c); border-radius:5px;
+  text-align:center; cursor:pointer; color:var(--ink); font:inherit;
+  font-size:clamp(9px,1.1cqw,12px); line-height:1.25;
+  transition:transform .15s ease, box-shadow .15s ease, opacity .2s ease;
+}
+.chip:hover { box-shadow:0 3px 10px rgba(0,0,0,.12); transform:translate(-50%,-50%) scale(1.04); z-index:2; }
+.chip:focus-visible, .ctitle:focus-visible, .lg button:focus-visible { outline:2px solid var(--c, var(--ink)); outline-offset:2px; }
+.chip .nm { display:flex; align-items:center; justify-content:center; gap:5px; font-weight:600; }
+.inf { color:var(--mut); font-size:.85em; }
+.stack .chip .nm { justify-content:flex-start; }
+.example { font-size:12.5px; color:var(--mut); text-align:center; margin:4px auto 0; max-width:72ch; line-height:1.5; }
+.example b { color:var(--ink); }
+.chip .rf { display:block; font-family:ui-monospace, monospace; font-size:.8em; color:var(--mut); margin-top:2px; }
+.chip.k-state { --c:var(--c-state); } .chip.k-dist { --c:var(--c-dist); }
+.chip.k-gain  { --c:var(--c-gain);  } .chip.k-cons { --c:var(--c-cons); }
+
+/* on which states: a small glyph in front of the name */
+.g { flex:none; width:9px; height:9px; border-radius:50%; border:1.6px solid var(--ink); }
+.g.w-data  { background:var(--ink); }
+.g.w-model { background:linear-gradient(90deg, var(--ink) 50%, transparent 50%); }
+.g.w-own   { border:0; width:auto; height:auto; border-radius:0; color:var(--star); font-weight:800; font-size:1.15em; line-height:1; }
+
+/* filtering from the legend */
+.supmap.filtering .chip { opacity:.18; }
+.supmap.filtering .chip.on { opacity:1; }
+
+/* ---------- legend ---------- */
+.legend { display:grid; gap:8px; justify-content:center; margin-top:10px; }
+.lg { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px 6px; font-size:12px; color:var(--mut); }
+.lg .lt { font-size:12.5px; font-weight:600; color:var(--ink); margin-right:6px; }
+.lg button {
+  display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:999px; cursor:pointer;
+  font:inherit; font-size:12px; color:var(--ink); background:var(--surface); border:1px solid var(--line);
+}
+.lg button[aria-pressed="true"] { border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); }
+.sw { width:11px; height:11px; border-radius:3px; background:var(--c); }
+.hint, .key { font-family:ui-monospace, monospace; font-size:11px; color:var(--mut); text-align:center; margin:8px auto 0; max-width:70ch; line-height:1.5; }
+.key { font-size:10.5px; margin-top:3px; }
+.star { color:var(--star); font-weight:700; }
+
+/* ---------- narrow screens: a stacked list ---------- */
+.stack { display:none; }
+.stack .sg { margin-bottom:16px; }
+.stack h5 { margin:0 0 6px; }
+.stack .ctitle { position:relative; transform:none; }
+.stack .chip { position:static; transform:none; width:100%; white-space:normal; text-align:left; display:block; margin-bottom:6px; font-size:13px; padding:8px 10px; }
+.stack .chip:hover { transform:scale(1.01); }
+@container (max-width: 700px) { .field { display:none; } .stack { display:block; } }
+
+/* ---------- entrance animation ---------- */
+.anim .field ellipse, .anim .ctitle, .anim .chip, .anim .spoke, .anim .hubg { opacity:0; }
+.go .field ellipse { animation:fadeIn .5s ease-out forwards; animation-delay:calc(var(--i) * 90ms); transform-box:fill-box; transform-origin:center; }
+.go .spoke, .go .hubg { animation:fadeIn .4s ease-out forwards; }
+.go .ctitle { animation:fadeIn .4s ease-out forwards; animation-delay:calc(450ms + var(--i) * 60ms); }
+.go .chip { animation:pop .35s cubic-bezier(.2,.8,.3,1.2) forwards; animation-delay:calc(750ms + var(--i) * 45ms); }
+@keyframes fadeIn { to { opacity:1; } }
+@keyframes pop { from { opacity:0; transform:translate(-50%,-50%) scale(.7); } to { opacity:1; transform:translate(-50%,-50%) scale(1); } }
+.stack .chip { animation-name:fadeIn !important; }
+.done .chip, .done .ctitle, .done .field ellipse, .done .spoke, .done .hubg { opacity:1; animation:none; }
+.done.filtering .chip { opacity:.18; } .done.filtering .chip.on { opacity:1; }
+@media (prefers-reduced-motion: reduce) {
+  .anim .field ellipse, .anim .ctitle, .anim .chip, .anim .spoke, .anim .hubg { opacity:1; animation:none !important; }
+  .chip, .field ellipse { transition:none; }
+}
+</style>
+</head>
+<body>
+<div class="supmap" id="supmap">
+  <div class="field" id="field">
+    <svg viewBox="0 0 1100 880" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of supervision families">
+      <g class="spoke">
+        <line x1="480" y1="440" x2="280" y2="164"></line>
+        <line x1="480" y1="440" x2="740" y2="173"></line>
+        <line x1="480" y1="440" x2="830" y2="449"></line>
+        <line x1="480" y1="440" x2="760" y2="713"></line>
+        <line x1="480" y1="440" x2="280" y2="711"></line>
+        <line x1="480" y1="440" x2="140" y2="440"></line>
+      </g>
+      <ellipse data-fam="ds" cx="280" cy="164" rx="205" ry="135"></ellipse>
+      <ellipse data-fam="gr" cx="740" cy="173" rx="240" ry="159"></ellipse>
+      <ellipse data-fam="lim" cx="830" cy="449" rx="248" ry="246"></ellipse>
+      <ellipse data-fam="se" cx="760" cy="713" rx="255" ry="162"></ellipse>
+      <ellipse data-fam="sitl" cx="280" cy="711" rx="205" ry="145"></ellipse>
+      <ellipse data-fam="pc" cx="140" cy="440" rx="128" ry="145"></ellipse>
+      <g class="hubg">
+        <rect class="hub" x="380" y="412" width="200" height="56" rx="6"></rect>
+        <text class="hub-a" x="480" y="436" text-anchor="middle">one-step ℓ² objective</text>
+        <text class="hub-b" x="480" y="454" text-anchor="middle">what each family modifies</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="stack" id="stack"></div>
+
+  <div class="legend" id="legend"></div>
+  <p class="hint">Click a family, or any method, to open its section below. An overlap means the method belongs to both families.</p>
+</div>
+
+<script>
+(function () {
+  /* section ids in the post */
+  var SEC = { ds:"distribution-shift", gr:"generative-refinement", lim:"learning-invariant-measure",
+              se:"sensitivity-regularization", sitl:"solver-integration", pc:"physics-constrained" };
+
+  /* what is supervised (colour) and on which states (glyph) */
+  var WHAT  = { state:"a state", dist:"a distribution of states", gain:"the sensitivity (Jacobian)", cons:"a physical constraint" };
+  var WHERE = { data:"physical data (on the attractor)", model:"the model's own predictions ", own:"off the attractor and pertubed states" };
+  /* short labels shown in the legend; the full ones above appear on hover */
+  var WHAT_S  = { state:"a state", dist:"a distribution of states", gain:"the sensitivity", cons:"a physical constraint" };
+  var WHERE_S = { data:"physical data (attractor)", model:"the model's own predictions", own:"off the attractor + perturbed states" };
+  var TIP = { own:"supervises explicitly on off-attractor states, with a target defined for those states" };
+  /* colour of each family = what it mostly supervises */
+  var FAMC  = { ds:"state", gr:"state", lim:"dist", se:"gain", sitl:"state", pc:"cons" };
+
+  var CL = [
+    { id:"ds",   t:"distribution shift",         tx:25.45, ty:9.09 },
+    { id:"gr",   t:"generative refinement",      tx:67.27, ty:7.50 },
+    { id:"lim",  t:"learning invariant measure", tx:78.18, ty:38.30 },
+    { id:"se",   t:"sensitivity regularization", tx:66.36, ty:93.64 },
+    { id:"sitl", t:"solver integration",         tx:25.45, ty:70.68 },
+    { id:"pc",   t:"physics constrained",        tx:12.73, ty:42.05 }
+  ];
+
+  var M = [
+    { g:"ds", x:25.45, y:15.91, n:"Pushforward", r:"Brandstetter 2022", k:"state", w:"model" },
+    { g:"ds", x:25.45, y:21.70, n:"Curriculum, unrolled", r:"Keisler 2022", k:"state", w:"model" },
+    { g:"gr", x:67.27, y:12.73, n:"PDE-Refiner", r:"Lippe et al. 2023", k:"state", w:"data", inf:1 },
+    { g:"gr", x:67.27, y:18.52, n:"Spectral refinement", r:"Oommen et al. 2025", k:"state", w:"data", inf:1 },
+    { g:"lim", x:71.82, y:31.36, n:"Thermalizer", r:"Pedersen et al. 2025", k:"dist", w:"data", inf:1 },
+    { g:"lim", x:78.18, y:43.86, n:"DySLIM", r:"Schiff et al. 2024", k:"dist", w:"model" },
+    { g:"lim", x:78.18, y:49.55, n:"Invariant measures", r:"Jiang et al. 2024", k:"dist", w:"model" },
+    { g:"lim", x:78.18, y:55.34, n:"Emulating chaos", r:"Melo et al. 2026", k:"dist", w:"model" },
+    { g:"lim", x:73.82, y:67.50, n:"MNO", r:"Li et al. 2022", k:"gain", w:"own" },
+    { g:"lim", x:73.82, y:72.95, n:"Chaos in a linear way", r:"Cheng et al. 2025", k:"gain", w:"own" },
+    { g:"se", x:66.36, y:82.39, n:"Jacobian regularization", r:"Janvier et al. 2026", k:"gain", w:"data" },
+    { g:"se", x:66.36, y:88.18, n:"JAWS", r:"Nie et al. 2026", k:"gain", w:"data" },
+    { g:"sitl", x:25.45, y:76.59, n:"DAgger", r:"Ross et al. 2011", k:"state", w:"own" },
+    { g:"sitl", x:25.45, y:82.39, n:"Solver in the loop", r:"Um et al. 2020", k:"state", w:"model" },
+    { g:"sitl", x:25.45, y:88.07, n:"Staying on attractor", r:"Dai et al. 2026", k:"state", w:"own" },
+    { g:"pc", x:12.73, y:48.41, n:"PCFM", r:"Utkarsh et al. 2025", k:"cons", w:"data", inf:1 },
+    { g:"pc", x:12.73, y:54.20, n:"Gradient-free", r:"Cheng et al. 2025", k:"cons", w:"data", inf:1 }
+  ];
+
+  var root = document.getElementById("supmap"),
+      field = document.getElementById("field"),
+      stack = document.getElementById("stack"),
+      legend = document.getElementById("legend");
+
+  function famColor(id) { return "var(--c-" + FAMC[id] + ")"; }
+
+  /* ---- open a section of the post (the iframe and the post share an origin) ---- */
+  function openFamily(id) {
+    var sid = SEC[id];
+    try {
+      var doc = window.parent.document, el = doc.getElementById(sid);
+      if (el) {
+        el.scrollIntoView({ behavior:"smooth", block:"start" });
+        window.parent.history.replaceState(null, "", "#" + sid);
+        return;
+      }
+    } catch (e) {}
+    try { window.parent.location.hash = sid; } catch (e) {}
+  }
+
+  /* ---- ellipses ---- */
+  field.querySelectorAll("ellipse").forEach(function (el, i) {
+    el.style.setProperty("--fc", famColor(el.dataset.fam));
+    el.style.setProperty("--i", i);
+    el.addEventListener("click", function () { openFamily(el.dataset.fam); });
+  });
+
+  /* ---- family titles ---- */
+  function title(c, i) {
+    var t = document.createElement("button");
+    t.type = "button"; t.className = "ctitle"; t.textContent = c.t;
+    t.style.setProperty("--fc", famColor(c.id));
+    t.style.setProperty("--i", i);
+    t.addEventListener("click", function () { openFamily(c.id); });
+    t.addEventListener("mouseenter", function () { hot(c.id, true); });
+    t.addEventListener("mouseleave", function () { hot(c.id, false); });
+    return t;
+  }
+  function hot(id, on) {
+    var e = field.querySelector('ellipse[data-fam="' + id + '"]');
+    if (e) e.classList.toggle("hot", on);
+  }
+  CL.forEach(function (c, i) {
+    var t = title(c, i);
+    t.style.left = c.tx + "%"; t.style.top = c.ty + "%";
+    field.appendChild(t);
+  });
+
+  /* ---- method chips ---- */
+  function chip(m, i) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip k-" + m.k;
+    b.dataset.k = m.k; b.dataset.w = m.w; b.dataset.i = m.inf ? "yes" : "no";
+    b.style.setProperty("--i", i);
+    b.title = m.n + " — supervises " + WHAT[m.k] + "; input in the training loss: " + WHERE[m.w] + "";
+    var nm = document.createElement("span"); nm.className = "nm";
+    var g = document.createElement("span"); g.className = "g w-" + m.w;
+    if (m.w === "own") g.textContent = "*";
+    nm.appendChild(g); nm.appendChild(document.createTextNode(m.n));
+    var rf = document.createElement("span"); rf.className = "rf"; rf.textContent = m.r;
+    b.appendChild(nm); b.appendChild(rf);
+    b.addEventListener("click", function () { openFamily(m.g); });
+    b.addEventListener("mouseenter", function () { hot(m.g, true); });
+    b.addEventListener("mouseleave", function () { hot(m.g, false); });
+    return b;
+  }
+  var OVERLAP = { "MNO":1, "Chaos in a linear way":1 };
+  M.forEach(function (m, i) {
+    var b = chip(m, i);
+    b.style.left = m.x + "%"; b.style.top = m.y + "%";
+    b.dataset.g = OVERLAP[m.n] ? "" : m.g;
+    field.appendChild(b);
+  });
+
+  /* same width for the chips of a family (overlap chips keep their own) */
+  function equalize() {
+    var chips = Array.prototype.slice.call(field.querySelectorAll(".chip"));
+    chips.forEach(function (c) { c.style.width = ""; });
+    var max = {};
+    chips.forEach(function (c) { var g = c.dataset.g; if (g) max[g] = Math.max(max[g] || 0, c.offsetWidth); });
+    chips.forEach(function (c) { var g = c.dataset.g; if (g) c.style.width = max[g] + "px"; });
+  }
+  equalize();
+  window.addEventListener("resize", equalize);
+
+  /* ---- stacked version for narrow screens ---- */
+  CL.filter(function (c) { return !c.dup; }).forEach(function (c, i) {
+    var g = document.createElement("div"); g.className = "sg";
+    var h = document.createElement("h5");
+    var t = title({ id:c.id, t: c.id === "se" ? "sensitivity regularization" : c.t }, i);
+    h.appendChild(t); g.appendChild(h);
+    M.forEach(function (m, j) { if (m.g === c.id) g.appendChild(chip(m, j)); });
+    stack.appendChild(g);
+  });
+
+  /* ---- legend, which also filters ---- */
+  var filter = null;
+  function applyFilter() {
+    root.classList.toggle("filtering", !!filter);
+    root.querySelectorAll(".chip").forEach(function (c) {
+      c.classList.toggle("on", !!filter && c.dataset[filter.dim] === filter.val);
+    });
+    legend.querySelectorAll("button").forEach(function (b) {
+      b.setAttribute("aria-pressed", filter && b.dataset.dim === filter.dim && b.dataset.val === filter.val ? "true" : "false");
+    });
+  }
+  function row(label, dim, items, make, tips, r) {
+    if (!r) {
+      r = document.createElement("div"); r.className = "lg";
+      var l = document.createElement("span"); l.className = "lt"; l.textContent = label; r.appendChild(l);
+      legend.appendChild(r);
+    }
+    Object.keys(items).forEach(function (k) {
+      var b = document.createElement("button"); b.type = "button";
+      b.dataset.dim = dim; b.dataset.val = k; b.setAttribute("aria-pressed", "false");
+      if (tips && tips[k]) b.title = tips[k];
+      b.appendChild(make(k)); b.appendChild(document.createTextNode(items[k]));
+      b.addEventListener("click", function () {
+        filter = (filter && filter.dim === dim && filter.val === k) ? null : { dim:dim, val:k };
+        applyFilter();
+      });
+      r.appendChild(b);
+    });
+    return r;
+  }
+  row("Colour: what the method supervises", "k", WHAT_S, function (k) {
+    var s = document.createElement("span"); s.className = "sw"; s.style.setProperty("--c", "var(--c-" + k + ")"); return s;
+  }, WHAT);
+  row("Symbol: the model's input in the training loss", "w", WHERE_S, function (k) {
+    var s = document.createElement("span"); s.className = "g w-" + k; if (k === "own") s.textContent = "*"; return s;
+  }, { data:WHERE.data, model:WHERE.model, own:TIP.own });
+
+  /* ---- follow the theme of the post ---- */
+  function syncTheme() {
+    try {
+      var t = window.parent.document.documentElement.getAttribute("data-theme");
+      document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "light");
+    } catch (e) {}
+  }
+  syncTheme();
+  try {
+    new MutationObserver(syncTheme).observe(window.parent.document.documentElement, { attributes:true, attributeFilter:["data-theme"] });
+  } catch (e) {}
+
+  /* ---- the iframe takes the height of its content ---- */
+  function fit() {
+    try { if (window.frameElement) window.frameElement.style.height = Math.ceil(document.documentElement.scrollHeight) + "px"; } catch (e) {}
+  }
+  window.addEventListener("load", fit);
+  window.addEventListener("resize", fit);
+  if ("ResizeObserver" in window) new ResizeObserver(fit).observe(root);
+  fit();
+
+  /* ---- play the entrance once the map is on screen ---- */
+  var ANIMATE = false; /* set to true to turn the entrance animation back on */
+  if (ANIMATE) root.classList.add("anim");
+  function play() {
+    if (!ANIMATE) return;
+    root.classList.add("go");
+    setTimeout(function () { root.classList.add("done"); }, 2200);
+  }
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { play(); io.disconnect(); } });
+    }, { threshold:0.25 });
+    io.observe(root);
+  } else { play(); }
+})();
+</script>
+</body>
+</html>
