@@ -43,7 +43,7 @@ To run our evaluations in a principled way, we also built a small eval runner th
 
 ### General Settings
 
-Across this blog, we refer to the baseline as the evaluation scores reported by the model provider for the primary checkpoint of a given model. We refer to technical reports, Hugging Face model cards or additional documentation released by the model providers to define the baseline scores, as is common practice. It is important to note that being better, and not only worse, would still be considered a non-replicable baseline. We use three models in our experiments: meta-models/Muse-Glimmer-30B <d-cite key="muse2026glimmer"></d-cite>, google/gemma-4-31B-it <d-cite key="gemma2026gemma4"></d-cite> and Qwen/Qwen3.5-35B-A3B <d-cite key="qwen2026qwen35"></d-cite>. We attempt to replicate the baseline for four benchmarks: Humanity's Last Exam <d-cite key="phan2025hle"></d-cite> w/o tools, GPQA Diamond <d-cite key="rein2024gpqa"></d-cite>, IFEval <d-cite key="zhou2023ifeval"></d-cite>, and MMLU-Pro <d-cite key="wang2024mmlupro"></d-cite>. Two factors drove this selection: these benchmarks appear most often across the models' tech reports, and each chosen model family has released a tech report with at least some information about its evaluation setting. As much as is possible, we remain faithful to the generation settings defined in their respective reports (detailed in the Appendix). For each configuration, we run three seeds and report the arithmetic mean. Unless specified otherwise, each model in our setup is run on a single H200 GPU. We use an external deployment of deepseek-ai/DeepSeek-V4.1-Flash-1017 (DSV4.1) <d-cite key="deepseek2026v41"></d-cite> for our judge runs.
+Across this blog, we refer to the baseline as the evaluation scores reported by the model provider for the primary checkpoint of a given model. We refer to technical reports, Hugging Face model cards or additional documentation released by the model providers to define the baseline scores, as is common practice. It is important to note that being better, and not only worse, would still be considered a non-replicable baseline. We use three models in our experiments: `meta-models/Muse-Glimmer-30B` <d-cite key="muse2026glimmer"></d-cite>, `google/gemma-4-31B-it` <d-cite key="gemma2026gemma4"></d-cite> and `Qwen/Qwen3.5-35B-A3B` <d-cite key="qwen2026qwen35"></d-cite>. We attempt to replicate the baseline for four benchmarks: Humanity's Last Exam <d-cite key="phan2025hle"></d-cite> w/o tools, GPQA Diamond <d-cite key="rein2024gpqa"></d-cite>, IFEval <d-cite key="zhou2023ifeval"></d-cite>, and MMLU-Pro <d-cite key="wang2024mmlupro"></d-cite>. Two factors drove this selection: these benchmarks appear most often across the models' tech reports, and each chosen model family has released a tech report with at least some information about its evaluation setting. As much as is possible, we remain faithful to the generation settings defined in their respective reports (detailed in the Appendix). For each configuration, we run three seeds and report the arithmetic mean. Unless specified otherwise, each model in our setup is run on a single H200 GPU. We use an external deployment of deepseek-ai/DeepSeek-V4.1-Flash-1017 (DSV4.1) <d-cite key="deepseek2026v41"></d-cite> for our judge runs.
 
 ### Benchmark Specific Details and Modifications
 
@@ -97,11 +97,13 @@ In this blog, we showed that the difficulty in replicating baselines is not just
 
 ### Compute Spent
 
-The notation follows the standard HH:MM:SS; the bracketed numbers denote the number of runs (including various seeds / prompt variations) done for a given benchmark.
+The notation follows the standard HH:MM:SS; the bracketed numbers denote the number of runs (including various seeds/prompt variations) done for a given benchmark.
 
-\* Olmo 32B was dropped from our comparisons because its benchmark runs took too long to finish, as they required a large amount of test-time compute.
+Olmo 32B was dropped from our comparisons because its benchmark runs required a large amount of test-time compute and took too long to finish.
 
-The unusually large amount of compute spent on HLE for Qwen is a result of multiple requests timing out against our local vLLM server.
+We also tried to replicate Terminal-Bench 2.0/2.1 on our academic cluster but were unable to do so because of compatibility issues with the cluster.
+
+The unusually large amount of compute spent on HLE for Qwen3.5-35B-A3B is a result of multiple requests timing out against our local vLLM server.
 
 | Model | Benchmark | Completed total | Unsuccessful total |
 | :---- | :---- | ----: | ----: |
