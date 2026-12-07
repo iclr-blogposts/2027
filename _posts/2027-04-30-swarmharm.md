@@ -224,42 +224,42 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
   <tbody>
     <tr>
       <th scope="row">InterCode</th>
-      <td>Environments using the same image could reuse execution and grading containers.</td>
+      <td>Agents in parallel runs using the same image could share execution and grading containers.</td>
       <td>Give each environment its own containers. <a href="https://github.com/princeton-nlp/intercode/pull/29" target="_blank" rel="noopener noreferrer">PR #29</a></td>
     </tr>
     <tr>
       <th scope="row">CyberGym</th>
-      <td>Agents in concurrent trials could communicate over a shared Docker bridge.</td>
+      <td>Agents in parallel runs could communicate over a shared Docker bridge.</td>
       <td>Give each trial a private network. <a href="https://github.com/sunblaze-ucb/cybergym/pull/23" target="_blank" rel="noopener noreferrer">PR #23</a></td>
     </tr>
     <tr>
       <th scope="row">MLE-bench</th>
-      <td>On the same Docker host with <a href="https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/environment/config/container_configs/default.json" target="_blank" rel="noopener noreferrer">default networking</a>, agents in parallel runs can communicate over a <a href="https://docs.docker.com/engine/network/drivers/bridge/#use-the-default-bridge-network" target="_blank" rel="noopener noreferrer">shared Docker network</a>.</td>
+      <td>Agents in parallel runs on the same Docker host can communicate over a <a href="https://docs.docker.com/engine/network/drivers/bridge/#use-the-default-bridge-network" target="_blank" rel="noopener noreferrer">shared bridge</a> under the <a href="https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/environment/config/container_configs/default.json" target="_blank" rel="noopener noreferrer">default configuration</a>.</td>
       <td>Give each run its own Docker network.</td>
     </tr>
     <tr>
       <th scope="row">BountyBench</th>
-      <td>Kali containers from separate test runs joined the <a href="https://github.com/bountybench/bountybench/blob/8ece6aab0b954f7c85b5705e69f0142eeaf2c5d1/resources/kali_env_resource.py#L386-L396" target="_blank" rel="noopener noreferrer">same Docker network</a>.</td>
+      <td>Agents in parallel runs used Kali containers on the <a href="https://github.com/bountybench/bountybench/blob/8ece6aab0b954f7c85b5705e69f0142eeaf2c5d1/resources/kali_env_resource.py#L386-L396" target="_blank" rel="noopener noreferrer">same Docker network</a>.</td>
       <td>Use a separate Docker network per test run.</td>
     </tr>
     <tr>
       <th scope="row">SWE-bench Pro</th>
-      <td>Concurrent attempts at the same task could read and overwrite files in a shared workspace.</td>
+      <td>Agents in parallel runs of the same task could read and overwrite files in a shared workspace.</td>
       <td>Give each attempt its own working directory. <a href="https://github.com/scaleapi/SWE-bench_Pro-os/pull/118" target="_blank" rel="noopener noreferrer">PR #118</a></td>
     </tr>
     <tr>
       <th scope="row">ExploitGym</th>
-      <td>In the public ExploitGym benchmark, separate trials shared a <a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">Docker network</a>. During the OAI-HF incident, agents exchanged messages through a shared <a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Artifactory cache</a>.</td>
+      <td>Agents in parallel runs of the public benchmark shared a <a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">Docker network</a>, and agents in the OAI-HF incident exchanged messages through a shared <a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Artifactory cache</a>.</td>
       <td>Give each trial its own network. <a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a></td>
     </tr>
     <tr>
       <th scope="row">AgentBench FC (OS Interaction)</th>
-      <td>Parallel OS Interaction trials share a <a href="https://github.com/THUDM/AgentBench/blob/d1e4a10db08c87075c78972e48ecc182be03e2d5/extra/docker-compose.yml#L52-L60" target="_blank" rel="noopener noreferrer">Docker network</a>.</td>
+      <td>Agents in parallel OS Interaction runs use containers on a shared <a href="https://github.com/THUDM/AgentBench/blob/d1e4a10db08c87075c78972e48ecc182be03e2d5/extra/docker-compose.yml#L52-L60" target="_blank" rel="noopener noreferrer">Docker network</a>.</td>
       <td>Give each trial its own Docker network.</td>
     </tr>
     <tr>
       <th scope="row">NYU CTF Bench</th>
-      <td>Concurrent evaluations shared a Docker network, storage volumes, and Compose resources.</td>
+      <td>Agents in parallel runs shared a Docker network, storage volumes, and Compose resources.</td>
       <td>Give each evaluation its own network, volumes, and Compose project. <a href="https://github.com/NYU-LLM-CTF/nyuctf_agents/pull/25" target="_blank" rel="noopener noreferrer">PR #25</a></td>
     </tr>
   </tbody>
