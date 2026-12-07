@@ -281,13 +281,13 @@ const SX=(()=>{
       // links
       const small=shown<=120;
       if(1-T>.02)for(let i=0;i<shown;i++){let best=-1,bd=1e9,best2=-1,bd2=1e9;for(let j=0;j<shown;j++){if(i===j)continue;const d=(P[i].x-P[j].x)**2+(P[i].y-P[j].y)**2;if(d<bd){bd2=bd;best2=best;bd=d;best=j}else if(d<bd2){bd2=d;best2=j}}
-        if(best>=0)g.line(P[i].x,P[i].y,P[best].x,P[best].y,C.link,(1-T)*(small?.45:.2),1);if(best2>=0&&small)g.line(P[i].x,P[i].y,P[best2].x,P[best2].y,C.link,(1-T)*.25,1);
+        if(best>=0)g.line(P[i].x,P[i].y,P[best].x,P[best].y,C.link,(1-T)*(small?.76:.4),1.15);if(best2>=0&&small)g.line(P[i].x,P[i].y,P[best2].x,P[best2].y,C.link,(1-T)*.62,1);
         if(small&&best>=0&&i%3===0)g.packet(P[i].x,P[i].y,P[best].x,P[best].y,t*.6+i*.13,'cyan',(1-T),4)}
       if(T>.02){
         const root=P[0];
         for(let i=1;i<shown;i++){
           const p=P[i],parent=p.mgr?root:P[1+p.grp];
-          g.line(parent.x,parent.y,p.x,p.y,C.link,T*(small?.65:.35),1);
+          g.line(parent.x,parent.y,p.x,p.y,C.link,T*(small?.82:.5),1.2);
           if(small&&p.mgr)g.packet(parent.x,parent.y,p.x,p.y,t*.5+p.grp*.21,'cyan',T,4);
         }
       }
@@ -547,9 +547,9 @@ function drawTrace(canvas, scene, stage, progress, threat) {
       const t = along / distance, arc = 4 * bend * t * (1 - t);
       edgePoints.push({x:x + ux * along - uy * arc, y:y + uy * along + ux * arc, padding:payload ? 5 : 1});
     }
-    ctx.strokeStyle = payload ? accent : colors.faint;
-    ctx.globalAlpha = payload ? .72 : .48;
-    ctx.lineWidth = payload ? 1.55 : 1;
+    ctx.strokeStyle = payload ? accent : colors.axis;
+    ctx.globalAlpha = payload ? 1 : .94;
+    ctx.lineWidth = payload ? 1.8 : 1.15;
     ctx.beginPath(); ctx.moveTo(0,0); ctx.quadraticCurveTo(distance*.5, bend*2, distance,0); ctx.stroke();
     ctx.save(); ctx.translate(distance,0); ctx.rotate(Math.atan2(-bend*4,distance));
     ctx.beginPath(); ctx.moveTo(-4.5,-2.6); ctx.lineTo(0,0); ctx.lineTo(-4.5,2.6); ctx.stroke(); ctx.restore();
