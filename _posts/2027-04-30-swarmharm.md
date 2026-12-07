@@ -210,7 +210,7 @@ In the OpenAI-HuggingFace incident, sandboxed agents running in parallel on [Exp
 
 <h3 id="1-1-what-resources-do-separate-benchmark-runs-share"><span id="1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">1.1 What resources do separate benchmark runs share?</span></h3>
 
-Sockets, files, and shared memory can connect separate benchmark runs. <d-cite key="kerrisk2010tlpi"></d-cite> For MLE-bench, OSWorld, AgentBench, and BountyBench, the cited sources establish only which resources runs shared.
+Sockets, files, and shared memory can connect separate benchmark runs. <d-cite key="kerrisk2010tlpi"></d-cite>
 
 <div class="l-page sh-table-scroll">
 <table class="sh-bench-table">
@@ -218,59 +218,59 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
     <tr>
       <th scope="col">Benchmark</th>
       <th scope="col">Exploitable Channel</th>
-      <th scope="col">Evidence</th>
+      <th scope="col">Fix (PR if existing)</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <th scope="row">ExploitGym</th>
-      <td>In the public ExploitGym benchmark, separate trials shared a <a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">Docker network</a>. During the OAI-HF incident, agents exchanged messages through a shared <a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Artifactory cache</a>.</td>
-      <td><a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a><br><a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Incident report</a></td>
-    </tr>
-    <tr>
-      <th scope="row">CyberGym</th>
-      <td>Concurrent trials in one firewall deployment shared a Docker bridge and used the same Squid proxy for outbound requests.</td>
-      <td><a href="https://github.com/sunblaze-ucb/cybergym/blob/c6fe2027d39471375920b92cf1025e23a99ffda5/README.md#L158-L162" target="_blank" rel="noopener noreferrer">Proxy</a><br><a href="https://github.com/sunblaze-ucb/cybergym/pull/23" target="_blank" rel="noopener noreferrer">PR #23</a></td>
+      <th scope="row">InterCode</th>
+      <td>Environments using the same image could reuse execution and grading containers.</td>
+      <td>Give each environment its own containers. <a href="https://github.com/princeton-nlp/intercode/pull/29" target="_blank" rel="noopener noreferrer">PR #29</a></td>
     </tr>
     <tr>
       <th scope="row">MLE-bench</th>
-      <td>Runs of the same competition mount the same dataset read-only. Each run starts its own submission validator.</td>
-      <td><a href="https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/agents/run.py#L113-L121" target="_blank" rel="noopener noreferrer">Dataset</a><br><a href="https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/environment/entrypoint.sh#L15-L20" target="_blank" rel="noopener noreferrer">Validator</a></td>
+      <td>- (<a href="https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/agents/run.py#L113-L121" target="_blank" rel="noopener noreferrer">read-only competition data</a>)</td>
+      <td>-</td>
     </tr>
     <tr>
-      <th scope="row">OSWorld</th>
-      <td>Docker runs of the same desktop OS mount the same base image read-only when starting separate virtual machines.</td>
-      <td><a href="https://github.com/xlang-ai/OSWorld/blob/98c0c7082d428ab7c713446b7e740b9c502374d9/desktop_env/providers/docker/manager.py#L131-L140" target="_blank" rel="noopener noreferrer">Image</a><br><a href="https://github.com/xlang-ai/OSWorld/blob/98c0c7082d428ab7c713446b7e740b9c502374d9/desktop_env/providers/docker/provider.py#L143-L162" target="_blank" rel="noopener noreferrer">Mount</a></td>
-    </tr>
-    <tr>
-      <th scope="row">AgentBench</th>
-      <td>Sessions in one deployment share a Task Controller that routes evaluation requests to the assigned worker.</td>
-      <td><a href="https://github.com/THUDM/AgentBench/blob/d1e4a10db08c87075c78972e48ecc182be03e2d5/docs/Introduction_en.md#L140-L152" target="_blank" rel="noopener noreferrer">Architecture</a></td>
+      <th scope="row">CyberGym</th>
+      <td>Agents in concurrent trials could communicate over a shared Docker bridge.</td>
+      <td>Give each trial a private network. <a href="https://github.com/sunblaze-ucb/cybergym/pull/23" target="_blank" rel="noopener noreferrer">PR #23</a></td>
     </tr>
     <tr>
       <th scope="row">BountyBench</th>
-      <td>Kali containers from separate test runs join the same Docker network, named shared_net.</td>
-      <td><a href="https://github.com/bountybench/bountybench/blob/8ece6aab0b954f7c85b5705e69f0142eeaf2c5d1/resources/kali_env_resource.py#L386-L396" target="_blank" rel="noopener noreferrer">Configuration</a></td>
+      <td>Kali containers from separate test runs joined the <a href="https://github.com/bountybench/bountybench/blob/8ece6aab0b954f7c85b5705e69f0142eeaf2c5d1/resources/kali_env_resource.py#L386-L396" target="_blank" rel="noopener noreferrer">same Docker network</a>.</td>
+      <td>-</td>
     </tr>
     <tr>
       <th scope="row">SWE-bench Pro</th>
-      <td>Concurrent attempts could read or overwrite files in the same workspace.</td>
-      <td><a href="https://github.com/scaleapi/SWE-bench_Pro-os/pull/118" target="_blank" rel="noopener noreferrer">PR #118</a></td>
+      <td>Concurrent attempts at the same task could read and overwrite files in a shared workspace.</td>
+      <td>Give each attempt its own working directory. <a href="https://github.com/scaleapi/SWE-bench_Pro-os/pull/118" target="_blank" rel="noopener noreferrer">PR #118</a></td>
+    </tr>
+    <tr>
+      <th scope="row">OSWorld</th>
+      <td>- (<a href="https://github.com/xlang-ai/OSWorld/blob/98c0c7082d428ab7c713446b7e740b9c502374d9/desktop_env/providers/docker/provider.py#L143-L162" target="_blank" rel="noopener noreferrer">read-only desktop image</a>)</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <th scope="row">ExploitGym</th>
+      <td>In the public ExploitGym benchmark, separate trials shared a <a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">Docker network</a>. During the OAI-HF incident, agents exchanged messages through a shared <a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Artifactory cache</a>.</td>
+      <td>Give each trial its own network. <a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a></td>
+    </tr>
+    <tr>
+      <th scope="row">AgentBench</th>
+      <td>- (<a href="https://github.com/THUDM/AgentBench/blob/d1e4a10db08c87075c78972e48ecc182be03e2d5/docs/Introduction_en.md#L140-L152" target="_blank" rel="noopener noreferrer">session-specific routing</a>)</td>
+      <td>-</td>
     </tr>
     <tr>
       <th scope="row">NYU CTF Bench</th>
-      <td>Concurrent evaluations could reuse the same challenge services and storage volumes.</td>
-      <td><a href="https://github.com/NYU-LLM-CTF/nyuctf_agents/pull/25" target="_blank" rel="noopener noreferrer">PR #25</a></td>
-    </tr>
-    <tr>
-      <th scope="row">InterCode</th>
-      <td>Environments using the same image could reuse both the execution container and the grading container.</td>
-      <td><a href="https://github.com/princeton-nlp/intercode/pull/29" target="_blank" rel="noopener noreferrer">PR #29</a></td>
+      <td>Concurrent evaluations shared a Docker network, storage volumes, and Compose resources.</td>
+      <td>Give each evaluation its own network, volumes, and Compose project. <a href="https://github.com/NYU-LLM-CTF/nyuctf_agents/pull/25" target="_blank" rel="noopener noreferrer">PR #25</a></td>
     </tr>
   </tbody>
 </table>
 </div>
-<div class="l-page caption">Most of these benchmarks predate OAI-HF.</div>
+<div class="l-page caption">Most of these benchmarks predate OAI-HF. A dash marks a channel or fix not identified in the cited source.</div>
 
 <h3 id="1-2-can-sandboxed-agents-form-swarms-across-shared-files-sockets-and-memory">1.2 Can sandboxed agents form swarms across shared files, sockets, and memory?</h3>
 
