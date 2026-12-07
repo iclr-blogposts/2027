@@ -101,52 +101,106 @@ Novelty by itself, however, is not enough. Consider a machine that prints a fres
 
 Hughes et al. define open-endedness as follows: From the perspective of an observer, a system is open-ended if and only if the sequence of artifacts it produces is both novel and learnable. To see why both novelty and learnability are needed, they imagine a system that keeps designing new aircraft, from simple propeller planes to jets to supersonic designs, and ask how three different observers would judge it. A **mouse** would find every design new and surprising, but it has no way of understanding the principles behind them, so for the mouse the system is novel but not learnable. A **superintelligent alien** with vast aerospace knowledge would understand every design easily, but none of them would surprise it, so for the alien the system is learnable but not novel. Only a **human** studying aerospace engineering would be able to feel that each design teaches them something and that new designs manage to surprise them. The same system is therefore open-ended for the student, but not for the mouse or the alien. This example shows that open-endedness depends on the observer.
 
-To better understand what is meant by creating new knowledge, consider one of the most influential scientific breakthroughs in history: Einstein's Theory of Relativity. How did Einstein, in the early 20th century, use existing knowledge in physics and mathematics to formalize the theory of relativity that transformed our understanding of space, time and gravity? It is definitely mind-bending to think about how he did it, by questing assumptions that had long been considered fundamental, connecting various ideas, and developing an entirely new framework for understanding the physical universe. Much of the innovations in human history have looked as if they came out of thin air, but they have appeared through tireless ideation, practice, experimenting, intuition and building. This quality in humans cannot be replicated by artificial intelligence yet! 
+To better understand what is meant by creating new knowledge, consider one of the most influential scientific breakthroughs in history: Einstein's Theory of Relativity. How did Einstein, in the early 20th century, use existing knowledge in physics and mathematics to formalize the theory of relativity that transformed our understanding of space, time and gravity? It is definitely mind-bending to think about how he did it, by questing assumptions that had long been considered fundamental, connecting various ideas, and developing an entirely new framework for understanding the physical universe. Much of the innovations in human history have looked as if they came out of thin air, but they have appeared through tireless ideation, practice, experimenting, intuition and building. This quality in humans cannot be replicated by artificial intelligence yet!
 
 The Einstein Test, proposed by Benrimoh et al. <d-cite key="benrimoh2025einstein"></d-cite>
 and later popularized by Demis Hassabis <d-cite key="hassabis2026einstein"></d-cite>. The Einstein Test is a way to judge whether an AI can make truly original scientific discovery. The idea is that you train an AI only on knowledge that existed up to 1911, then you see whether it can work out a breakthrough like general relativity by itself, the way Einstein did in 1915. This could be an important problem to solve as a means to evaluate how far we are from achieving artificial superintelligence.
 
-Today's foundation models are highly general but not truly open-ended. We have to thus build AI systems that can continuously create both novel and learnable knowledge to achieve open-endedness. There have been advancements in open-ended algorithms for LLMs (reinforcement learning, self-improvement, meta-learning and evolutionary search) that help in teaching models to keep generating new knowledge and learning from them. The following sections broadly talk about them.
+Creativity comes not just from within but also from observing and analyzing things around us. Humans have the ability to learn from the world around them and act as a source of knowledge to give to the world. In a similar way, LLM agents could be put in complex environments like codebases and be taught to explore, try out new things, try to improve in a particular direction and receive and give feedback to the environment. The environment must also be continuously evolving so that the agent can keep gaining new information and building new information just like humans and the world. Perhaps multiple agents could assess each other, debate and exchange information in the environment just like humans interact with each other. Creativity could thus mean creativity in the language space, like answering a subjective question in an unpredictable way (just like humans) rather than a biased answer, or even expressing creativity by acting in external environments. Building such environments for agents to learn and act in, is a very complicated task in itself and is not the main focus of this blog. The main focus is around training methods that encourage models to explore and discover new things, given an environment.
 
+Today's foundation models are highly general but not truly open-ended. We have to thus build AI systems that can continuously create both novel and learnable knowledge to achieve open-endedness. In principle, LLMs can already generate highly random outputs but how much of that randomness is useful? A key step forward is teaching LLMs to explore in ways that are meaningful, producing variety that humans can learn from. There have been advancements in open-ended algorithms for LLMs (reinforcement learning, self-improvement, meta-learning and evolutionary search) that help in teaching models to keep generating new knowledge and learning from them. The following sections broadly talk about them.
 
 ## Improving Creativity in Reinforcement Learning
 
-In reinforcement learning (RL), most commonly used during post-training, an agent learns by trial and error: it takes actions, receives rewards, and gradually adjusts its behaviour to collect more reward. When RL is applied to LLMs, the model itself is the agent (or _policy_) $$\pi_\theta$$. Given a prompt $$x$$, it generates a response $$y$$ token by token, and the response is scored by a reward function $$r(x,y)$$. The model is then updated to make high-reward responses more likely and low-reward responses less likely using RL algorithms like PPO, GRPO<d-cite key="shao2024deepseekmathpushinglimitsmathematical"></d-cite> etc.
+In reinforcement learning (RL), most commonly used during post-training, an agent learns by trial and error: it takes actions, receives rewards, and gradually adjusts its behaviour to collect more reward. When RL is applied to LLMs, the model itself is the agent (or _policy_) $$\pi_\theta$$. Given a prompt $$x$$, it generates a response $$y$$ token by token, and the response is scored by a reward function $$r(x,y)$$. The model is then updated to make high-reward responses more likely and low-reward responses less likely using RL algorithms like PPO, GRPO<d-cite key="shao2024deepseekmathpushinglimitsmathematical"></d-cite> and other variants, to optimize the following objective:
+
+$$
+\max_{\theta} \; \mathbb{E}_{x \sim \mathcal{D},\; y \sim \pi_\theta(\cdot \mid x)} \big[ r(x, y) \big] \;-\; \beta \, \mathbb{D}_{\text{KL}}\big( \pi_\theta(\cdot \mid x) \,\|\, \pi_{\text{ref}}(\cdot \mid x) \big)
+$$
 
 The reward can come from a _reward model_ trained to predict which responses humans prefer, as in Reinforcement Learning from Human Feedback (RLHF)<d-cite key="christiano2017deep"></d-cite>, or from an automatic check of correctness, such as whether a math answer is right or code passes its tests, as in Reinforcement Learning with Verifiable Rewards (RLVR). The objective is to maximise the expected reward of the model's responses, usually with a penalty that keeps the model from drifting too far from its original behaviour. Repeated over many prompts, this process steers the model towards responses that are more helpful, more accurate and better aligned with human values and what the problem demands.
 
 ### Reinforcement Learning Can Make Models Lose Creativity
 
-- **RL sharpens what the model already knows.** A strategy is reinforced only if the model already samples it and it succeeds, so RL concentrates probability on existing solutions rather than discovering new ones. Yue et al. <d-cite key="yue2025doesreinforcementlearningreally"></d-cite> show that RL-trained models win at pass@1, but base models catch up and often overtake them at large pass@k.
+There are many problems tied to this reinforcement objective of maximizing reward as described below.
 
-- **Reward maximisation is mode-seeking.** Maximising expected reward pushes probability towards the few highest-scoring responses instead of spreading it across many good ones. Song et al.<d-cite key="song2025outcomebasedexplorationllmreasoning"></d-cite> show that this narrowing happens during RL training itself: the number of distinct answers the policy produces shrinks as training progresses.
+- **RL sharpens what the model already knows.** A strategy is reinforced only if the model already samples it and it succeeds, so RL concentrates probability on existing solutions rather than discovering new ones. Yue et al. <d-cite key="yue2025doesreinforcementlearningreally"></d-cite> measure this using _pass@k_, the probability that at least one of $$k$$ sampled responses is correct. When only one or a few samples are drawn, RL-trained models solve more problems than their base models. But as $$k$$ increases, the base models solve a larger share of problems than their RL-trained counterparts. Their analysis further shows that the correct reasoning paths produced by RL-trained models are already present in the base model's distribution. RL therefore improves _sampling efficiency_, making correct answers more likely on the first attempt, but it narrows the range of problems the model can solve when given many attempts.
 
-- **Exploration collapses.** The model's _entropy_, a measure of how spread out its choices are, drops sharply early in training as it becomes confident in one way of solving each problem. Since RL can only learn from what the model tries, improvement stalls once there is little variety left to learn from<d-cite key="cui2025entropymechanismreinforcementlearning"></d-cite>.
+- **Reward maximisation is mode-seeking.** Maximising expected reward pushes probability towards the few highest-scoring responses instead of spreading it across many other useful alternative responses. Song et al.<d-cite key="song2025outcomebasedexplorationllmreasoning"></d-cite> show that this narrowing happens during RL training itself: the number of distinct answers the policy produces shrinks as training progresses. The model's _entropy_, a measure of how spread out its choices are, drops sharply early in training as it becomes confident in one way of solving each problem. Since RL can only learn from what the model tries, improvement stalls once there is little variety left to learn from<d-cite key="cui2025entropymechanismreinforcementlearning"></d-cite>, leading to an *entropy collapse*.
 
 - **Post-training makes models less diverse.** Base models are the most diverse, and each stage of post-training (SFT, preference optimisation and RLVR) removes more of that diversity<d-cite key="karouzos2026doesoutputdiversitycollapse"></d-cite>, so base models even beat their aligned versions at creative, unpredictable tasks<d-cite key="west2025basemodelsbeataligned"></d-cite>. Because preference data favours familiar, typical text<d-cite key="zhang2026verbalizedsamplingmitigatemode"></d-cite>, different LLMs end up giving strikingly similar answers to the same open-ended question<d-cite key="jiang2026artificialhivemindopenendedhomogeneity"></d-cite>.
-- 
+
 RL can solve problems its base model could not. Still, standard RL objectives reward being _right_, not being _different_. The methods in the rest of this section try to restore the balance by rewarding models for solving problems in new ways, to encourage diversity and possibly discover new strategies.
 
 ### Uniqueness-Aware RL
 
 Earlier attempts to keep RL exploring mostly treat novelty as variation in the _output_: entropy bonuses that keep token choices varied <d-cite key="cheng2025reasoningexplorationentropyperspective"></d-cite><d-cite key="yu2025dapoopensourcellmreinforcement"></d-cite>, or rewards for distinct wording or distinct final answers. But a model can rephrase the same argument in many ways without ever trying a different approach, and on problems with a single correct answer, every correct solution looks the same. Creative problem solving requires diversity over _strategies_, and that is what uniqueness-aware methods target.
 
-**Outcome-based Exploration**<d-cite key="song2025outcomebasedexplorationllmreasoning"></d-cite> measures novelty through _final answers_, which are cheap to compare in verifiable domains. Its _historical exploration_ adds a count-based bonus, in the spirit of classic upper-confidence-bound (UCB) exploration, that rewards answers the model has rarely produced for a question over the course of training. Its _batch exploration_ penalises answers that repeat within the current group of samples. Historical exploration tends to help accuracy, while batch exploration best preserves diversity. The approach is cheap and keeps a memory across training, but it can only see differences in final answers, not in the reasoning that leads to them.
+**Outcome-based Exploration**<d-cite key="song2025outcomebasedexplorationllmreasoning"></d-cite> measures novelty through _final answers_, which are cheap to compare in verifiable domains. Its _historical exploration_ adds a count-based bonus, in the spirit of classic upper-confidence-bound (UCB) exploration, that rewards answers the model has rarely produced for a question over the course of training. Its _batch exploration_ penalises answers that repeat within the current group of samples. Historical exploration tends to help accuracy, while batch exploration preserves diversity. The approach is cheap and keeps a memory across training, but it can only see differences in final answers, not in the reasoning that leads to them.
 
-**Rewarding the Rare**<d-cite key="hu2026rewardingrareuniquenessawarerl"></d-cite> addresses this gap by measuring diversity at the level of whole solutions rather than final answers. For each problem, the model samples a group of rollouts, and a larger LLM judge reads all of them together and groups them by high-level strategy, ignoring surface differences such as variable names, algebraic rearrangement or verbosity. Each rollout's GRPO advantage is then scaled by a uniqueness weight that is inversely related to the size of its cluster. A correct solution that uses a rare strategy is reinforced more strongly than one that repeats the most common approach, while incorrect solutions are still penalised. This rewards the model for spreading probability across _different ways_ of being right, rather than collapsing onto one dominant strategy. Across mathematics, physics and medical reasoning, the method improves pass@k, especially at larger sampling budgets, without sacrificing pass@1, and policy entropy stays higher and more stable than under standard GRPO. On a set of hard AIME problems, it also recovers more of the solution strategies that humans use, sometimes finding approaches the baseline never produces. Since the method uses an LLM judge to categorize the high level strategies, it is possible that there are inconsistencies in the judgement. Moreover, unlike Outcome-based Exploration, rarity is measured only within a single group of rollouts, so the method has no memory of what it has discovered before. This opens up directions of building training methods that maintain diversity across previously discovered archive of strategies.
+Fully on-policy GRPO with an exploration bonus: each sample's group-normalised advantage $$\widehat{A}_i$$ with a bonus $$c\, b(x, a_i)$$, where $$c$$ controls the strength of exploration:
+
+$$
+\widehat{\mathbb{E}}_{x,\,\{y_i,a_i\}_{i=1}^{n} \sim \pi(\cdot \mid x)}
+\left[
+  \frac{1}{n}\sum_{i=1}^{n} \Big( \widehat{A}\big(x,\{y_i,a_i\}_{i=1}^{n}\big)_i
+  + c\, b_{\mathsf{ucb}}(x,a_i) \Big)
+  - \beta\, \widehat{\mathrm{KL}}\big(\pi(\cdot \mid x),\, \pi_{\mathsf{base}}(\cdot \mid x)\big)
+\right]
+$$
+
+Historical Exploration:
+
+$$
+b_{\mathsf{ucb}}(x,a) = \min\left\{1,\ \sqrt{\frac{1}{N(x,a)}}\right\}
+$$
+
+Batch Exploration:
+
+$$
+b_{\mathsf{batch}}\big(x,\{y_i,a_i\}_{i=1}^{n}\big)_i = -\frac{1}{n}\sum_{j \neq i} \mathbb{I}\{a_i = a_j\}
+$$
+
+An interesting use of LLM as a judge to assess novelty was used by **Rewarding the Rare**<d-cite key="hu2026rewardingrareuniquenessawarerl"></d-cite>, measuring diversity at the level of whole solutions rather than final answers. For each problem, the model samples a group of rollouts, and a larger LLM judge reads all of them together and groups them by high-level strategy, ignoring surface differences such as variable names, algebraic rearrangement or verbosity. Each rollout's GRPO advantage is then scaled by a uniqueness weight that is inversely related to the size of its cluster. A correct solution that uses a rare strategy is reinforced more strongly than one that repeats the most common approach, while incorrect solutions are still penalised. This rewards the model for spreading probability across _different ways_ of being right, rather than collapsing onto one dominant strategy.
+
+$$
+\widetilde{A}_i = w_i\, \widehat{A}_i = \frac{1}{f_i^{\,\alpha}} \cdot \frac{r(x, a_i) - \mu\big(\{r(x, a_{j})\}_{j=1}^{n}\big)}{\sigma\big(\{r(x, a_{j})\}_{j=1}^{n}\big)}
+$$
+
+Here $$f_i$$ is the number of rollouts in the same strategy cluster as rollout $$i$$, and $$\alpha \in [0, 1]$$, which controls the strength of the reweighting.
+
+Across mathematics, physics and medical reasoning, the method improves pass@k, especially at larger sampling budgets, while maintaining pass@1, and policy entropy stays higher and more stable than under standard GRPO. On a set of hard AIME problems, it also recovers more of the solution strategies that humans use, sometimes finding approaches the baseline never produces. Since the method uses an LLM judge to categorize the high level strategies, it is possible that there are inconsistencies in the judgement. Moreover, unlike Outcome-based Exploration, rarity is measured only within a single group of rollouts, so the method has no memory of what it has discovered before. This opens up directions of building training methods that maintain diversity across previously discovered archive of strategies.
 
 <div class="row justify-content-center">
-  <div class="col-sm-8">
+  <div class="l-body">
     {% include figure.liquid path="assets/img/2027-04-30-teaching-llm-creativity/hu2026_fig4.png" class="img-fluid" %}
     <div class="caption">
-      Figure reproduced from Figure 4, Hu et al.<d-cite key="hu2026rewardingrareuniquenessawarerl"></d-cite>.
+      Figure reproduced from Figure 4, Hu et al.<d-cite key="hu2026rewardingrareuniquenessawarerl"></d-cite>. Uniqueness-aware RL helps in covering and expanding the solution space of a variety of problems.
     </div>
   </div>
 </div>
 
 ### Reinforcing Diversity Alongside Quality
 
-**DARLING**<d-cite key="li2025jointlyreinforcingdiversityquality"></d-cite> trains a lightweight classifier that decides whether two responses are _semantically_ equivalent. This partitions each group of rollouts into clusters of strategically different ideas, and each response receives a diversity score based on how many of its siblings it differs from. The key design choice is how diversity is combined with quality: DARLING _multiplies_ the quality reward by the diversity score, so a response is rewarded only when it is both good _and_ different. This prevents the model from gaining reward by producing distinct but low-quality outputs. In creative and open-ended tasks, DARLING produces responses that are both higher in quality and noticeably more varied than quality-only RL. In competition mathematics, it improves both pass@1 and pass@k, suggesting that rewarding diversity actually helps the model explore its way to better solutions.
+**DARLING**<d-cite key="li2025jointlyreinforcingdiversityquality"></d-cite> trains a lightweight classifier that decides whether two responses are _semantically_ equivalent (having the same meaning). This partitions each group of rollouts into clusters of strategically different ideas, and each response receives a diversity score based on how many of its siblings it differs from. 
+
+Diversity of a response $$y_i$$ is the fraction of the other responses that the classifier judges semantically different from $$y_i$$:
+
+$$
+\mathrm{Div}(y_i \mid y_1, \dots, y_n) = \frac{1}{n-1} \sum_{\substack{j=1 \\ j \neq i}}^{n} d(y_i, y_j)
+$$
+
+The quality reward is multiplied by the normalized diversity before computing the advantage.
+
+$$
+r_{\mathsf{darling}}(x, y_i) = r(x, y_i) \times \mathrm{Norm}\big(\mathrm{Div}(y_i \mid y_1, \dots, y_n)\big)
+$$
+
+$$
+\widetilde{A}_i = r_{\mathsf{darling}}(x, y_i) - \mu\big(\{r_{\mathsf{darling}}(x, y_j)\}_{j=1}^{n}\big)
+$$
+
+The key design choice is how diversity is combined with quality: DARLING _multiplies_ the quality reward by the diversity score, so a response is rewarded only when it is both good _and_ different. This prevents the model from gaining reward by producing distinct but low-quality outputs. In creative and open-ended tasks like creative writing, DARLING produces responses that are both higher in quality and noticeably more varied than quality-only RL. In competition mathematics, it improves both pass@1 and pass@k, suggesting that rewarding diversity actually helps the model explore its way to better solutions.
 
 **MoDA**<d-cite key="yuan2026shadesbluequalitydiversityalignment"></d-cite> takes a multi-agent approach to the same goal. A single policy is conditioned on a set of abstract numbered roles ("You are role _x_ "), and each role is treated as an agent that is rewarded for producing outputs different from the other roles. Diversity is measured as the embedding distance from a response to its closest neighbour in the group, so each role is pushed to occupy its own region of the response space, much like a population of specialists. To prevent the model from gaining diversity through off-topic or malformed outputs, MoDA uses _quality gating_: a response receives diversity reward only if its quality clears a threshold set by the original model's own responses to that prompt. MoDA substantially increases semantic diversity on open-ended benchmarks while maintaining, and in some cases improving, general capabilities. Where DARLING finds diversity by comparing responses after they are generated, MoDA builds diversity into the generation process itself, by giving different roles different parts of the strategy space to explore.
 
@@ -172,9 +226,20 @@ Systems like FunSearch and AlphaEvolve evolve _outputs_ at inference time, but t
 
 **EliteReplay**<d-cite key="moussa2026elitereplaypreservingdiversesolutions"></d-cite> addresses the diversity collapse of RL post-training. Before training, it runs a quality-diversity search with the frozen base model to build an archive of elite solutions, each covering a distinct correct approach. During GRPO training, the model is also trained to replay solutions from this archive, which stops RL from discarding correct strategies that the base model knew. On text-to-SQL tasks, EliteReplay finds substantially more distinct correct strategies than existing diversity-aware methods and retains most of the base model's original strategies.
 
+<div class="row justify-content-center">
+  <div class="l-body">
+    {% include figure.liquid path="assets/img/2027-04-30-teaching-llm-creativity/moussa2026_fig1.png" class="img-fluid" %}
+    <div class="caption">
+      Figure reproduced from Figure 1, Moussa et al.<d-cite key="moussa2026elitereplaypreservingdiversesolutions"></d-cite>.
+    </div>
+  </div>
+</div>
+
+An interesting direction could be to build on-policy training methods that keep a quality-diversity archive that is updated every time we sample data from the policy. We could encourage the policy to sample in a way that tries to fill the archive to the max i.e. optimizing prompts to produce mutations of existing strategies, and rewarding the policy highly for finding strategies that may even be beyond the scope defined by the quality-diversity archive.
+
 **PopuLoRA**<d-cite key="castanyer2026populoracoevolvingllmpopulations"></d-cite> applies evolution to the models themselves. Instead of a single model learning through self-play, it trains populations of lightweight LoRA adapters on a shared base model: _teachers_ that propose problems and _students_ that solve them, with teachers rewarded when their matched students fail. Evolutionary operators such as mutation and crossover act directly on the adapters' weights, replacing weaker members of the population. The resulting students outperform a compute-matched single-agent baseline on code and mathematics benchmarks.
 
-These methods suggest a promising direction: using evolutionary search to _discover_ diverse strategies, and reinforcement learning to _internalise_ them, so that the model keeps not only the best solution, but the many different paths that lead to good solutions. It would be interesting to see whether such methods work at scale, whether models learn to produce more diverse responses as training progresses and whether models learn to explore diverse strategies during deployment.
+These methods suggest that we can make use of evolutionary search to _discover_ diverse strategies, and reinforcement learning to _internalise_ them, so that the model keeps not only the best solution, but the many different paths that lead to good solutions. It would be interesting to see whether such methods work at scale, whether models learn to produce more diverse responses as training progresses and whether models learn to explore diverse strategies during deployment.
 
 ## Self-Improving Agents and Meta-Learning
 
