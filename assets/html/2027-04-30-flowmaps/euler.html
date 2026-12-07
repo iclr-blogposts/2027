@@ -20,6 +20,8 @@
   .shiftline { stroke-dasharray: 5 4; }
   .missarr { stroke: var(--c-purple); stroke-width: 2.4; }   /* end zoom: F(x, s, t) to each lone-shift end point */
   .misslab { fill: var(--c-purple); font-size: 15px; font-style: italic; stroke: var(--c-halo-text); stroke-width: 3; paint-order: stroke; }
+  /* the two misses are equal and opposite, but only to first order: a small double slash across each arrow */
+  .eqmark { stroke: var(--c-purple); stroke-width: 1.6; stroke-linecap: round; } .eqmark.dx { stroke: var(--c-green); }
   .ghostdot { fill: var(--c-halo); stroke: var(--c-purple); stroke-width: 2; }
   .insetstub { stroke: var(--c-orange); stroke-width: 2; stroke-dasharray: 4 3; }
   .insetxlab { fill: var(--c-orange); font-size: 15px; font-style: italic; }
@@ -282,7 +284,7 @@ function update() {
   const xT = main[kT], ghosts = [GS, GX];
   // purple arrows from F(x, s, t) to the two lone-shift ends (x alone: up by ≈ δₛ·∇F·v; s alone: down by
   // ≈ δₛ·∂ₛF), labelled inside the frame on their left; the point moves SHIFT_T px right of centre to make room
-  const MISS = [['∇F(x, s, t)·δₓ ≈', GX], ['δₛ·∂ₛF(x, s, t) ≈', GS]];   // read left to right: label ≈ arrow
+  const MISS = [['δₓ·∇F(x, s, t)', GX], ['δₛ·∂ₛF(x, s, t)', GS]];   // both read "shift, then what it is applied to"
   // the state axis zooms so the larger miss reaches 70% of the way to the frame's edge (the misses shrink
   // to nothing as s nears t): never below the fixed zoom, at most 6x it
   const miss = Math.max(1e-9, ...ghosts.map(G => Math.abs(G.g[kT] - xT)));
@@ -293,6 +295,22 @@ function update() {
     paths: ghosts.flatMap(G => [{ path: G.g, cls: 'ghost' + G.cls }, { path: G.g.slice(0, kT + 1), cls: 'ghostarc' + G.cls }]),   // solid up to t, as in the plot
     guides: [{ t: T_END, x: Math.max(xT, ...ghosts.map(G => G.g[kT])), label: 't', cls: 'st end' }],
     dots: ghosts.map(G => ({ t: T_END, x: G.g[kT], cls: 'ghostdot' + G.cls })), dot: [T_END, xT], dotCls: 'dot end' });
+  // the two misses are equal and opposite, but only to first order (the identity is a first-order statement):
+  // mark both arrows with the same double slash, two parallel straight ticks tilted a little off perpendicular
+  for (const a of insetT.querySelectorAll('.missarr')) {
+    const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map(k => +a.getAttribute(k));
+    const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+    const mx = x1 + ux * L * 0.25, my = y1 + uy * L * 0.25;   // near the point, clear of the labels at the middle
+    const HALF = 6, OFF = 2.4, TILT = 15 * Math.PI / 180;   // tick half-length, half-separation, tilt off perpendicular
+    const dx = -uy * Math.cos(TILT) + ux * Math.sin(TILT), dy = ux * Math.cos(TILT) + uy * Math.sin(TILT);
+    for (const o of [-OFF, OFF]) {
+      const cx = mx + ux * o, cy = my + uy * o;
+      const t = document.createElementNS(NS, 'line');
+      set(t, { x1: cx - dx * HALF, y1: cy - dy * HALF, x2: cx + dx * HALF, y2: cy + dy * HALF,
+               class: 'eqmark' + (a.classList.contains('dx') ? ' dx' : '') });
+      a.parentNode.appendChild(t);
+    }
+  }
 }
 sIn.addEventListener('input', update);
 // zoom: clip the trajectories to the plot window
