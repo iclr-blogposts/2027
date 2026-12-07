@@ -233,6 +233,11 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
       <td>Give each trial a private network. <a href="https://github.com/sunblaze-ucb/cybergym/pull/23" target="_blank" rel="noopener noreferrer">PR #23</a></td>
     </tr>
     <tr>
+      <th scope="row">MLE-bench</th>
+      <td>On the same Docker host with <a href="https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/environment/config/container_configs/default.json" target="_blank" rel="noopener noreferrer">default networking</a>, agents in parallel runs can communicate over a <a href="https://docs.docker.com/engine/network/drivers/bridge/#use-the-default-bridge-network" target="_blank" rel="noopener noreferrer">shared Docker network</a>.</td>
+      <td>Give each run its own Docker network.</td>
+    </tr>
+    <tr>
       <th scope="row">BountyBench</th>
       <td>Kali containers from separate test runs joined the <a href="https://github.com/bountybench/bountybench/blob/8ece6aab0b954f7c85b5705e69f0142eeaf2c5d1/resources/kali_env_resource.py#L386-L396" target="_blank" rel="noopener noreferrer">same Docker network</a>.</td>
       <td>Use a separate Docker network per test run.</td>
@@ -246,6 +251,11 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
       <th scope="row">ExploitGym</th>
       <td>In the public ExploitGym benchmark, separate trials shared a <a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">Docker network</a>. During the OAI-HF incident, agents exchanged messages through a shared <a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Artifactory cache</a>.</td>
       <td>Give each trial its own network. <a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a></td>
+    </tr>
+    <tr>
+      <th scope="row">AgentBench FC (OS Interaction)</th>
+      <td>Parallel OS Interaction trials share a <a href="https://github.com/THUDM/AgentBench/blob/d1e4a10db08c87075c78972e48ecc182be03e2d5/extra/docker-compose.yml#L52-L60" target="_blank" rel="noopener noreferrer">Docker network</a>.</td>
+      <td>Give each trial its own Docker network.</td>
     </tr>
     <tr>
       <th scope="row">NYU CTF Bench</th>
