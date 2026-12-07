@@ -5,7 +5,7 @@ description: >-
   Code world models are often judged by how well they predict given data or support planning.
   Active learning and experiment design show why choosing new data also needs care, especially with noise or a wrong set of candidate programs.
   We connect these known lessons to code world models, show them in a small demo and in a small pilot where an LLM writes the candidate programs, and propose three scores for the experiments a model chooses.
-  In the pilot, the true program was rarely among the LLM's guesses, and plain information gain noticed this less often than random tests.
+  In the pilot, the true program was rarely among the LLM's guesses. When we left one rule out of every guess on purpose, plain information gain noticed the gap less often than random tests.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -89,7 +89,7 @@ The map also places neural and text world models with learned explorers, and wor
 
 The demo has four hidden rules: how ice, mud, fire, and doors behave. Each rule has three options, giving 81 complete candidate programs. The learner starts with a uniform prior and can choose among nine experiments. An experiment places an agent on a short strip of tiles and presses RIGHT once.
 
-With deterministic candidates and a 0/1 likelihood, a program survives only if it predicts every observed outcome. Surviving programs keep equal weight. For an experiment with N survivors before the test and N_y survivors after outcome y,
+With deterministic candidates and a 0/1 likelihood, a program survives only if it predicts every observed outcome. Surviving programs keep equal weight. For an experiment with $$N$$ survivors before the test and $$N_y$$ survivors after outcome $$y$$,
 
 $$
 \operatorname{EIG}(e)=\log_2 N-\sum_y\frac{N_y}{N}\log_2 N_y.
@@ -115,7 +115,7 @@ With no noise and the truth in the pool, greedy EIG reaches mean rule belief 1.0
 
 Under a soft likelihood, the predicted outcome receives probability 1 minus epsilon, with epsilon distributed across the remaining possible outcomes. Setting epsilon to 0.1 gives mean rule belief of 0.96 [0.95, 0.96]. Plain floor remains noiseless because the toy defines no alternative outcome for it.
 
-The soft learner remains useful even when its assumed noise rate is inaccurate. Across 20 combinations of assumed noise (0.02 to 0.3) and world noise (0 to 0.2), the EIG + check picker reaches mean rule belief between 0.79 and 0.99 at step ten. Hard checks, by comparison, fall to 0.19 [0.17, 0.21] at 20% noise (Figure 3). Identifying the entire program is more difficult: at 20% world noise, the highest-ranked program is correct in only 27% to 61% of soft runs. In this toy, overestimating the noise rate is more costly than underestimating it.
+The soft learner remains useful even when its assumed noise rate is inaccurate. Across 20 combinations of assumed noise (0.02 to 0.3) and world noise (0 to 0.2), the EIG + check picker reaches mean rule belief between 0.79 and 0.99 at step ten. Hard checks, by comparison, fall to 0.19 [0.17, 0.21] at 20% noise (Figure 3). Identifying the entire program is more difficult: at 20% world noise, the highest-ranked program is correct in only 27% to 61% of soft runs. In this small toy, overestimating the noise rate is more costly than underestimating it. The larger toy shows the reverse at 20% world noise: an assumed rate of 0.3 gives belief 0.88 [0.88, 0.89] and an assumed rate of 0.02 gives 0.80 [0.79, 0.81]. So the safe direction to guess depends on the setting.
 
 {% include figure.liquid path="assets/img/2027-04-30-world-models-need-experiments/fig4_noise_mismatch.png" class="img-fluid" %}
 
@@ -163,11 +163,13 @@ The generated pools seldom contained the true program: only 10% [1, 20] did so (
 
 We also created a known omission by instructing the LLM to treat the conveyor as floor. This makes every candidate wrong about that tile. Plain EIG triggered the alarm in 33% [21, 46] of clean runs, compared with 72% [65, 79] for random choice. Since the candidates agree about the conveyor, EIG avoids the test that would reveal their shared error. EIG + check triggered the alarm in 100% [99, 100]. For pools as written, EIG outperformed random choice (48% vs 34%): disagreements among candidates exposed part of the missing behavior. EIG + check reached 94% [90, 97]. Adding the true program by hand gave 0% false alarms in a clean world. At 10% noise, false alarms rose to 18% [16, 21] for EIG + check and 21% [19, 23] for EIG, compared with 62% for hard checks.
 
+Noticing a wrong pool is easier than fixing it. We let the LLM write six new programs each time the alarm fired (at most twice per run), after showing it every observation so far. The true program then entered the pool in 31% [17, 44] of clean runs, up from 10% for pools as written and from 0% for the pools that ignore the conveyor. In about 70% of runs, the truth was still missing after both repairs.
+
 After adding the true program, the remaining two scores also reproduce the toy’s pattern. With soft checks in a clean world, EIG reached belief 0.9 on the true program by step ten in 100% of runs; random choice did so in 71% [65, 77]. At 10% noise, soft checks maintained belief 1.00 [0.99, 1.00] on the true program. Hard checks fell to 0.38 [0.34, 0.41] and emptied the pool in 61% of runs.
 
 {% include figure.liquid path="assets/img/2027-04-30-world-models-need-experiments/fig_real_llm_scores.png" class="img-fluid" %}
 
-*Figure 5. In the pilot with an omitted rule in LLM-written pools, plain EIG detects the omission less often than random choice; adding the check rule resolves this failure. The pilot uses gpt-oss-120b, 24 worlds and 3 seeds, with 720 runs per bar (650 for pools as written with the truth absent). Panel a reports the share of clean, soft-check runs reaching belief at least 0.9 on the true program after it is added by hand. Panel b reports belief on the true program at step ten. Panel c reports alarm rates by step ten with soft checks in a clean world; hatched bars report false alarms with the true program added and 10% noise. Bars and bands show 95% intervals over worlds.*
+*Figure 5. In the pilot with an omitted rule in LLM-written pools, plain EIG detects the omission less often than random choice; adding the check rule fixes it in this pilot, where the test menu is small. The pilot uses gpt-oss-120b, 24 worlds and 3 seeds, with 720 runs per bar (650 for pools as written with the truth absent). Panel a reports the share of clean, soft-check runs reaching belief at least 0.9 on the true program after it is added by hand. Panel b reports belief on the true program at step ten. Panel c reports alarm rates by step ten with soft checks in a clean world; hatched bars report false alarms with the true program added and 10% noise. Bars and bands show 95% intervals over worlds.*
 
 ## Judge World Models by Their Experiments
 
@@ -193,7 +195,7 @@ Cost belongs in the score too. AR-BED reports that BED-LLM is about 61 times slo
 |---|---|---|---|---|
 | Experiments to identify | Tests until the true program stays on top | The noise level | EIG: median 4 tests, all runs by step 6. Random: 44% of runs by step 10 | EIG: 100% of runs by step 10. Random: 71% |
 | Noise robustness of belief | Belief on the truth after ten tests | Assumed and real noise | 10% noise: soft 0.96, hard 0.41 | 10% noise: soft 1.00, hard 0.38 |
-| Misfit detection rate | Alarm rate with the truth removed | False alarms with the truth present | Soft EIG + check: 52%, with 11% false alarms at 10% noise | Ignore one tile: EIG 33%, random 72%, EIG + check 100%, with 18% false alarms at 10% noise |
+| Misfit detection rate | Alarm rate with the truth removed | False alarms with the truth present | Soft EIG + check: 52% in a clean world; 40% [36, 45] at 10% noise, with 11% false alarms | Ignore one tile, clean: EIG 33%, random 72%, EIG + check 100%; at 10% noise, EIG + check 89% [86, 92], with 18% false alarms |
 
 *The toy reports belief on individual rules, whereas the pilot reports belief on the complete true program. For the pilot’s first two scores, the true program is added to the candidate pool by hand.*
 
