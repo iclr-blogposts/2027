@@ -2,32 +2,53 @@
   const figure = document.querySelector('.scaling');
   const button = figure.querySelector('button');
   const pattern = figure.querySelector('#weights');
-  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let level = 0;
+  const steps = [...figure.querySelectorAll('.step')];
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let level = motion.matches ? 2 : 0;
+  let tick = motion.matches ? steps.length - 1 : 0;
   let playing = !motion.matches;
   let visible = true;
   let timer;
+
   function draw() {
+    const side = 3 + 2 * level;
+    const stepCount = 2 + 2 * level;
+    const current = Math.min(tick, stepCount - 1);
     figure.dataset.level = level;
-    const spacing = [15, 11, 8][level];
-    pattern.setAttribute('width', spacing);
-    pattern.setAttribute('height', spacing);
-    figure.toggleAttribute('data-paused', !playing || !visible);
+    pattern.setAttribute('width', 70 / side);
+    pattern.setAttribute('height', 70 / side);
+    steps.forEach((step, index) => {
+      step.toggleAttribute('data-current', index === current);
+      step.toggleAttribute('data-complete', index < current);
+    });
+  }
+
+  function updatePlayback() {
+    clearInterval(timer);
+    const active = playing && visible && !document.hidden;
+    figure.toggleAttribute('data-paused', !active);
     button.textContent = playing ? 'Pause' : 'Play';
     button.setAttribute('aria-label', button.textContent + ' scaling animation');
-  }
-  function update() {
-    clearInterval(timer);
-    draw();
-    if (playing && visible && !document.hidden) {
-      timer = setInterval(() => { level = (level + 1) % 3; draw(); }, 1900);
+    if (active) {
+      timer = setInterval(() => {
+        tick = (tick + 1) % 8;
+        if (tick === 0) level = (level + 1) % 3;
+        draw();
+      }, 260);
     }
   }
+
+  draw();
   button.hidden = false;
-  button.addEventListener('click', () => { playing = !playing; update(); });
-  motion.addEventListener('change', () => { playing = !motion.matches; level = playing ? 0 : 2; update(); });
-  document.addEventListener('visibilitychange', update);
-  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; update(); }).observe(figure);
-  if (!playing) level = 2;
-  update();
+  button.addEventListener('click', () => { playing = !playing; updatePlayback(); });
+  motion.addEventListener('change', () => {
+    playing = !motion.matches;
+    level = playing ? 0 : 2;
+    tick = playing ? 0 : steps.length - 1;
+    draw();
+    updatePlayback();
+  });
+  document.addEventListener('visibilitychange', updatePlayback);
+  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; updatePlayback(); }).observe(figure);
+  updatePlayback();
 })();
