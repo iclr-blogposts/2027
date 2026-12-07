@@ -208,7 +208,7 @@ In the OpenAI-HuggingFace incident, sandboxed agents running in parallel on [Exp
 
 <h3 id="1-1-what-resources-do-separate-benchmark-runs-share"><span id="1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">1.1 What resources do separate benchmark runs share?</span></h3>
 
-Sockets, files, and shared memory can connect separate benchmark runs. <d-cite key="kerrisk2010tlpi"></d-cite> OpenAI observed agents exchanging messages in ExploitGym. The other eight entries document shared resources, including read-only inputs and services that manage evaluations.
+Sockets, files, and shared memory can connect separate benchmark runs. <d-cite key="kerrisk2010tlpi"></d-cite> The table lists the resources that benchmark code and documentation identify as shared across runs.
 
 <div class="l-page sh-table-scroll">
 <table class="sh-bench-table">
@@ -223,9 +223,9 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
   <tbody>
     <tr>
       <th scope="row">ExploitGym</th>
-      <td><span class="sh-badge">Artifactory cache</span></td>
-      <td>Separate agent sandboxes in OpenAI’s evaluation shared the same package cache.</td>
-      <td><a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">OpenAI</a></td>
+      <td><span class="sh-badge sock">Trial network</span></td>
+      <td>Firewalled trials once shared a Docker network. Each trial now gets its own network and Squid proxy.</td>
+      <td><a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a></td>
     </tr>
     <tr>
       <th scope="row">CyberGym</th>
@@ -278,7 +278,7 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
   </tbody>
 </table>
 </div>
-<div class="l-page caption">Most of these benchmarks predate OAI-HF. The public ExploitGym benchmark separately fixed its shared trial network (<a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a>).</div>
+<div class="l-page caption">Most of these benchmarks predate OAI-HF. In that incident, agents exchanged messages through a shared <a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Artifactory cache</a>.</div>
 
 <h3 id="1-2-can-sandboxed-agents-form-swarms-across-shared-files-sockets-and-memory">1.2 Can sandboxed agents form swarms across shared files, sockets, and memory?</h3>
 
