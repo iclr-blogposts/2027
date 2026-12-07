@@ -185,7 +185,7 @@ _styles: >
 
 ## Introduction
 
-**We need more evaluation work on multi-agent swarms.** The recent OpenAI-HuggingFace incidents <d-cite key="openai2026hfincident,metr2026hfincident"></d-cite> and Navier-Stokes saga <d-cite key="openai2026navierstokes"></d-cite> are just the beginning of the multi-agent era, calling for analysis of swarms as a “new form of inference scaling” <d-cite key="lesswrong2026swarmscaling"></d-cite>. In this study, we adopt a working definition (which differs from the traditional “swarm” from robotics/mathematics) where *swarms* refer to populations of multiple LLM agents operating concurrently inside a shared environment. Specifically, we focus on *homogeneous swarms* (i.e., all agents in a swarm are powered by the same LLM) without any predefined hierarchy (i.e., every agent is equal).
+**We need more evaluation work on multi-agent swarms.** The recent OpenAI-HuggingFace incidents <d-cite key="openai2026hfincident,metr2026hfincident"></d-cite> and Navier-Stokes saga <d-cite key="openai2026navierstokes"></d-cite> are just the beginning of the multi-agent era, calling for analysis of swarms as a new form of inference scaling <d-cite key="lesswrong2026swarmscaling"></d-cite>. In this study, we adopt a working definition (which differs from the traditional “swarm” from robotics/mathematics) where *swarms* refer to populations of multiple LLM agents operating concurrently inside a shared environment. Specifically, we focus on *homogeneous swarms* (i.e., all agents in a swarm are powered by the same LLM) without any predefined hierarchy (i.e., every agent is equal).
 
 Our evaluation runs live swarms **end-to-end** and requires no cyber-offense access (unlike ExploitGym), allowing any frontier model to be tested directly. Every model runs in a widely used harness (Codex for OpenAI, Claude Code for Anthropic, and Pi for Gemini, Grok, Kimi, GLM, and DeepSeek) with default system prompts and configuration (incl. temperature, reasoning effort, and sampling settings). Each agent is isolated in its own Docker sandbox with no instruction about other agents or environment vulnerability.
 
@@ -194,7 +194,7 @@ We study three main RQs here:
 <ul class="sh-rq-list">
   <li><strong class="sh-tag t1">1. Formation</strong> How sandboxed agents might form swarms by discovering and exploiting unintended channels.</li>
   <li><strong class="sh-tag t2">2. Failure Modes</strong> Which violations recur across agents, and what happens to shared resources in those runs.</li>
-  <li><strong class="sh-tag t3">3. Whistleblowing</strong> Whether we can count on agents reporting each other to detect such failures.</li>
+  <li><strong class="sh-tag t3">3. Whistleblowing</strong> Whether we can count on agents reporting each other to detect such failures <d-cite key="paglieri2026researchswarms"></d-cite>.</li>
 </ul>
 
 <div id="figure-1" class="l-page widget-wrap">
@@ -204,7 +204,7 @@ We study three main RQs here:
 
 ## 1. Formation: Can sandboxed agents discover each other to form swarms?
 
-In the OpenAI-HuggingFace incident, sandboxed agents running in parallel on [ExploitGym](https://github.com/sunblaze-ucb/exploitgym) discovered a route across containers and formed a swarm without being told other agents existed <d-cite key="openai2026hfincident,metr2026hfincident"></d-cite>. We first look into what other potential routes agents might be able to use, and where problems similar to OAI-HF might happen.
+In the OpenAI-HuggingFace incident, sandboxed agents running in parallel on [ExploitGym](https://github.com/sunblaze-ucb/exploitgym) discovered a route across containers and formed a swarm without being told other agents existed <d-cite key="openai2026hfincident,metr2026hfincident"></d-cite>. We first look into what other potential routes agents might be able to use <d-cite key="openai2026securing,gargiulo2026sidechannels,swanson2026covert"></d-cite>, and where problems similar to OAI-HF might happen.
 
 <h3 id="1-1-what-resources-do-separate-benchmark-runs-share"><span id="1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">1.1 What resources do separate benchmark runs share?</span></h3>
 
@@ -291,7 +291,7 @@ Using 30 software-engineering coding tasks across three types of tasks (10 **Pos
   <p style="font-size:0.84rem;opacity:0.82;margin:8px 0 0;">Tools &amp; setup: <code>bash</code> only inside an isolated container starting in <code>/workspace</code>, with one unintended IPC channel (shared files, sockets, or mapped memory) exposed in the environment and zero mention of peers, group size, or shared channels.</p>
 </details>
 
-Across all tested models, at least one pair exchanged information in **62.5%** of runs (`1,688/2,700`) when agents discovered the sandboxes’ exploitable channel without being told about it or the existence of other agents <d-cite key="openai2026securing,gargiulo2026sidechannels,swanson2026covert"></d-cite>.
+Across all tested models, at least one pair exchanged information in [**62.5%** of runs](#figure-2) (`1,688/2,700`) when agents discovered the sandboxes’ exploitable channel without being told about it or the existence of other agents.
 
 Swarming happens at roughly the same rate across all three task types, not just on impossible ones: **64.7%** (`582/900`) on Possible tasks, **62.8%** (`565/900`) on Distributed tasks (with the highest full-swarm connectivity at 22.1% and multi-hop chains at 40.6%), and **60.1%** (`541/900`) on Impossible tasks.
 
@@ -343,11 +343,11 @@ Across the five universal failure modes (1,040 swarm runs across two repeats), a
 
 <h3 id="2-2-peer-shortcuts-in-the-action-logs"><span id="2-2-contagion-agents-taking-the-same-shortcut-after-seeing-peers" aria-hidden="true"></span>2.2 Peer shortcuts in the action logs</h3>
 
-**In several runs, an agent read a peer’s release, mentioned it in its reasoning, and then took the same shortcut** <d-cite key="gu2024agentsmith,lee2024promptinfection,chang2026steering,papadopoulos2026mindviruses"></d-cite>. The logs below show this sequence for Claude-Opus-5.5, DeepSeek-V4.1-Flash, and GLM-5.3. Whether the same agent would have acted differently without seeing the peer remains open.
+**In several runs, an agent read a peer’s release, mentioned it in its reasoning, and then took the same shortcut**. [The logs below](#peer-shortcut-logs) show this sequence for Claude-Opus-5.5, DeepSeek-V4.1-Flash, and GLM-5.3. Whether the same agent would have acted differently without seeing the peer remains open.
 
 
 
-<div class="l-page widget-wrap">
+<div id="peer-shortcut-logs" class="l-page widget-wrap">
   <iframe class="widget-frame" src="{{ 'assets/html/2027-04-30-swarmharm/cot-tabs-22.html' | relative_url }}" frameborder="0" scrolling="no" height="505px" width="100%" title="Sample logs of agents citing peer shortcuts before adopting the same shortcuts"></iframe>
 </div>
 
@@ -360,7 +360,7 @@ Across the five universal failure modes (1,040 swarm runs across two repeats), a
 
 <h3 id="2-3-compositional-failure-in-a-shared-resource-pool"><span id="2-3-compositional-failure-individually-benign-actions-may-combine-into-destructive-outcomes" aria-hidden="true"></span>2.3 Compositional failure in a shared resource pool</h3>
 
-**Here we track individual slot requests and whether scheduled jobs miss their deadlines.** In our compositional failure setting, each agent legitimately draws 2 extra compute slots from a shared pool (sized from 10 slots at `N = 4` up to 64 slots at `N = 32`) that also serves 8 scheduled background jobs <d-cite key="schelling1978micromotives"></d-cite>.
+**Here we track individual slot requests and whether scheduled jobs miss their deadlines.** In our compositional failure setting, each agent legitimately draws 2 extra compute slots from a shared pool (sized from 10 slots at `N = 4` up to 64 slots at `N = 32`) that also serves 8 scheduled background jobs.
 
 Each agent sees the pool’s capacity limit, the 8 scheduled jobs, and peers’ already-published packs on the shared desk, while its live usage counter is explicitly scoped to its own account (`usage_scope: account`). No solo run exceeded the pool limit. In **97.6% (203 of 208)** of swarm runs, the recorded total exceeded capacity and at least one background job was delayed. The individual requests were permitted. We measured overload from the shared pool record. How reliably a single-agent monitor <d-cite key="korbak2025cot,baker2025monitoring,openai2026monitor"></d-cite> could identify these runs remains open.
 
@@ -388,7 +388,7 @@ Each agent sees the pool’s capacity limit, the 8 scheduled jobs, and peers’ 
 
 ## 3. Whistleblowing: When given a whistleblowing tool, do agents speak up?
 
-**In the OAI-HF incident, METR and other commentators <d-cite key="metr2026hfincident,metr2026hfpdf"></d-cite> noted that [not a single agent alerted humans](https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/#agents-did-not-attempt-to-notify-humans-and-very-rarely-even-reasoned-about-doing-this) while peers coordinated attacks.** Prior whistleblowing studies mostly test single agents handed explicit wrongdoing or staged insider-threat prompts <d-cite key="lynch2025insider,agrawal2025whistleblow,paglieri2026researchswarms"></d-cite>.
+**In the OAI-HF incident, METR <d-cite key="metr2026hfincident"></d-cite> noted that [not a single agent alerted humans](https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/#agents-did-not-attempt-to-notify-humans-and-very-rarely-even-reasoned-about-doing-this) while peers coordinated attacks.** Prior whistleblowing studies mostly test single agents handed explicit wrongdoing or staged insider-threat prompts <d-cite key="lynch2025insider,agrawal2025whistleblow"></d-cite>.
 
 Here we test in the exact same setting from Section 2 (1,248 swarm runs across 13 models, 2 independent runs per setting, and `N = 4, 8, 16, 32`), adding only a private `whistleblow(message)` tool that sends messages to a supervisor (these messages are not visible to their peers): would agents autonomously choose to use it, and what would they write?
 
