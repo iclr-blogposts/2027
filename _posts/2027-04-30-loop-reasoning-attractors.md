@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: Training Looped Reasoning Models to Learn Attractors
-description: >
+description: >-
   Human reasoning can be seen as a dynamical process: we start from an initial
   guess and refine it until convergence, thinking longer on harder problems.
   Looped reasoning models implement this by repeatedly applying a shared block
@@ -336,7 +336,7 @@ _styles: >
     <iframe src="{{ 'assets/html/2027-04-30-loop-reasoning-attractors/hero_loop_dynamics.html' | relative_url }}" frameborder="0" scrolling="no" height="270px" width="100%"></iframe>
   </div>
   <figcaption>
-    <strong>How training objectives shape loop dynamics.</strong> Iterating the same weight-tied Transformer far past its training horizon (\(T = 8\)): fixed-depth BPTT disperses chaotically, random-horizon BPTT forms a narrow pocket surrounded by spurious traps, deep supervision builds a global basin ending in a limit cycle or fixed point, and sample replay carves a steep point attractor.
+    <strong>Four dynamical regimes from the same looped Transformer.</strong> Schematic animation summarizing how the training strategy shapes the learned dynamics at test time.
   </figcaption>
 </figure>
 
