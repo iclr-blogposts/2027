@@ -93,7 +93,7 @@ _styles: >
 
 With the rise of agentic models, writing code has become cheap. What was once a slow, specialised skill is now a single-use commodity. For a single task, we can use models to: generate code, execute code, and then throw that code away. Making it ephemeral. 
 
-In this blog we argue that the next ephemeral frontier could be the models themselves. By ephemeral, we mean a model that is generated on demand, kept for the lifespan of the task, and then discarded.
+In this blog we argue that the next ephemeral frontier could be the models themselves. 
 
 Given the status quo, a natural question is arguing for the large general-purpose model. However, we show that **specialist models require less capacity** ([Section&nbsp;5.1](#capacity-of-specialised-models)). On ARC-1D -- a set of simplistic few-shot puzzle tasks -- we show that learning all tasks at once requires more parameters, while an individual task requires only a tiny specialised model. Which follows, *could such models be generated on the fly?* 
 
