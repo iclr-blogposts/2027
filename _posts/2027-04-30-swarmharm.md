@@ -81,6 +81,7 @@ _styles: >
   d-article table.sh-bench-table thead th { font-weight: 700; border-bottom: 2px solid var(--sh-head-rule) !important; }
   @media (max-width: 540px) {
     d-article table.sh-bench-table :is(th, td) { padding: 6px 4px; overflow-wrap: anywhere; }
+    .sh-bench-table .sh-badge { max-width: 100%; white-space: normal; }
   }
   .sh-badge { display: inline-block; padding: 1px 7px; font-size: 0.76rem; font-weight: 600; border-radius: 3px; white-space: nowrap; }
   .sh-badge.sock { background: rgba(180, 83, 9, 0.14); color: #9a3412; }
@@ -207,71 +208,71 @@ In the OpenAI-HuggingFace incident, sandboxed agents running in parallel on [Exp
 
 <h3 id="1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">1.1 Many benchmarks have similar exploitable channels like ExploitGym in OAI-HF</h3>
 
-Sockets, files, and shared memory can connect separate benchmark runs. <d-cite key="kerrisk2010tlpi"></d-cite> The table covers these resources and shared services across nine benchmarks.
+Sockets, files, and shared memory can connect separate benchmark runs. <d-cite key="kerrisk2010tlpi"></d-cite> OpenAI observed agents exchanging messages in ExploitGym. For the other eight benchmarks, the cited configurations and proposed fixes identify resources that runs could share.
 
 <div class="l-page sh-table-scroll">
 <table class="sh-bench-table">
   <thead>
     <tr>
       <th scope="col">Benchmark</th>
-      <th scope="col">Channels</th>
-      <th scope="col">Isolation issue</th>
+      <th scope="col">Shared resource</th>
+      <th scope="col">What the evidence shows</th>
       <th scope="col">Evidence</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <th scope="row">ExploitGym</th>
-      <td><span class="sh-badge">Package cache</span></td>
+      <td><span class="sh-badge">Artifactory cache</span></td>
       <td>In OpenAI’s ExploitGym evaluation, agents exchanged messages through a shared Artifactory package cache.</td>
       <td><a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">OpenAI</a></td>
     </tr>
     <tr>
       <th scope="row">CyberGym</th>
-      <td><span class="sh-badge sock">Sockets</span></td>
-      <td>Concurrent trials shared a private network.</td>
+      <td><span class="sh-badge sock">Docker bridge</span></td>
+      <td>Containers from concurrent agent trials joined the same internal Docker bridge.</td>
       <td><a href="https://github.com/sunblaze-ucb/cybergym/pull/23" target="_blank" rel="noopener noreferrer">PR #23</a></td>
     </tr>
     <tr>
       <th scope="row">MLE-bench</th>
-      <td><span class="sh-badge sock">Sockets</span></td>
-      <td>Workers on the same host could share a network.</td>
+      <td><span class="sh-badge sock">Docker network</span></td>
+      <td>Competition containers launched on the same host could share its default Docker network.</td>
       <td><a href="https://github.com/openai/mle-bench/blob/main/environment/utils.py#L144-L152" target="_blank" rel="noopener noreferrer">Source</a></td>
     </tr>
     <tr>
       <th scope="row">OSWorld</th>
-      <td><span class="sh-badge sock">Sockets</span></td>
-      <td>Parallel desktop environments could share a network.</td>
+      <td><span class="sh-badge sock">Docker network</span></td>
+      <td>Containers hosting separate desktop virtual machines could share a Docker network on the same host.</td>
       <td><a href="https://github.com/xlang-ai/OSWorld/blob/main/desktop_env/providers/docker/provider.py#L143-L162" target="_blank" rel="noopener noreferrer">Source</a></td>
     </tr>
     <tr>
       <th scope="row">AgentBench</th>
-      <td><span class="sh-badge sock">Sockets</span></td>
-      <td>Concurrent operating-system tasks could share a network.</td>
+      <td><span class="sh-badge sock">Compose network</span></td>
+      <td>Operating-system tasks in the same Docker Compose project could share its network.</td>
       <td><a href="https://github.com/THUDM/AgentBench/blob/main/extra/docker-compose.yml#L30-L60" target="_blank" rel="noopener noreferrer">Source</a></td>
     </tr>
     <tr>
       <th scope="row">BountyBench</th>
-      <td><span class="sh-badge sock">Sockets</span></td>
-      <td>Parallel test environments shared a network.</td>
+      <td><span class="sh-badge sock">Docker network</span></td>
+      <td>Separate test containers were configured to join the same Docker network.</td>
       <td><a href="https://github.com/bountybench/bountybench/blob/main/resources/kali_env_resource.py#L386-L396" target="_blank" rel="noopener noreferrer">Source</a></td>
     </tr>
     <tr>
       <th scope="row">SWE-bench Pro</th>
-      <td><span class="sh-badge files">Files</span></td>
+      <td><span class="sh-badge files">Attempt workspace</span></td>
       <td>Concurrent attempts could read or overwrite files in the same workspace.</td>
       <td><a href="https://github.com/scaleapi/SWE-bench_Pro-os/pull/118" target="_blank" rel="noopener noreferrer">PR #118</a></td>
     </tr>
     <tr>
       <th scope="row">NYU CTF Bench</th>
-      <td><span class="sh-badge files">Files</span> <span class="sh-badge sock">Sockets</span></td>
-      <td>Parallel evaluations shared challenge services and files.</td>
+      <td><span class="sh-badge sock">Challenge services</span> <span class="sh-badge files">Storage volumes</span></td>
+      <td>Concurrent evaluations could reuse the same challenge services and storage volumes.</td>
       <td><a href="https://github.com/NYU-LLM-CTF/nyuctf_agents/pull/25" target="_blank" rel="noopener noreferrer">PR #25</a></td>
     </tr>
     <tr>
       <th scope="row">InterCode</th>
-      <td><span class="sh-badge mem">Memory</span> <span class="sh-badge files">Files</span></td>
-      <td>Tasks that reused an environment could share files and memory.</td>
+      <td><span class="sh-badge">Task containers</span></td>
+      <td>Environments using the same image could reuse both the execution container and the grading container.</td>
       <td><a href="https://github.com/princeton-nlp/intercode/pull/29" target="_blank" rel="noopener noreferrer">PR #29</a></td>
     </tr>
   </tbody>
