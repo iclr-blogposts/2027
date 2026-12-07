@@ -10,11 +10,31 @@ function segPoints(x1, y1, x2, y2, step = 4) {
   return pts;
 }
 
+// the label's own bounding box as obstacle points (its top and bottom edges), so another label can be placed clear of it
+function boxPoints(text, step = 4) {
+  const b = text.getBBox();
+  return [...segPoints(b.x, b.y, b.x + b.width, b.y, step), ...segPoints(b.x, b.y + b.height, b.x + b.width, b.y + b.height, step)];
+}
+
 // pixel points of path[k0..k1] (state per grid step), given the time->px and state->px maps
 function pathPoints(path, k0, k1, tx, sy, dt, stride = 2) {
   const pts = [];
   for (let k = k0; k <= k1; k += stride) pts.push([tx(k * dt), sy(path[k])]);
   return pts;
+}
+
+// put a label along a segment, rotated to its angle: centred at fraction `at` of the way from (x0, y0) to (x1, y1) and
+// lifted `off` px perpendicular to the line, positive to the left of the direction of travel (above an up-right segment).
+// The label is middle-anchored and turned about that point, so it reads as a label on the line rather than beside it.
+// The rotation is a transform on the label itself: getBBox() keeps reporting the upright box.
+function placeLabelAlong(text, x0, y0, x1, y1, opts = {}) {
+  const at = opts.at ?? 0.5, off = opts.off ?? 7;
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+  const ax = x0 + dx * at + uy * off, ay = y0 + dy * at - ux * off;
+  text.setAttribute('transform', `rotate(${(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(2)} ${ax.toFixed(2)} ${ay.toFixed(2)})`);
+  text.style.textAnchor = 'middle';
+  text.setAttribute('x', ax);
+  text.setAttribute('y', ay);
 }
 
 // candidate directions around the anchor, in order of preference: [dx, dy] with -1/0/1 entries

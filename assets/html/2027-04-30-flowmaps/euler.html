@@ -6,7 +6,6 @@
 <style>
   html, body { margin: 0; background: var(--c-bg);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
-  /* plot column + zoom panel on its right */
   #wrap { max-width: 938px; margin: 0 auto; }   /* set by fit(): keeps the drawing at the 830-wide scale */
   /* start-point zoom | plot | end-point zoom; fit() crops the viewBox to what is drawn */
   .zoom .bg { stroke-width: 1.6; }   /* thicker trajectories in the zooms */
@@ -53,7 +52,7 @@
   .vsterm { fill: var(--c-orange); color: var(--c-orange); }   /* the velocity in that formula: orange, like its arrow */
   .dxarr { stroke: var(--c-green); stroke-width: 2; }   /* start zoom: the step δₓ, between the x and x + δₓ marks */
   .dxdef { display: none; }   /* carries the δₓ definition label only */
-  .dxlab { fill: var(--c-green); font-size: 15px; font-style: italic; }
+  .dxlab { fill: var(--c-green); font-size: 15px; font-style: italic; stroke: var(--c-halo-text); stroke-width: 3; paint-order: stroke; }   /* haloed like δₛ: both δₓ labels sit on lines */
   .dot.end { fill: var(--c-red); } .st.end { fill: var(--c-red); }   /* the end point (t, F(x, s, t)) */
   /* colour code: the shift in s alone and everything it causes at t (its trajectory, its miss δₛ·vₛ·∇F) purple; the shift
      in x alone and everything it causes (its trajectory, its miss δₓ·∇F(x, s, t), the Jacobian applied to the step) green */
@@ -63,7 +62,15 @@
   .dslab { fill: var(--c-purple); font-size: 15px; font-style: italic; stroke: var(--c-halo-text); stroke-width: 3; paint-order: stroke; }
   .ghost.dx { stroke: var(--c-green); } .ghostarc.dx { stroke: var(--c-green); } .ghostdot.dx { stroke: var(--c-green); }
   .missarr.dx { stroke: var(--c-green); } .misslab.dx { fill: var(--c-green); }
-  .zoomconn { stroke: var(--c-conn); stroke-width: 1; stroke-dasharray: 3 3; }   /* from the dot on the main plot to its zoom */
+  /* where the two side panels come from: each magnifies one small window of the middle plot. A translucent veil, the
+     plot rect minus those two windows, lies over the whole drawing; each window is dashed in the colour of its own
+     point (start orange, end red) and a dashed cone runs from it out to the panel that magnifies it */
+  .dimbg, .zoomwin, .zoomcone { pointer-events: none; }
+  .dimbg { fill: var(--c-veil); }
+  .zoomwin { fill: none; stroke-width: 1.3; stroke-dasharray: 4 3; }
+  .zoomwin.zS { stroke: var(--c-orange); } .zoomwin.zT { stroke: var(--c-red); }
+  .zoomcone { fill: none; stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.55; }
+  .zoomcone.zS { stroke: var(--c-orange); } .zoomcone.zT { stroke: var(--c-red); }
   #ah path { fill: var(--c-field); }
   #ah-green path { fill: var(--c-green); }
   #ah-purple path { fill: var(--c-purple); }
@@ -102,8 +109,8 @@
 <script src="flow_problem.js"></script>
 <script src="hmarks.js?v=3"></script>
 <script src="mlabels.js?v=2"></script>
-<script src="labelplace.js"></script>
-<script src="zoominset.js?v=4"></script>
+<script src="labelplace.js?v=2"></script>
+<script src="zoominset.js?v=6"></script>
 <script src="dragdots.js"></script>
 <script>
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
@@ -118,7 +125,9 @@ const NTA = 12, NXA = 6;  // arrow grid (t columns, x rows)
 const ALEN = 11;           // arrow length in px
 
 // ---- layout ----
-const ML = 100, MR = 490, MT = 14, MB = 256;   // narrower than the other widgets: two zooms flank it
+// the plot is the vertical overlap of the two panels that flank it: its top is the start panel's top, its bottom the
+// end panel's bottom, so it is ZPAD shorter than either of them and the three never crowd each other
+const ML = 100, MR = 490, MT = 42, MB = 228;
 const svg = document.getElementById('plot');
 const NS = 'http://www.w3.org/2000/svg';
 function el(tag, attrs) {
@@ -156,6 +165,23 @@ if (SHOW_FIELD) {
 }
 const BGP = Array.from({ length: NP_BG }, (_, i) => integrate(quantile((i + 0.5) / NP_BG)));
 BGP.forEach(p => el('path', { d: pathD(p, 0, NSTEP, 4), class: 'bg' }));
+
+// the mask for the veil that lies over this plot (the rect itself is appended above the drawing, once everything that
+// has to be veiled exists): white is the whole plot, the two black rects are the holes cut out of it, the regions the
+// side panels magnify, moved with the zooms by setWin()
+const DIM = 0.8;   // how far the veiled part of the plot fades into the page: 0 is no veil, 1 hides it completely
+const [cutS, cutT] = (() => {
+  const m = el('mask', { id: 'zoomdim', maskUnits: 'userSpaceOnUse', x: ML, y: MT, width: MR - ML, height: MB - MT });
+  const hole = attrs => {
+    const r = document.createElementNS(NS, 'rect');
+    for (const [k, v] of Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT, ...attrs })) r.setAttribute(k, v);
+    m.appendChild(r);
+    return r;
+  };
+  hole({ fill: '#fff' });
+  return [hole({ fill: '#000' }), hole({ fill: '#000' })];
+})();
+
 const main = integrate(quantile(HIGHLIGHT_Q));
 el('path', { d: pathD(main, 0, NSTEP, 2), class: 'main' });
 
@@ -195,18 +221,21 @@ const tickA = mlabelText(svg, 's + δₛ', { y: MB + 31, class: 'st ds' });
 
 const sIn = document.getElementById('s'), sLab = document.getElementById('slabel');
 
-// zoom inset around the velocity arrow, stretched along t only: the step in time and where the arrow tip lands
-const ZOOM = 4;
-const XSTRETCH = 2;   // the zooms magnify the state axis this much more than time, so close values separate
+// zoom inset around the velocity arrow: the step in time and where the arrow tip lands, magnified along t and, a
+// little more, along x
+const ZOOM = 3;
+const XSTRETCH = 1.4;   // the zooms magnify the state axis this much more than time, so close values separate. Kept
+                        // mild: the window it maps back to on the plot then has roughly the panel's own shape, instead
+                        // of a wide flat strip that reads far smaller than the panel
 const DZ = DELTA / 2;   // shorter step in the zoom, so the arrow tip stays close to the trajectory
-// the two zooms flank the plot, each as tall as it: the start point on the left, the end point on the right
-// each frame is ZPAD shorter than the plot: the start zoom hangs low (gap above), the end zoom sits high (gap below),
-// so the eye reads "from the source" on the left and "to the target" on the right
+// the two zooms flank the plot, the start point on the left and the end point on the right. Both are ZPAD taller than
+// the plot: the start zoom hangs low (its bottom is below the t axis), the end zoom sits high (its top is above the
+// plot), so the eye reads "from the source" on the left and "to the target" on the right
 const ZPAD = 28;
-const IW = 170, IH = MB - MT - ZPAD;   // zoom frame size (main px, unscaled so its text matches the plot)
+const IW = 170, IH = MB - MT + ZPAD;   // zoom frame size (main px, unscaled so its text matches the plot)
 const IFRAME = { x0: 0, y0: 0, x1: IW, y1: IH };   // the frame fills its svg; labels and guides overflow it
-const insetT = el('svg', { id: 'insetT', class: 'zoom', x: MR + 18, y: MT, width: IW, height: IH, viewBox: `0 0 ${IW} ${IH}`, overflow: 'visible' });
-const insetSvg = el('svg', { id: 'inset', class: 'zoom', x: 0, y: MT + ZPAD, width: IW, height: IH, viewBox: `0 0 ${IW} ${IH}`, overflow: 'visible' });   // x set by fit()
+const insetT = el('svg', { id: 'insetT', class: 'zoom', x: MR + 18, y: MT - ZPAD, width: IW, height: IH, viewBox: `0 0 ${IW} ${IH}`, overflow: 'visible' });
+const insetSvg = el('svg', { id: 'inset', class: 'zoom', x: ML - 16 - IW, y: MT, width: IW, height: IH, viewBox: `0 0 ${IW} ${IH}`, overflow: 'visible' });   // x kept in step by fit()
 const HLABELS = ['x', 'x + δₓ'];   // δₓ = δₛ·vₛ(x), coloured by the MathJax \class in mlabelText
 const FORMULA = 'δₓ = δₛ·vₛ(x)';
 const MISS_X = 'δₓ·∇F(x, s, t)';   // end zoom: the x miss, written as δₛ·vₛ·∇F = δₓ·∇F
@@ -225,17 +254,44 @@ function rightLabel(parent, str, attrs) {
   }
   return lab;
 }
-const zi = zoomInset(insetSvg, { link: { svg, stx, sy }, arrowMarker: 'ah-orange-z',   // bigger head in the zoom
+const zi = zoomInset(insetSvg, { arrowMarker: 'ah-orange-z',   // bigger head in the zoom
   pxT: MR - ML, pxX: (MB - MT) / (YMAX - YMIN), zoomT: ZOOM, zoomX: ZOOM * XSTRETCH, dt, area: IFRAME,
   // x + δₓ green, like the x shift
   hlabels: HLABELS, hclass: [null, 'hmark-green'], labelSide: 'left', hdash: true, makeLabel: leftLabel,
   paths: [...BGP.map(path => ({ path, cls: 'bg' })), { path: main, cls: 'arc' }] });
 // second zoom, on the end point F(x, s, t): the two lone shifts land just above and below it
 const SHIFT_T = 62;
-const ZOOM_T = 3.5;   // state axis stretched 1.4x only: the lone-shift misses must stay inside the frame
-const ziT = zoomInset(insetT, { link: { svg, stx, sy }, pxT: MR - ML, pxX: (MB - MT) / (YMAX - YMIN), zoomT: ZOOM_T, zoomX: ZOOM_T * 1.4, dt, area: IFRAME,
+const ZOOM_T = 3;   // state axis stretched 1.4x only: the lone-shift misses must stay inside the frame
+const ziT = zoomInset(insetT, { pxT: MR - ML, pxX: (MB - MT) / (YMAX - YMIN), zoomT: ZOOM_T, zoomX: ZOOM_T * 1.4, dt, area: IFRAME,
   hlabels: ['F(x, s, t)', 'F(x, s + δₛ, t)', 'F(x + δₓ, s, t)'], hclass: [null, 'hmark-purple', 'hmark-green'], hdash: true,
   makeLabel: rightLabel, paths: [...BGP.map(path => ({ path, cls: 'bg' })), { path: main, cls: 'arc' }] });
+
+// the windows of the plot that the two panels magnify, marked on it: first the veil itself — the plot rect with those
+// two windows cut out of it, laid over everything drawn on the plot, so only what the panels magnify keeps its full
+// strength — then for each window a dashed rect and a dashed cone to the corners of its panel
+// (side: -1 panel left of the plot, 1 right)
+el('rect', { x: ML, y: MT, width: MR - ML, height: MB - MT, class: 'dimbg', opacity: DIM, mask: 'url(#zoomdim)' });
+// the box drawn on the plot for the start panel: that panel's own field of view (its frame ÷ its zoom, in plot px)
+// padded a little, unioned with the step drawn on the plot itself. Not just the field of view because the panel draws the
+// shift parallelogram with a step half as long as the plot's (DZ vs DELTA): its exact view ends a hair short of the
+// plot's s + δₛ line, and a box that stops there reads as enclosing something smaller than the panel shows.
+const WIN_PAD = 4;
+const boxS = (s, x, v) => {
+  const cx = stx(s + DZ / 2), cy = sy(x + DZ * v / 2), hw = IW / 2 / ZOOM, hh = IH / 2 / (ZOOM * XSTRETCH);
+  return [Math.min(cx - hw, stx(s)) - WIN_PAD, Math.min(cy - hh, sy(x + DELTA * v)) - WIN_PAD,
+          Math.max(cx + hw, stx(s + DELTA)) + WIN_PAD, Math.max(cy + hh, sy(x)) + WIN_PAD];
+};
+const winS = el('rect', { class: 'zoomwin zS', rx: 3 }), winT = el('rect', { class: 'zoomwin zT', rx: 3 });
+const coneS = [el('line', { class: 'zoomcone zS' }), el('line', { class: 'zoomcone zS' })];
+const coneT = [el('line', { class: 'zoomcone zT' }), el('line', { class: 'zoomcone zT' })];
+function setWin(win, cone, hole, inset, side, x0, y0, x1, y1) {
+  x0 = Math.max(ML, x0); x1 = Math.min(MR, x1); y0 = Math.max(MT, y0); y1 = Math.min(MB, y1);
+  for (const e of [win, hole]) set(e, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+  const ix = +inset.getAttribute('x'), iy = +inset.getAttribute('y');
+  const nx = side < 0 ? x0 : x1, fx = side < 0 ? ix + IW : ix;   // the frame's near edge, and its top and bottom
+  set(cone[0], { x1: nx, y1: y0, x2: fx, y2: iy });
+  set(cone[1], { x1: nx, y1: y1, x2: fx, y2: iy + IH });
+}
 
 // trajectory through (t0, x0) on the time grid: RK4 backwards to 0 and forwards to 1 from the nearest grid time
 function trackThrough(t0, x0) {
@@ -295,14 +351,20 @@ function update() {
       paths: zg.map((g, k) => ({ path: g, cls: 'ghostarc' + (k ? ' dx' : ''), from: Math.round((k ? s : tA) * NSTEP) })),
       guides: [{ t: s, x, label: 's' }, { t: tA, x, label: 's + δₛ', cls: 'st ds' }],
       // the step δₛ alone: a purple arrow s -> s + δₛ, labelled under it; the step δₓ alone at s and again at
-      // s + δₛ: both green arrows labelled δₓ, closing the parallelogram of the combined shift; the definition of δₓ
-      // rides on an invisible copy of the first arrow, so it sits outside the frame on the left
+      // s + δₛ: both green arrows labelled δₓ, closing the parallelogram of the combined shift, each labelled on the
+      // outside of the parallelogram so its diagonal is left to vₛ(x); the definition of δₓ rides on an invisible copy
+      // of the first arrow, so it sits outside the frame on the left
       lines: [{ from: [s, x], to: [tA, x], cls: 'dsarr', marker: 'ah-purple', shrink: 3, label: 'δₛ', labelCls: 'dslab', below: true },
         DX,
         { from: [s, x], to: [s, xA], cls: 'dxdef', label: FORMULA, labelCls: 'dxlab' },
-        { from: [tA, x], to: [tA, xA], cls: 'dxarr', marker: 'ah-green', shrink: 1, label: 'δₓ', labelCls: 'dxlab', inside: true }],
-      arrow: { from: [s, x], to: [tA, xA] }, dot: [s, x], vlabel: 'vₛ(x)' });
+        { from: [tA, x], to: [tA, xA], cls: 'dxarr', marker: 'ah-green', shrink: 1, label: 'δₓ', labelCls: 'dxlab', inside: 'right' }],
+      arrow: { from: [s, x], to: [tA, xA] }, dot: [s, x],
+      // vₛ(x) always on its own arrow: turned to it and lifted just above the line, so the label names the arrow it lies on
+      vlabel: 'vₛ(x)', vlabelAlong: { at: 0.52, off: 7 } });
   }
+  // the box of the plot the start zoom magnifies: its own field of view and the step drawn here, so both s and the
+  // s + δₛ guide, and the arrow tip, fall inside it
+  setWin(winS, coneS, cutS, insetSvg, -1, ...boxS(s, x, v));
   // end-point zoom: F(x, s, t) and the two lone-shift trajectories with where they land at t
   const xT = main[kT], ghosts = [GS, GX];
   // purple arrows from F(x, s, t) to the two lone-shift ends (x alone: up by ≈ δₓ·∇F = δₛ·vₛ·∇F; s alone: down by
@@ -313,12 +375,16 @@ function update() {
   // to nothing as s nears t): never below the fixed zoom, at most 6x it
   const miss = Math.max(1e-9, ...ghosts.map(G => Math.abs(G.g[kT] - xT)));
   const zX = Math.min(6, Math.max(1, 0.7 * IH / 2 / (miss * (MB - MT) / (YMAX - YMIN) * ZOOM_T * 1.4))) * ZOOM_T * 1.4;
-  ziT.update(T_END - SHIFT_T / ((MR - ML) * ZOOM_T), xT, { zoomX: zX,   // point right of centre
+  const tcT = T_END - SHIFT_T / ((MR - ML) * ZOOM_T);   // the point sits SHIFT_T px right of the frame's centre
+  ziT.update(tcT, xT, { zoomX: zX,
     lines: MISS.map(([label, G]) => ({ from: [T_END, xT], to: [T_END, G.g[kT]], cls: 'missarr' + G.cls, marker: G.cls ? 'ah-green' : 'ah-purple',
       shrink: 8, label, labelCls: 'misslab' + G.cls, inside: true })), hmarks: [[T_END, xT], ...ghosts.map(G => [T_END, G.g[kT]])],
     paths: ghosts.flatMap(G => [{ path: G.g, cls: 'ghost' + G.cls }, { path: G.g.slice(0, kT + 1), cls: 'ghostarc' + G.cls }]),   // solid up to t, as in the plot
     guides: [{ t: T_END, x: Math.max(xT, ...ghosts.map(G => G.g[kT])), label: 't', cls: 'st end' }],
     dots: ghosts.map(G => ({ t: T_END, x: G.g[kT], cls: 'ghostdot' + G.cls })), dot: [T_END, xT], dotCls: 'dot end' });
+  // and the region the end zoom magnifies: its height follows the frame's adaptive state zoom, so the window is
+  // exactly what the panel shows
+  setWin(winT, coneT, cutT, insetT, 1, stx(tcT) - IW / 2 / ZOOM_T, sy(xT) - IH / 2 / zX, stx(tcT) + IW / 2 / ZOOM_T, sy(xT) + IH / 2 / zX);
   // the two misses are equal and opposite, but only to first order (the identity is a first-order statement):
   // mark both arrows with the same double slash, two parallel straight ticks tilted a little off perpendicular
   for (const a of insetT.querySelectorAll('.missarr')) {
