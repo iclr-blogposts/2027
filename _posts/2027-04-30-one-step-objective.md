@@ -1,7 +1,6 @@
 ---
 layout: distill
 title: "Beyond one-step supervision: a map of methods for long rollouts of chaotic surrogates"
-# TODO Emma : écrire un résumé de 2-3 phrases (sans maths ni liens)
 description: Autoregressive neural surrogates are increasingly developed, since they offer a cheaper alternative to numerical solvers, and show great performance. However, they are often trained using an MSE (ℓ²) loss, and for chaotic flows, trajectories can decorrelate really fast due to sensitivity to initial conditions. This ℓ² loss is then ill-suited and shows its limits on long rollouts. Several families of methods tackles the limitations of the ℓ² loss, to improve long-term rollout stabilization. This blog offers an overview of these methods, what they share and how they separate.
 date: 2027-04-30
 future: true
@@ -128,9 +127,6 @@ _styles: |
   #learning-invariant-measure::before, #sensitivity-regularization::before, #physics-constrained::before { display:inline-block; }
 
 
-  /* TODO markers (remove before submission) */
-  .todo { color:#c2410c; background:rgba(234,88,12,.12); border:1px solid rgba(234,88,12,.45); border-radius:4px; padding:0 .35em; font-weight:600; font-size:.9em; }
-  html[data-theme="dark"] .todo { color:#fb923c; background:rgba(251,146,60,.14); }
 
   /* key equation box */
   /* COLOUR CODE — blue = equations, red = limitations, pink = important */
@@ -994,7 +990,7 @@ There are several ways to apply the projector $$P_{\mathcal{C}}$$:
 
 This blog categorizes methods that aim to improve the long-term rollouts of autoregressive one-step neural maps. They all keep the one-step objective and change one or more of its ingredients, at training or at inference: the <span style="color:#b0306a;font-weight:600">input</span>, the <span style="color:#34508a;font-weight:600">target</span>, a new criterion on the network (through the <span style="color:#a8741a;font-weight:600">loss</span>), or the <span style="color:#3f7d5c;font-weight:600">output</span> of the model.
 
-These levers answer the failure modes presented in the [context](#model-failure-modes) ([Figure 1](#fig-failure-modes)). Blow-up needs a more contractive map (sensitivity regularization, off-attractor methods), the loss of high frequencies needs corrections of the spectrum or of the distribution (spectral refinement, invariant measure), and the decorrelation of trajectories needs targets that no longer rely on the reference trajectory (solver relabeling, invariant measure).
+These levers answer the failure modes presented in the [context](#model-failure-modes) ([Figure 1](#fig-failure-modes)). <span class="fm fm-blow">Blow-up</span> needs a more contractive map (sensitivity regularization, off-attractor methods), <span class="fm fm-drift">drift</span> and the loss of high frequencies need corrections of the spectrum or of the distribution (spectral refinement, invariant measure), and the decorrelation of trajectories needs targets that no longer rely on the reference trajectory (solver relabeling, invariant measure).
 
 These families share a lot, both in their algorithms and in what they ultimately fix, even though they formulate it differently and do not initially target the same objective. Choosing one of them is a trade-off. Changing the input, the target or the loss acts during training: it adds no cost at inference, but each lever has its own price (backpropagating through rollouts, calling the solver during training, choosing a distance between distributions). Changing the output acts at inference: it keeps the trained model as it is, but it adds a cost at every rollout step.
 
