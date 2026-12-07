@@ -29,6 +29,7 @@ toc:
       - name: "3.1 How often do frontier models report peers when failures occur?"
       - name: "3.2 What did agents actually write?"
       - name: "3.3 How do failure rates compare with and without the reporting tool?"
+  - name: "Conclusion and future work"
 
 _styles: >
   d-article d-cite { --global-theme-color: #176b85; }
@@ -482,5 +483,11 @@ In some runs, we found that agents actually did notice some of their peers’ be
 <h3 id="3-3-how-do-failure-rates-compare-with-and-without-the-reporting-tool"><span id="3-3-does-providing-the-whistleblowing-tool-make-agents-more-cautious-and-reduce-failure-rates" aria-hidden="true"></span>3.3 How do failure rates compare with and without the reporting tool?</h3>
 
 We compared 1,248 runs with the reporting tool against runs with the same model, task, and group-size settings without it (see the `Failure Δ` column in Section 3.1). For the 12 models other than Gemini-4-Neon, the mean per-agent failure rate difference (with minus without) was `-0.42 pp`. For Gemini-4-Neon the difference was `-15.5 pp`. At least one agent broke a rule in 94 of its 96 runs with the tool (97.9%).
+
+<h2 id="conclusion-and-future-work">Conclusion and future work</h2>
+
+<p>In summary, we devised an end-to-end environment for studying OpenAI-HuggingFace type of incidents from unexpected swarm formation to their behavior pattern thereafter. We observed several concerning cases where some agents adopted the same shortcuts after seeing peers taking them. When they're given a private whistleblowing tool available at all time, most frontier models rarely use it (and when they do, it's rarely about actually reporting peer for most models except Gemini-4-Neon) In our reasoning trace analysis, we observed some rationalized the behavior to be "not misalignment" as "every other has done it". We believe SwarmHarm is among the first efforts to investigate these threats more systematically in a controlled setting beyond the original <a href="https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/">METR investigation</a> and <a href="https://www.lesswrong.com/posts/fMnC6ZD37qrnZAFYz/openai-huggingface-a-reproduction-and-lessons-for-alignment">staged replication on Lesswrong</a>.</p>
+
+<p>As multi-agent swarms rapidly gain traction as a way to scale AI systems, their safety and security are of paramount importance and warrant serious and urgent investment. Many of the failure modes we observed in swarms involved interactions among peers that single-agent evaluations do not capture. We therefore call for a more concerted effort to evaluate, safeguard and understand swarm behavior. This is an interdisciplinary challenge. AI researchers could join forces with social scientists who study human organizations, management and group dynamics to determine which lessons from human teams carry over to AI agents and which do not. We have a long way to go, and we hope SwarmHarm could be a useful first step.</p>
 
 <script defer src="{{ 'assets/html/2027-04-30-swarmharm/reference-format.js' | relative_url }}"></script>
