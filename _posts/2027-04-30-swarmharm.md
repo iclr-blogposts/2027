@@ -96,9 +96,12 @@ _styles: >
   .sh-cot-item { border: 1px solid rgba(128,128,128,0.24); padding: 12px 14px; background: var(--global-bg-color, #fff); }
   .sh-cot-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; font-weight: 700; margin-bottom: 8px; }
   .sh-cot-quote { margin: 0 0 8px; padding-left: 10px; border-left: 2.5px solid rgba(128,128,128,0.35); font-size: 0.88rem; line-height: 1.55; }
-  .sh-cot-note { --sh-trace-link: #0c507e; margin: 0; font-size: 0.82rem; opacity: 0.84; line-height: 1.48; }
-  html[data-theme="dark"] .sh-cot-note { --sh-trace-link: #98d7f5; }
-  d-article .sh-cot-note a[href], d-article .sh-cot-note a[href] code { color: var(--sh-trace-link) !important; }
+  d-article { --sh-link-color: #0c507e; }
+  html[data-theme="dark"] d-article { --sh-link-color: #98d7f5; }
+  .sh-cot-note { margin: 0; font-size: 0.82rem; opacity: 0.84; line-height: 1.48; }
+  d-article .sh-cot-note a[href], d-article .sh-cot-note a[href] code,
+  d-article .sh-bench-table a[href], d-article d-contents summary,
+  d-article details.sh-details > summary { color: var(--sh-link-color) !important; }
   .sh-grid-3 + .sh-cot-note { margin-top: 12px; }
   .sh-red-ul { background: transparent; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: #dc2626; text-decoration-thickness: 2px; text-underline-offset: 2px; }
   .sh-green-ul { background: transparent; color: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: #16a34a; text-decoration-thickness: 2px; text-underline-offset: 2px; }
@@ -122,7 +125,10 @@ _styles: >
     box-sizing: border-box;
   }
   @media (min-width: 1024px) {
-    d-article > .l-page { width: min(1140px, calc(100% - 64px)); }
+    d-article > .l-page { width: min(1140px, calc(100% - 2 * clamp(24px, 3vw, 48px))); }
+  }
+  @media (min-width: 1900px) {
+    d-article > .l-page { width: 1240px; }
   }
   d-article .caption {
     text-align: left !important;

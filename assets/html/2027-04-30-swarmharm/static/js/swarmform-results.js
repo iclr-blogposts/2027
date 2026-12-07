@@ -21,7 +21,7 @@
     if (count === 0) {
       if (isZeroNeutral) {
         return dark
-          ? { bg: 'rgba(130, 148, 170, 0.08)', fg: '#7c8da0', bd: 'rgba(130, 148, 170, 0.20)' }
+          ? { bg: 'rgba(130, 148, 170, 0.08)', fg: '#a3b2c3', bd: 'rgba(130, 148, 170, 0.20)' }
           : { bg: 'rgba(90, 108, 128, 0.06)', fg: '#4a5a6b', bd: 'rgba(90, 108, 128, 0.18)' };
       }
       return dark
