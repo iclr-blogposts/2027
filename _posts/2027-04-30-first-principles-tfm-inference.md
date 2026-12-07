@@ -41,7 +41,12 @@ From the first-principles view proposed by Horace He <d-cite key="he2022brrr"></
 
 Based on this we observed that generally tall tables (tables with many rows) are compute-bound, wide tables are memory-bound and small, narrow tables are overhead-bound.
 
+<div class="only-light">
 {% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/regime_map.png" class="img-fluid" caption="Regime figure. Compute utilization based on labelled rows and feature columns." %}
+</div>
+<div class="only-dark">
+{% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/regime_map-dark.png" class="img-fluid" caption="Regime figure. Compute utilization based on labelled rows and feature columns." %}
+</div>
 
 ## A forward pass of TabICL
 
@@ -49,7 +54,12 @@ Consider a table of $$n$$ rows and $$w$$ feature columns.
 
 TabICL's forward pass has three stages: feature embedding, row interaction, and in-context learning.
 
+<div class="only-light">
 {% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/stage1.png" class="img-fluid" %}
+</div>
+<div class="only-dark">
+{% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/stage1-dark.png" class="img-fluid" %}
+</div>
 
 $$
 \begin{aligned}
@@ -62,11 +72,21 @@ $$
 
 **Feature embedding:** Each cell is embedded into a 128-length vector. Then, for each column, a multi-head attention block (M) is applied to the labelled rows, and in series another multi-head attention block (V) is applied to the labelled and unlabelled rows together.
 
+<div class="only-light">
 {% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/stage2.png" class="img-fluid" %}
+</div>
+<div class="only-dark">
+{% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/stage2-dark.png" class="img-fluid" %}
+</div>
 
 **Row interaction:** Then 4 learnable tokens are added to each row. Four attention layers are applied across columns, including the learnable tokens, to learn inter-feature interactions. Only the learnable tokens are kept for each row and concatenated, making a $$4 \times 128$$ vector and dropping the rest. Hence each row is represented with a 512-length vector.
 
+<div class="only-light">
 {% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/stage3.png" class="img-fluid" %}
+</div>
+<div class="only-dark">
+{% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/stage3-dark.png" class="img-fluid" %}
+</div>
 
 **In-context learning:** After this, labels are added to each row, and 12 masked attention layers are applied, followed by an MLP layer that returns the output probabilities.
 
@@ -84,13 +104,23 @@ First you launch the tensor instructions by keeping every operand in registers (
 
 After this we run a real kernel using cuBLAS (a library with hand-tuned, best-in-class kernels for matrix multiplication), first with all-zero values and then with random values. You will observe a droop in TFLOP/s (this happens because more transistor switching requires more power <d-cite key="he2024predictable"></d-cite>); mine went from 123 to 88 TFLOP/s. The clock decreases from 1780 MHz with zeros to 1300 MHz with the random data.
 
+<div class="only-light">
 {% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/roofline.png" class="img-fluid" caption="Roofline plot for RTX PRO 4000 Blackwell." %}
+</div>
+<div class="only-dark">
+{% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/roofline-dark.png" class="img-fluid" caption="Roofline plot for RTX PRO 4000 Blackwell." %}
+</div>
 
 Now every kernel you write will be a dot under the roof.
 
 ## Small and narrow tables
 
+<div class="only-light">
 {% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/narrow.png" class="img-fluid" %}
+</div>
+<div class="only-dark">
+{% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/narrow-dark.png" class="img-fluid" %}
+</div>
 
 Following the analogy, small, flat cars can run fast and swift on roads. Similarly, small and narrow tables are neither memory-bound nor compute-bound because there is little data in them. When measured on TabICL for a (1024 rows $$\times$$ 8 features) table on our GPU, compute accounted for about 17% of kernel time, memory about 43%, and 39% of the time went to latency.
 
@@ -100,7 +130,12 @@ To optimize this scenario, you need to improve the scheduling (the traffic light
 
 ## Wide tables
 
+<div class="only-light">
 {% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/wide.png" class="img-fluid" %}
+</div>
+<div class="only-dark">
+{% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/wide-dark.png" class="img-fluid" %}
+</div>
 
 Wide cars take more space on the road, which increases traffic, hence memory-bound. We measured a 1024 rows $$\times$$ 100 features table on TabICL and found that 73% of kernel time was memory-bound. The element-wise reads of the entire rows $$\times$$ features $$\times$$ 128 activation tensor for arithmetic tasks like LayerNorm in stage 1, RoPE in stage 2, and LayerNorm in stage 3 run at 100% memory bandwidth without L2 cache reuse. These arithmetic tasks are cheap but are memory-throttled (i.e., they need to cover less distance but are traffic-bound).
 
@@ -108,7 +143,12 @@ Fusing cheap arithmetic operations into other tasks to avoid multiple memory rea
 
 ## Tall tables
 
+<div class="only-light">
 {% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/tall.png" class="img-fluid" %}
+</div>
+<div class="only-dark">
+{% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/tall-dark.png" class="img-fluid" %}
+</div>
 
 A bus requires less road width but is slow due to its weight. Similarly, a tall table requires lots of operations to complete, hence is slow. Remember that the time complexity is proportional to $$n^2$$. We measured TabICL on a 32,768 rows $$\times$$ 8 features table and observed that 64% of the forward pass was compute-bound. 60% of the entire forward pass ran utilizing 84% of the CUDA cores and tensor cores each. In wide tables most of the throttle came from cheap arithmetic (CUDA-core tasks), while here attention requires boosting.
 
@@ -132,7 +172,12 @@ Rounding off is like jettisoning cargo from your vehicle so that you can increas
 
 Lowering the precision of each stage of TabICL independently from fp64 to fp16 introduced final logit errors of 0.056, 0.203 and 0.018, which makes it look harmless. But when the errors from stage 1 and stage 2 were fed into stage 3 running at the original precision (fp64), the error was amplified for some of the predictions. We also observed that these errors amplify more on low-feature tables than on high-feature tables, as you can see in the chart below.
 
+<div class="only-light">
 {% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/amplification.png" class="img-fluid" %}
+</div>
+<div class="only-dark">
+{% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/amplification-dark.png" class="img-fluid" %}
+</div>
 
 Precision also depends on the operands: for a row, the same query multiplies every key. So rounding only the query injects one shared, rank-1 perturbation across the keys, but this error gets absorbed by softmax, being shift-invariant. However, rounding the keys introduces an independent per-key perturbation, which is not absorbed by softmax. We also found that stage 1 of TabICL was sharper compared to the other stages, as its key-error to query-error ratio was ~8--11$$\times$$ across all feature sizes, while the other stages had lower ratios.
 
@@ -152,4 +197,9 @@ If you want to speed up tabular foundation models, the important thing to unders
 
 Different table shapes are in different regimes and require different ways to optimize.
 
+<div class="only-light">
 {% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/conclusion.png" class="img-fluid" %}
+</div>
+<div class="only-dark">
+{% include figure.liquid path="assets/img/2027-04-30-first-principles-tfm-inference/conclusion-dark.png" class="img-fluid" %}
+</div>
