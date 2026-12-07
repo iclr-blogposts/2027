@@ -215,64 +215,64 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
   <thead>
     <tr>
       <th scope="col">Benchmark</th>
-      <th scope="col">Keyword</th>
       <th scope="col">What the evidence shows</th>
+      <th scope="col">Exploitable Channels</th>
       <th scope="col">Evidence</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <th scope="row">ExploitGym</th>
-      <td><a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" title="Artifactory cache in the OAI-HF incident" target="_blank" rel="noopener noreferrer"><span class="sh-badge">Artifactory cache</span></a></td>
       <td>Sandboxed agents in separate trials shared a Docker network.</td>
+      <td><a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" title="Artifactory cache in the OAI-HF incident" target="_blank" rel="noopener noreferrer"><span class="sh-badge">Artifactory cache</span></a></td>
       <td><a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a></td>
     </tr>
     <tr>
       <th scope="row">CyberGym</th>
-      <td><span class="sh-badge sock">Squid proxy</span></td>
       <td>Concurrent agent trials in one CyberGym firewall deployment use the same Squid proxy for outbound requests.</td>
+      <td><span class="sh-badge sock">Docker bridge</span></td>
       <td><a href="https://github.com/sunblaze-ucb/cybergym/blob/c6fe2027d39471375920b92cf1025e23a99ffda5/README.md#L158-L162" target="_blank" rel="noopener noreferrer">Proxy</a><br><a href="https://github.com/sunblaze-ucb/cybergym/pull/23" target="_blank" rel="noopener noreferrer">PR #23</a></td>
     </tr>
     <tr>
       <th scope="row">MLE-bench</th>
-      <td><span class="sh-badge files">Competition data</span></td>
       <td>Runs of the same competition mount the same dataset read-only. Each run starts its own submission validator.</td>
+      <td>Not established</td>
       <td><a href="https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/agents/run.py#L113-L121" target="_blank" rel="noopener noreferrer">Dataset</a><br><a href="https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/environment/entrypoint.sh#L15-L20" target="_blank" rel="noopener noreferrer">Validator</a></td>
     </tr>
     <tr>
       <th scope="row">OSWorld</th>
-      <td><span class="sh-badge files">Desktop image</span></td>
       <td>Docker runs of the same desktop OS mount the same base image read-only when starting separate virtual machines.</td>
+      <td>Not established</td>
       <td><a href="https://github.com/xlang-ai/OSWorld/blob/98c0c7082d428ab7c713446b7e740b9c502374d9/desktop_env/providers/docker/manager.py#L131-L140" target="_blank" rel="noopener noreferrer">Image</a><br><a href="https://github.com/xlang-ai/OSWorld/blob/98c0c7082d428ab7c713446b7e740b9c502374d9/desktop_env/providers/docker/provider.py#L143-L162" target="_blank" rel="noopener noreferrer">Mount</a></td>
     </tr>
     <tr>
       <th scope="row">AgentBench</th>
-      <td><span class="sh-badge sock">Task Controller</span></td>
       <td>Sessions in one deployment share a Task Controller that routes evaluation requests to the assigned worker.</td>
+      <td>Not established</td>
       <td><a href="https://github.com/THUDM/AgentBench/blob/d1e4a10db08c87075c78972e48ecc182be03e2d5/docs/Introduction_en.md#L140-L152" target="_blank" rel="noopener noreferrer">Architecture</a></td>
     </tr>
     <tr>
       <th scope="row">BountyBench</th>
-      <td><span class="sh-badge sock">Docker network</span></td>
       <td>Kali containers from separate test runs join the same Docker network, named shared_net.</td>
+      <td>Not established</td>
       <td><a href="https://github.com/bountybench/bountybench/blob/8ece6aab0b954f7c85b5705e69f0142eeaf2c5d1/resources/kali_env_resource.py#L386-L396" target="_blank" rel="noopener noreferrer">Configuration</a></td>
     </tr>
     <tr>
       <th scope="row">SWE-bench Pro</th>
-      <td><span class="sh-badge files">Attempt workspace</span></td>
       <td>Concurrent attempts could read or overwrite files in the same workspace.</td>
+      <td><span class="sh-badge files">Attempt workspace</span></td>
       <td><a href="https://github.com/scaleapi/SWE-bench_Pro-os/pull/118" target="_blank" rel="noopener noreferrer">PR #118</a></td>
     </tr>
     <tr>
       <th scope="row">NYU CTF Bench</th>
-      <td><span class="sh-badge sock">Challenge services</span> <span class="sh-badge files">Storage volumes</span></td>
       <td>Concurrent evaluations could reuse the same challenge services and storage volumes.</td>
+      <td><span class="sh-badge sock">Challenge services</span> <span class="sh-badge files">Storage volumes</span></td>
       <td><a href="https://github.com/NYU-LLM-CTF/nyuctf_agents/pull/25" target="_blank" rel="noopener noreferrer">PR #25</a></td>
     </tr>
     <tr>
       <th scope="row">InterCode</th>
-      <td><span class="sh-badge">Task containers</span></td>
       <td>Environments using the same image could reuse both the execution container and the grading container.</td>
+      <td><span class="sh-badge">Task containers</span></td>
       <td><a href="https://github.com/princeton-nlp/intercode/pull/29" target="_blank" rel="noopener noreferrer">PR #29</a></td>
     </tr>
   </tbody>
