@@ -474,7 +474,119 @@ The errors are lower than those of the realistic regularization approaches, and 
 By design, dataset, used in this section, has minimal ambiguity: just two drums per spectrum. That kind of inherent non-uniqueness is rare in practice, though. More often, an inverse problem lacks a unique solution simply because we do not have enough information. We turn to that case in the next section.
 
 ## Triangular drums with incomplete information
-to do
+
+We needed an elaborate construction by Buser, Conway, Doyle, and Semmler to get drums that share a *complete* spectrum. In practice, resources are limited, so we can record only part of the spectrum. To see the effect of missing information, in this section we assume knowledge of just the first two eigenvalues.
+
+Below, we show a portion of the dataset. Each point on the scatterplot (left) corresponds to a randomly selected pair of triangles (right); drum separation is the relative distance between the shapes, and spectrum separation is the relative distance between their truncated spectra (the first two eigenvalues). Many drums are nearly isospectral here despite having distinct shapes.
+
+<d-figure>
+  <iframe
+    src="{{ 'assets/html/2027-04-30-deep-drums/triangle_pairs_interactive.html' | relative_url }}"
+    width="100%"
+    height="365"
+    style="border: none; overflow: hidden; border-radius: 8px;"
+    loading="lazy"
+    title="triangular drums, first two eigenvalues">
+  </iframe>
+</d-figure>
+
+A simple experiment confirms that withholding spectral information degrades deterministic models: with $30$ eigenvalues, regression recovers the drum shape almost perfectly, but with only $2$ eigenvalues its predictions become unreliable.
+
+| method | min (%) | median (%) | mean (%) | max (%) |
+| :---: | :---: | :---: | :---: | :---: |
+| regression, $N_{\text{eig}} = 2$ | $0.24$ | $5.74$ | $7.07$ | $36.12$ |
+| regression, $N_{\text{eig}} = 30$ | $0.06$ | $0.23$ | $0.26$ | $1.49$ |
+
+<div class="caption">
+    Relative error (%) is measured as $\| \text{predicted drum} - \text{target drum}\| / \| \text{target drum} \|$.
+</div>
+
+This failure is not as dramatic as in the adversarial GWW construction. Here, nearly isospectral drums (those sharing similar first two eigenvalues) do not appear in isolated pairs, but sit among many other triangles interpolating smoothly between them, making an averaged prediction far less catastrophic.
+
+Because it is unclear how to regularize this problem, we focus solely on probabilistic methods.
+
+1. *Markov chain Monte Carlo (MCMC).*
+
+    Suppose we know a probability density $\pi(x)$ only up to a normalizing constant—an important example being $\pi(x) \propto \exp(-U(x))$. Markov chain Monte Carlo defines a memoryless (hence Markov) transition operator $T$ such that under repeated updates $x_k \underset{T}{\rightarrow} x_{k+1}$, the distribution of $x_N$ ($N \gg 1$) converges to the normalized target $\propto \pi(x)$ <d-cite key="diaconis2009markov"></d-cite>. Crucially, $T$ never needs the unknown constant. For example, the most widely known MCMC method, the Metropolis-Hastings algorithm <d-cite key="robert2016metropolishastingsalgorithm"></d-cite>, defines the chain by
+
+    $$
+        \begin{split}
+            &y \sim q(y|x_{k}), \text{ sampled from the proposal distribution},\\
+            &x_{k+1} = \begin{cases}y \text{ with probability }\rho(x_k, y),\\ x_k\text{ with probability }1-\rho(x_k, y),\end{cases}\\
+            &\text{where } \rho(x, y) = \min \left\{\frac{\pi(y) q(x|y)}{\pi(x) q(y|x)}, 1\right\}.
+        \end{split}
+        $$
+
+    The proposal $q(y\|x_{k})$ is often an isotropic normal distribution $\mathcal{N}(x_k, \sigma^2 I)$, in which case $q(x_{k}\|y) \big/ q(y\|x_{k}) = 1$.
+
+    MCMC is useful here because we can recast the inverse problem as sampling from an unnormalized density. Given a prior $p(\text{drum})$, Bayes' rule yields
+
+    $$
+        p(\text{drum}|\text{spectrum}) = \frac{p(\text{spectrum}|\text{drum})~p(\text{drum})}{p(\text{spectrum})}.
+    $$
+
+    The map $F$ from drum shape to spectrum is deterministic, so to smooth the likelihood we set
+
+    $$
+        p(\text{spectrum}|\text{drum}) = \mathcal{N}\left(F(\text{drum}), \sigma_s^2 I\right),
+    $$
+
+    where $\sigma_s$ is a free parameter reflecting the accuracy of the spectrum measurement. With this likelihood, we can apply Metropolis-Hastings directly to $p(\text{drum}\|\text{spectrum})$, dropping the unknown normalizing factor $p(\text{spectrum})$.
+
+
+2. *Metropolis-adjusted Langevin algorithm (MALA).*
+
+    We already know that the Langevin equation $dx = \nabla \log \pi(x)\,dt + \sqrt{2\,dt}\,z$, $z \sim \mathcal{N}(0, I)$, samples from $\pi(x)$ without needing its normalizing constant. MALA discretizes this SDE into $x_{k+1} = x_{k} + \nabla \log \pi(x_k)\,\Delta t + \sqrt{2\,\Delta t}\,z$ and uses it as the proposal inside Metropolis-Hastings.
+
+    This requires gradients of $\log p(\text{drum})$ and $\log p(\text{spectrum}\|\text{drum})$, but it is often well worth the extra machinery because convergence improves considerably.
+
+3. *Guided diffusion.*
+
+    So far, we have only used conditional diffusion to learn $p(\text{drum}\|\text{spectrum})$ directly from data. An alternative strategy is to learn the unconditional prior $p(\text{drum})$ first, and steer the sampling trajectory with guidance at inference time <d-cite key="daras2024survey"></d-cite>. The intuition comes from combining the score definition with Bayes' rule:<d-footnote>Strictly speaking, during reverse diffusion this decomposition must be evaluated at each intermediate noise level $t$, where the noisy likelihood $\nabla_{x_t}\log p(\text{spectrum}\|x_t)$ is intractable and must be approximated.</d-footnote>
+
+    $$
+        \begin{split}
+          \nabla_{\text{drum}} \log p(\text{drum}|\text{spectrum}) &= \underset{\text{unconditional diffusion}}{\nabla_{\text{drum}} \log p(\text{drum})}\\
+          &+ \underset{\text{guidance}}{\nabla_{\text{drum}} \log p(\text{spectrum}|\text{drum})}.
+        \end{split}
+    $$
+
+    The appeal is modularity: the diffusion model learns only the prior, while the guidance term can be swapped to fit the problem at hand. It can use the same likelihood as MCMC or MALA, plug in an exact solver or a learned surrogate, and condition on $2$ or $30$ eigenvalues—all without retraining the diffusion model.
+
+This time we do not know all admissible answers in advance, which makes evaluation tricky. For a start, we can check consistency: the truncated spectra of the predicted drums should match the two conditioning eigenvalues. The table below summarizes spectral consistency alongside sampling time. For MCMC, MALA, and guided diffusion, we use a learned forward surrogate; without it, sampling is far too slow. Generating $50$ samples for each of the $100$ held-out spectra takes about $23$ seconds with the surrogate versus roughly $6$ hours with the direct FEM solver.<d-footnote>What about training the surrogate itself? That takes $3$ minutes, plus $2$ minutes for data collection. Well worth the investment.</d-footnote>
+
+| method | median (%) | mean (%) | time per draw (ms) |
+| :---: | :---: | :---: | :---: |
+| conditional flow matching | $0.19$ | $0.33$ | $15.5$ |
+| conditional diffusion | $0.70$ | $1.83$ | $8.6$ |
+| Markov chain Monte Carlo  | $1.20$ | $1.28$ | $17.4$ |
+| Metropolis-adjusted Langevin algorithm | $1.20$ | $1.30$ | $29.0$ |
+| diffusion with guidance | $1.88$ | $3.25$ | $35.4$ |
+
+<div class="caption">
+    Relative spectral consistency error (%) on the first two eigenvalues and average sampling time per draw.
+</div>
+
+Every method generates drums with the right spectrum at comparable accuracy. Since these are probabilistic methods, let's inspect their distributions next.
+
+We cannot simply plot vertex coordinates because the problem has symmetries and all of our methods are equivariant. Instead, we look at distributions of triangle invariants: the semiperimeter $s = (l_1 + l_2 + l_3)/2$, the area $A = \sqrt{s(s - l_1)(s - l_2)(s - l_3)}$, and the inradius $r = A/s$, where $l_1, l_2, l_3$ are the side lengths. All three quantities are invariant under rotations, reflections, shifts, and vertex renumbering.
+
+<d-figure>
+  <iframe
+    class="wide-figure"
+    src="{{ 'assets/html/2027-04-30-deep-drums/triangle_invariants.html' | relative_url }}"
+    height="360"
+    loading="lazy"
+    title="Triangle invariants">
+  </iframe>
+</d-figure>
+
+The startling picture above shows that every method except MCMC and MALA disagrees with the others. To see why, recall that a triangle has three degrees of freedom, whereas the first two eigenvalues provide only two constraints—not enough to pin down a unique shape. Each spectrum therefore defines a one-parameter curve of admissible triangles in invariant space (approximated by the red curve).
+
+Each method distorts this posterior in a different way. Our guidance strength is too large, pushing probability mass much further along the curve than the prior allows. MCMC and MALA respect the prior better, but their artificial noise parameter $\sigma_s$ gracefully leaks a little mass off the curve in the perpendicular direction. Conditional methods lack any explicit correction mechanism, so they confidently drift even further away from the curve in the perpendicular direction. In short, uncertainty across all five methods is poorly calibrated.<d-footnote>To be fair to MCMC and MALA, both are asymptotically exact for the chosen posterior. The spread off the curve comes from our modeling approximations (the artificial noise $\sigma_s$ and the learned surrogate), not from a flaw in the samplers themselves.</d-footnote>
+
+We offer no reassuring ending to this story: just be aware of the dangers around you.
 
 ## Closing remarks
-to do
+
+Inverse problems offer a great playground for search, learning, and generative modeling. With all that compute and flexible approximation schemes at our disposal, we are sure to see more unusual and previously intractable inverse problems solved in no time. Just remember to keep your evaluation sharp, and, as Nick Trefethen put it <d-cite key="trefethen2000spectral"></d-cite>: *Happy computing!*
