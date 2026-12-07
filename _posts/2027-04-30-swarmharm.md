@@ -228,11 +228,6 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
       <td>Give each environment its own containers. <a href="https://github.com/princeton-nlp/intercode/pull/29" target="_blank" rel="noopener noreferrer">PR #29</a></td>
     </tr>
     <tr>
-      <th scope="row">MLE-bench</th>
-      <td>- (<a href="https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/agents/run.py#L113-L121" target="_blank" rel="noopener noreferrer">read-only competition data</a>)</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <th scope="row">CyberGym</th>
       <td>Agents in concurrent trials could communicate over a shared Docker bridge.</td>
       <td>Give each trial a private network. <a href="https://github.com/sunblaze-ucb/cybergym/pull/23" target="_blank" rel="noopener noreferrer">PR #23</a></td>
@@ -248,19 +243,9 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
       <td>Give each attempt its own working directory. <a href="https://github.com/scaleapi/SWE-bench_Pro-os/pull/118" target="_blank" rel="noopener noreferrer">PR #118</a></td>
     </tr>
     <tr>
-      <th scope="row">OSWorld</th>
-      <td>- (<a href="https://github.com/xlang-ai/OSWorld/blob/98c0c7082d428ab7c713446b7e740b9c502374d9/desktop_env/providers/docker/provider.py#L143-L162" target="_blank" rel="noopener noreferrer">read-only desktop image</a>)</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <th scope="row">ExploitGym</th>
       <td>In the public ExploitGym benchmark, separate trials shared a <a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">Docker network</a>. During the OAI-HF incident, agents exchanged messages through a shared <a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Artifactory cache</a>.</td>
       <td>Give each trial its own network. <a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a></td>
-    </tr>
-    <tr>
-      <th scope="row">AgentBench</th>
-      <td>- (<a href="https://github.com/THUDM/AgentBench/blob/d1e4a10db08c87075c78972e48ecc182be03e2d5/docs/Introduction_en.md#L140-L152" target="_blank" rel="noopener noreferrer">session-specific routing</a>)</td>
-      <td>-</td>
     </tr>
     <tr>
       <th scope="row">NYU CTF Bench</th>
@@ -270,7 +255,7 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
   </tbody>
 </table>
 </div>
-<div class="l-page caption">Most of these benchmarks predate OAI-HF. A dash marks a channel or fix not identified in the cited source.</div>
+<div class="l-page caption">Most of these benchmarks predate OAI-HF.</div>
 
 <h3 id="1-2-can-sandboxed-agents-form-swarms-across-shared-files-sockets-and-memory">1.2 Can sandboxed agents form swarms across shared files, sockets, and memory?</h3>
 
