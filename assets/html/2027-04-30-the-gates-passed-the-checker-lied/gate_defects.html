@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gates and the defects behind them</title>
+<!--
+  Widget 1 for the ICLR 2027 blog post (Section 1).
+  Data source: EVIDENCE.md §3b defect ledger (16 defects, one per fix commit), gate mapping per S1_MATERIALS.md
+  (#7 belongs to Gate D: audit.sh line 151 and commit d65016d). All commit hashes verified with `git log -1` on 2026-11-08.
+  ANONYMITY: before submission, replace every hash in DATA with the anonymous mirror's hash (author rewrite changes hashes);
+  restore originals for camera-ready.
+  Opaque background on purpose: an iframe cannot see the host theme toggle, and a transparent page with
+  OS-dark text on a light host page is unreadable. Self-contained: no external scripts, fonts or requests. Embed via iframe; recommended height ~ 860px.
+-->
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1d1f23;
+    --muted: #5d636e;
+    --line: #d9dce1;
+    --row: #f6f7f9;
+    --row-hover: #eef0f3;
+    --code-bg: #eceef1;
+    --silent: #b4232a;   /* false pass / false assurance */
+    --silent-bg: #fbe9ea;
+    --loud: #8a5a00;     /* false fail */
+    --loud-bg: #fdf1dc;
+    --crash: #3d5a80;    /* crash */
+    --crash-bg: #e7eef7;
+    --lost: #6b3fa0;     /* silent evidence loss */
+    --lost-bg: #f1eaf9;
+    --focus: #2b6cb0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1d;
+      --fg: #e6e8eb;
+      --muted: #a3a9b3;
+      --line: #3a3f47;
+      --row: #23262b;
+      --row-hover: #2b2f35;
+      --code-bg: #2f333a;
+      --silent: #ff8a8f;
+      --silent-bg: #3a2023;
+      --loud: #f2c56b;
+      --loud-bg: #3a3020;
+      --crash: #9cbbe6;
+      --crash-bg: #22303f;
+      --lost: #c9a6f2;
+      --lost-bg: #30253d;
+      --focus: #8ab4f8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 4px 8px 12px;
+    overflow-wrap: anywhere;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  .summary { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+  .summary strong { color: var(--fg); }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .filters button {
+    font: inherit; font-size: 13px; cursor: pointer;
+    border: 1px solid var(--line); background: transparent; color: var(--fg);
+    border-radius: 999px; padding: 3px 10px;
+  }
+  .filters button[aria-pressed="true"] { border-color: var(--fg); font-weight: 600; }
+  .gates { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  .gate { border-bottom: 1px solid var(--line); }
+  .gate > button {
+    all: unset; box-sizing: border-box; display: grid; width: 100%;
+    grid-template-columns: 2.4em 1fr auto 1.2em; gap: 10px; align-items: center;
+    padding: 9px 8px; cursor: pointer; border-radius: 6px;
+  }
+  .gate > button:hover { background: var(--row-hover); }
+  .gate > button:focus-visible, .filters button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 2em; height: 2em; border-radius: 6px; font-weight: 700;
+    background: var(--row); border: 1px solid var(--line);
+  }
+  .gate.outside .badge { font-size: 12px; }
+  .title { display: block; font-weight: 600; }
+  .q { display: block; color: var(--muted); font-size: 13.5px; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .chip { font-size: 12px; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .chip.none { color: var(--muted); border: 1px dashed var(--line); }
+  .k-silent { color: var(--silent); background: var(--silent-bg); }
+  .k-loud { color: var(--loud); background: var(--loud-bg); }
+  .k-crash { color: var(--crash); background: var(--crash-bg); }
+  .k-lost { color: var(--lost); background: var(--lost-bg); }
+  .chev { color: var(--muted); transition: transform .15s; text-align: center; }
+  .gate[data-open="true"] .chev { transform: rotate(90deg); }
+  .panel { padding: 0 8px 12px 3.4em; }
+  .panel[hidden] { display: none; }
+  .note { color: var(--muted); font-size: 13.5px; margin: 2px 0 8px; }
+  .defects { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .defect {
+    padding: 8px 10px; border-radius: 6px; background: var(--row);
+    border-left: 3px solid var(--line);
+  }
+  .defect.k-silent { border-left-color: var(--silent); background: var(--row); color: var(--fg); }
+  .defect.k-loud { border-left-color: var(--loud); background: var(--row); color: var(--fg); }
+  .defect.k-crash { border-left-color: var(--crash); background: var(--row); color: var(--fg); }
+  .defect.k-lost { border-left-color: var(--lost); background: var(--row); color: var(--fg); }
+  .defect.dim { opacity: .35; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 3px; font-size: 13px; }
+  .num { font-weight: 700; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px;
+    background: var(--code-bg); padding: 1px 5px; border-radius: 4px;
+  }
+  .gate.dim > button { opacity: .45; }
+  @media (max-width: 520px) {
+    .gate > button { grid-template-columns: 2.2em 1fr 1em; }
+    .chips { grid-column: 2 / 3; justify-content: flex-start; }
+    .panel { padding-left: 8px; }
+  }
+</style>
+</head>
+<body>
+<p class="summary" id="summary"></p>
+<div class="filters" role="group" aria-label="Filter defects by consequence" id="filters"></div>
+<ul class="gates" id="gates"></ul>
+
+<script>
+// ---- Data (edit here; everything else is derived) -------------------------
+// kind: silent = false pass / false assurance; loud = false fail; crash = crash; lost = silent evidence loss
+const KINDS = {
+  silent: { label: "false pass / false assurance", short: "false pass" },
+  loud:   { label: "false fail", short: "false fail" },
+  crash:  { label: "crash", short: "crash" },
+  lost:   { label: "silent evidence loss", short: "evidence loss" }
+};
+
+const GATES = [
+  { id: "A", name: "Build outputs", q: "Was the source really compiled? Counts .olean files on disk, not exit 0." },
+  { id: "B", name: "Axiom dependencies", q: "Any axiom beyond the standard three? Any sorryAx or Lean.ofReduceBool?" },
+  { id: "C", name: "Statement match", q: "Is what the solution proves the statement in the challenge file?" },
+  { id: "D", name: "Definition match", q: "Are copied challenge definitions verbatim the originals?" },
+  { id: "E", name: "Negative control", q: "Can Gate C reject anything? A weakened constant must be rejected." },
+  { id: "F", name: "Environment and kernel", q: "Anything bypassing the kernel? Dependencies as pinned upstream?" },
+  { id: "G", name: "Log reconciliation", q: "Is every quoted output line really in the archived logs?" },
+  { id: "out", name: "Outside the gates", q: "Build and CI pipeline: no gate is in charge of these." }
+];
+
+// One entry per (defect, gate). Defect #8 appears twice: its false fail sits in Gate C,
+// its false pass sits in Gate E. For totals it counts once, as a false pass (ledger rule).
+const ENTRIES = [
+  { n: 2,  gate: "A",   kind: "silent", commit: "3ef5e8f", text: "Printed N/N with N counted from the source files, so a build that compiled nothing would still show 42/42." },
+  { n: 6,  gate: "C",   kind: "silent", commit: "d65016d", text: "Both statement dumps were empty, and diff judged two 0-byte files IDENTICAL. Caught in an offline test; the guard shipped in the commit that introduced the dump tool." },
+  { n: 8,  gate: "C",   kind: "loud",   commit: "b13654c", text: "The dump printed binder names that embed the module they were elaborated in, so 26 alpha-equivalent constants were reported as different.", part: true },
+  { n: 7,  gate: "D",   kind: "loud",   commit: "d65016d", text: "Gate D's own parser ended a declaration only at a blank line, glued two adjacent abbrevs into one, and reported a false DIFFERS." },
+  { n: 8,  gate: "E",   kind: "silent", commit: "b13654c", text: "In the same run, Gate E's PASS was carried by that module-name noise, not by the perturbed constant.", primary: true },
+  { n: 12, gate: "F",   kind: "loud",   commit: "c5a115b", text: "Failed on any set_option, which flagged 118 harmless resource-limit options in family 103." },
+  { n: 13, gate: "F",   kind: "loud",   commit: "4565162", text: "quotPrecheck was missing from the list of benign options." },
+  { n: 14, gate: "F",   kind: "loud",   commit: "4565162", text: "The macro pattern matched doc-comment prose." },
+  { n: 15, gate: "F",   kind: "silent", commit: "4565162", text: "The same pattern missed local/scoped/attributed/indented commands: of 7 real commands in the negative control, it caught 3." },
+  { n: 4,  gate: "G",   kind: "silent", commit: "301424c", text: "The README quoted #print axioms output that no file had ever produced. One of the two incidents that led to Gate G." },
+  { n: 5,  gate: "G",   kind: "silent", commit: "e82c303", text: "The README said the answer was in verify.log; the archived log had 0 matching lines. Gate G was added next, in c893fc5." },
+  { n: 9,  gate: "G",   kind: "silent", commit: "d017992", text: "Once Gate G also checked verdict lines, it caught the README quoting Gate G's own PASS line, which no archived log contained." },
+  { n: 1,  gate: "out", kind: "crash",  commit: "3ef5e8f", text: "audit.sh took its root from $PWD after recheck.sh had changed directory, and exited 64 before running a single gate." },
+  { n: 3,  gate: "out", kind: "lost",   commit: "3ef5e8f", text: "upload-artifact skips dot-directories, so every log under .work/ was silently dropped." },
+  { n: 10, gate: "out", kind: "crash",  commit: "17874b5", text: "require mathlib was written first, so a third-party library's pins won and the Mathlib cache refused to load." },
+  { n: 11, gate: "out", kind: "crash",  commit: "c4ac1c9", text: "A third-party library was built without the compatibility patch upstream always applies." },
+  { n: 16, gate: "out", kind: "crash",  commit: "0c49d72", text: "Two scripts were not executable in git; a chmod step in CI hid it." }
+];
+
+const GATE_NOTES = {
+  B: "No recorded defect. That is not evidence of reliability: no negative control has ever been run against Gate B.",
+  D: "One defect, in Gate D's own parser."
+};
+
+// ---- Derived -------------------------------------------------------------
+const defectKind = {};               // totals: one kind per defect number
+for (const e of ENTRIES) {
+  if (e.part) continue;              // #8's secondary entry does not set its kind
+  defectKind[e.n] = e.kind;
+}
+const totals = { silent: 0, loud: 0, crash: 0, lost: 0 };
+for (const n in defectKind) totals[defectKind[n]]++;
+const nDefects = Object.keys(defectKind).length;
+
+const el = (tag, attrs = {}, ...kids) => {
+  const x = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") x.className = v; else x.setAttribute(k, v);
+  }
+  for (const k of kids) x.append(k);
+  return x;
+};
+
+document.getElementById("summary").innerHTML =
+  `<strong>${nDefects} defects</strong>, all in our own harness, one per fix commit: ` +
+  `<strong>${totals.silent}</strong> ${KINDS.silent.label}, ` +
+  `<strong>${totals.loud}</strong> ${KINDS.loud.label}, ` +
+  `<strong>${totals.crash}</strong> ${KINDS.crash.label}, ` +
+  `<strong>${totals.lost}</strong> ${KINDS.lost.label}. Click a gate to see them.`;
+
+let filter = "all";
+const filters = document.getElementById("filters");
+for (const key of ["all", "silent", "loud", "crash", "lost"]) {
+  const b = el("button", { type: "button", "aria-pressed": key === "all" ? "true" : "false", "data-k": key },
+    key === "all" ? "All" : KINDS[key].label);
+  b.addEventListener("click", () => {
+    filter = key;
+    for (const x of filters.children) x.setAttribute("aria-pressed", x.dataset.k === key ? "true" : "false");
+    applyFilter();
+  });
+  filters.append(b);
+}
+
+const list = document.getElementById("gates");
+GATES.forEach((g, i) => {
+  const entries = ENTRIES.filter(e => e.gate === g.id);
+  const li = el("li", { class: "gate" + (g.id === "out" ? " outside" : ""), "data-open": "false", "data-gate": g.id });
+  const panelId = "p-" + g.id;
+
+  const chips = el("span", { class: "chips" });
+  if (!entries.length) chips.append(el("span", { class: "chip none" }, "0 defects"));
+  for (const k of Object.keys(KINDS)) {
+    const c = entries.filter(e => e.kind === k).length;
+    if (c) chips.append(el("span", { class: "chip k-" + k }, `${c} ${KINDS[k].short}`));
+  }
+
+  const btn = el("button", { type: "button", "aria-expanded": "false", "aria-controls": panelId },
+    el("span", { class: "badge", "aria-hidden": "true" }, g.id === "out" ? "CI" : g.id),
+    el("span", {}, el("span", { class: "title" }, g.id === "out" ? g.name : `Gate ${g.id} · ${g.name}`),
+                   el("span", { class: "q" }, g.q)),
+    chips,
+    el("span", { class: "chev", "aria-hidden": "true" }, "›"));
+
+  const panel = el("div", { class: "panel", id: panelId, hidden: "" });
+  if (GATE_NOTES[g.id]) panel.append(el("p", { class: "note" }, GATE_NOTES[g.id]));
+  if (entries.length) {
+    const ul = el("ul", { class: "defects" });
+    for (const e of entries) {
+      const item = el("li", { class: "defect k-" + e.kind, "data-k": e.kind },
+        el("div", { class: "meta" },
+          el("span", { class: "num" }, "#" + e.n),
+          el("span", { class: "chip k-" + e.kind }, KINDS[e.kind].label),
+          el("span", {}, "fix ", el("code", {}, e.commit))),
+        el("div", {}, e.text));
+      ul.append(item);
+    }
+    panel.append(ul);
+  }
+
+  btn.addEventListener("click", () => {
+    const open = li.dataset.open === "true";
+    for (const other of list.children) {          // one panel open at a time keeps the height bounded
+      other.dataset.open = "false";
+      other.querySelector("button").setAttribute("aria-expanded", "false");
+      other.querySelector(".panel").hidden = true;
+    }
+    if (!open) {
+      li.dataset.open = "true";
+      btn.setAttribute("aria-expanded", "true");
+      panel.hidden = false;
+    }
+    postHeight();
+  });
+
+  li.append(btn, panel);
+  list.append(li);
+});
+
+function applyFilter() {
+  for (const li of list.children) {
+    const items = li.querySelectorAll(".defect");
+    let any = false;
+    items.forEach(d => {
+      const hit = filter === "all" || d.dataset.k === filter;
+      d.classList.toggle("dim", !hit);
+      any = any || hit;
+    });
+    li.classList.toggle("dim", filter !== "all" && !any);
+  }
+}
+
+// Lets a host page resize the iframe if it listens; harmless otherwise.
+function postHeight() {
+  try { parent.postMessage({ type: "gate-widget-height", height: document.documentElement.scrollHeight }, "*"); } catch (_) {}
+}
+window.addEventListener("load", postHeight);
+</script>
+</body>
+</html>
