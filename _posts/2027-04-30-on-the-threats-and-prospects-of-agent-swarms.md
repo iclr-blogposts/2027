@@ -32,6 +32,8 @@ toc:
       - name: "5.3 Evaluation at swarm scale and open questions"
   - name: "S1. Origin and clarification of the term swarm"
 _styles: |
+  d-article d-cite { --global-theme-color: #176b85; }
+  html[data-theme="dark"] d-article d-cite { --global-theme-color: #64c3df; }
   d-article .ss-interactive {
     width: 100%;
     min-width: 0;
