@@ -34,31 +34,44 @@ toc:
 _styles: |
   d-article d-cite { --global-theme-color: #176b85; }
   html[data-theme="dark"] d-article d-cite { --global-theme-color: #64c3df; }
-  d-article .ss-interactive {
-    width: 100%;
+  d-article > .ss-interactive {
+    grid-column: screen;
+    justify-self: center;
+    width: min(768px, calc(100% - clamp(32px, 7vw, 104px)));
     min-width: 0;
     margin: 1.5rem 0 1.75rem;
+  }
+  @media (width > 58rem) {
+    /* Match the reading column beside SwarmSafe's contents rail. */
+    d-article > .ss-interactive {
+      width: min(768px, calc(100% - clamp(32px, 7vw, 104px) - clamp(176px, 16vw, 208px) - clamp(32px, 3.75vw, 48px)));
+    }
   }
   d-article .ss-interactive > figcaption {
     width: 100%;
     max-width: none;
-    margin: 0 0 .6rem;
+    margin: 0 0 max(.6rem, 9.6px);
     padding: 0;
-    color: var(--global-text-color);
-    font-family: inherit;
-    font-size: .95rem;
+    color: #11161f;
+    font-family: system-ui, sans-serif;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "kern", "liga";
+    font-size: max(.95rem, 15.2px);
     line-height: 1.45;
     text-align: center;
     text-wrap: balance;
   }
-  .ss-figure-title { display: block; font-weight: 500; }
-  .ss-figure-number { font-weight: 650; }
-  .ss-figure-note {
+  html[data-theme="dark"] .ss-interactive > figcaption { color: #eef2f8; }
+  .ss-interactive figcaption .ss-figure-title { display: block; color: inherit; font-weight: 500; }
+  .ss-interactive figcaption .ss-figure-number { color: inherit; font-weight: 600; }
+  .ss-interactive figcaption .ss-figure-note {
     display: block;
-    margin: .2rem auto 0;
+    margin: max(.2rem, 3.2px) auto 0;
     max-width: 65ch;
-    font-size: .875rem;
-    color: color-mix(in srgb, var(--global-text-color) 78%, var(--global-bg-color));
+    font-size: max(.875rem, 14px);
+    color: inherit;
+    opacity: .82;
   }
   .ss-interactive iframe { display: block; border: 0; width: 100%; }
   d-article :is(figure, h2, h3, h4) { scroll-margin-top: 5rem; }
