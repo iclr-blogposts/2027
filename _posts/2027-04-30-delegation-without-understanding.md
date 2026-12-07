@@ -102,7 +102,7 @@ Whether this capability supports oversight depends on the communication itself. 
 
 ## 4. Autonomy Changes the Conditions for Understanding
 
-### 4.1 More Work Does Not Necessarily Create More Common Ground
+### 4.1 More Work Does Not Necessarily Create More Common Ground {#4-1-more-work-does-not-necessarily-create-more-common-ground}
 
 Colleagues working together on a project gradually develop a shared vocabulary. They might give an experiment a nickname, designate a particular configuration as the baseline, or use a few words to refer to a complex procedure. Communication becomes more efficient because both participants have helped establish what these expressions mean.
 
@@ -119,7 +119,7 @@ Establishing common ground is already a challenge for language models. Shaikh et
 
 We argue that autonomous execution compounds these communication difficulties: an agent must communicate across an information boundary that its own actions continually reshape.
 
-### 4.2 When Working Language Becomes Reporting Language
+### 4.2 When Working Language Becomes Reporting Language {#4-2-when-working-language-becomes-reporting-language}
 
 An agent organizing a complex task may introduce identifiers to distinguish experiments, record notes to track intermediate results, and compress earlier interactions to continue working within a limited context window.
 
@@ -129,7 +129,7 @@ However, a representation that helps an agent continue working is not necessaril
 
 The two purposes impose different requirements: organizing information for continued execution and explaining it to someone who did not participate in that execution. This distinction does not establish that context compression causes incomprehensible reports. It does, however, motivate separating representations optimized for agents from explanations designed for human readers.
 
-### 4.3 The Growing Burden of Understanding
+### 4.3 The Growing Burden of Understanding {#4-3-the-growing-burden-of-understanding}
 
 Longer intervals between human interactions may increase the amount of work that users must reconstruct from reports.
 
@@ -154,7 +154,7 @@ The evaluation-pipeline example illustrates the distinction. An agent may satisf
 
 Detecting this problem requires specifying whose understanding, and which aspects of the work, an evaluation is intended to assess.
 
-### 5.1 Evaluating the Work Is Not the Same as Evaluating Its Communication
+### 5.1 Evaluating the Work Is Not the Same as Evaluating Its Communication {#5-1-evaluating-the-work-is-not-the-same-as-evaluating-its-communication}
 
 Agent benchmarks assess different aspects of performance. SWE-bench (Jimenez et al., 2024) <d-cite key="jimenez2024swebench"></d-cite>, for example, evaluates whether a model can resolve real-world software engineering issues. Its primary concern is the correctness of the resulting code changes. DeepResearch Bench (Du et al., 2025) <d-cite key="du2025deepresearch"></d-cite> evaluates research reports through reference-based quality assessment and citation evaluation.
 
@@ -169,7 +169,7 @@ We distinguish four questions that are easily conflated:
 
 These properties are related. A report can be accurate without being understandable, and understandable without being accurate. Evaluating any one of these properties alone provides an incomplete account of successful communication.
 
-### 5.2 Readable Does Not Necessarily Mean Understandable
+### 5.2 Readable Does Not Necessarily Mean Understandable {#5-2-readable-does-not-necessarily-mean-understandable}
 
 Evidence from plain language summarization illustrates this distinction. In a study involving 150 participants, Guo et al. (2025) <d-cite key="guo2025llm"></d-cite> found that readers rated LLM-generated medical summaries similarly to human-written summaries, yet demonstrated better comprehension after reading the human-written versions.
 
@@ -179,7 +179,7 @@ These studies concern summarization rather than autonomous agents, but they illu
 
 This distinction is especially relevant in agentic workflows. A report may use ordinary words, short sentences, and a clear structure while still relying on information its intended reader has never encountered. Conversely, a technically dense report may be entirely appropriate for a reader who shares the relevant background.
 
-### 5.3 From Evaluating Reports to Evaluating Understanding
+### 5.3 From Evaluating Reports to Evaluating Understanding {#5-3-from-evaluating-reports-to-evaluating-understanding}
 
 The reply-usability and task-state recovery frameworks discussed earlier begin to address this distinction. Jiang et al. evaluate responses from the requester's informational position; Xu et al. examine what information about an agent's work remains recoverable from its reports.
 
@@ -191,7 +191,7 @@ As agents become more autonomous, assessing their outputs remains necessary, whi
 
 ## 6. Building Agents That Preserve Human Understanding
 
-### 6.1 Better Reports Are a Starting Point
+### 6.1 Better Reports Are a Starting Point {#6-1-better-reports-are-a-starting-point}
 
 Jiang et al. (2026) <d-cite key="jiang2026measuring"></d-cite> show that explicit requirements for agent replies reduce usability failures from 52% to 43%. Having a secondary model rewrite the default replies instead reduces the failure rate from 52% to 36%, an improvement also confirmed through blinded human annotation.
 
@@ -206,7 +206,7 @@ Moreover, improving a report after execution does not necessarily recover every 
 
 Improving the final report is one opportunity to support understanding; communication during execution offers another.
 
-### 6.2 Understanding Should Be Maintained, Not Merely Reconstructed
+### 6.2 Understanding Should Be Maintained, Not Merely Reconstructed {#6-2-understanding-should-be-maintained-not-merely-reconstructed}
 
 Another approach is to treat communication as an ongoing part of agent execution rather than as a final delivery step.
 
@@ -223,7 +223,7 @@ This approach would move some communication from the end of the task to the mome
     Figure 8: From end-of-task reporting to delegation that maintains shared understanding.
 </div>
 
-### 6.3 More Information Is Not Always Better
+### 6.3 More Information Is Not Always Better {#6-3-more-information-is-not-always-better}
 
 Exposing more of an agent's execution process may make additional information available without ensuring that users can use it effectively.
 
@@ -237,7 +237,7 @@ The goal should therefore be to ensure that the information users have is approp
 
 The design challenge is to make information understandable in relation to a user's responsibilities and the decisions they need to make.
 
-### 6.4 Open Questions
+### 6.4 Open Questions {#6-4-open-questions}
 
 The research reviewed here leaves several questions about the relationship between agent autonomy and human understanding unresolved.
 
