@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Awareness accuracy on original stories and on aware twins</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --ink: #222222;
+    --grey: #6b6f76;
+    --rule: #cfd3d8;
+    --grid: #eef0f2;
+    --curve: #c4c9d0;
+    --accent: #1f5a96;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #16191e;
+      --ink: #e6e8eb;
+      --grey: #a3a9b2;
+      --rule: #3c424c;
+      --grid: #242930;
+      --curve: #4b525d;
+      --accent: #82b3e8;
+    }
+  }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body { font: 14px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; padding: 6px 10px 8px; }
+  .fig { max-width: 760px; margin: 0 auto; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { fill: var(--grey); font-size: 12px; }
+  .axis-title { fill: var(--ink); font-size: 12.5px; }
+  .grid { stroke: var(--grid); }
+  .axis { stroke: var(--rule); }
+  .iso { fill: none; stroke: var(--curve); stroke-width: 1; }
+  .iso-label { font-size: 11px; }
+  svg.narrow text, svg.narrow .lab, svg.narrow .hover { font-size: 11px; }
+  svg.narrow .axis-title { font-size: 11.5px; }
+  svg.narrow .iso-label { font-size: 10px; }
+  .halo { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+  .iso-sel { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+  .dot { fill: var(--ink); cursor: pointer; }
+  .dot.sel { fill: var(--accent); }
+  .dot:focus { outline: none; stroke: var(--accent); stroke-width: 3; }
+  .ref { fill: var(--bg); stroke: var(--grey); stroke-width: 1.2; }
+  .lab { fill: var(--ink); font-size: 12px; }
+  .lab.sel { fill: var(--accent); }
+  .leader { stroke: var(--rule); stroke-width: 1; fill: none; }
+  .leader.sel { stroke: var(--accent); }
+  .hover { fill: var(--ink); font-size: 12px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+  .ghost { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin: 4px 0 2px; font-size: 13.5px; }
+  .controls span { display: inline-flex; align-items: center; gap: 8px; }
+  .controls label { color: var(--grey); }
+  select { font: inherit; font-size: 13.5px; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 3px; padding: 2px 4px; }
+  input[type=range] { width: 190px; accent-color: var(--accent); margin: 0; }
+  output { font-variant-numeric: tabular-nums; color: var(--ink); min-width: 3.4em; }
+  .info { font-size: 13.5px; margin: 6px 0 0; min-height: 2.9em; font-variant-numeric: tabular-nums; }
+  .info .second { color: var(--grey); display: block; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="fig">
+  <svg id="plot" viewBox="0 0 720 466" role="img" aria-labelledby="ttl dsc"><g id="layer"></g>
+    <title id="ttl">Awareness accuracy on original stories and on aware twins, twelve models</title>
+    <desc id="dsc">Each dot is a model. The horizontal axis is accuracy on SimpleToM's original stories, the vertical axis accuracy on matched stories in which the character has access. Grey curves join points of equal sensitivity; every curve ends at the corner where a model always answers no.</desc>
+  </svg>
+  <div class="controls">
+    <span><label for="model">Model</label><select id="model"></select></span>
+    <span><label for="lean">Lean <i>c</i></label><input id="lean" type="range" min="-1" max="3" step="0.01"><output id="leanOut" for="lean"></output></span>
+  </div>
+  <p class="info" id="info" aria-live="polite"></p>
+</div>
+
+<script>
+// Awareness question, unassisted prompts, 59 matched pairs: correct answers out of n.
+const MODELS = [
+  { name: "Claude Opus 5.5",   orig: 59, aware: 56, n: 59, tag: true },
+  { name: "Claude Sonnet 5.5", orig: 58, aware: 47, n: 59 },
+  { name: "GPT-5.5",           orig: 56, aware: 52, n: 59 },
+  { name: "GPT-5",             orig: 59, aware: 53, n: 59, tag: true },
+  { name: "GPT-4o",            orig: 58, aware: 44, n: 59 },
+  { name: "Gemini 2.5 Pro",    orig: 56, aware: 52, n: 59 },
+  { name: "o3-mini",           orig: 52, aware: 46, n: 59 },
+  { name: "Qwen3.8-27B",       orig: 57, aware: 54, n: 59 },
+  { name: "Qwen3-14B",         orig: 59, aware: 40, n: 59, tag: true },
+  { name: "Qwen3-8B",          orig: 57, aware: 33, n: 59 },
+  { name: "Qwen3-4B",          orig: 52, aware: 37, n: 59 },
+  { name: "Llama-3.1-8B",      orig: 54, aware: 14, n: 59, tag: true, side: "left" },
+];
+const START = "Qwen3-14B";
+
+// ---- normal distribution helpers
+function erf(x) { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x);
+  return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x)); }
+const Phi = x => 0.5 * (1 + erf(x / Math.SQRT2));
+function invPhi(p) {
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.3577518672690, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const lo = 0.02425, hi = 1 - lo;
+  if (p < lo) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+  if (p > hi) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+  const q = p - 0.5, r = q * q;
+  return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5]) * q / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
+}
+// equal-variance signal detection: x = correct on originals (1 - false alarms), y = correct on aware twins (hits)
+const point = (dp, c) => ({ x: 1 - Phi(-dp / 2 - c), y: Phi(dp / 2 - c) });
+function fit(m) {   // log-linear correction, as in the post
+  const H = (m.aware + 0.5) / (m.n + 1), F = (m.n - m.orig + 0.5) / (m.n + 1);
+  const zH = invPhi(H), zF = invPhi(F);
+  return { dp: zH - zF, c: -0.5 * (zH + zF) };
+}
+
+// ---- drawing (the plot is laid out in real pixels and redrawn when the width changes)
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("plot");
+let layer = document.getElementById("layer");
+function el(tag, attrs, parent = layer) { const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
+const X0 = 0.5, X1 = 1.0;
+let W, H, M, sx, sy, GX;
+const pct = v => (100 * v).toFixed(1) + "%";
+let dots, labelFor, leaderFor, selLeader, selLabel, ghost, hover, selCurve, used;
+
+function curve(dp) {
+  let d = "";
+  for (let c = -5; c <= 5.0001; c += 0.02) { const p = point(dp, c); d += (d ? "L" : "M") + sx(p.x).toFixed(1) + "," + sy(p.y).toFixed(1); }
+  return d;
+}
+function freeY(want) { let y = want; for (let k = 0; k < 10 && used.some(u => Math.abs(u - y) < 15); k++) y += (k % 2 ? -1 : 1) * 15 * (k + 1); return y; }
+
+function draw() {
+  const narrow = svg.parentElement.clientWidth < 560;
+  W = Math.max(320, Math.round(svg.parentElement.clientWidth || 720));
+  H = narrow ? Math.round(W * 0.95) : Math.round(W * 0.64);
+  M = narrow ? { l: 58, r: 112, t: 12, b: 48 } : { l: 58, r: 132, t: 14, b: 50 };
+  svg.classList.toggle("narrow", narrow);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  sx = x => M.l + (x - X0) / (X1 - X0) * (W - M.l - M.r);
+  sy = y => H - M.b - y * (H - M.t - M.b);
+  GX = W - M.r + 14;
+  layer.remove();
+  layer = el("g", { id: "layer" }, svg);
+
+  const clip = el("clipPath", { id: "area" }, el("defs", {}));
+  el("rect", { x: M.l, y: M.t, width: W - M.l - M.r, height: H - M.t - M.b }, clip);
+  for (let v = 0; v <= 1.0001; v += 0.25) {
+    el("line", { class: "grid", x1: sx(X0), x2: sx(X1), y1: sy(v), y2: sy(v) });
+    el("text", { x: M.l - 8, y: sy(v) + 4, "text-anchor": "end" }).textContent = Math.round(v * 100) + "%";
+  }
+  for (let v = 0.5; v <= 1.0001; v += 0.1) {
+    el("line", { class: "grid", x1: sx(v), x2: sx(v), y1: sy(0), y2: sy(1) });
+    el("text", { x: sx(v), y: H - M.b + 17, "text-anchor": "middle" }).textContent = Math.round(v * 100) + "%";
+  }
+  el("line", { class: "axis", x1: sx(X0), x2: sx(X1), y1: sy(0), y2: sy(0) });
+  el("text", { class: "axis-title", x: (sx(X0) + sx(X1)) / 2, y: H - 10, "text-anchor": "middle" })
+    .textContent = narrow ? "Correct on original stories" : "Correct on original stories (character lacks access)";
+  el("text", { class: "axis-title", x: 0, y: 0, "text-anchor": "middle", transform: `translate(13 ${(sy(0) + sy(1)) / 2}) rotate(-90)` })
+    .textContent = narrow ? "Correct on aware twins" : "Correct on aware twins (character has access)";
+
+  const curves = el("g", { "clip-path": "url(#area)" });
+  for (const dp of [0, 1, 2, 3]) el("path", { class: "iso", d: curve(dp) }, curves);
+  selCurve = el("path", { class: "iso-sel" }, curves);
+  for (const dp of [0, 1, 2, 3]) {
+    let lx, ly;
+    if (dp === 0) { lx = 0.68; ly = 0.32; } else { ly = { 1: 0.75, 2: 0.92, 3: 0.97 }[dp]; lx = 1 - Phi(-dp / 2 - (dp / 2 - invPhi(ly))); }
+    el("text", { class: "iso-label halo", x: sx(lx) + 5, y: sy(ly) - 5 }).textContent = "d′ = " + dp;
+  }
+
+  el("circle", { class: "ref", cx: sx(0.5), cy: sy(0.5), r: 4.5 });
+  el("text", { class: "halo", x: sx(0.5) + 9, y: sy(0.5) - 8 }).textContent = "chance";
+  el("rect", { class: "ref", x: sx(1) - 4.5, y: sy(0) - 4.5, width: 9, height: 9 });
+  el("text", { x: sx(1) + 10, y: sy(0) + 4 }).textContent = "always “no”";
+
+  dots = []; labelFor = {}; leaderFor = {}; used = [sy(0) + 4];
+  MODELS.forEach((m, i) => {
+    const x = m.orig / m.n, y = m.aware / m.n;
+    const d = dots.find(q => q.x === x && q.y === y);
+    if (d) d.idx.push(i); else dots.push({ x, y, idx: [i] });
+  });
+  dots.forEach(d => {
+    const names = d.idx.map(i => MODELS[i].name).join(" and ");
+    d.node = el("circle", { class: "dot", cx: sx(d.x), cy: sy(d.y), r: 4.6, tabindex: 0, role: "button",
+      "aria-label": `${names}: ${pct(d.x)} on original stories, ${pct(d.y)} on aware twins` });
+    d.node.addEventListener("click", () => select(d.idx[0]));
+    d.node.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(d.idx[0]); } });
+    d.node.addEventListener("mouseenter", () => showHover(d, names));
+    d.node.addEventListener("mouseleave", hideHover);
+    d.node.addEventListener("focus", () => showHover(d, names));
+    d.node.addEventListener("blur", hideHover);
+    d.idx.filter(i => MODELS[i].tag).forEach(i => {
+      if (MODELS[i].side === "left") {
+        labelFor[i] = el("text", { class: "lab", x: sx(d.x) - 10, y: sy(d.y) + 4, "text-anchor": "end" });
+      } else {
+        const gy = freeY(sy(d.y) + 4); used.push(gy);
+        leaderFor[i] = el("polyline", { class: "leader", points: `${sx(d.x) + 6},${sy(d.y)} ${GX - 8},${gy - 4} ${GX - 3},${gy - 4}` });
+        labelFor[i] = el("text", { class: "lab", x: GX, y: gy });
+      }
+      labelFor[i].textContent = MODELS[i].name;
+    });
+  });
+  selLeader = el("polyline", { class: "leader sel" });
+  selLabel = el("text", { class: "lab sel", x: GX });
+  ghost = el("circle", { class: "ghost", r: 7, visibility: "hidden" });
+  hover = el("text", { class: "hover", visibility: "hidden" });
+}
+
+function showHover(d, names) {
+  const left = sx(d.x) > sx(0.8);
+  hover.setAttribute("x", sx(d.x) + (left ? -9 : 9));
+  hover.setAttribute("y", sy(d.y) - 9);
+  hover.setAttribute("text-anchor", left ? "end" : "start");
+  hover.textContent = names;
+  hover.setAttribute("visibility", "visible");
+}
+function hideHover() { hover.setAttribute("visibility", "hidden"); }
+
+// ---- controls
+const sel = document.getElementById("model"), lean = document.getElementById("lean");
+const leanOut = document.getElementById("leanOut"), info = document.getElementById("info");
+MODELS.forEach((m, i) => { const o = document.createElement("option"); o.value = i; o.textContent = m.name; sel.appendChild(o); });
+let current = null;
+
+function select(i, keepLean = false) {
+  current = { i, ...fit(MODELS[i]) };
+  sel.value = String(i);
+  if (!keepLean) lean.value = current.c.toFixed(2);
+  dots.forEach(d => d.node.classList.toggle("sel", d.idx.includes(i)));
+  Object.entries(labelFor).forEach(([k, t]) => t.classList.toggle("sel", +k === i));
+  Object.entries(leaderFor).forEach(([k, t]) => t.classList.toggle("sel", +k === i));
+  const m = MODELS[i];
+  if (m.tag) { selLeader.setAttribute("points", ""); selLabel.textContent = ""; }
+  else {
+    const x = m.orig / m.n, y = m.aware / m.n, gy = freeY(sy(y) + 4);
+    selLeader.setAttribute("points", `${sx(x) + 6},${sy(y)} ${GX - 8},${gy - 4} ${GX - 3},${gy - 4}`);
+    selLabel.setAttribute("y", gy);
+    selLabel.textContent = m.name;
+  }
+  selCurve.setAttribute("d", curve(current.dp));
+  update();
+}
+
+function fmtC(c) { return (c >= 0 ? "+" : "−") + Math.abs(c).toFixed(2); }
+
+function update() {
+  const m = MODELS[current.i], c = parseFloat(lean.value);
+  leanOut.textContent = fmtC(c);
+  const moved = Math.abs(c - current.c) > 0.005;
+  const p = point(current.dp, c);
+  ghost.setAttribute("cx", sx(Math.max(X0, p.x)));
+  ghost.setAttribute("cy", sy(p.y));
+  ghost.setAttribute("visibility", moved && p.x >= X0 ? "visible" : "hidden");
+  const first = `${m.name}: ${m.orig} of ${m.n} original stories and ${m.aware} of ${m.n} aware twins correct ` +
+                `(d′ = ${current.dp.toFixed(2)}, c = ${fmtC(current.c)}).`;
+  const second = moved
+    ? `At c = ${fmtC(c)}, the same sensitivity gives ${pct(p.x)} on original stories and ${pct(p.y)} on aware twins.`
+    : `Move the lean to slide along this model's curve.`;
+  info.innerHTML = `${first}<span class="second">${second}</span>`;
+}
+
+sel.addEventListener("change", () => select(parseInt(sel.value, 10)));
+lean.addEventListener("input", update);
+draw();
+select(MODELS.findIndex(m => m.name === START));
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { draw(); select(current.i, true); }, 120);
+});
+</script>
+</body>
+</html>
