@@ -240,7 +240,7 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
     <tr>
       <th scope="row">BountyBench</th>
       <td>Kali containers from separate test runs joined the <a href="https://github.com/bountybench/bountybench/blob/8ece6aab0b954f7c85b5705e69f0142eeaf2c5d1/resources/kali_env_resource.py#L386-L396" target="_blank" rel="noopener noreferrer">same Docker network</a>.</td>
-      <td>-</td>
+      <td>Use a separate Docker network per test run.</td>
     </tr>
     <tr>
       <th scope="row">SWE-bench Pro</th>
