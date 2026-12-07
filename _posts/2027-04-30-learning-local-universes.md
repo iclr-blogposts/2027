@@ -187,7 +187,8 @@ _styles: |
         --lu-stage-top: 216px;
         --lu-diagram-height: min(52.380952cqw, 38svh);
         --lu-diagram-bottom: calc(var(--lu-stage-top) + var(--lu-diagram-height));
-        --lu-card-top: calc(var(--lu-diagram-bottom) + 16px);
+        --lu-card-gap: 24px;
+        --lu-card-top: calc(var(--lu-diagram-bottom) + var(--lu-card-gap));
         --lu-reading-line: calc(var(--lu-card-top) + 60px);
       }
       .post.distill .lu-stage-header {
@@ -227,12 +228,21 @@ _styles: |
       .post.distill .lu-stage-track {
         grid-column: 1;
         min-width: 0;
-        padding: 16px 0 clamp(80px, 20svh, 200px);
+        /* Give each explanation a reading pause before the next stage arrives. */
+        min-height: max(65svh, 480px);
+        box-sizing: border-box;
+        padding: var(--lu-card-gap) 0;
         view-timeline-name: var(--lu-stage-timeline);
         view-timeline-axis: block;
         view-timeline-inset: var(--lu-reading-line) calc(100% - var(--lu-reading-line) - 1px);
       }
-      .post.distill .lu-step-card { z-index: 1; }
+      /* Preserve a short pause even when a paragraph is taller than the track. */
+      .post.distill .lu-stage-track::after { content: ""; display: block; height: 100px; }
+      .post.distill .lu-step-card {
+        position: sticky;
+        top: var(--lu-card-top);
+        z-index: 1;
+      }
       .post.distill d-article .lu-step-card h3 { scroll-margin-top: calc(var(--lu-card-top) + 36px); }
       .post.distill d-article .lu-stage-nav a {
         animation: lu-active-tab linear none;
@@ -559,8 +569,8 @@ _styles: |
 <p lang="en">Snake consists of a small \(12 \times 12\)-pixel square grid, making local communication sufficient to simulate the game’s dynamics. Visualizing the hidden states during the micro-steps reveals an interesting emergent phenomenon. Waves of activity propagate across the grid, carrying information to predict the next game state. For example, when the snake eats a fruit, a signal must travel from the head to the tail, to instruct it not to advance so the snake can grow in size.</p>
 
 <figure class="l-page" id="snake-demo">
-  <iframe src="{{ 'assets/html/2027-04-30-learning-local-universes/snake.html?v=b295740771d01969' | relative_url }}" title="Snake and distributed hidden memory" loading="lazy" width="100%" height="820" frameborder="0" style="display:block;width:100%;border:0;">
-    <a href="{{ 'assets/html/2027-04-30-learning-local-universes/snake.html?v=b295740771d01969' | relative_url }}" target="_blank" rel="noopener noreferrer">Open Snake and distributed hidden memory</a>
+  <iframe src="{{ 'assets/html/2027-04-30-learning-local-universes/snake.html?v=5868dc2f6c35763b' | relative_url }}" title="Snake and distributed hidden memory" loading="lazy" width="100%" height="820" frameborder="0" style="display:block;width:100%;border:0;">
+    <a href="{{ 'assets/html/2027-04-30-learning-local-universes/snake.html?v=5868dc2f6c35763b' | relative_url }}" target="_blank" rel="noopener noreferrer">Open Snake and distributed hidden memory</a>
   </iframe>
 </figure>
 
@@ -569,8 +579,8 @@ _styles: |
 <p lang="en">In the <em>Text Editor</em> environment, training trajectories are collected with a random keystroke policy including frequent repeated backspaces and line breaks. <em>Text Editor</em> has 29 discrete actions: 26 alphabetical characters, space, backspace, and enter. Each character follows a minimal \(3 \times 5\)-pixel font, emulating a terminal display. Exclusively via local communication, W-NCA learns to generate and delete characters, move the cursor back and forth, and start a new line when enter is pressed.</p>
 
 <figure class="l-page" id="text-demo">
-  <iframe src="{{ 'assets/html/2027-04-30-learning-local-universes/text.html?v=f9f42c30a7692f35' | relative_url }}" title="Text editor and hidden channels" loading="lazy" width="100%" height="800" frameborder="0" style="display:block;width:100%;border:0;">
-    <a href="{{ 'assets/html/2027-04-30-learning-local-universes/text.html?v=f9f42c30a7692f35' | relative_url }}" target="_blank" rel="noopener noreferrer">Open Text editor and hidden channels</a>
+  <iframe src="{{ 'assets/html/2027-04-30-learning-local-universes/text.html?v=624bab5aefaaed83' | relative_url }}" title="Text editor and hidden channels" loading="lazy" width="100%" height="800" frameborder="0" style="display:block;width:100%;border:0;">
+    <a href="{{ 'assets/html/2027-04-30-learning-local-universes/text.html?v=624bab5aefaaed83' | relative_url }}" target="_blank" rel="noopener noreferrer">Open Text editor and hidden channels</a>
   </iframe>
 </figure>
 

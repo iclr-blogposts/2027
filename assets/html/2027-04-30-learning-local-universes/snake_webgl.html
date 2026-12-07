@@ -169,7 +169,7 @@
 <body>
   <div id="container" tabindex="0">
     <p style="font-size: 13px; color: #64748b; margin: 4px 0 8px 0; font-weight: 500;">Click to play, control with <b>Left / Right / Top / Down Arrows</b></p>
-    <canvas id="mainCanvas" width="12" height="12"></canvas>
+    <canvas id="mainCanvas" width="12" height="12" aria-label="Snake prediction after each complete action" title="Game state after each action; channels show intermediate model updates"></canvas>
     <p class="info" id="status-log" style="margin: 6px 0 4px 0;">Loading WebGL and Weights...</p>
     
     <div class="control-row" id="speed-control" style="display: none; align-items: center; justify-content: center; gap: 8px; margin: 6px 0 8px 0; font-size: 12px; color: #64748b; font-weight: 500;">
@@ -249,7 +249,7 @@
       isRolloutMode = !!enabled;
       if (speedControl) speedControl.style.display = isRolloutMode ? 'flex' : 'none';
       if (channelContainer) channelContainer.style.display = isRolloutMode ? 'grid' : 'none';
-      render();
+      render(!isRollingOut);
     }
     window.setRolloutMode = setRolloutMode;
 
@@ -486,35 +486,38 @@
       });
     }
 
-    function render() {
+    function render(updateMain = true) {
       if (!stateTensor) return;
       const stateData = stateTensor.dataSync();
-      const mainImgData = ctx.createImageData(GRID_SIZE, GRID_SIZE);
+      if (updateMain) {
+        const mainImgData = ctx.createImageData(GRID_SIZE, GRID_SIZE);
 
-      // 1. Draw Main RGB Canvas
-      for (let y = 0; y < GRID_SIZE; y++) {
-        for (let x = 0; x < GRID_SIZE; x++) {
-          const idx_tensor = (y * GRID_SIZE + x) * CHANNELS;
-          let r = stateData[idx_tensor], g = stateData[idx_tensor+1], b = stateData[idx_tensor+2];
+        // 1. Show complete game states on the main RGB canvas. During a rollout,
+        // the channel plots below still display every unmodified intermediate state.
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            const idx_tensor = (y * GRID_SIZE + x) * CHANNELS;
+            let r = stateData[idx_tensor], g = stateData[idx_tensor+1], b = stateData[idx_tensor+2];
 
-          if (STANDARDIZE) {
-            r = r * DATA_STD[0] + DATA_MEAN[0];
-            g = g * DATA_STD[1] + DATA_MEAN[1];
-            b = b * DATA_STD[2] + DATA_MEAN[2];
+            if (STANDARDIZE) {
+              r = r * DATA_STD[0] + DATA_MEAN[0];
+              g = g * DATA_STD[1] + DATA_MEAN[1];
+              b = b * DATA_STD[2] + DATA_MEAN[2];
+            }
+
+            const rx = Math.floor(Math.max(0, Math.min(1, r)) * 255);
+            const gx = Math.floor(Math.max(0, Math.min(1, g)) * 255);
+            const bx = Math.floor(Math.max(0, Math.min(1, b)) * 255);
+
+            const idx = (y * GRID_SIZE + x) * 4;
+            mainImgData.data[idx] = rx;
+            mainImgData.data[idx+1] = gx;
+            mainImgData.data[idx+2] = bx;
+            mainImgData.data[idx+3] = 255;
           }
-
-          const rx = Math.floor(Math.max(0, Math.min(1, r)) * 255);
-          const gx = Math.floor(Math.max(0, Math.min(1, g)) * 255);
-          const bx = Math.floor(Math.max(0, Math.min(1, b)) * 255);
-
-          const idx = (y * GRID_SIZE + x) * 4;
-          mainImgData.data[idx] = rx;
-          mainImgData.data[idx+1] = gx;
-          mainImgData.data[idx+2] = bx;
-          mainImgData.data[idx+3] = 255;
         }
+        ctx.putImageData(mainImgData, 0, 0);
       }
-      ctx.putImageData(mainImgData, 0, 0);
 
       // 2. Draw 16 Individual Channels using original formula
       if (isRolloutMode && channelCtxs.length === CHANNELS) {
@@ -623,7 +626,7 @@
            stateTensor = nextState;
 
            if (isRolloutMode) {
-             render(); // Visualize every intermediate step across the 16 channels!
+             render(false); // Channels show micro-steps; commit the gameboard after the action.
              if (rolloutDelayMs > 0) {
                await new Promise(r => setTimeout(r, rolloutDelayMs));
              }

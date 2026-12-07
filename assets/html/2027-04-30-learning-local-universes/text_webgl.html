@@ -133,6 +133,42 @@
       background: #e2e8f0;
       transform: scale(0.97);
     }
+    /* A channel rollout accepts one key at a time. Make that short wait visible
+       without changing the predicted pixels or moving the surrounding layout. */
+    #action-log {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 28px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    #action-log[data-input-state="ready"] {
+      color: var(--figure-text, #166534) !important;
+      background: color-mix(in srgb, #22c55e 12%, var(--figure-control, #fff));
+    }
+    #action-log[data-input-state="busy"] {
+      color: var(--figure-text, #92400e) !important;
+      background: color-mix(in srgb, #f59e0b 16%, var(--figure-control, #fff));
+    }
+    #action-log[data-input-state]::before {
+      content: "";
+      flex: 0 0 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #16a34a;
+    }
+    #action-log[data-input-state="busy"]::before { background: #f59e0b; }
+    #input-progress { font-variant-numeric: tabular-nums; min-width: 2.8em; }
+    #input-progress:empty { display: none; }
+    #container[data-input-busy="true"] #mainCanvas {
+      outline: 2px solid #f59e0b;
+      outline-offset: 3px;
+      cursor: progress;
+    }
   </style>
   <script src="vendor/tf-4.10.0.min.js"></script>
 <style>@import url("https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Product+Sans&display=swap"); body, button, input, select { font-family: "Google Sans Flex", "Google Sans", "Product Sans", Roboto, system-ui, sans-serif !important; } html,body { overflow-x: hidden; } button:focus-visible { outline: 3px solid #126ead; }</style>
@@ -231,7 +267,7 @@
     <p style="font-size: 13px; color: #64748b; margin: 4px 0 8px 0; font-weight: 500;">Click to play, type <b>Letters, Space, Backspace, or Enter</b></p>
     <canvas id="mainCanvas" width="120" height="40"></canvas>
     <div style="display: flex; align-items: center; justify-content: center; gap: 12px; margin: 4px 0 6px 0;">
-      <p id="action-log" style="margin: 0;">Action: None</p>
+      <p id="action-log" style="margin: 0;"><span id="input-status" role="status" aria-live="polite" aria-atomic="true">Action: None</span><span id="input-progress" aria-hidden="true"></span></p>
       <button id="btn-reset" onclick="resetState()">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
         Reset
@@ -265,6 +301,8 @@
     const canvas = document.getElementById('mainCanvas');
     const ctx = canvas.getContext('2d');
     const actionLog = document.getElementById('action-log');
+    const inputStatus = document.getElementById('input-status');
+    const inputProgress = document.getElementById('input-progress');
     const container = document.getElementById('container');
     const channelsContainer = document.getElementById('channels-container');
     const speedControl = document.getElementById('speed-control');
@@ -279,6 +317,25 @@
     let channelCtxs = [];
     let channelImgDatas = [];
     let mainImgData = null;
+    let lastActionName = 'None';
+
+    function updateInputFeedback() {
+      const busy = isRollingOut;
+      container.dataset.inputBusy = String(busy);
+      canvas.setAttribute('aria-busy', String(busy));
+      canvas.setAttribute('aria-describedby', 'input-status');
+      if (busy) {
+        actionLog.dataset.inputState = 'busy';
+        inputStatus.textContent = `Processing ${lastActionName}…`;
+      } else if (isRolloutMode && isReady) {
+        actionLog.dataset.inputState = 'ready';
+        inputStatus.textContent = 'Ready for next key';
+      } else {
+        delete actionLog.dataset.inputState;
+        inputStatus.textContent = 'Action: ' + lastActionName;
+      }
+      if (!busy) inputProgress.textContent = '';
+    }
 
     let fixedKernel;
     let trainKernel;
@@ -298,6 +355,7 @@
       if (isRolloutMode) {
         render();
       }
+      updateInputFeedback();
     }
     window.setRolloutMode = setRolloutMode;
 
@@ -320,9 +378,8 @@
       const initBuffer = base64ToArrayBuffer(b64InitState);
       stateTensor = tf.tensor4d(new Float32Array(initBuffer), [1, GRID_H, GRID_W, CHANNELS]);
       render();
-      if (actionLog) {
-        actionLog.innerText = "Action: Reset";
-      }
+      lastActionName = 'Reset';
+      updateInputFeedback();
     }
     window.resetState = resetState;
 
@@ -463,6 +520,7 @@
 
         isReady = true;
         render();
+        updateInputFeedback();
     }
 
     function stepTF(stateT, actionIdx) {
@@ -626,18 +684,20 @@
       if (actionIdx === -1) return;
 
       e.preventDefault();
+      lastActionName = actionName;
 
       if (!isRolloutMode) {
-        actionLog.innerText = "Action: " + actionName + " (applying...)";
+        inputStatus.textContent = "Action: " + actionName + " (applying...)";
         for (let i = 0; i < ROLLOUT_STEPS; i++) {
            const nextState = stepTF(stateTensor, actionIdx);
            stateTensor.dispose();
            stateTensor = nextState;
         }
         render();
-        actionLog.innerText = "Action: " + actionName;
+        updateInputFeedback();
       } else {
         isRollingOut = true;
+        updateInputFeedback();
         try {
           for (let i = 0; i < ROLLOUT_STEPS; i++) {
              const nextState = stepTF(stateTensor, actionIdx);
@@ -645,16 +705,16 @@
              stateTensor = nextState;
 
              render();
-             actionLog.innerHTML = `Action: <b>${actionName}</b> (Rollout step ${i + 1}/${ROLLOUT_STEPS})`;
+             inputProgress.textContent = `${i + 1}/${ROLLOUT_STEPS}`;
              if (rolloutDelayMs > 0) {
                await new Promise(r => setTimeout(r, rolloutDelayMs));
              }
           }
-          actionLog.innerHTML = `Action: <b>${actionName}</b>`;
         } catch (err) {
           console.error(err);
         } finally {
           isRollingOut = false;
+          updateInputFeedback();
         }
       }
     });
