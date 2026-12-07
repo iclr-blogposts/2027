@@ -66,6 +66,8 @@
     .ticks span:nth-child(2), .ticks span:nth-child(6) { display: none; }
   }
 </style>
+<link rel="stylesheet" href="widget-theme.css">
+<script src="widget-theme.js"></script>
 </head>
 <body>
 <section class="ranking-widget" aria-label="Confidence ranking on two synthetic populations">
@@ -249,31 +251,42 @@
   }
   const field=document.createElement('canvas'); field.width=WIDTH;field.height=HEIGHT;
   const fieldContext=field.getContext('2d');
+  let fieldThresholds = null;
   function renderField(thresholds) {
+    fieldThresholds = thresholds;
+    const palette = window.widgetTheme?.palette || PALETTE;
     const image=fieldContext.createImageData(WIDTH,HEIGHT),data=image.data;
     for(let y=40;y<=395;y++) {
       const v=(y-40)/355,a=1-v,xLeft=260-205*v,xRight=260+205*v;
       for(let x=Math.ceil(xLeft);x<=Math.floor(xRight);x++) {
         const c=v===0?0:(x-xLeft)/410,b=v-c,z=confidence(Math.max(0,a),Math.max(0,b),Math.max(0,c),alpha);
         let bucket=0;while(bucket<5&&z>thresholds[bucket]) bucket++;
-        const offset=(y*WIDTH+x)*4,color=PALETTE[bucket];
+        const offset=(y*WIDTH+x)*4,color=palette[bucket];
         data[offset]=color[0];data[offset+1]=color[1];data[offset+2]=color[2];data[offset+3]=255;
       }
     }
     fieldContext.putImageData(image,0,0);
   }
   function renderSamples(population) {
+    const positiveColor = window.widgetTheme?.positive || 'rgba(41,131,76,.78)';
+    const negativeColor = window.widgetTheme?.negative || 'rgba(196,66,66,.86)';
     const ctx=population.ctx;ctx.clearRect(0,0,WIDTH,HEIGHT);ctx.drawImage(field,0,0);
     ctx.save();ctx.beginPath();ctx.moveTo(V[0].x,V[0].y);ctx.lineTo(V[1].x,V[1].y);ctx.lineTo(V[2].x,V[2].y);ctx.closePath();ctx.clip();
     // Draw minority crosses last, so they remain legible in dense regions.
     for(const positive of [true,false]) for(const point of population.points) {
       if(point.positive!==positive) continue;
       const {x,y}=toXY(point.p);
-      if(positive) { ctx.beginPath();ctx.arc(x,y,3.1,0,2*Math.PI);ctx.fillStyle='rgba(41,131,76,.78)';ctx.fill(); }
-      else { ctx.beginPath();ctx.moveTo(x-3.7,y-3.7);ctx.lineTo(x+3.7,y+3.7);ctx.moveTo(x-3.7,y+3.7);ctx.lineTo(x+3.7,y-3.7);ctx.strokeStyle='rgba(196,66,66,.86)';ctx.lineWidth=1.75;ctx.stroke(); }
+      if(positive) { ctx.beginPath();ctx.arc(x,y,3.1,0,2*Math.PI);ctx.fillStyle=positiveColor;ctx.fill(); }
+      else { ctx.beginPath();ctx.moveTo(x-3.7,y-3.7);ctx.lineTo(x+3.7,y+3.7);ctx.moveTo(x-3.7,y+3.7);ctx.lineTo(x+3.7,y-3.7);ctx.strokeStyle=negativeColor;ctx.lineWidth=1.75;ctx.stroke(); }
     }
     ctx.restore();
   }
+  window.addEventListener('widgetthemechange', () => {
+    if (!fieldThresholds) return;
+    renderField(fieldThresholds);
+    populations.forEach(renderSamples);
+  });
+
   function recompute() {
     scheduled=false;
     const scores=Float64Array.from(sample,p=>confidence(...p,alpha));scores.sort();
@@ -326,6 +339,19 @@
     getAllowedPowers:()=>[...ALLOWED]
   };
   setAlpha(Infinity);
+})();
+</script>
+<script>
+// Fit the iframe to the content after responsive layout and score-label changes.
+(() => {
+  const frame = window.frameElement;
+  if (!frame) return;
+  const fitFrame = () => {
+    const height = `${Math.ceil(document.body.getBoundingClientRect().height)}px`;
+    if (frame.style.height !== height) frame.style.height = height;
+  };
+  new ResizeObserver(() => requestAnimationFrame(fitFrame)).observe(document.body);
+  fitFrame();
 })();
 </script>
 </body>
