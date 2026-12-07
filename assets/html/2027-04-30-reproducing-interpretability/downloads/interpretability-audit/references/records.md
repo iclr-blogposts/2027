@@ -51,6 +51,12 @@ Use paths relative to the audit output root. Evidence may include `search_log.js
 
 Keep author-published values, historical summaries, new measurements, and diagnostic observations identifiable. A hash identifies bytes; it is not evidence that the method or conclusion is correct. Record credential-free commands and environment details. Never put credentials in the skill or evidence bundle.
 
+## Sharing and redaction
+
+Separate private working records from the files intended for others. Shared outputs use paths relative to the evidence root and neutral labels such as `compute-node` or `model-store`. Remove personal identifiers, account names, private hostnames and IP addresses, machine-specific absolute paths, credentials, signed access links, and private conversation transcripts. Inspect execution logs, notebook outputs, HTML attributes, and archive metadata as well as prose.
+
+Keep raw private originals in the task workspace. Export sanitized copies and describe the kind of information removed without repeating its value. Preserve public paper identifiers, public repository URLs and immutable revisions, measurements, denominators, and decision criteria. If an essential artifact cannot be shared, identify its role and the resulting access requirement; do not fabricate a public replacement. Package only the intended files, excluding hidden files, caches, local configuration, and private working records.
+
 ## Human-readable report outline
 
 1. **Question and claim:** paper/source location and the check's intended decision.
