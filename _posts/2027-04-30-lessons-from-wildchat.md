@@ -1,6 +1,6 @@
 ---
 layout: distill
-title: Forking Prompts
+title: "Lessons from WildChat: A Practical Guide for Working with User-Chatbot Conversation Data"
 description: Placeholder abstract for a draft submission. The final two to three
   sentence abstract will replace this text before the submission deadline. No math
   or hyperlinks appear in this field.
@@ -12,7 +12,7 @@ authors:
   - name: Anonymous
 
 # must be the exact same name as your blogpost
-bibliography: 2027-04-30-forking-prompts.bib
+bibliography: 2027-04-30-lessons-from-wildchat.bib
 
 toc:
   - name: Introduction
