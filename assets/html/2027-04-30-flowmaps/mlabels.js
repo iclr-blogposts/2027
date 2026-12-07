@@ -64,7 +64,7 @@
       .replace(/∂/g, '\\partial')
       .replace(/∇ₓ/g, '\\nabla_x')
       .replace(/∇ₜ/g, '\\nabla_t')
-      .replace(/∇/g, '\\nabla')
+      .replace(/∇/g, '\\nabla ')   // trailing space: \nabla is a control word, so '∇F' must not become '\nablaF'
       .replace(/θ/g, '\\theta')
       .replace(/x̂/g, '\\hat{x}')
       .replace(/≈/g, '\\approx')
