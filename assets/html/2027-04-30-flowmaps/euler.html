@@ -13,7 +13,7 @@
   .zoom .ghost { stroke-width: 1.8; }
   .zoom .ghostarc { stroke-width: 2.6; }
   .zoom .ghostdot { stroke-width: 2.4; }
-  .insetbg { fill: none; }
+  .insetbg { fill: var(--c-bg); }   /* opaque panels: the cone's far edges run behind them and must not show through */
   /* off-track views: the trajectory the shifted start point actually lies on */
   .ghost { fill: none; stroke: var(--c-purple); stroke-width: 1.1; stroke-dasharray: 5 4; opacity: 0.8; }
   .ghostarc { fill: none; stroke: var(--c-purple); stroke-width: 2.2; }
@@ -63,14 +63,14 @@
   .ghost.dx { stroke: var(--c-green); } .ghostarc.dx { stroke: var(--c-green); } .ghostdot.dx { stroke: var(--c-green); }
   .missarr.dx { stroke: var(--c-green); } .misslab.dx { fill: var(--c-green); }
   /* where the two side panels come from: each magnifies one small window of the middle plot. A translucent veil, the
-     plot rect minus those two windows, lies over the whole drawing; each window is dashed in the colour of its own
-     point (start orange, end red) and a dashed cone runs from it out to the panel that magnifies it */
+     plot rect minus those two windows, lies over the whole drawing; each window is dashed and a dashed cone joins its four
+     corners to the panel's four matching corners, the two edges that reach the panel's far corners passing behind it.
+     Both in the neutral dark of the plot's dashed guides: the two panels are told apart by their own points, and these
+     lines cross the whole plot, so a colour of their own would compete with the colour code */
   .dimbg, .zoomwin, .zoomcone { pointer-events: none; }
   .dimbg { fill: var(--c-veil); }
-  .zoomwin { fill: none; stroke-width: 1.3; stroke-dasharray: 4 3; }
-  .zoomwin.zS { stroke: var(--c-orange); } .zoomwin.zT { stroke: var(--c-red); }
-  .zoomcone { fill: none; stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.55; }
-  .zoomcone.zS { stroke: var(--c-orange); } .zoomcone.zT { stroke: var(--c-red); }
+  .zoomwin { fill: none; stroke: var(--c-guide); stroke-width: 1.3; stroke-dasharray: 4 3; }
+  .zoomcone { fill: none; stroke: var(--c-guide); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.6; }
   #ah path { fill: var(--c-field); }
   #ah-green path { fill: var(--c-green); }
   #ah-purple path { fill: var(--c-purple); }
@@ -130,10 +130,10 @@ const ALEN = 11;           // arrow length in px
 const ML = 100, MR = 490, MT = 42, MB = 228;
 const svg = document.getElementById('plot');
 const NS = 'http://www.w3.org/2000/svg';
-function el(tag, attrs) {
+function el(tag, attrs, parent = svg) {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
-  svg.appendChild(e);
+  parent.appendChild(e);
   return e;
 }
 function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
@@ -268,9 +268,9 @@ const ziT = zoomInset(insetT, { pxT: MR - ML, pxX: (MB - MT) / (YMAX - YMIN), zo
 
 // the windows of the plot that the two panels magnify, marked on it: first the veil itself — the plot rect with those
 // two windows cut out of it, laid over everything drawn on the plot, so only what the panels magnify keeps its full
-// strength — then for each window a dashed rect and a dashed cone to the corners of its panel
-// (side: -1 panel left of the plot, 1 right)
-el('rect', { x: ML, y: MT, width: MR - ML, height: MB - MT, class: 'dimbg', opacity: DIM, mask: 'url(#zoomdim)' });
+// strength — then for each window a dashed rect and a dashed cone, one edge from each of its corners to the matching
+// corner of its panel (top left to top left, and so on: the cone never crosses itself)
+const veil = el('rect', { x: ML, y: MT, width: MR - ML, height: MB - MT, class: 'dimbg', opacity: DIM, mask: 'url(#zoomdim)' });
 // the box drawn on the plot for the start panel: that panel's own field of view (its frame ÷ its zoom, in plot px)
 // padded a little, unioned with the step drawn on the plot itself. Not just the field of view because the panel draws the
 // shift parallelogram with a step half as long as the plot's (DZ vs DELTA): its exact view ends a hair short of the
@@ -281,17 +281,27 @@ const boxS = (s, x, v) => {
   return [Math.min(cx - hw, stx(s)) - WIN_PAD, Math.min(cy - hh, sy(x + DELTA * v)) - WIN_PAD,
           Math.max(cx + hw, stx(s + DELTA)) + WIN_PAD, Math.max(cy + hh, sy(x)) + WIN_PAD];
 };
-const winS = el('rect', { class: 'zoomwin zS', rx: 3 }), winT = el('rect', { class: 'zoomwin zT', rx: 3 });
-const coneS = [el('line', { class: 'zoomcone zS' }), el('line', { class: 'zoomcone zS' })];
-const coneT = [el('line', { class: 'zoomcone zT' }), el('line', { class: 'zoomcone zT' })];
-function setWin(win, cone, hole, inset, side, x0, y0, x1, y1) {
+const winS = el('rect', { class: 'zoomwin', rx: 3 }), winT = el('rect', { class: 'zoomwin', rx: 3 });
+// the cones in one group below both panels: of the four edges of each, the two that end at the panel's far corners run
+// into it, so they pass behind the panel and its opaque backing hides them there -- which is what makes the wedge read
+// as the panel lifting that box out of the plot
+const coneG = el('g', { class: 'zoomcones' });
+const coneEdges = () => [0, 1, 2, 3].map(() => el('line', { class: 'zoomcone' }, coneG));
+const coneS = coneEdges(), coneT = coneEdges();
+function setWin(win, cone, hole, inset, x0, y0, x1, y1) {
   x0 = Math.max(ML, x0); x1 = Math.min(MR, x1); y0 = Math.max(MT, y0); y1 = Math.min(MB, y1);
   for (const e of [win, hole]) set(e, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
   const ix = +inset.getAttribute('x'), iy = +inset.getAttribute('y');
-  const nx = side < 0 ? x0 : x1, fx = side < 0 ? ix + IW : ix;   // the frame's near edge, and its top and bottom
-  set(cone[0], { x1: nx, y1: y0, x2: fx, y2: iy });
-  set(cone[1], { x1: nx, y1: y1, x2: fx, y2: iy + IH });
+  for (const [e, bx, by, fx, fy] of [[cone[0], x0, y0, ix, iy], [cone[1], x1, y0, ix + IW, iy],
+                                     [cone[2], x0, y1, ix, iy + IH], [cone[3], x1, y1, ix + IW, iy + IH]])
+    set(e, { x1: bx, y1: by, x2: fx, y2: fy });
 }
+// the backing is what hides those edges, so it has to cover the frame exactly: squared off, since the frame itself is square
+// (its default rounding would let a dash of the cone peek through at the four far corners)
+for (const panel of [insetSvg, insetT]) panel.querySelector('.insetbg').setAttribute('rx', 0);
+// the order of the parts built so far, bottom to top: the plot's own drawing, the veil over it, the dashed windows and
+// cone edges over the veil, and the two panels topmost, hiding the cone's far edges where those pass behind them
+for (const e of [veil, winS, winT, coneG, insetSvg, insetT]) svg.appendChild(e);
 
 // trajectory through (t0, x0) on the time grid: RK4 backwards to 0 and forwards to 1 from the nearest grid time
 function trackThrough(t0, x0) {
@@ -364,7 +374,7 @@ function update() {
   }
   // the box of the plot the start zoom magnifies: its own field of view and the step drawn here, so both s and the
   // s + δₛ guide, and the arrow tip, fall inside it
-  setWin(winS, coneS, cutS, insetSvg, -1, ...boxS(s, x, v));
+  setWin(winS, coneS, cutS, insetSvg, ...boxS(s, x, v));
   // end-point zoom: F(x, s, t) and the two lone-shift trajectories with where they land at t
   const xT = main[kT], ghosts = [GS, GX];
   // purple arrows from F(x, s, t) to the two lone-shift ends (x alone: up by ≈ δₓ·∇F = δₛ·vₛ·∇F; s alone: down by
@@ -384,7 +394,7 @@ function update() {
     dots: ghosts.map(G => ({ t: T_END, x: G.g[kT], cls: 'ghostdot' + G.cls })), dot: [T_END, xT], dotCls: 'dot end' });
   // and the region the end zoom magnifies: its height follows the frame's adaptive state zoom, so the window is
   // exactly what the panel shows
-  setWin(winT, coneT, cutT, insetT, 1, stx(tcT) - IW / 2 / ZOOM_T, sy(xT) - IH / 2 / zX, stx(tcT) + IW / 2 / ZOOM_T, sy(xT) + IH / 2 / zX);
+  setWin(winT, coneT, cutT, insetT, stx(tcT) - IW / 2 / ZOOM_T, sy(xT) - IH / 2 / zX, stx(tcT) + IW / 2 / ZOOM_T, sy(xT) + IH / 2 / zX);
   // the two misses are equal and opposite, but only to first order (the identity is a first-order statement):
   // mark both arrows with the same double slash, two parallel straight ticks tilted a little off perpendicular
   for (const a of insetT.querySelectorAll('.missarr')) {
