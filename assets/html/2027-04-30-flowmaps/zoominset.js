@@ -157,6 +157,6 @@ function zoomInset(svg, opts) {
     for (const d of items.dots || []) mk(front, 'circle', { cx: ix(d.t), cy: iy(d.x), r: 7, class: d.cls });
     if (items.dot) mk(front, 'circle', { cx: ix(items.dot[0]), cy: iy(items.dot[1]), r: 7, class: items.dotCls || 'dot' });   // bigger than the main plot's: it is a zoom
   }
-  return { update };
+  return { update, front };   // front: the group redrawn (cleared) on every update, topmost in the inset
 }
 
