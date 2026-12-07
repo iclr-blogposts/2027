@@ -1,7 +1,16 @@
 ---
 layout: distill
 title: Training Looped Reasoning Models to Learn Attractors
-description: Looping a weight-tied Transformer block gives a model the capacity to iterate, but does not by itself guarantee convergent reasoning. Fixing a single 2.1M-parameter architecture on Sudoku-Extreme, we compare four canonical training strategies through a dynamical systems lens—stationarity, stability, and path independence—and show that supervising short rollouts from detached loop states turns solutions into contractive attractors.
+description: >
+  Human reasoning can be seen as a dynamical process: we start from an initial
+  guess and refine it until convergence, thinking longer on harder problems.
+  Looped reasoning models implement this by repeatedly applying a shared block
+  to a latent state, but looping alone is not enough for convergent dynamics.
+  With a fixed 2M-parameter looped Transformer on Sudoku-Extreme, we compare
+  the latent dynamics learned using four training strategies. We find that the
+  training strategy determines whether the model learns solutions as
+  stationary, stable, and path-independent attractors, and whether extra
+  test-time steps improve performance.
 date: 2027-04-30
 future: true
 htmlwidgets: true
