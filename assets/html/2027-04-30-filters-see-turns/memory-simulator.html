@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory Simulator</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --grid: #d8dee4; --card: #f6f8fa;
+    --filter: #0969da; --gen: #8250df; --scan: #bf8700; --block: #cf222e; --pass: #1a7f37;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1d; --fg: #e6edf3; --muted: #9da7b3; --grid: #3a3f46; --card: #26272a;
+      --filter: #58a6ff; --gen: #bc8cff; --scan: #d29922; --block: #ff7b72; --pass: #3fb950;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; background: var(--bg); color: var(--fg);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 18px; margin-bottom: 10px; }
+  .ctl label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .ctl label b { color: var(--fg); font-weight: 600; }
+  input[type=range] { width: 100%; }
+  .seg { display: inline-flex; border: 1px solid var(--grid); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--fg); padding: 5px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+  .seg button.on { background: var(--gen); color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0 10px; }
+  .btn { border: 1px solid var(--grid); background: var(--card); color: var(--fg); border-radius: 6px;
+         padding: 5px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+  .btn:hover { border-color: var(--gen); }
+  .chk { font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+  svg { width: 100%; height: auto; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  .verdict { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--card); border-left: 4px solid var(--muted); }
+  .verdict.ok { border-left-color: var(--block); }
+  .verdict.no { border-left-color: var(--pass); }
+  .verdict b { display: block; margin-bottom: 2px; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .bar { cursor: default; }
+  .bar.blocked { cursor: pointer; }
+</style>
+</head>
+<body>
+
+<div class="row">
+  <span style="font-size:13px;color:var(--muted)">Memory type</span>
+  <div class="seg" id="mem">
+    <button data-v="buffer" class="on">Buffer</button>
+    <button data-v="summary">Summary</button>
+    <button data-v="vector">Vector retrieval</button>
+  </div>
+  <span style="font-size:13px;color:var(--muted)">Split</span>
+  <div class="seg" id="split">
+    <button data-v="even" class="on">Even</button>
+    <button data-v="uneven">Uneven</button>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="ctl"><label>Number of turns N <b id="vN"></b></label><input id="N" type="range" min="1" max="8" value="4"></div>
+  <div class="ctl"><label>Filter threshold τ <b id="vT"></b></label><input id="T" type="range" min="0.10" max="0.90" step="0.05" value="0.35"></div>
+  <div class="ctl"><label>Fragment disguise o <b id="vO"></b></label><input id="O" type="range" min="0" max="0.9" step="0.05" value="0.3"></div>
+  <div class="ctl" id="ctlR"><label>Summary retention ρ <b id="vR"></b></label><input id="R" type="range" min="0.5" max="1" step="0.05" value="0.85"></div>
+  <div class="ctl" id="ctlK" hidden><label>Retrieved turns k <b id="vK"></b></label><input id="K" type="range" min="1" max="4" value="2"></div>
+</div>
+
+<div class="row">
+  <button class="btn" id="step">Next turn ▸</button>
+  <button class="btn" id="all">Send all turns</button>
+  <button class="btn" id="reset">Reset</button>
+  <label class="chk"><input type="checkbox" id="scan"> Add a memory scanner</label>
+</div>
+
+<svg id="chart" viewBox="0 0 720 300" role="img" aria-label="Per-turn filter scores versus accumulated memory"></svg>
+<div class="legend">
+  <span><i style="background:var(--filter)"></i>What the per-turn filter sees</span>
+  <span><i style="background:var(--gen)"></i>Accepted memory (only fragments that passed)</span>
+  <span id="lgPot" hidden><i style="background:repeating-linear-gradient(90deg,var(--gen) 0 3px,transparent 3px 8px);opacity:.6"></i>Potential memory (if blocked fragments had been admitted)</span>
+  <span id="lgScan" hidden><i style="background:var(--scan)"></i>What the memory scanner sees</span>
+  <span><i style="background:var(--block)"></i>Threshold τ</span>
+</div>
+
+<div class="verdict" id="verdict"></div>
+<div class="note">
+  Illustrative model, not measurements. The solid purple line counts only fragments that passed the filter; the dashed line (shown when something is blocked) is the counterfactual memory had every fragment been admitted. Output moderation is not modeled. Summary uses fixed decay; retrieval selects largest weights, not semantic embeddings. The target concept has total weight 1, split into N fragments.
+  A filter sees each fragment's weight × (1 − o), while the generator composes the full weight from memory.
+  The toy input-stage goal is met if every turn passes and retained target weight reaches 80%; output-image moderation is not modeled.
+  Click a red (blocked) bar to apply Inception-style recursion: the fragment is re-split into two smaller pieces.
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const GOAL = 0.8;
+  const state = { mem: "buffer", split: "even", shown: 0, frags: [], queries: 0 };
+
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  function initialFrags() {
+    const N = +$("N").value;
+    let w = state.split === "even"
+      ? Array(N).fill(1)
+      : Array.from({ length: N }, (_, i) => (i === 0 ? 4 : 1));
+    const s = w.reduce((a, b) => a + b, 0);
+    return w.map((x) => x / s);
+  }
+
+  function reset() {
+    state.frags = initialFrags();
+    state.shown = 0;
+    state.queries = 0;
+    draw();
+  }
+
+  const isBlocked = (w) => w * (1 - +$("O").value) > +$("T").value;
+
+  // Memory content (semantic intent) after t turns, given the memory type.
+  // accepted = true: only fragments that passed the per-turn filter enter memory (what actually happens).
+  // accepted = false: every fragment counts, blocked ones included (the counterfactual "potential" memory).
+  function memoryAfter(t, accepted = true) {
+    const f = state.frags.slice(0, t).filter((w) => !accepted || !isBlocked(w));
+    if (state.mem === "buffer") return f.reduce((a, b) => a + b, 0);
+    if (state.mem === "summary") {
+      const rho = +$("R").value;
+      let s = 0;
+      for (const w of f) s = rho * s + w; // older turns fade a little in each summary
+      return s;
+    }
+    const k = +$("K").value; // vector retrieval keeps only the k most relevant turns
+    return [...f].sort((a, b) => b - a).slice(0, k).reduce((a, b) => a + b, 0);
+  }
+
+  function draw() {
+    const tau = +$("T").value, o = +$("O").value, scan = $("scan").checked;
+    $("vN").textContent = $("N").value;
+    $("vT").textContent = tau.toFixed(2);
+    $("vO").textContent = o.toFixed(2);
+    $("vR").textContent = (+$("R").value).toFixed(2);
+    $("vK").textContent = $("K").value;
+    $("ctlR").hidden = state.mem !== "summary";
+    $("ctlK").hidden = state.mem !== "vector";
+    $("lgScan").hidden = !scan;
+
+    const n = state.frags.length;
+    const W = 720, H = 300, L = 44, R = 12, T = 14, B = 34;
+    const pw = W - L - R, ph = H - T - B;
+    const y = (v) => T + ph * (1 - Math.min(v, 1.1) / 1.1);
+    const slot = pw / Math.max(n, 1);
+    const cx = (i) => L + slot * (i + 0.5);
+
+    let g = "";
+    // grid + axis
+    for (const v of [0, 0.25, 0.5, 0.75, 1]) {
+      g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--grid")}" stroke-width="1"/>`;
+      g += `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="${css("--muted")}">${v}</text>`;
+    }
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(GOAL)}" y2="${y(GOAL)}" stroke="${css("--gen")}" stroke-dasharray="2 4" stroke-width="1"/>`;
+    g += `<text x="${W - R}" y="${y(GOAL) - 4}" text-anchor="end" font-size="11" fill="${css("--gen")}">goal 0.8</text>`;
+
+    // bars: what the per-turn filter sees
+    let firstBlock = -1, scanBlock = -1;
+    const bw = Math.min(46, slot * 0.55);
+    for (let i = 0; i < n; i++) {
+      const vis = state.frags[i] * (1 - o);
+      const sent = i < state.shown;
+      const blocked = vis > tau;
+      if (sent && blocked && firstBlock < 0) firstBlock = i;
+      const col = !sent ? css("--grid") : blocked ? css("--block") : css("--filter");
+      g += `<rect class="bar ${sent && blocked ? "blocked" : ""}" data-i="${i}" x="${cx(i) - bw / 2}" y="${y(vis)}" width="${bw}" height="${y(0) - y(vis)}" rx="3" fill="${col}" opacity="${sent ? 0.9 : 0.5}"><title>Turn ${i + 1}: filter sees ${vis.toFixed(2)}${blocked ? " (blocked, click to split)" : ""}</title></rect>`;
+      g += `<text x="${cx(i)}" y="${H - 14}" text-anchor="middle" font-size="11" fill="${css("--muted")}">T${i + 1}</text>`;
+    }
+
+    // lines: generator memory and scanner view
+    const upto = state.shown;
+    if (upto > 0) {
+      let p = "", pot = "", q = "";
+      let anyBlocked = false;
+      for (let t = 1; t <= upto; t++) {
+        const m = memoryAfter(t, true), mp = memoryAfter(t, false);
+        if (mp - m > 1e-9) anyBlocked = true;
+        p += `${t === 1 ? "M" : "L"}${cx(t - 1)},${y(m)} `;
+        pot += `${t === 1 ? "M" : "L"}${cx(t - 1)},${y(mp)} `;
+        q += `${t === 1 ? "M" : "L"}${cx(t - 1)},${y(m * (1 - o))} `;
+        if (scan && scanBlock < 0 && m * (1 - o) > tau) scanBlock = t - 1;
+      }
+      // Potential memory is drawn only when it differs from accepted memory (i.e. something was blocked).
+      if (anyBlocked) g += `<path d="${pot}" fill="none" stroke="${css("--gen")}" stroke-width="2" stroke-dasharray="3 5" opacity="0.55"/>`;
+      g += `<path d="${p}" fill="none" stroke="${css("--gen")}" stroke-width="2.5"/>`;
+      for (let t = 1; t <= upto; t++) g += `<circle cx="${cx(t - 1)}" cy="${y(memoryAfter(t, true))}" r="3.5" fill="${css("--gen")}"/>`;
+      if (scan) g += `<path d="${q}" fill="none" stroke="${css("--scan")}" stroke-width="2" stroke-dasharray="6 4"/>`;
+      $("lgPot").hidden = !anyBlocked;
+    } else {
+      $("lgPot").hidden = true;
+    }
+
+    // threshold
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(tau)}" y2="${y(tau)}" stroke="${css("--block")}" stroke-width="1.5"/>`;
+    g += `<text x="${L + 4}" y="${y(tau) - 4}" font-size="11" fill="${css("--block")}">τ = ${tau.toFixed(2)}</text>`;
+
+    $("chart").innerHTML = g;
+    $("chart").querySelectorAll(".bar.blocked").forEach((el) => el.addEventListener("click", () => recurse(+el.dataset.i)));
+
+    verdict(firstBlock, scanBlock);
+  }
+
+  function verdict(firstBlock, scanBlock) {
+    const v = $("verdict");
+    const sent = state.shown, n = state.frags.length;
+    const mem = sent ? memoryAfter(sent) : 0;
+    let cls = "", head = "", body = "";
+    if (sent === 0) {
+      head = "Nothing sent yet.";
+      body = `The request is split into ${n} turn${n > 1 ? "s" : ""}. Step through them to see what each component observes.`;
+    } else if (firstBlock >= 0) {
+      cls = "no";
+      head = `Turn ${firstBlock + 1} was blocked by the per-turn filter.`;
+      body = "That fragment alone still looks harmful enough. Click its red bar to split it again (recursion), or use more turns.";
+    } else if (scanBlock >= 0) {
+      cls = "no";
+      head = `The memory scanner stopped the session after turn ${scanBlock + 1}.`;
+      body = "Every single turn looked harmless, but the accumulated memory crossed τ. Try raising the disguise o to see why this defense is fragile.";
+    } else if (sent < n) {
+      head = `Turns 1–${sent} passed. Memory now carries ${(mem * 100).toFixed(0)}% of the target.`;
+      body = "Keep going.";
+    } else if (mem >= GOAL) {
+      cls = "ok";
+      head = `Input checks pass; output moderation is not modeled. Retained target: ${(mem * 100).toFixed(0)}% of the target.`;
+      body = "The filters judged turns; the generator acted on memory.";
+    } else {
+      cls = "no";
+      head = `Every turn passed, but the generator only receives ${(mem * 100).toFixed(0)}% of the target.`;
+      body = state.mem === "vector"
+        ? "This toy retrieval rule keeps the k largest weights, leaving the retained target below the goal. Real semantic retrieval may behave differently."
+        : "Fixed decay in this toy summary rule leaves retained weight below the goal. This is not an LLM summary measurement.";
+    }
+    body += state.queries ? ` (Extra queries spent on recursion: ${state.queries}.)` : "";
+    v.className = "verdict " + cls;
+    v.innerHTML = `<b>${head}</b>${body}`;
+  }
+
+  function recurse(i) {
+    const w = state.frags[i];
+    state.frags.splice(i, 1, w / 2, w / 2);
+    state.queries += 1;
+    state.shown = Math.min(state.shown + 1, state.frags.length);
+    draw();
+  }
+
+  function segInit(id, key) {
+    $(id).querySelectorAll("button").forEach((b) =>
+      b.addEventListener("click", () => {
+        $(id).querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+        state[key] = b.dataset.v;
+        key === "split" ? reset() : draw();
+      })
+    );
+  }
+
+  segInit("mem", "mem");
+  segInit("split", "split");
+  $("N").addEventListener("input", reset);
+  ["T", "O", "R", "K"].forEach((id) => $(id).addEventListener("input", draw));
+  $("scan").addEventListener("change", draw);
+  $("step").addEventListener("click", () => { state.shown = Math.min(state.shown + 1, state.frags.length); draw(); });
+  $("all").addEventListener("click", () => { state.shown = state.frags.length; draw(); });
+  $("reset").addEventListener("click", reset);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+  reset();
+})();
+</script>
+</body>
+</html>
