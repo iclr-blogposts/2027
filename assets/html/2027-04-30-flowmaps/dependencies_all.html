@@ -6,7 +6,7 @@
 <style>
   html, body { margin: 0; background: var(--c-bg);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
-  /* three columns (Lagrangian | Euler | Semi-group), each: title, its identity, trajectory plot, (s, t) grid below it.
+  /* three columns (Semi-group | Lagrangian | Euler, the order the post presents them), each: title, its identity, trajectory plot, (s, t) grid below it.
      The selected (s, t) is shared: hovering (or clicking) a cell or dragging a dot in any column moves all three.
      Below, a second row: how training propagates over the (s, t) grid for each of the three. It starts greyed out
      under a play button; once started, hovering a cell while paused jumps the shared slider to the step that fills it */
@@ -92,8 +92,9 @@
     border: 1px solid rgb(var(--c-blue-rgb) / 0.45); border-radius: 5px; padding: 2px 7px; min-width: 26px; cursor: pointer; }
   /* the identity under each title, with some air above it and before the plot */
   /* three identities share one row (~297px columns), so scale the shared --eq-size down to fit;
-     Euler's identity is the widest (≈507px at the full size), 0.55 keeps every one inside its column. */
-  .loss { font-size: calc(var(--eq-size) * 0.55); color: var(--c-text-mid); padding: 22px 0 8px; white-space: nowrap; min-height: 2.2em; }
+     Euler's identity is the widest (≈507px at the full size), 0.55 keeps every one inside its column; on a narrower widget
+     the size follows the width (1.7vw), so Euler's, now in the last column, still clears Lagrangian's. */
+  .loss { font-size: min(calc(var(--eq-size) * 0.55), 1.7vw); color: var(--c-text-mid); padding: 22px 0 8px; white-space: nowrap; min-height: 2.2em; }
   /* title and identity: centred over the plot area by centerHeads() (a wide one may reach into the gap to the next column) */
   .ctitle > span, .loss > span { display: inline-block; }
   .dot.end { fill: var(--c-red); } .st.end { fill: var(--c-red); color: var(--c-red); }   /* the end point (t, F(x, s, t)) */
@@ -126,22 +127,22 @@
   <div class="cols" id="cols1" style="position: relative">
     <div class="rowhead" id="rh2">What each identity uses<small>the cells and velocities that pin down one (s, t) cell</small>
       <div class="key"><span class="kF">flow map \(F\)</span><span class="kV">velocity \(v\)</span></div></div>
+    <div class="col"><div class="ctitle"><span>Semi-group</span></div>
+      <div class="loss"><span id="lossG">\(F(x, s, t) = F(F(x, s, w), w, t)\)</span><span id="lossV" style="display: none">\(\partial_t F(x, s, t)\big|_{t=s} = v_s(x)\)</span></div>
+      <svg id="svg-sg" viewBox="0 0 300 504"></svg></div>
     <div class="col"><div class="ctitle"><span>Lagrangian</span></div>
       <div class="loss"><span id="lossL">\(\partial_t F(x, s, t) = v_t(F(x, s, t))\)</span></div>
       <svg id="svg-lag" viewBox="0 0 300 504"></svg></div>
     <div class="col"><div class="ctitle"><span>Euler</span></div>
       <div class="loss"><span id="lossE">\(\partial_s F(x, s, t) + \nabla_x F(x, s, t)\, v_s(x) = 0\)</span></div>
       <svg id="svg-eul" viewBox="0 0 300 504"></svg></div>
-    <div class="col"><div class="ctitle"><span>Semi-group</span></div>
-      <div class="loss"><span id="lossG">\(F(x, s, t) = F(F(x, s, w), w, t)\)</span><span id="lossV" style="display: none">\(\partial_t F(x, s, t)\big|_{t=s} = v_s(x)\)</span></div>
-      <svg id="svg-sg" viewBox="0 0 300 504"></svg></div>
   </div>
   <div class="rowhead" id="rh3">Training dynamics<small>how what is learned spreads over the (s, t) grid, starting from the diagonal</small></div>
   <div class="trstage" id="trstage">
     <div class="cols">
+      <div class="col"><svg class="train" id="tr-sg"></svg></div>
       <div class="col"><svg class="train" id="tr-lag"></svg></div>
       <div class="col"><svg class="train" id="tr-eul"></svg></div>
-      <div class="col"><svg class="train" id="tr-sg"></svg></div>
     </div>
     <div class="troverlay" id="troverlay">
       <button class="trstart" id="trstart" title="play training dynamics" aria-label="play training dynamics">▶</button>
@@ -391,10 +392,10 @@ function column(svg, mode) {
   const bounceH = el('line', { class: 'bounce' });
   const bounceV = el('line', { class: 'bounce' });
 
-  // The selected cell (s, t) is the one the identity pins down: it RECEIVES the arrows, built from a one-sided neighbour
-  // plus a velocity. Lagrangian — and the semi-group's next-to-diagonal cell, where F(x, s, s + 1/N) is that single step —
-  // come from the cell below, (s, t - 1/N), with v_t (right strip): the stretch points up into the selected cell. Euler:
-  // from the cell to the right, (s + 1/N, t), with v_s (bottom strip): the stretch points left into it.
+  // Each column matches its plot above: the selected (s, t) is the known jump, and the identity extends it one step away
+  // from the diagonal. Lagrangian: up to (s, t + 1/N), with v_t (right strip, row t). Euler: left to (s - 1/N, t), with
+  // v_s (bottom strip, column s). The stretch points from the known cell into the one completed. The semi-group's next-to-diagonal cell, where F(x, s, s + 1/N) is that single step,
+  // comes from the diagonal cell below it the same way.
   function showStretch(i, j) {
     if (L || SG) {
       const bj = j - 1, has = bj >= i;   // the known cell below exists only strictly under the diagonal
@@ -420,13 +421,14 @@ function column(svg, mode) {
     set(gS, { x1: xs, x2: xs, y1: ys, y2: MB }); set(gT, { x1: xt, x2: xt, y1: yt, y2: MB });
     arc.setAttribute('d', pathD(main, ks, kt, 2));
     set(dS, { cx: xs, cy: ys }); set(dT, { cx: xt, cy: yt });
+    // the velocity arrows step forward, as in the Euler / Lagrangian figures: x to s + δₛ, F(x, s, t) to t + δₜ
     const xsa = stx(s + DELTA), ysa = sy(main[ks] + DELTA * vs), xta = stx(t + DELTA), yta = sy(main[kt] + DELTA * vt);
     const showVS = E && !D, showVT = L && !D;   // the diagonal shows no identity, so no velocity arrow there either
     set(aS, { x1: xs, y1: ys, x2: xsa, y2: ysa, visibility: vis(showVS) });
     set(aT, { x1: xt, y1: yt, x2: xta, y2: yta, visibility: vis(showVT) });
     lvS.setAttribute('visibility', vis(showVS)); lvT.setAttribute('visibility', vis(showVT));
     // δ guide: only while the arrow tip is still over the time axis (Lagrangian at t = 1 steps past it)
-    const [xa, ya] = L ? [xta, yta] : [xsa, ysa], showA = (L || E) && !D && xa <= MR;
+    const [xa, ya] = L ? [xta, yta] : [xsa, ysa], showA = (L ? showVT : showVS) && xa <= MR;
     gA.setAttribute('visibility', vis(showA));
     if (showA) { set(gA, { x1: xa, x2: xa, y1: ya, y2: MB }); tickA.setAttribute('x', xa); }
     // Euler: the δₛ label is hidden when it would sit on top of the t label (t one step after s)
@@ -459,14 +461,18 @@ function column(svg, mode) {
     // below, (s, t - 1/N), with v_t (right strip); the Euler fills it from the cell to the right, (s + 1/N, t), with v_s
     // (bottom strip). The cell it is built from and the velocity strip cell the orange arrow starts from are filled solid.
     // Further off the diagonal the semi-group no longer takes a single step but composes two maps, (s, w) and (w, t)
-    const ghost = j > i;
-    set(selCell, ghost ? { x: gx(i) + 1, y: gy(j) + 1, width: C - 2, height: C - 2, class: 'ghostcell' }
+    // Lagrangian: like the plot above, the selected (s, t) is the known jump and the identity extends it to t + 1/N, the
+    // cell above (none past t = 1); everywhere else the selected cell is the one being completed
+    // Euler likewise extends the known (s, t) to s - 1/N, the cell to the left (none before s = 0)
+    const gj = L ? j + 1 : j, gi = E ? i - 1 : i;   // the cell being completed
+    const ghost = j > i && gj <= N && gi >= 0;
+    set(selCell, ghost ? { x: gx(gi) + 1, y: gy(gj) + 1, width: C - 2, height: C - 2, class: 'ghostcell' }
                        : { x: gx(i), y: gy(j), width: C, height: C, class: 'sel' });
     const lag = L || (SG && j === i + 1), eul = E, comp = SG && j > i + 1;   // comp: the semi-group composes two maps
-    if (lag) set(srcCell, { x: gx(i), y: gy(j - 1), width: C, height: C });   // the known cell (s, t - 1/N) below
-    if (eul) set(srcCell, { x: gx(i + 1), y: gy(j), width: C, height: C });   // the known cell (s + 1/N, t) to the right
+    if (lag) set(srcCell, { x: gx(i), y: gy(gj - 1), width: C, height: C });   // the known cell below the one completed: (s, t) itself for the Lagrangian
+    if (eul) set(srcCell, { x: gx(i), y: gy(j), width: C, height: C });   // the known cell: (s, t) itself, right of the one completed
     srcCell.setAttribute('visibility', vis((lag || eul) && ghost));
-    if (lag) set(velSrcCell, { x: VR, y: gy(j), width: C, height: C });   // v_t: the right-strip cell at row j (= t)
+    if (lag) set(velSrcCell, { x: VR, y: gy(j), width: C, height: C });   // v_t: the right-strip cell at row j (= t), the known end point's
     if (eul) set(velSrcCell, { x: gx(i), y: VB, width: C, height: C });   // v_s: the bottom-strip cell at column i (= s)
     velSrcCell.setAttribute('visibility', vis((lag || eul) && ghost));
     st.g.setAttribute('visibility', vis((lag || eul) && ghost));
@@ -477,15 +483,15 @@ function column(svg, mode) {
     // v_s (bottom strip) for the Euler; the dashed ∂ stretch box marks the one-sided step those three take
     if (ghost && (lag || eul)) {
       let p;
-      if (eul) {   // v_s (bottom strip, column i), arching up into the selected cell from the right
-        p = archInto(vbx(i), vby, gcx(i), gcy(j), archH(vbx(i), vby, gcx(i), gcy(j)));
+      if (eul) {   // v_s (bottom strip, column i: the known start's), arching up into the cell completed, from the right
+        p = archInto(vbx(i), vby, gcx(gi), gcy(j), archH(vbx(i), vby, gcx(gi), gcy(j)));
         set(vDepLab, { x: p.cx + 6, y: p.cy + 4, 'text-anchor': 'start' });
       } else {   // Lagrangian & semi-group single step: v_t (right strip, row j), arching up over the row into the cell
-        p = archInto(vrx, vry(j), gcx(i), gcy(j), -archH(vrx, vry(j), gcx(i), gcy(j)));
+        p = archInto(vrx, vry(j), gcx(i), gcy(gj), -archH(vrx, vry(j), gcx(i), gcy(gj)));
         set(vDepLab, { x: p.cx, y: p.cy + 14, 'text-anchor': 'middle' });
       }
       vDep.setAttribute('d', p.d);
-      showStretch(i, j);
+      showStretch(gi, gj);
     }
     if (comp) {   // F(x, s, t) = F(F(x, s, w), w, t): the two composed cells (s, w) and (w, t), w bouncing off the diagonal
       const [c1i, c1j, c2i, c2j] = kr !== null ? [i, kr, kr, j] : [i, i, j, j];
@@ -574,13 +580,16 @@ function centerHeads() {
     box.querySelectorAll(':scope > span').forEach(sp => {
       if (sp.style.display === 'none') return;
       const w = sp.getBoundingClientRect().width;
-      sp.style.marginLeft = Math.max(0, c - w / 2) + 'px';
+      // centred, but never past the column's right edge (Euler's, the widest, sits in the last column): a span wider than
+      // its column then reaches left into the gap before it instead of out of the widget
+      sp.style.marginLeft = Math.min(Math.max(0, c - w / 2), W - w) + 'px';
     });
   });
   // the two row headings (the F / v key sits in the first): centred over the middle column's plot area, like the titles;
   // the dependency one at y = RH_Y in the columns' coordinates
-  const mid = document.getElementById('svg-eul').getBoundingClientRect(), cx = mid.left + mid.width * ((ML + MR) / 2 - VX0) / (VX1 - VX0);
-  const sv = document.getElementById('svg-eul'), vb = sv.viewBox.baseVal, cols = document.getElementById('cols1').getBoundingClientRect();
+  const sv = document.querySelectorAll('#cols1 .col > svg')[1];   // the middle column, whichever identity it holds
+  const mid = sv.getBoundingClientRect(), cx = mid.left + mid.width * ((ML + MR) / 2 - VX0) / (VX1 - VX0);
+  const vb = sv.viewBox.baseVal, cols = document.getElementById('cols1').getBoundingClientRect();
   for (const h of [document.getElementById('rh2'), document.getElementById('rh3')]) {
     h.style.transform = '';
     const hr = h.getBoundingClientRect();
