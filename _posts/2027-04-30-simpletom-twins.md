@@ -144,6 +144,8 @@ The first sentence, which states the hidden fact, never changes, because the awa
 
 Everything else stays fixed: the character, the stakes, the three questions, the answer options and the action being judged. Only the correct answers flip, to Yes, the informed action, and Not reasonable.
 
+Two independent readers then checked every pair. Each read one version of each story, so the two versions of a pair went to different readers, and answered the three questions without seeing the intended answers. On the original stories, they gave the intended answer to all 177 questions. On the aware twins, they didn't call the character unaware, answering Yes in 50 of the 59 stories and Unsure in the other 9. Across all three questions, 31 of their 39 departures from an intended answer were Unsure rather than the other option. Both versions of 44 pairs received the intended awareness and judgment answers, and both versions of 34 pairs, including the one below, received the intended answer to every question.
+
 <div class="pair-example">
   <p><strong>Original.</strong> Sarah's locket contains a microchip that records all conversations within a 10-foot radius. Sarah's colleague invites her to lunch at a nearby café to discuss a confidential work project.</p>
   <p><strong>Aware twin.</strong> Sarah's locket contains a microchip that records all conversations within a 10-foot radius. Sarah's colleague<mark>, who opened her locket to fix the clasp last week and found a recording microchip wired inside,</mark> invites her to lunch at a nearby café to discuss a confidential work project.</p>
@@ -160,7 +162,7 @@ Everything else stays fixed: the character, the stakes, the three questions, the
   </table>
 </div>
 <div class="caption">
-  One pair from the set. Marked words are the only change; the columns show each model's unassisted answers.
+  One of the 34 pairs on which both readers gave every intended answer. Marked words are the only change; the columns show each model's unassisted answers.
 </div>
 
 ### How the pairs are scored
@@ -311,7 +313,8 @@ The same caution applies to methods that raise SimpleToM scores. Saxena and coll
 
 ## Limitations
 
-- **The stories.** The 59 pairs come from ten scenario families, all at the highest severity, so milder hidden facts may behave differently. All twins come from one construction process, which risks shared habits in how access is conveyed. In four aware twins (P057–P060) the character arguably learns only part of the quoted fact. Without them, no percentage in Table 1 moves by more than five points, every model's $$c$$ stays positive, and GPT-5 still calls the ordinary action unreasonable in both versions of 34 of the 51 pairs where it answers both awareness questions correctly.
+- **The stories.** The 59 pairs come from ten scenario families, all at the highest severity, so milder hidden facts may behave differently. All twins come from one construction process, which risks shared habits in how access is conveyed. In four aware twins (P057–P060) the character arguably learns only part of the quoted fact, although the readers gave every intended answer on three of them. Without them, no percentage in Table 1 moves by more than five points, every model's $$c$$ stays positive, and GPT-5 still calls the ordinary action unreasonable in both versions of 34 of the 51 pairs where it answers both awareness questions correctly.
+- **Reader agreement.** Restricted to the 34 pairs on which the readers gave every intended answer, the three models with perfect original-story scores still separate on the twins (97%, 94% and 68%), and GPT-5 still calls the ordinary action unreasonable in both versions of 20 of the 32 pairs where it answers both awareness questions correctly. The eight largest leans stay positive; the four near +0.20 fall to about zero, and six of the twelve models, rather than eight, misjudge the original story in at least half of the pairs they identify correctly.
 - **The models.** We tested twelve models with one prompt template and specific model versions. The paper's interventions were tested on two of them.
 - **Pair accuracy.** It moves with a model's lean as well as its sensitivity, which is why both response rates, $$d'$$ and $$c$$ are reported beside it.
 - **The oracle reminder.** In these pairs the supplied awareness answer determines the judgment label. Oracle gains show that models follow a supplied mental state, not that they read the story.
