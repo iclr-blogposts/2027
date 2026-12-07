@@ -34,23 +34,23 @@ toc:
 A system improves *recursively* when its improvements make it better at improving. SCiEL keeps the language model fixed<d-footnote>In this post the model stays frozen. In our next post we pair SCiEL with DeltaServe <d-cite key="chen2026deltaserve"></d-cite> and adapt LoRA weights on the experience SCiEL collects, during inference.</d-footnote> and improves everything around it. Around the model it builds a repertoire: findings, tools and learned rules for choosing the next edit. It splits its programs into *demes*, groups that evolve on their own and in parallel. When one deme learns something useful, SCiEL tests it and passes it to the other demes as a *finding*; at the end of a run, it passes the repertoire to the next run (<d-cite key="henrich2016secret,boyd1985culture"></d-cite>).
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/terms.html' | relative_url }}" frameborder="0" scrolling="auto" height="620px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/terms.html' | relative_url }}" frameborder="0" scrolling="auto" height="530px" width="100%"></iframe>
 </div>
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/hero.html' | relative_url }}" frameborder="0" scrolling="auto" height="780px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/hero.html' | relative_url }}" frameborder="0" scrolling="auto" height="830px" width="100%"></iframe>
 </div>
 
 If we raise each program by how close it came to the best known value, the run looks like a climb up a landscape:
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/relief.html' | relative_url }}" frameborder="0" scrolling="auto" height="880px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/relief.html' | relative_url }}" frameborder="0" scrolling="auto" height="925px" width="100%"></iframe>
 </div>
 
 Every deme repeats the same attempt, and SCiEL learns from each one. The whole system fits on one page:
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/system.html' | relative_url }}" frameborder="0" scrolling="auto" height="670px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/system.html' | relative_url }}" frameborder="0" scrolling="auto" height="715px" width="100%"></iframe>
 </div>
 
 ## The run's own experience steers the next attempt
@@ -62,7 +62,7 @@ Every deme repeats the same attempt, and SCiEL learns from each one. The whole s
 - **A step policy**, from about 200 attempts. It can shift the odds of every choice by a small, bounded amount, but only when the record shows a clear gain.
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/tiers.html' | relative_url }}" frameborder="0" scrolling="auto" height="840px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/tiers.html' | relative_url }}" frameborder="0" scrolling="auto" height="900px" width="100%"></iframe>
 </div>
 
 SCiEL asks more often about the parents, edits and findings that have just worked at this stage of the climb, and less often about what keeps failing. SCiEL still makes one choice in ten at random and records the odds of every choice. A lucky streak therefore cannot lock in the run, and the record stays a fair experiment; it is the same experiment we use to test culture in [the section on culture](#what-a-run-keeps-improves-its-next-edit-and-what-it-hands-on-improves-the-next-run). Most attempts still do not help, so the choice of which attempts to make matters.
@@ -70,7 +70,7 @@ SCiEL asks more often about the parents, edits and findings that have just worke
 Here is one run, step by step, with each record and the model's own reason for the edit:
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/steps.html' | relative_url }}" frameborder="0" scrolling="auto" height="630px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/steps.html' | relative_url }}" frameborder="0" scrolling="auto" height="650px" width="100%"></iframe>
 </div>
 
 ## Recent results
@@ -78,13 +78,13 @@ Here is one run, step by step, with each record and the model's own reason for t
 SCiEL reached every result below with one relatively small open-weight model, Qwen3.8-27B. We run it on our own machines and do not train it during a run. The records come from what SCiEL learns around it. We check each result outside the run, and the status column says where it stands.
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/results.html' | relative_url }}" frameborder="0" scrolling="auto" height="2800px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/results.html' | relative_url }}" frameborder="0" scrolling="auto" height="2770px" width="100%"></iframe>
 </div>
 
 With the same model and budget as OpenEvolve and ShinkaEvolve, SCiEL reaches higher scores and needs about half as many evaluations (<d-cite key="sharma2025openevolve"></d-cite>; <d-cite key="lange2025shinka"></d-cite>). On circle packing it matches the best known value to six digits on two GPUs; TTT-Discover reached the same value by training its model with reinforcement learning during the run (<d-cite key="yuksekgonul2026ttt"></d-cite>). A run costs a few dollars:
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/cost.html' | relative_url }}" frameborder="0" scrolling="auto" height="870px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/cost.html' | relative_url }}" frameborder="0" scrolling="auto" height="915px" width="100%"></iframe>
 </div>
 
 ## Why a population with culture?
@@ -94,7 +94,7 @@ With the same model and budget as OpenEvolve and ShinkaEvolve, SCiEL reaches hig
 One trial shows the difference, and the buttons step through all nine:
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/compare.html' | relative_url }}" frameborder="0" scrolling="auto" height="1640px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/compare.html' | relative_url }}" frameborder="0" scrolling="auto" height="1025px" width="100%"></iframe>
 </div>
 
 Two rows of the table under the figure come from the experiment of [the next section](#what-a-run-keeps-improves-its-next-edit-and-what-it-hands-on-improves-the-next-run), where the same comparison is measured over 55 pairs of runs.
@@ -104,7 +104,7 @@ Two rows of the table under the figure come from the experiment of [the next sec
 A map shows a few runs at a time. The journals of all runs let us test culture directly. When a deme writes its next prompt, SCiEL flips a weighted coin to decide whether to include a finding from another deme, and it records the odds. Every run is therefore a randomised experiment. Across 31 runs and 1,022 such decisions:
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/culture.html' | relative_url }}" frameborder="0" scrolling="auto" height="330px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/culture.html' | relative_url }}" frameborder="0" scrolling="auto" height="300px" width="100%"></iframe>
 </div>
 
 The interval is wide: at 95% confidence, the gain lies between 1.7 and 13.7 points. Inside a run, what the system keeps makes its next improvement more likely.
@@ -112,7 +112,7 @@ The interval is wide: at 95% confidence, the gain lies between 1.7 and 13.7 poin
 **From one run to the next, gains are inherited.** A run exports what it learned, and the next run starts from it. Is that recursion, or only a growing collection of findings? The two differ in one thing. A collection is worth the same in whatever order it was gathered. Under recursion, a run that itself inherited hands on more than a run that started cold. To tell them apart, we ran chains of runs over five problems. Each run in a chain is an heir: it starts from what the run before it exported. Each heir worked on a problem its chain had never seen, no solution was passed on, and a cold run, which inherits nothing, started next to it.
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/lineage.html' | relative_url }}" frameborder="0" scrolling="auto" height="970px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/lineage.html' | relative_url }}" frameborder="0" scrolling="auto" height="1015px" width="100%"></iframe>
 </div>
 
 All three tests come out on the side of recursion. An heir ends ahead of the cold run. What it hands on gives the next run a better start than what a cold run hands on, and about two thirds of a run's own gain reappears at the start of its successor, on a different problem. And a chain of runs starts ahead of the same number of runs made independently. The lead appears with the first inheritance and then keeps its size over eight generations: with a small model on five problems, a chain is close to the model's limit by its third run. How far the effect builds where there is more room is the first question in [Open questions](#open-questions).
@@ -122,13 +122,13 @@ All three tests come out on the side of recursion. An heir ends ahead of the col
 **Across all edits, 30% to 80% beat their parent; starting from a program close to the run's best, the share drops in five of the six runs, to as low as 7%.** Shared lessons and unlikely ideas matter most here. In the example run of Figure 1, 82 of 99 attempts did not beat the best so far.
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/edits.html' | relative_url }}" frameborder="0" scrolling="auto" height="400px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/edits.html' | relative_url }}" frameborder="0" scrolling="auto" height="390px" width="100%"></iframe>
 </div>
 
 **A run that inherits starts near the top.** A cold run spends its first steps on what earlier runs already found. In the experiment of the previous section, a run that inherited and took 6 steps reached the level that cold runs on the same problem needed 11 to 43 steps to reach, so its budget went to the last digits. The lead then narrows for the reason this section gives: near the top, both runs find that most edits stop helping.
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/headstart.html' | relative_url }}" frameborder="0" scrolling="auto" height="400px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/headstart.html' | relative_url }}" frameborder="0" scrolling="auto" height="390px" width="100%"></iframe>
 </div>
 
 ## Limits and future work
