@@ -139,7 +139,7 @@ For our proposed fix, $$B$$ is by far the most anomalous observation, and $$A$$ 
     </div>
 </div>
 <div class="caption">
-    Figure 1. Scores for the example above. Left: PyOD 3.6.9 with \(s_2 = +1\). Right: our proposed fix. The dashed line marks the decision threshold of the total score, the dash-dotted and dotted lines the thresholds of the \(\mathbf{e}_1\) and \(\mathbf{e}_2\) terms alone. For PyOD \(B\) lies inside its decision threshold and \(A\) outside. Our fix yields ellipses along the data, and \(B\) lies far outside. Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/blog_post.ipynb">blog_post.ipynb, Section 1</a>.2
+    Figure 1. Scores for the example above. Left: PyOD 3.6.9 with \(s_2 = +1\). Right: our proposed fix. The dashed line marks the decision threshold of the total score, the dash-dotted and dotted lines the thresholds of the \(\mathbf{e}_1\) and \(\mathbf{e}_2\) terms alone. For PyOD \(B\) lies inside its decision threshold and \(A\) outside. Our fix yields ellipses along the data, and \(B\) lies far outside. Code: <a href="https://anonymous.4open.science/r/iclr_2027_blogpost_pca_code-5E5D/blog_post.ipynb">blog_post.ipynb, Section 1</a>.
 </div>
 
 These observations have a single cause, which we explain first. 
