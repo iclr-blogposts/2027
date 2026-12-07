@@ -42,11 +42,19 @@ _styles: >
     border-bottom: 1px solid #e6ebf1;
     background: #ffffff;
   }
+  .fig-svg-frame figure { margin: 0; }
   .fig-svg-frame img {
     display: block;
     width: 100%;
     height: auto;
   }
+  d-article mjx-container[display="true"] {
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-width: 100%;
+  }
+  .table-wide { overflow-x: auto; margin: 18px 0 24px; }
+  .table-wide table { width: 100%; font-size: 13.5px; }
   .fig-caption {
     margin-top: 10px;
     font-size: 13.2px;
@@ -100,17 +108,17 @@ Decoupling residual width from sublayer width immediately raises a structural pr
 Parameterizing these three bridges with unstructured dense matrices—$$W_{\text{down}} \in \mathbb{R}^{C \times NC}$$, $$W_{\text{up}} \in \mathbb{R}^{NC \times C}$$, and $$W_{\text{mix}} \in \mathbb{R}^{NC \times NC}$$—would give full linear expressivity in $$\mathbb{R}^{NC}$$, yet cost $$O(NC^2)$$ and $$O(N^2 C^2)$$ parameters and FLOPs per layer, erasing the entire advantage of keeping $$F$$ narrow.
 
 <aside class="l-gutter margin-note">
-  <strong>Concrete scale:</strong> At width C = 4096 with N = 4 streams, an unstructured dense map on the residual highway requires N<sup>2</sup>C<sup>2</sup> &approx; <strong>268M parameters per sublayer</strong>. In the HC family, the mixing matrix uses <strong>16 scalars</strong>—smaller by a factor of C<sup>2</sup> &approx; 1.67 &times; 10<sup>7</sup>.
+  <strong>Concrete scale:</strong> At width C = 4096 with N = 4 streams, an unstructured dense map on the residual highway requires N<sup>2</sup>C<sup>2</sup> &#x2248; <strong>268M parameters per sublayer</strong>. In the HC family, the mixing matrix uses <strong>16 scalars</strong>—smaller by a factor of C<sup>2</sup> &#x2248; 1.67 &times; 10<sup>7</sup>.
 </aside>
 
-<figure class="l-page fig-block">
+<div class="l-page fig-block">
   <div class="fig-svg-frame">
     {% include figure.liquid path="assets/img/2027-04-30-residual-dimensionality-expressivity/fig1-dimensionality-bridge.svg" class="img-fluid" %}
   </div>
-  <figcaption class="fig-caption">
+  <div class="fig-caption">
     <strong>Figure 1.</strong> (a) Standard single-stream residuals lock highway capacity and sublayer compute to width C. (b) Naive widening expands both to N&middot;C at quadratic O(N<sup>2</sup>C<sup>2</sup>) sublayer cost. (c) Under our dimensionality-expansion view, multi-stream residuals keep F narrow and buy expressivity through a low-cost dimensionality bridge—realized in the HC family via 1D convolution, 1D deconvolution, and a sliding linear map at O(N<sup>2</sup>) cost.
-  </figcaption>
-</figure>
+  </div>
+</div>
 
 ### Our Core Thesis and the Convolution Analytical Lens
 
@@ -146,23 +154,29 @@ This partitions $$v_l$$ into $$C$$ local windows $$v_l^{(c)} \triangleq v_l[cN :
 - **Dimensionality compression ($$\mathbb{R}^{NC} \to \mathbb{R}^C$$) via `Conv1d`.** With kernel $$h_{\text{pre}} \in \mathbb{R}^N$$, each length-$$N$$ window collapses to one scalar input for $$F$$:
 
   $$
-  u_c = \sum_{i=0}^{N-1} h_{\text{pre}, i}\, v_l[cN + i] = (H_{\text{pre}} X_l)_c,
-  \qquad u = \operatorname{Conv1d}(v_l;\, h_{\text{pre}},\, \text{stride}=N).
+  \begin{aligned}
+  u_c &= \sum_{i=0}^{N-1} h_{\text{pre}, i}\, v_l[cN + i] = (H_{\text{pre}} X_l)_c, \\
+  u &= \operatorname{Conv1d}(v_l;\, h_{\text{pre}},\, \text{stride}=N).
+  \end{aligned}
   $$
 
 - **Dimensionality expansion ($$\mathbb{R}^C \to \mathbb{R}^{NC}$$) via `ConvTranspose1d`.** With kernel $$h_{\text{post}} \in \mathbb{R}^N$$, each output coordinate $$o_c = F(u)_c$$ expands back into its length-$$N$$ window:
 
   $$
-  \Delta v[cN + i] = h_{\text{post}, i}\, o_c = \bigl(H_{\text{post}}^\top o\bigr)_{i, c},
-  \qquad \Delta v = \operatorname{ConvTranspose1d}(F(u);\, h_{\text{post}},\, \text{stride}=N).
+  \begin{aligned}
+  \Delta v[cN + i] &= h_{\text{post}, i}\, o_c = \bigl(H_{\text{post}}^\top o\bigr)_{i, c}, \\
+  \Delta v &= \operatorname{ConvTranspose1d}(F(u);\, h_{\text{post}},\, \text{stride}=N).
+  \end{aligned}
   $$
 
 Together with the highway operator $$\operatorname{Mix}_{H_{\text{res}}}(v_l)$$, one HC-family step is algebraically identical to
 
 $$
-X_{l+1} = H_{\text{res}} X_l + H_{\text{post}}^\top F(H_{\text{pre}} X_l)
-\quad\Longleftrightarrow\quad
-v_{l+1} = \operatorname{Mix}_{H_{\text{res}}}(v_l) + \operatorname{Deconv}_{h_{\text{post}}}\!\Bigl(F\bigl(\operatorname{Conv}_{h_{\text{pre}}}(v_l)\bigr)\Bigr).
+\begin{aligned}
+X_{l+1} &= H_{\text{res}} X_l + H_{\text{post}}^\top F(H_{\text{pre}} X_l) \\
+\Longleftrightarrow\quad
+v_{l+1} &= \operatorname{Mix}_{H_{\text{res}}}(v_l) + \operatorname{Deconv}_{h_{\text{post}}}\!\Bigl(F\bigl(\operatorname{Conv}_{h_{\text{pre}}}(v_l)\bigr)\Bigr).
+\end{aligned}
 $$
 
 Expressing the dimensionality bridge through this convolution medium pinpoints **the HC family's core expressivity bargain**. Generating $$h_{\text{pre}}$$ and $$h_{\text{post}}$$ dynamically per token—akin to HyperNetworks <d-cite key="ha2017hypernetworks"></d-cite> and Dynamic Convolution <d-cite key="chen2020dynamic"></d-cite>—buys an $$NC$$-dimensional memory while spending only $$N$$ dynamic weights on read and $$N$$ on write (versus $$NC^2$$ for dense projections). The price of that $$C^2\times$$ savings is **strict window locality** and **100% weight sharing across all $$C$$ coordinates**: coordinate $$c = 0$$ and coordinate $$c = 4095$$ must read from and write back to the $$N$$ streams in the exact same ratio.
@@ -199,13 +213,13 @@ ref = H_res @ x + h_post[:, None] * f(h_pre @ x)[None, :]
 
 # 2. Dimensionality bridge via interleaved 1D convolutions
 v = x.T.reshape(1, 1, N * C)
-u = F.conv1d(v, h_pre.view(1, 1, N), stride=N)                  # compress NC -> C
-dv = F.conv_transpose1d(f(u), h_post.view(1, 1, N), stride=N)   # expand C -> NC
-m = F.conv1d(v, H_res.view(N, 1, N), stride=N)                  # transform NC -> NC
+u = F.conv1d(v, h_pre.view(1, 1, N), stride=N)             # NC -> C
+dv = F.conv_transpose1d(f(u), h_post.view(1, 1, N), stride=N)  # C -> NC
+m = F.conv1d(v, H_res.view(N, 1, N), stride=N)             # NC -> NC
 m = m.transpose(1, 2).reshape(1, 1, N * C)
 out = (m + dv).view(C, N).T
 
-assert torch.allclose(out, ref, atol=1e-6)                      # True
+assert torch.allclose(out, ref, atol=1e-6)                 # True
 {% endhighlight %}
 
 ---
@@ -222,7 +236,7 @@ $$
 m^{(c)} = H_{\text{res}}\, v_l^{(c)}, \qquad c = 0, 1, \dots, C-1.
 $$
 
-Geometrically, $$H_{\text{res}}$$ is **a single $$N \times N$$ linear map (no hidden layer, bias, or activation) sliding across all $$C$$ non-overlapping windows with shared weights**—equivalently, the block-diagonal operator $$I_C \otimes H_{\text{res}}$$ on $$v_l$$.<d-footnote>In 1D convolution terms, as in the PyTorch snippet above, this is an <em>N</em>-filter strided <code>Conv1d</code> (<code>kernel_size = stride = N</code>) whose <em>N</em> outputs are interleaved back into each window; reshaped as <em>X</em><sub><em>l</em></sub><sup>&top;</sup> &isin; &#x211D;<sup><em>C</em>&times;<em>N</em></sup>, it is a shared pointwise (1&times;1) linear projection <code>nn.Linear(N, N, bias=False)</code> across all <em>C</em> coordinates.</d-footnote> This factorization drops the highway transition cost from $$N^2 C^2$$ to $$N^2$$, while creating a sharp tension between **expressivity** and **depth stability**.
+Geometrically, $$H_{\text{res}}$$ is **a single $$N \times N$$ linear map (no hidden layer, bias, or activation) sliding across all $$C$$ non-overlapping windows with shared weights**—equivalently, the block-diagonal operator $$I_C \otimes H_{\text{res}}$$ on $$v_l$$.<d-footnote>In 1D convolution terms, as in the PyTorch snippet above, this is an <em>N</em>-filter strided <code>Conv1d</code> (<code>kernel_size = stride = N</code>) whose <em>N</em> outputs are interleaved back into each window; reshaped as <em>X</em><sub><em>l</em></sub><sup>&#x22A4;</sup> &isin; &#x211D;<sup><em>C</em>&times;<em>N</em></sup>, it is a shared pointwise (1&times;1) linear projection <code>nn.Linear(N, N, bias=False)</code> across all <em>C</em> coordinates.</d-footnote> This factorization drops the highway transition cost from $$N^2 C^2$$ to $$N^2$$, while creating a sharp tension between **expressivity** and **depth stability**.
 
 ### Why Birkhoff Constraints Stabilize Depth Yet Cap Mixing Expressivity
 
@@ -303,6 +317,8 @@ Placing the HC family, Qwen GR, and depth-stream variants on one coordinate syst
   </figcaption>
 </figure>
 
+<div class="l-page table-wide" markdown="1">
+
 | Architecture | Effective State Dim | Read / Write / Mix DOF | How Expressivity Is Bought (Convolution Lens) | Stability Mechanism |
 | :--- | :--- | :--- | :--- | :--- |
 | **Single-Stream ResNet** <d-cite key="he2016deep"></d-cite> | $$C$$ | $$0 / 0 / 0$$ | <span class="pill pill-slate">Baseline</span> Fixed scalar $$[1]$$ tied across $$C$$ | Exact identity skip |
@@ -310,6 +326,8 @@ Placing the HC family, Qwen GR, and depth-stream variants on one coordinate syst
 | **Qwen Gated Residual (GR)** <d-cite key="qiu2026qwen38next"></d-cite> | $$N \cdot C$$ | $$O(NC)\text{ via rank }r / O(N) / 0$$ | <span class="pill pill-blue">Expanded Read</span> Drops $$H_{\text{res}}$$ ($$=I$$); expands read `Conv1d` across $$C$$ | Identity skip + per-stream RMSNorm + sigmoid gate |
 | **Depth Streams (DenseFormer / AttnRes / MUDD)** <d-cite key="pagliardini2024denseformer,kimi2026attnres,xiao2025muddformer"></d-cite> | $$(l+1)C$$ or $$BC$$ | $$O(L)$$ to $$O(ML) / 0 / 0$$ | <span class="pill pill-lav">Depth Support</span> Growing-length read `Conv1d` (and $$M$$ filters in MUDD) | Softmax / normalized depth weights |
 | **Dense Projections (Upper Bound)** | $$N \cdot C$$ | $$O(NC^2) / O(NC^2) / O(N^2C^2)$$ | <span class="pill pill-slate">Dense Ceiling</span> Unstructured $$W_{\text{down}}, W_{\text{up}}, W_{\text{mix}}$$ | Explicit spectral control |
+
+</div>
 
 ---
 
