@@ -71,6 +71,17 @@ toc:
       margin-bottom: 0 !important;
   }
 
+  .wide-figure {
+      display: block;
+      width: min(140%, calc(100vw - 32px));
+      max-width: none;
+      position: relative;
+      left: 50%;
+      transform: translateX(-50%);
+      border: none;
+      border-radius: 8px;
+    }
+
 </style>
 
 ## Introduction
