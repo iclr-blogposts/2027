@@ -166,6 +166,23 @@ _styles: |
     color: rgba(232, 232, 232, 0.82) !important;
     border-left-color: #3a4250;
   }
+  @media (min-width: 1000px) {
+    d-article aside.l-gutter {
+      height: 0;
+      overflow: visible;
+      border-left: none;
+      padding-left: 0;
+      margin: 0;
+    }
+    d-article aside.l-gutter .gutter-inner {
+      border-left: 2px solid #cbd5e1;
+      padding-left: 0.65rem;
+      padding-top: 0.1rem;
+    }
+    html[data-theme="dark"] d-article aside.l-gutter .gutter-inner {
+      border-left-color: #3a4250;
+    }
+  }
   .eq-box {
     width: 100%;
     max-width: 100%;
@@ -187,6 +204,89 @@ _styles: |
     overflow-y: hidden;
     max-width: 100%;
     padding: 0.2rem 0;
+  }
+  @media (max-width: 600px) {
+    .eq-box {
+      padding: 0.65rem 0.6rem;
+    }
+    d-article mjx-container[display="true"] {
+      font-size: 90% !important;
+    }
+  }
+  d-article div.highlighter-rouge {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  d-article div.highlighter-rouge pre.highlight {
+    overflow-x: auto;
+    padding: 0.9rem 1rem;
+    border-radius: 6px;
+    font-size: 0.84rem;
+    line-height: 1.5;
+  }
+  html[data-theme="dark"] d-article div.highlighter-rouge,
+  html[data-theme="dark"] d-article figure.highlight,
+  html[data-theme="dark"] d-article .highlight,
+  html[data-theme="dark"] d-article .highlight pre {
+    background: #161b22 !important;
+    color: #e6edf3 !important;
+  }
+  html[data-theme="dark"] d-article div.highlighter-rouge pre.highlight {
+    border: 1px solid #30363d;
+  }
+  html[data-theme="dark"] .highlight .k,
+  html[data-theme="dark"] .highlight .kd,
+  html[data-theme="dark"] .highlight .kn,
+  html[data-theme="dark"] .highlight .kp,
+  html[data-theme="dark"] .highlight .kr,
+  html[data-theme="dark"] .highlight .kt,
+  html[data-theme="dark"] .highlight .ow {
+    color: #ff7b72 !important;
+  }
+  html[data-theme="dark"] .highlight .nf,
+  html[data-theme="dark"] .highlight .fm {
+    color: #d2a8ff !important;
+  }
+  html[data-theme="dark"] .highlight .nb,
+  html[data-theme="dark"] .highlight .bp {
+    color: #79c0ff !important;
+  }
+  html[data-theme="dark"] .highlight .s,
+  html[data-theme="dark"] .highlight .s1,
+  html[data-theme="dark"] .highlight .s2,
+  html[data-theme="dark"] .highlight .sa,
+  html[data-theme="dark"] .highlight .sb,
+  html[data-theme="dark"] .highlight .sc,
+  html[data-theme="dark"] .highlight .sd,
+  html[data-theme="dark"] .highlight .se,
+  html[data-theme="dark"] .highlight .sh,
+  html[data-theme="dark"] .highlight .si,
+  html[data-theme="dark"] .highlight .sx {
+    color: #a5d6ff !important;
+  }
+  html[data-theme="dark"] .highlight .m,
+  html[data-theme="dark"] .highlight .mi,
+  html[data-theme="dark"] .highlight .mf,
+  html[data-theme="dark"] .highlight .mh,
+  html[data-theme="dark"] .highlight .mo,
+  html[data-theme="dark"] .highlight .il {
+    color: #79c0ff !important;
+  }
+  html[data-theme="dark"] .highlight .o,
+  html[data-theme="dark"] .highlight .p,
+  html[data-theme="dark"] .highlight .n,
+  html[data-theme="dark"] .highlight .nn,
+  html[data-theme="dark"] .highlight .nv {
+    color: #e6edf3 !important;
+  }
+  html[data-theme="dark"] .highlight .nc {
+    color: #ffa657 !important;
+  }
+  html[data-theme="dark"] .highlight .c,
+  html[data-theme="dark"] .highlight .c1,
+  html[data-theme="dark"] .highlight .cm,
+  html[data-theme="dark"] .highlight .cs {
+    color: #8b949e !important;
   }
 toc:
   - name: Defining Spatial Consistency
@@ -260,17 +360,30 @@ Here $$\mathbf{x}_\tau$$ is the noisy latent video at flow time $$\tau$$, $$\mat
 
 Consider camera-trajectory rewards first. Let $$\mathbf{E}_t \in \mathrm{SE}(3)$$ denote the camera-to-world extrinsic pose at discrete video frame $$t \in \{1, \dots, T\}$$, where $$\hat{\mathbf{E}}_{1:T}$$ is estimated from the generated clip (after Umeyama scale alignment) and $$\mathbf{E}^{\star}_{1:T}$$ is the requested trajectory. If we score a whole clip with a single global trajectory similarity, a policy can drift wildly mid-clip as long as its endpoints line up. CamVerse solves this by partitioning $$\{1, \dots, T\}$$ into $$K$$ non-overlapping segments $$\{s_k\}_{k=1}^{K}$$ (each spanning frames $$[t_k, t'_k]$$) and scoring relative transforms $$\Delta\hat{\mathbf{E}}_{s_k} = \hat{\mathbf{E}}_{t_k}^{-1}\hat{\mathbf{E}}_{t'_k}$$ against target transforms $$\Delta\mathbf{E}^{\star}_{s_k} = (\mathbf{E}^{\star}_{t_k})^{-1}\mathbf{E}^{\star}_{t'_k}$$ <d-cite key="wang2025camverse"></d-cite>:
 
+<div class="eq-box l-body" markdown="1">
+
 $$
 \mathcal{R}_{\mathrm{CamVerse}} = \sum_{k=1}^{K} w_k\,\mathrm{sim}\big(\Delta\hat{\mathbf{E}}_{s_k},\,\Delta\mathbf{E}^{\star}_{s_k}\big),
 $$
+
+</div>
 
 where $$\mathrm{sim}(\cdot, \cdot)$$ evaluates relative rotation and translation agreement (negated weighted error) and $$w_k \ge 0$$ weights or confidence-masks segment $$k$$.
 
 Tightening camera poses alone still leaves background objects free to morph between frames. LoGo attacks that failure directly by reconstructing a shared 3D RGB-D point cloud $$\mathcal{Q}$$ from generated keyframes using predicted RGB frames $$I_j$$, depths $$D_j$$, and estimated poses $$\hat{\mathbf{E}}_j$$, voxelizing 3D space, and measuring local reprojection error $$e_{\nu}$$ inside each voxel $$\nu$$ over the set $$\Omega_{\nu}$$ of pixel-frame pairs $$(\mathbf{u}, j)$$ (with 2D pixel coordinate $$\mathbf{u} \in \mathbb{R}^2$$ and frame index $$j \in \{1, \dots, T\}$$) that unproject into $$\nu$$ <d-cite key="ma2026logo"></d-cite>:
 
+<div class="eq-box l-body" markdown="1">
+
 $$
-e_{\nu} = \frac{1}{|\Omega_{\nu}|}\sum_{(\mathbf{u}, j)\in\Omega_{\nu}}\Big(\lambda\,\big\|\mathrm{Proj}_{\mathrm{RGB}}(\mathcal{Q},\hat{\mathbf{E}}_j,\mathbf{u}) - I_j(\mathbf{u})\big\|_2^2 + (1-\lambda)\,\big|\mathrm{Proj}_{D}(\mathcal{Q},\hat{\mathbf{E}}_j,\mathbf{u}) - D_j(\mathbf{u})\big|\Big).
+\begin{aligned}
+e_{\nu} = \frac{1}{|\Omega_{\nu}|}\sum_{(\mathbf{u}, j)\in\Omega_{\nu}} \Big[
+  &\lambda\,\big\|\mathrm{Proj}_{\mathrm{RGB}}(\mathcal{Q},\hat{\mathbf{E}}_j,\mathbf{u}) - I_j(\mathbf{u})\big\|_2^2 \\
+  &+\,(1-\lambda)\,\big|\mathrm{Proj}_{D}(\mathcal{Q},\hat{\mathbf{E}}_j,\mathbf{u}) - D_j(\mathbf{u})\big|
+\Big].
+\end{aligned}
 $$
+
+</div>
 
 Here $$I_j(\mathbf{u}) \in \mathbb{R}^3$$ and $$D_j(\mathbf{u}) > 0$$ are the generated color and predicted depth at pixel $$\mathbf{u}$$ of frame $$j$$, $$\mathrm{Proj}_{\mathrm{RGB}}$$ and $$\mathrm{Proj}_{D}$$ reproject the shared point cloud $$\mathcal{Q}$$ onto camera $$\hat{\mathbf{E}}_j$$, and $$\lambda \in [0, 1]$$ balances squared-$$L_2$$ RGB error against $$L_1$$ depth error. Negating and normalizing $$e_{\nu}$$ across rollouts produces a spatially localized voxel reward, which LoGo interleaves with clip-wide global reprojection and aesthetic rewards on TrajectoryBench.
 
@@ -300,7 +413,7 @@ When we first read LoGo’s ablation table, one detail stood out immediately: op
 
 You do not need a 14B video transformer to see why this reward hack is almost inevitable. Suppose an upstream pose or depth estimator introduces a tiny 2-pixel reprojection jitter $$\delta = 2\text{ px}$$ across two views of a textured wall. Under squared-$$L_2$$ photometric reprojection loss, any sharp edge produces a steep penalty wherever the two views misalign by two pixels. If the generator simply applies a low-pass Gaussian blur of radius $$\sigma$$ to its output frames, it suppresses high-frequency gradients and shrinks the reprojection residual dramatically without ever fixing the underlying pose error.
 
-To quantify how steep that shortcut really is, we ran a minimal 25-line NumPy diagnostic on a procedural 128×128 brick-and-mortar patch under $$\delta = 2\text{ px}$$ reprojection jitter, measuring both squared-$$L_2$$ reprojection MSE (and its PSNR-V equivalent) and high-frequency sharpness via mean squared discrete Laplacian energy $$\mathbb{E}[(\nabla^2 I)^2]$$ across $$\sigma \in \{0.0, 0.5, 1.0, 2.0, 3.0\}$$:
+To quantify how steep that shortcut really is, we ran a minimal NumPy diagnostic on a procedural 128×128 brick-and-mortar patch under $$\delta = 2\text{ px}$$ reprojection jitter, measuring both squared-$$L_2$$ reprojection MSE (and its PSNR-V equivalent) and high-frequency sharpness via mean squared discrete Laplacian energy $$\mathbb{E}[(\nabla^2 I)^2]$$ across $$\sigma \in \{0.0, 0.5, 1.0, 2.0, 3.0\}$$:
 
 ```python
 import numpy as np
@@ -310,24 +423,36 @@ def gaussian_blur(img, sigma):
         return img.copy()
     r = int(np.ceil(3 * sigma))
     x = np.arange(-r, r + 1, dtype=np.float64)
-    k = np.exp(-0.5 * (x / sigma) ** 2); k /= k.sum()
-    tmp = np.apply_along_axis(lambda a: np.convolve(np.pad(a, r, mode="reflect"), k, "valid"), 1, img)
-    return np.apply_along_axis(lambda a: np.convolve(np.pad(a, r, mode="reflect"), k, "valid"), 0, tmp)
+    k = np.exp(-0.5 * (x / sigma) ** 2)
+    k /= k.sum()
+    conv = lambda a: np.convolve(np.pad(a, r, mode="reflect"), k, "valid")
+    tmp = np.apply_along_axis(conv, 1, img)
+    return np.apply_along_axis(conv, 0, tmp)
 
 def laplacian_energy(img):
-    lap = -4 * img[1:-1, 1:-1] + img[:-2, 1:-1] + img[2:, 1:-1] + img[1:-1, :-2] + img[1:-1, 2:]
+    lap = (
+        -4 * img[1:-1, 1:-1]
+        + img[:-2, 1:-1] + img[2:, 1:-1]
+        + img[1:-1, :-2] + img[1:-1, 2:]
+    )
     return float(np.mean(lap ** 2))
 
 y, x = np.mgrid[0:128, 0:128]
 mortar = ((y % 16) < 2) | (((x + ((y // 16) % 2) * 16) % 32) < 2)
 grain = 0.08 * np.sin(0.9 * x + 0.4 * y) + 0.06 * np.cos(1.3 * x - 0.7 * y)
-wall = np.clip(np.where(mortar, 0.88, 0.28 + 0.14 * ((x // 32 + y // 16) % 2)) + grain, 0.0, 1.0)
+bricks = 0.28 + 0.14 * ((x // 32 + y // 16) % 2)
+wall = np.clip(np.where(mortar, 0.88, bricks) + grain, 0.0, 1.0)
 
 delta, e0 = 2, laplacian_energy(wall)
 for sigma in [0.0, 0.5, 1.0, 2.0, 3.0]:
     pred = gaussian_blur(wall, sigma)
     mse = float(np.mean((pred[:, delta:] - pred[:, :-delta]) ** 2))
-    print(f"sigma={sigma:.1f} | MSE={mse:.5f} | PSNR-V={10*np.log10(1/mse):5.2f} dB | Sharpness={100*laplacian_energy(pred)/e0:5.1f}%")
+    psnr = 10 * np.log10(1 / mse)
+    sharp = 100 * laplacian_energy(pred) / e0
+    print(
+        f"sigma={sigma:.1f} | MSE={mse:.5f} | "
+        f"PSNR-V={psnr:5.2f} dB | Sharpness={sharp:5.1f}%"
+    )
 ```
 
 Running this script produces a clear trade-off immediately. At $$\sigma = 0.0$$, sharp masonry edges expose a reprojection MSE of **0.04494** (**13.47 dB** PSNR-V) at **100.0%** Laplacian sharpness. Adding just a half-pixel blur ($$\sigma = 0.5$$) already trims MSE by **28.6%** to **0.03208** (**14.94 dB**) while cutting sharpness to **53.6%**. By $$\sigma = 1.0\text{ px}$$, reprojection MSE plunges by **73.5%** to **0.01193** (+**5.76 dB** to **19.23 dB** PSNR-V), while **91.5%** of high-frequency edge energy is gone (only **8.5%** remains). At $$\sigma = 2.0$$ and $$\sigma = 3.0$$, MSE falls **95.7%** (**0.00192**, **27.16 dB**) and **98.7%** (**0.00059**, **32.30 dB**), leaving just **0.5%** and **0.1%** of the original sharpness. Figure 6 lets you drag both $$\delta$$ and $$\sigma$$ interactively on this exact patch to see the residual map fade away as the bricks dissolve.
@@ -335,7 +460,7 @@ Running this script produces a clear trade-off immediately. At $$\sigma = 0.0$$,
 <div class="l-body-outset widget-frame">
   <iframe class="widget-blur-iframe" src="{{ '/assets/html/2027-04-30-spatial-consistency-pixels-3d-code/widget-blur-reward-hacking.html' | relative_url }}" title="Interactive Blur vs. Reprojection Reward Hacking Diagnostic" loading="lazy"></iframe>
 </div>
-<p class="fig-cap l-body">Figure 6. Interactive diagnostic of blur-induced reprojection reward hacking, implementing the exact 128×128 procedural masonry patch and metrics from our Python script above. Drag pose jitter $$\delta$$ and Gaussian blur $$\sigma$$ (or toggle the presets) to watch squared-$$L_2$$ reprojection error collapse while Laplacian sharpness disappears.</p>
+<p class="fig-cap l-body">Figure 6. Interactive diagnostic of blur-induced reprojection reward hacking, implementing the exact 128×128 procedural masonry patch and metrics from our Python script above. Drag pose jitter \(\delta\) and Gaussian blur \(\sigma\) (or toggle the presets) to watch squared-\(L_2\) reprojection error collapse while Laplacian sharpness disappears.</p>
 
 Other RL post-training methods expand the critic beyond single-clip reprojection. CohereWorld samples two diverging action sequences $$a^{(1)}, a^{(2)}$$ from a shared history and penalizes inconsistency wherever their viewpoints overlap, pairing that branch critic with closed-loop return rewards <d-cite key="xiao2026cohereworld"></d-cite>, while WorldCompass applies long-horizon RL to stabilize directional trajectories <d-cite key="worldcompass2026"></d-cite>. In text-to-video generation, World-R1 lifts generated clips into 3D Gaussian Splats as an online Flow-GRPO critic, raising 3DGS reconstruction quality on its evaluation protocol from **19.76 PSNR / 0.629 SSIM / 0.405 LPIPS** (Wan2.1-T2V-14B) to **27.67 / 0.865 / 0.162** <d-cite key="wang2026worldr1"></d-cite>. Across all of these geometric critics, we see the same structural boundary: local reprojection tightens short-horizon geometry but invites blur shortcuts without a perceptual counterweight, loop-closure RL trades instantaneous action obedience against revisit recall, and offline 3DGS critics improve clip geometry without giving the user an editable interactive state.
 
@@ -353,9 +478,9 @@ Figure 7 shows Context as Memory completing a closed-loop tour along a Japanese 
 </div>
 <p class="fig-cap l-body">Figure 7. Long-horizon closed-loop revisit with camera-overlap context retrieval. As the trajectory trace (left) returns to the canal entrance, retrieving overlapping historical frames preserves the red arched bridge and waterfront layout. Source: Context as Memory <d-cite key="yu2025contextasmemory"></d-cite>.</p>
 
-<aside class="l-gutter">
+<aside class="l-gutter"><div class="gutter-inner">
 Causal audits show that memory-augmented video models do not always condition faithfully on retrieved frames, and retrieving frozen past RGB frames cannot directly edit an object or evolve an off-screen dynamic process <d-cite key="memoryaudit2026,outofsight2026"></d-cite>.
-</aside>
+</div></aside>
 
 Keeping state in network weights, RL-shaped priors, and retrieved RGB frames buys us broad open-world appearance and fluid non-rigid motion. What it does not buy us is a queryable scene graph or any guarantee that an edit persists once we look away.
 
@@ -370,11 +495,17 @@ The workhorse design in this family pairs an evolving geometric cache with a vid
 
 For dynamic multi-camera driving scenes, **WorldSplat** runs a 4D-aware latent diffusion model $$\mathrm{LDM}_{4\mathrm{D}}$$ on initial noise and scene conditions $$\mathbf{z}$$ (road sketches, bounding boxes, captions, and ego trajectory), decodes the denoised multi-modal latents through a feed-forward 4D Gaussian decoder $$\mathrm{Dec}_{4\mathrm{D}}$$ into time-indexed 4D Gaussian sets $$\mathcal{G}_{1:T}$$, rasterizes lane-shifted viewpoints along a target trajectory $$\mathbf{E}^{\mathrm{nv}}_{1:T}$$ into raw frames $$I^{\mathrm{nv}}_{1:T}$$, and sharpens disocclusions with a video diffusion refiner $$\mathrm{DiffRefine}$$ to obtain $$\hat{I}^{\mathrm{nv}}_{1:T}$$ <d-cite key="zhu2026worldsplat,kerbl2023gaussian"></d-cite>:
 
+<div class="eq-box l-body" markdown="1">
+
 $$
-\mathcal{G}_{1:T}=\mathrm{Dec}_{4\mathrm{D}}\big(\mathrm{LDM}_{4\mathrm{D}}(\mathbf{z})\big),\qquad
-I^{\mathrm{nv}}_{1:T}=\mathrm{Render}\big(\mathcal{G}_{1:T},\,\mathbf{E}^{\mathrm{nv}}_{1:T}\big),\qquad
-\hat{I}^{\mathrm{nv}}_{1:T}=\mathrm{DiffRefine}\big(I^{\mathrm{nv}}_{1:T}\big).
+\begin{aligned}
+\mathcal{G}_{1:T} &= \mathrm{Dec}_{4\mathrm{D}}\big(\mathrm{LDM}_{4\mathrm{D}}(\mathbf{z})\big), \\
+I^{\mathrm{nv}}_{1:T} &= \mathrm{Render}\big(\mathcal{G}_{1:T},\,\mathbf{E}^{\mathrm{nv}}_{1:T}\big), \\
+\hat{I}^{\mathrm{nv}}_{1:T} &= \mathrm{DiffRefine}\big(I^{\mathrm{nv}}_{1:T}\big).
+\end{aligned}
 $$
+
+</div>
 
 Figure 8 pairs both setups. On the left, GEN3C synthesizes wide-baseline single-view camera orbits while the 3D point cache locks object pose and background parallax. On the right, WorldSplat shifts a synchronized multi-camera driving rig laterally by ±2 meters (`LEFT_2m` vs. `RIGHT_2m` across `CAM_FRONT` and `CAM_FRONT_RIGHT`), preserving relative parallax on the parked sedan and roadside buildings across both shifted rails.
 
@@ -405,9 +536,13 @@ The payoff of pairing explicit 3D caches with diffusion shows up most clearly on
 
 Moving into 3D Gaussians does not make geometric evaluation automatic. In fact, it introduces a subtle failure mode that standard RGB metrics actively hide. Represent a static scene as $$N$$ 3D Gaussians $$\mathcal{G} = \{(\boldsymbol{\mu}_m, \boldsymbol{\Sigma}_m, \alpha_m, \mathbf{c}_m)\}_{m=1}^{N}$$, where each primitive $$m$$ has 3D center $$\boldsymbol{\mu}_m \in \mathbb{R}^3$$, symmetric positive-definite covariance $$\boldsymbol{\Sigma}_m \in \mathbb{S}_{++}^3$$, opacity $$\alpha_m \in [0, 1]$$, and spherical-harmonic appearance coefficients $$\mathbf{c}_m$$. Because splatting composites color along each ray as a weighted sum over those parameters, minimizing a per-pixel photometric loss $$\ell(\cdot, \cdot)$$ against ground-truth RGB frames $$I_i^{\mathrm{gt}}$$ across a sparse set of observed views $$i \in \mathcal{V}_{\mathrm{obs}}$$ (with poses $$\mathbf{E}_i$$)
 
+<div class="eq-box l-body" markdown="1">
+
 $$
 \min_{\mathcal{G}}\ \sum_{i \in \mathcal{V}_{\mathrm{obs}}}\sum_{\mathbf{u}}\ell\Big(I_i^{\mathrm{gt}}(\mathbf{u}),\,\mathrm{Render}(\mathcal{G},\mathbf{E}_i)(\mathbf{u})\Big)
 $$
+
+</div>
 
 is severely under-constrained. **Bi-FlowGS** names the resulting artifact **Geometry Cheating** <d-cite key="wang2026biflowgs"></d-cite>: Gaussian centers $$\boldsymbol{\mu}_m$$ drift far off true 3D surfaces while opacity, anisotropic covariance, and view-dependent spherical harmonics paint over the discrepancy on the observed camera views.
 
@@ -433,11 +568,11 @@ Whether state lives in explicit Gaussians, 3D-attributed latents, or ray-rotated
 
 **Code World Models (CWMs)** flip the architecture on its head: an executable program owns persistent world state, and a video generator serves strictly as a neural appearance renderer <d-cite key="chen2026cwm,li2026cwmsurvey"></d-cite>.
 
-In the pipeline formalized by Chen, Lin, and Zhang <d-cite key="chen2026cwm"></d-cite>, a coding agent maintains world state $$S$$ in executable code, a lightweight deterministic renderer compiles $$S$$ into a coarse **proxy video** $$P(S)$$ carrying layout, camera pose, and object motion (stripping out fine materials and lighting), and a video foundation model synthesizes photoreal frames conditioned on $$P(S)$$ and a text prompt. Li et al. organize six roles code can play in this loop (discrete rules and transitions, physical simulation, scene proxies, verification and gating, long-horizon persistence, and interactive authoring), while warning that deterministic correctness inside $$S$$ never transfers automatically into rendered pixels <d-cite key="li2026cwmsurvey"></d-cite>.
-
-<aside class="l-gutter">
+<aside class="l-gutter"><div class="gutter-inner">
 Terminology note: visual proxy-rendering CWMs <d-cite key="chen2026cwm,li2026cwmsurvey"></d-cite> are distinct from Meta FAIR’s software-engineering CWM trained on Python interpreter and Docker execution traces <d-cite key="fair2025metacwm"></d-cite>.
-</aside>
+</div></aside>
+
+In the pipeline formalized by Chen, Lin, and Zhang <d-cite key="chen2026cwm"></d-cite>, a coding agent maintains world state $$S$$ in executable code, a lightweight deterministic renderer compiles $$S$$ into a coarse **proxy video** $$P(S)$$ carrying layout, camera pose, and object motion (stripping out fine materials and lighting), and a video foundation model synthesizes photoreal frames conditioned on $$P(S)$$ and a text prompt. Li et al. organize six roles code can play in this loop (discrete rules and transitions, physical simulation, scene proxies, verification and gating, long-horizon persistence, and interactive authoring), while warning that deterministic correctness inside $$S$$ never transfers automatically into rendered pixels <d-cite key="li2026cwmsurvey"></d-cite>.
 
 Figures 11 and 12 show how this separation looks on real clips. In Figure 11 <d-cite key="chen2026cwm"></d-cite>, the left video is a bare wireframe proxy: a red hull with a stick-figure pilot moving across a flat blue plane under live `W A S D` keyboard inputs. On the right, the neural renderer turns that wireframe into a rigid-hull inflatable boat carving white foam wake against a coastal skyline while tracking the proxy’s exact heading and framing.
 
@@ -594,9 +729,10 @@ Any falsifiable claim of spatial consistency asserts an invariant of $$W$$ over 
 <div class="eq-box l-body" markdown="1">
 
 $$
-\mathrm{Consistent}(\mathrm{sys},\mathcal{P})
-\iff
-\mathbb{E}_{\rho\sim\mathcal{P}}\Big[\delta\big(W_{\mathrm{sys}}(\rho),\, W_{\mathrm{ref}}(\rho)\big)\Big] \le \varepsilon.
+\begin{gathered}
+\mathrm{Consistent}(\mathrm{sys},\mathcal{P}) \\
+\iff \mathbb{E}_{\rho\sim\mathcal{P}}\Big[\delta\big(W_{\mathrm{sys}}(\rho),\, W_{\mathrm{ref}}(\rho)\big)\Big] \le \varepsilon.
+\end{gathered}
 $$
 
 </div>
