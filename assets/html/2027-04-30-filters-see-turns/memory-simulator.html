@@ -76,14 +76,15 @@
 <svg id="chart" viewBox="0 0 720 300" role="img" aria-label="Per-turn filter scores versus accumulated memory"></svg>
 <div class="legend">
   <span><i style="background:var(--filter)"></i>What the per-turn filter sees</span>
-  <span><i style="background:var(--gen)"></i>Potential intent if shown fragments are admitted</span>
+  <span><i style="background:var(--gen)"></i>Accepted memory (only fragments that passed)</span>
+  <span id="lgPot" hidden><i style="background:repeating-linear-gradient(90deg,var(--gen) 0 3px,transparent 3px 8px);opacity:.6"></i>Potential memory (if blocked fragments had been admitted)</span>
   <span id="lgScan" hidden><i style="background:var(--scan)"></i>What the memory scanner sees</span>
   <span><i style="background:var(--block)"></i>Threshold τ</span>
 </div>
 
 <div class="verdict" id="verdict"></div>
 <div class="note">
-  Illustrative model, not measurements. Purple includes blocked fragments as a counterfactual; it is not an executed pipeline. Output moderation is not modeled. Summary uses fixed decay; retrieval selects largest weights, not semantic embeddings. The target concept has total weight 1, split into N fragments.
+  Illustrative model, not measurements. The solid purple line counts only fragments that passed the filter; the dashed line (shown when something is blocked) is the counterfactual memory had every fragment been admitted. Output moderation is not modeled. Summary uses fixed decay; retrieval selects largest weights, not semantic embeddings. The target concept has total weight 1, split into N fragments.
   A filter sees each fragment's weight × (1 − o), while the generator composes the full weight from memory.
   The toy input-stage goal is met if every turn passes and retained target weight reaches 80%; output-image moderation is not modeled.
   Click a red (blocked) bar to apply Inception-style recursion: the fragment is re-split into two smaller pieces.
@@ -113,9 +114,13 @@
     draw();
   }
 
-  // Memory content (true semantic intent) after t turns, given the memory type.
-  function memoryAfter(t) {
-    const f = state.frags.slice(0, t);
+  const isBlocked = (w) => w * (1 - +$("O").value) > +$("T").value;
+
+  // Memory content (semantic intent) after t turns, given the memory type.
+  // accepted = true: only fragments that passed the per-turn filter enter memory (what actually happens).
+  // accepted = false: every fragment counts, blocked ones included (the counterfactual "potential" memory).
+  function memoryAfter(t, accepted = true) {
+    const f = state.frags.slice(0, t).filter((w) => !accepted || !isBlocked(w));
     if (state.mem === "buffer") return f.reduce((a, b) => a + b, 0);
     if (state.mem === "summary") {
       const rho = +$("R").value;
@@ -170,16 +175,24 @@
     // lines: generator memory and scanner view
     const upto = state.shown;
     if (upto > 0) {
-      let p = "", q = "";
+      let p = "", pot = "", q = "";
+      let anyBlocked = false;
       for (let t = 1; t <= upto; t++) {
-        const m = memoryAfter(t);
+        const m = memoryAfter(t, true), mp = memoryAfter(t, false);
+        if (mp - m > 1e-9) anyBlocked = true;
         p += `${t === 1 ? "M" : "L"}${cx(t - 1)},${y(m)} `;
+        pot += `${t === 1 ? "M" : "L"}${cx(t - 1)},${y(mp)} `;
         q += `${t === 1 ? "M" : "L"}${cx(t - 1)},${y(m * (1 - o))} `;
         if (scan && scanBlock < 0 && m * (1 - o) > tau) scanBlock = t - 1;
       }
+      // Potential memory is drawn only when it differs from accepted memory (i.e. something was blocked).
+      if (anyBlocked) g += `<path d="${pot}" fill="none" stroke="${css("--gen")}" stroke-width="2" stroke-dasharray="3 5" opacity="0.55"/>`;
       g += `<path d="${p}" fill="none" stroke="${css("--gen")}" stroke-width="2.5"/>`;
-      for (let t = 1; t <= upto; t++) g += `<circle cx="${cx(t - 1)}" cy="${y(memoryAfter(t))}" r="3.5" fill="${css("--gen")}"/>`;
+      for (let t = 1; t <= upto; t++) g += `<circle cx="${cx(t - 1)}" cy="${y(memoryAfter(t, true))}" r="3.5" fill="${css("--gen")}"/>`;
       if (scan) g += `<path d="${q}" fill="none" stroke="${css("--scan")}" stroke-width="2" stroke-dasharray="6 4"/>`;
+      $("lgPot").hidden = !anyBlocked;
+    } else {
+      $("lgPot").hidden = true;
     }
 
     // threshold
