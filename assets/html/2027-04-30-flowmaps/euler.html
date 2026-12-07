@@ -12,11 +12,12 @@
   .zoom .bg { stroke-width: 1.6; }   /* thicker trajectories in the zooms */
   .zoom .arc { stroke-width: 4.5; }
   .zoom .ghost { stroke-width: 1.8; }
+  .zoom .ghostarc { stroke-width: 2.6; }
   .zoom .ghostdot { stroke-width: 2.4; }
   .insetbg { fill: none; }
   /* off-track views: the trajectory the shifted start point actually lies on */
-  .ghost { fill: none; stroke: var(--c-purple); stroke-width: 1.3; stroke-dasharray: 5 4; opacity: 0.8; }
-  .ghostarc { fill: none; stroke: var(--c-purple); stroke-width: 2.6; }
+  .ghost { fill: none; stroke: var(--c-purple); stroke-width: 1.1; stroke-dasharray: 5 4; opacity: 0.8; }
+  .ghostarc { fill: none; stroke: var(--c-purple); stroke-width: 2.2; }
   .shiftline { stroke-dasharray: 5 4; }
   .missarr { stroke: var(--c-purple); stroke-width: 2.4; }   /* end zoom: F(x, s, t) to each lone-shift end point */
   .misslab { fill: var(--c-purple); font-size: 15px; font-style: italic; stroke: var(--c-halo-text); stroke-width: 3; paint-order: stroke; }
@@ -44,11 +45,13 @@
   .st { fill: var(--c-orange); font-size: 15px; font-style: italic; text-anchor: middle; }
   /* the identity itself is a display equation in the post, right above the figure; its name and description are the caption */
   .dxterm { fill: var(--c-green); color: var(--c-green); }   /* δₓ = δₛ·vₛ(x), the step in x: green wherever it appears */
+  .vsterm { fill: var(--c-orange); color: var(--c-orange); }   /* the velocity in that formula: orange, like its arrow */
   .dxarr { stroke: var(--c-green); stroke-width: 2; }   /* start zoom: the step δₓ, between the x and x + δₓ marks */
+  .dxdef { display: none; }   /* carries the δₓ definition label only */
   .dxlab { fill: var(--c-green); font-size: 15px; font-style: italic; }
   .dot.end { fill: var(--c-red); } .st.end { fill: var(--c-red); }   /* the end point (t, F(x, s, t)) */
-  /* colour code: the shift in s alone and everything it causes at t (its trajectory, its miss δₛ·∂ₛF) purple; the shift
-     in x alone and everything it causes (its trajectory, its miss ∇F(x, s, t)·δₓ, the Jacobian applied to the step) green */
+  /* colour code: the shift in s alone and everything it causes at t (its trajectory, its miss δₛ·vₛ·∇F) purple; the shift
+     in x alone and everything it causes (its trajectory, its miss δₓ·∇F(x, s, t), the Jacobian applied to the step) green */
   .dsterm { fill: var(--c-purple); color: var(--c-purple); } .st.ds { fill: var(--c-purple); }   /* s + δₛ, wherever it marks the time axis */
   .shiftS { stroke: var(--c-purple); } .shiftX { stroke: var(--c-green); }
   .dsarr { stroke: var(--c-purple); stroke-width: 2.6; }   /* start zoom: the step δₛ, s to s + δₛ */
@@ -84,8 +87,8 @@
       </marker>
     </defs>
   </svg>
-  <div class="ctrl"><span class="val" id="slabel">s = 0.45</span>
-    <input id="s" type="range" min="0.15" max="0.6" step="0.0025" value="0.45"></div>
+  <div class="ctrl"><span class="val" id="slabel">s = 0.30</span>
+    <input id="s" type="range" min="0.1" max="0.7" step="0.0025" value="0.3"></div>
 </div>
 <script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color', 'html'] } },
   loader: { load: ['[tex]/color', '[tex]/html'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
@@ -100,8 +103,8 @@
 <script>
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
 const NP_BG = 24;          // background trajectories
-const T_END = 0.85;        // fixed end time t. The s slider stays in [0.15, 0.6]: there the two lone-shift misses at t
-                           // are close to equal and opposite (they only cancel to first order in the step)
+const T_END = 0.85;        // fixed end time t. The s slider spans [0.1, 0.7]: the two lone-shift misses at t are
+                           // equal and opposite only to first order in the step (marked ≈ in the end zoom)
 const DELTA = 0.1;         // time step delta used to draw the velocity arrow: x_s + delta * v_s(x_s)
 
 // direction field
@@ -182,8 +185,6 @@ const arrow = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });
 const dE = el('circle', { cx: xe, cy: ye, r: 5, class: 'dot end' });
 [GS, GX].forEach(G => svg.appendChild(G.dot));   // hollow end dots above the F(x, s, t) dot
 const dS = el('circle', { r: 5, class: 'dot' });
-const lV = mlabelText(svg, 'vₛ(x)', { class: 'tv' });
-const TRAJ = pathPoints(main, 0, NSTEP, stx, sy, dt);   // obstacles for the label placement
 const tickS = mlabelText(svg, 's', { y: MB + 31, class: 'st' });
 const tickA = mlabelText(svg, 's + δₛ', { y: MB + 31, class: 'st ds' });
 
@@ -202,17 +203,34 @@ const IFRAME = { x0: 0, y0: 0, x1: IW, y1: IH };   // the frame fills its svg; l
 const insetT = el('svg', { id: 'insetT', class: 'zoom', x: MR + 18, y: MT, width: IW, height: IH, viewBox: `0 0 ${IW} ${IH}`, overflow: 'visible' });
 const insetSvg = el('svg', { id: 'inset', class: 'zoom', x: 0, y: MT + ZPAD, width: IW, height: IH, viewBox: `0 0 ${IW} ${IH}`, overflow: 'visible' });   // x set by fit()
 const HLABELS = ['x', 'x + δₓ'];   // δₓ = δₛ·vₛ(x), coloured by the MathJax \class in mlabelText
+const FORMULA = 'δₓ = δₛ·vₛ(x)';
+const MISS_X = 'δₓ·∇F(x, s, t)';   // end zoom: the x miss, written as δₛ·vₛ·∇F = δₓ·∇F
+// labels of the start zoom: the formula colour-codes its parts (δₓ green, δₛ purple, the velocity vₛ orange)
+function leftLabel(parent, str, attrs) {
+  const lab = mlabelText(parent, str, attrs);
+  if (str === FORMULA) lab.setTex('\\class{dxterm}{\\delta_x} = \\class{dsterm}{\\delta_s}\\cdot \\class{vsterm}{v_s(x)}', [[str, false]]);
+  return lab;
+}
+// labels of the end zoom: the x miss is written both ways, one line each (δₛ·vₛ = δₓ)
+function rightLabel(parent, str, attrs) {
+  const lab = mlabelText(parent, str, attrs);
+  if (str === MISS_X) {
+    lab.setTex('\\begin{gathered}\\class{dsterm}{\\delta_s}\\cdot \\nabla F(x, s, t)\\cdot \\class{vsterm}{v_s(x)} \\\\ = \\class{dxterm}{\\delta_x}\\cdot \\nabla F(x, s, t)\\end{gathered}', [[str, false]]);
+    lab.setAttribute('dy', '12');   // two stacked lines read low on the arrow, like a caption under its upper half
+  }
+  return lab;
+}
 const zi = zoomInset(insetSvg, { link: { svg, stx, sy }, arrowMarker: 'ah-orange-z',   // bigger head in the zoom
   pxT: MR - ML, pxX: (MB - MT) / (YMAX - YMIN), zoomT: ZOOM, zoomX: ZOOM * XSTRETCH, dt, area: IFRAME,
   // x + δₓ green, like the x shift
-  hlabels: HLABELS, hclass: [null, 'hmark-green'], labelSide: 'left', hdash: true, makeLabel: mlabelText,
+  hlabels: HLABELS, hclass: [null, 'hmark-green'], labelSide: 'left', hdash: true, makeLabel: leftLabel,
   paths: [...BGP.map(path => ({ path, cls: 'bg' })), { path: main, cls: 'arc' }] });
 // second zoom, on the end point F(x, s, t): the two lone shifts land just above and below it
 const SHIFT_T = 62;
 const ZOOM_T = 3.5;   // state axis stretched 1.4x only: the lone-shift misses must stay inside the frame
 const ziT = zoomInset(insetT, { link: { svg, stx, sy }, pxT: MR - ML, pxX: (MB - MT) / (YMAX - YMIN), zoomT: ZOOM_T, zoomX: ZOOM_T * 1.4, dt, area: IFRAME,
   hlabels: ['F(x, s, t)', 'F(x, s + δₛ, t)', 'F(x + δₓ, s, t)'], hclass: [null, 'hmark-purple', 'hmark-green'], hdash: true,
-  makeLabel: mlabelText, paths: [...BGP.map(path => ({ path, cls: 'bg' })), { path: main, cls: 'arc' }] });
+  makeLabel: rightLabel, paths: [...BGP.map(path => ({ path, cls: 'bg' })), { path: main, cls: 'arc' }] });
 
 // trajectory through (t0, x0) on the time grid: RK4 backwards to 0 and forwards to 1 from the nearest grid time
 function trackThrough(t0, x0) {
@@ -255,36 +273,37 @@ function update() {
   set(arrow, { x1: xs, y1: ys, x2: xa, y2: ya });   // the combined step: the two lone shifts are its components
   dS.setAttribute('cx', xs); dS.setAttribute('cy', ys);
 
-  // velocity label at the arrow tip, on whichever side is clear of the trajectory, guides and the shifts
-  const shiftObs = [...segPoints(xs, ys, xa, ys), ...segPoints(xs, ys, xs, ya),
-    ...[GS, GX].flatMap(G => pathPoints(G.g, 0, NSTEP, stx, sy, dt))];
-  placeLabel(lV, xa, ya, [...TRAJ, ...segPoints(xs, ys, xa, ya), ...segPoints(xs, ys, xs, MB), ...segPoints(xa, ya, xa, MB), ...segPoints(xe, ye, xe, MB),
-    ...shiftObs], { bounds: { x0: ML, y0: 0, x1: MR + 12, y1: MB } });
-
   tickS.setAttribute('x', xs);
   // s + delta label: hidden when it would sit on top of the t label
   tickA.setAttribute('x', xa); tickA.setAttribute('visibility', Math.abs(xa - xe) < 36 ? 'hidden' : 'visible');
   sLab.textContent = 's = ' + s.toFixed(2);
-  // start-point zoom: the same view as the plot: the two lone shifts (dashed) and the trajectories through where they
-  // land (purple)
+  // start-point zoom: both lone shifts as arrows (δₛ horizontal, δₓ vertical at s and again at s + δₛ) and the
+  // trajectories through where they land
   const tA = s + DZ, xA = x + DZ * v;
-  // δₓ = δₛ·vₛ(x) introduced here: a green vertical arrow just outside the frame's left edge, from the x mark to x + δₓ
-  const DX = { from: [s, x], to: [s, xA], edge: 6, cls: 'dxarr', marker: 'ah-green', shrink: 1, label: 'δₓ = δₛ·vₛ(x)', labelCls: 'dxlab' };
+  // δₓ = δₛ·vₛ(x) introduced here: a green vertical arrow at t = s, from the x mark to x + δₓ, labelled δₓ like the
+  // same step at s + δₛ; the definition itself is written outside the frame on the left, vₛ in the velocity's orange
+  const DX = { from: [s, x], to: [s, xA], cls: 'dxarr', marker: 'ah-green', shrink: 1, label: 'δₓ', labelCls: 'dxlab', inside: true };
   {
     const zg = [[tA, x], [s, xA]].map(([t0, x0]) => trackThrough(t0, x0));
     zi.update(s + DZ / 2, x + DZ * v / 2, { hmarks: [[s, x], [s, xA]],
-      paths: zg.flatMap((g, k) => [{ path: g, cls: 'ghost' + (k ? ' dx' : '') }, { path: g, cls: 'ghostarc' + (k ? ' dx' : ''), from: Math.round((k ? s : tA) * NSTEP) }]),
+      // only the trajectories from the shift time onward: no dashed coloured history in the past
+      paths: zg.map((g, k) => ({ path: g, cls: 'ghostarc' + (k ? ' dx' : ''), from: Math.round((k ? s : tA) * NSTEP) })),
       guides: [{ t: s, x, label: 's' }, { t: tA, x, label: 's + δₛ', cls: 'st ds' }],
-      // the step δₛ alone: a purple arrow s -> s + δₛ, labelled under it; the step δₓ alone: green dashed (DX names it)
+      // the step δₛ alone: a purple arrow s -> s + δₛ, labelled under it; the step δₓ alone at s and again at
+      // s + δₛ: both green arrows labelled δₓ, closing the parallelogram of the combined shift; the definition of δₓ
+      // rides on an invisible copy of the first arrow, so it sits outside the frame on the left
       lines: [{ from: [s, x], to: [tA, x], cls: 'dsarr', marker: 'ah-purple', shrink: 3, label: 'δₛ', labelCls: 'dslab', below: true },
-        { from: [s, x], to: [s, xA], cls: 'vel shiftline shiftX' }, DX],
+        DX,
+        { from: [s, x], to: [s, xA], cls: 'dxdef', label: FORMULA, labelCls: 'dxlab' },
+        { from: [tA, x], to: [tA, xA], cls: 'dxarr', marker: 'ah-green', shrink: 1, label: 'δₓ', labelCls: 'dxlab', inside: true }],
       arrow: { from: [s, x], to: [tA, xA] }, dot: [s, x], vlabel: 'vₛ(x)' });
   }
   // end-point zoom: F(x, s, t) and the two lone-shift trajectories with where they land at t
   const xT = main[kT], ghosts = [GS, GX];
-  // purple arrows from F(x, s, t) to the two lone-shift ends (x alone: up by ≈ δₛ·∇F·v; s alone: down by
-  // ≈ δₛ·∂ₛF), labelled inside the frame on their left; the point moves SHIFT_T px right of centre to make room
-  const MISS = [['δₓ·∇F(x, s, t)', GX], ['δₛ·∂ₛF(x, s, t)', GS]];   // both read "shift, then what it is applied to"
+  // purple arrows from F(x, s, t) to the two lone-shift ends (x alone: up by ≈ δₓ·∇F = δₛ·vₛ·∇F; s alone: down by
+  // ≈ δₛ·∂ₛF = −δₛ·vₛ·∇F), labelled inside the frame on their left; the point moves SHIFT_T px right of centre to
+  // make room. The x miss is written both ways, one per line, since δₛ·vₛ = δₓ
+  const MISS = [[MISS_X, GX], ['δₛ·∂ₛF(x, s, t)', GS]];
   // the state axis zooms so the larger miss reaches 70% of the way to the frame's edge (the misses shrink
   // to nothing as s nears t): never below the fixed zoom, at most 6x it
   const miss = Math.max(1e-9, ...ghosts.map(G => Math.abs(G.g[kT] - xT)));
