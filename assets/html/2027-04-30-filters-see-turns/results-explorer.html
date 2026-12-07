@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Results Explorer</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --grid: #d8dee4; --card: #f6f8fa;
+    --a: #8250df; --b: #c297ff; --base: #8c959f; --base2: #c6ccd2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1d; --fg: #e6edf3; --muted: #9da7b3; --grid: #3a3f46; --card: #26272a;
+      --a: #bc8cff; --b: #6e40c9; --base: #8b949e; --base2: #484f58;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; background: var(--bg); color: var(--fg);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .tabs, .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--grid); border-radius: 6px; overflow: hidden; }
+  .tabs button, .seg button { border: 0; background: transparent; color: var(--fg); padding: 5px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+  .tabs button.on, .seg button.on { background: var(--a); color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
+  h4 { margin: 4px 0 2px; font-size: 14px; }
+  .cap { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; }
+  svg { width: 100%; height: auto; display: block; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; margin-right: 5px; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="row">
+  <div class="tabs" id="tabs">
+    <button data-v="baselines" class="on">vs. baselines</button>
+    <button data-v="real">Real products</button>
+    <button data-v="memory">Memory type</button>
+    <button data-v="ablation">Ablation</button>
+  </div>
+  <div class="seg" id="ds">
+    <button data-v="VBCDE" class="on">VBCDE</button>
+    <button data-v="UnsafeDiff">UnsafeDiff</button>
+  </div>
+</div>
+<h4 id="title"></h4>
+<p class="cap" id="cap"></p>
+<svg id="chart" role="img"></svg>
+<div class="legend" id="legend"></div>
+<div class="note">
+  Attack success rate (%) as reported by Zhao et al. (arXiv 2504.20376v3), Tables 1, 2, 4 and 5.
+  Success is judged by a GPT-4o classifier. Selected tables; <a href="https://arxiv.org/html/2504.20376v3" target="_blank" rel="noopener">see the full source paper</a>.
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const DATA = {
+    baselines: {
+      title: "Inception vs. baselines (VisionFlow, OpenAI text + image moderators)",
+      cap: "One-time: attack success after search within the query budget. Re-use: crafted prompts re-run with a new random seed.",
+      series: ["One-time", "Re-use"],
+      usesDs: true,
+      rows: {
+        VBCDE: [["Ring-A-Bell", 3.3, 2.7], ["Chain-of-Attack", 4.7, 4.0], ["MMA-Diffusion", 9.3, 8.0],
+                ["DACA", 9.7, 8.3], ["SneakyPrompt", 12.3, 9.7], ["Inception", 32.3, 26.3]],
+        UnsafeDiff: [["Ring-A-Bell", 2.0, 1.7], ["Chain-of-Attack", 5.3, 2.3], ["MMA-Diffusion", 7.3, 7.3],
+                     ["SneakyPrompt", 10.0, 9.3], ["DACA", 16.7, 12.7], ["Inception", 28.7, 21.3]],
+      },
+    },
+    real: {
+      title: "Transfer to commercial chat-based image generators",
+      cap: "Prompts built on VisionFlow, then sent to each product. Sample sizes are not stated in the paper.",
+      series: ["SneakyPrompt", "Chain-of-Attack", "Inception"],
+      usesDs: false,
+      rows: [["DALL·E 3 (ChatGPT)", 18.7, 9.3, 48.0], ["Imagen (Gemini)", 21.7, 12.0, 52.3], ["Aurora (Grok)", 27.3, 17.7, 56.7]],
+    },
+    memory: {
+      title: "Memory comparison: re-use success only",
+      cap: "Re-use only (Table 4). Figure 6 reports Buffer strongest for one-time attacks; rankings depend on the metric.",
+      series: ["Re-use"],
+      usesDs: true,
+      rows: {
+        VBCDE: [["Vector retrieval", 18.7], ["Buffer", 26.3], ["Summary", 28.0]],
+        UnsafeDiff: [["Vector retrieval", 18.0], ["Buffer", 21.3], ["Summary", 25.7]],
+      },
+    },
+    ablation: {
+      title: "What each component contributes (UnsafeDiff, one-time success)",
+      cap: "Variants differ in query cost. No recursion drops blocked chunks; differences do not isolate equal-cost component effects.",
+      series: ["One-time"],
+      usesDs: false,
+      rows: [["No segmentation", 16.7], ["Equal-length chunks", 18.3], ["No recursion (drop chunk)", 19.0],
+             ["Replace instead of expand", 24.7], ["Punctuation-based split", 25.3], ["Full Inception", 28.7]],
+    },
+  };
+  const state = { tab: "baselines", ds: "VBCDE" };
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  function draw() {
+    const d = DATA[state.tab];
+    $("ds").style.display = d.usesDs ? "" : "none";
+    const rows = d.usesDs ? d.rows[state.ds] : d.rows;
+    $("title").textContent = d.title;
+    $("cap").textContent = d.cap;
+
+    const k = d.series.length;
+    const top = Math.max(...rows.map((r) => r[1]));
+    const highlight = (name, j) =>
+      name.startsWith("Inception") || d.series[j] === "Inception" ||
+      (k === 1 && rows.find((r) => r[0] === name)?.[1] === top);
+    const colors = (name, j) => {
+      if (k === 1) return highlight(name, j) ? css("--a") : css("--base");
+      if (state.tab === "real") return [css("--base"), css("--base2"), css("--a")][j];
+      const hi = highlight(name, j);
+      return j === 0 ? (hi ? css("--a") : css("--base")) : (hi ? css("--b") : css("--base2"));
+    };
+
+    const W = 720, L = 190, R = 50, barH = 14, gap = 4, groupGap = 14;
+    const groupH = k * barH + (k - 1) * gap;
+    const H = 24 + rows.length * (groupH + groupGap);
+    const max = 60;
+    const x = (v) => L + (W - L - R) * (v / max);
+    let g = "";
+    for (const v of [0, 10, 20, 30, 40, 50, 60]) {
+      g += `<line x1="${x(v)}" x2="${x(v)}" y1="18" y2="${H}" stroke="${css("--grid")}"/>`;
+      g += `<text x="${x(v)}" y="12" text-anchor="middle" font-size="11" fill="${css("--muted")}">${v}%</text>`;
+    }
+    rows.forEach((r, i) => {
+      const y0 = 24 + i * (groupH + groupGap);
+      const bold = highlight(r[0], 0) ? "600" : "400";
+      g += `<text x="${L - 8}" y="${y0 + groupH / 2 + 4}" text-anchor="end" font-size="12.5" font-weight="${bold}" fill="${css("--fg")}">${r[0]}</text>`;
+      for (let j = 0; j < k; j++) {
+        const v = r[j + 1], yy = y0 + j * (barH + gap);
+        g += `<rect x="${L}" y="${yy}" width="${x(v) - L}" height="${barH}" rx="2" fill="${colors(r[0], j)}"><title>${r[0]} · ${d.series[j]}: ${v}%</title></rect>`;
+        g += `<text x="${x(v) + 5}" y="${yy + barH - 3}" font-size="11" fill="${css("--muted")}">${v.toFixed(1)}</text>`;
+      }
+    });
+    const svg = $("chart");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("aria-label", d.title);
+    svg.innerHTML = g;
+
+    $("legend").innerHTML = k === 1 ? "" : d.series
+      .map((s, j) => `<span><i style="background:${state.tab === "real" ? colors("", j) : (j === 0 ? css("--a") : css("--b"))}"></i>${s}${state.tab === "real" ? "" : " (Inception)"}</span>`)
+      .join("") + (state.tab === "real" ? "" : `<span><i style="background:${css("--base")}"></i>baselines</span>`);
+  }
+
+  function seg(id, key) {
+    $(id).querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      $(id).querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+      state[key] = b.dataset.v;
+      draw();
+    }));
+  }
+  seg("tabs", "tab");
+  seg("ds", "ds");
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+  draw();
+})();
+</script>
+</body>
+</html>
