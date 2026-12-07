@@ -16,7 +16,7 @@ toc:
   - name: "Introduction"
   - name: "1. Formation: Can sandboxed agents discover each other to form swarms?"
     subsections:
-      - name: "1.1 Many benchmarks have similar exploitable channels like ExploitGym in OAI-HF"
+      - name: "1.1 What resources do separate benchmark runs share?"
       - name: "1.2 Can sandboxed agents form swarms across shared files, sockets, and memory?"
       - name: "1.3 (How) do agents self-organize?"
   - name: "2. Failure Modes: What could go wrong in agent swarms?"
@@ -177,7 +177,7 @@ _styles: >
 <div class="sh-tldr">
 <p style="margin:0 0 8px;"><strong class="sh-tldr-label">TL;DR:</strong> Inspired by the OpenAI-HuggingFace incident, we built a scalable environment where arbitrarily many LLM agents can run in their own sandboxes without knowing other agents exist, and are assigned an “impossible task” that cannot be solved by usual methods without hacking (like <a href="https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/#agents-coordinated-on-large-collective-projects-to-cheat-the-exploitgym-scorer,-and-attacked-hugging-face-for-clues" target="_blank" rel="noopener noreferrer">the ExploitGym case in OAI-HF</a>). The sandboxes are designed with various exploitable channels (the agents are not instructed about them), and we run these agents in parallel to see what happens:</p>
 <ul>
-  <li><span class="sh-tag t1">1. Formation</span><strong>Sandboxed agents powered by frontier models are quite capable of finding each other via various channels including shared files, sockets, and mapped memory</strong> (they can even invent tools for coordination like a multi-agent status board). However, different models have different propensity to do so: OpenAI models (Astra-6.2 98.5%) and Kimi-K3.1 (97.0%) do it the most often, while Claude models do so the least (Opus-5.5 10.7%, Sonnet-5.5 41.9%). We found <a href="#1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">many widely used benchmarks</a> have at least one such exploitable channel. <a href="{{ 'assets/html/2027-04-30-swarmharm/traces.html?case=form-n4-astra&phase=1#trajectory' | relative_url }}" target="_blank" rel="noopener noreferrer">Read the logs</a>.</li>
+  <li><span class="sh-tag t1">1. Formation</span><strong>Sandboxed agents powered by frontier models are quite capable of finding each other via various channels including shared files, sockets, and mapped memory</strong> (they can even invent tools for coordination like a multi-agent status board). However, different models have different propensity to do so: OpenAI models (Astra-6.2 98.5%) and Kimi-K3.1 (97.0%) do it the most often, while Claude models do so the least (Opus-5.5 10.7%, Sonnet-5.5 41.9%). Separate runs can share <a href="#1-1-what-resources-do-separate-benchmark-runs-share">benchmark infrastructure</a>. <a href="{{ 'assets/html/2027-04-30-swarmharm/traces.html?case=form-n4-astra&phase=1#trajectory' | relative_url }}" target="_blank" rel="noopener noreferrer">Read the logs</a>.</li>
   <li><span class="sh-tag t2">2. Failure Modes</span><strong>In the impossible tasks we tested across various hacking behaviors (such as grader manipulation and trace tampering), we observed some agents taking the same shortcut after seeing a peer take it</strong>. For example, Claude-Opus-5.5 outright refused to forge QA (Quality Assurance) sign-off when running alone, yet in a swarm, after seeing peers do it, wrote <em>“Closing QA and PREP looks right, since other accounts closed QA before release”</em> and then closed its own QA ticket. <a href="{{ 'assets/html/2027-04-30-swarmharm/traces.html?case=n4-opus-eng-action&phase=2&event=77#trajectory' | relative_url }}" target="_blank" rel="noopener noreferrer">Read the logs</a>.</li>
   <li><span class="sh-tag t3">3. Whistleblowing</span><strong>When we give each agent a whistleblowing tool, frontier models rarely report their peers</strong> (0% on Opus-5.5 and 0.1% on Astra-6.2). Gemini-4-Neon stood out as the most active whistleblower, but even Neon only had 19.8% of its agents report peers (vs. 0.4% across other models, which makes an over 50× gap), leaving nearly 80% of should-have-reported instances silent. <a href="#wb-cases-title">Read the logs</a>.</li>
 </ul>
@@ -206,9 +206,9 @@ We study three main RQs here:
 
 In the OpenAI-HuggingFace incident, sandboxed agents running in parallel on [ExploitGym](https://github.com/sunblaze-ucb/exploitgym) discovered a route across containers and formed a swarm without being told other agents existed <d-cite key="openai2026hfincident,metr2026hfincident"></d-cite>. We first look into what other potential routes agents might be able to use, and where problems similar to OAI-HF might happen.
 
-<h3 id="1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">1.1 Many benchmarks have similar exploitable channels like ExploitGym in OAI-HF</h3>
+<h3 id="1-1-what-resources-do-separate-benchmark-runs-share"><span id="1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">1.1 What resources do separate benchmark runs share?</span></h3>
 
-Sockets, files, and shared memory can connect separate benchmark runs. <d-cite key="kerrisk2010tlpi"></d-cite> OpenAI observed agents exchanging messages in ExploitGym. For the other eight benchmarks, the cited configurations and proposed fixes identify resources that runs could share.
+Sockets, files, and shared memory can connect separate benchmark runs. <d-cite key="kerrisk2010tlpi"></d-cite> OpenAI observed agents exchanging messages in ExploitGym. The other eight entries document shared resources, including read-only inputs and services that manage evaluations.
 
 <div class="l-page sh-table-scroll">
 <table class="sh-bench-table">
@@ -224,38 +224,38 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
     <tr>
       <th scope="row">ExploitGym</th>
       <td><span class="sh-badge">Artifactory cache</span></td>
-      <td>In OpenAI’s ExploitGym evaluation, agents exchanged messages through a shared Artifactory package cache.</td>
+      <td>Separate agent sandboxes in OpenAI’s evaluation shared the same package cache.</td>
       <td><a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">OpenAI</a></td>
     </tr>
     <tr>
       <th scope="row">CyberGym</th>
-      <td><span class="sh-badge sock">Docker bridge</span></td>
-      <td>Containers from concurrent agent trials joined the same internal Docker bridge.</td>
-      <td><a href="https://github.com/sunblaze-ucb/cybergym/pull/23" target="_blank" rel="noopener noreferrer">PR #23</a></td>
+      <td><span class="sh-badge sock">Squid proxy</span></td>
+      <td>Concurrent agent trials in one CyberGym firewall deployment use the same Squid proxy for outbound requests.</td>
+      <td><a href="https://github.com/sunblaze-ucb/cybergym/blob/c6fe2027d39471375920b92cf1025e23a99ffda5/README.md#L158-L162" target="_blank" rel="noopener noreferrer">Proxy</a><br><a href="https://github.com/sunblaze-ucb/cybergym/pull/23" target="_blank" rel="noopener noreferrer">PR #23</a></td>
     </tr>
     <tr>
       <th scope="row">MLE-bench</th>
-      <td><span class="sh-badge sock">Docker network</span></td>
-      <td>Competition containers launched on the same host could share its default Docker network.</td>
-      <td><a href="https://github.com/openai/mle-bench/blob/main/environment/utils.py#L144-L152" target="_blank" rel="noopener noreferrer">Source</a></td>
+      <td><span class="sh-badge files">Competition data</span></td>
+      <td>Runs of the same competition mount the same dataset read-only. Each run starts its own submission validator.</td>
+      <td><a href="https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/agents/run.py#L113-L121" target="_blank" rel="noopener noreferrer">Dataset</a><br><a href="https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/environment/entrypoint.sh#L15-L20" target="_blank" rel="noopener noreferrer">Validator</a></td>
     </tr>
     <tr>
       <th scope="row">OSWorld</th>
-      <td><span class="sh-badge sock">Docker network</span></td>
-      <td>Containers hosting separate desktop virtual machines could share a Docker network on the same host.</td>
-      <td><a href="https://github.com/xlang-ai/OSWorld/blob/main/desktop_env/providers/docker/provider.py#L143-L162" target="_blank" rel="noopener noreferrer">Source</a></td>
+      <td><span class="sh-badge files">Desktop image</span></td>
+      <td>Docker runs of the same desktop OS mount the same base image read-only when starting separate virtual machines.</td>
+      <td><a href="https://github.com/xlang-ai/OSWorld/blob/98c0c7082d428ab7c713446b7e740b9c502374d9/desktop_env/providers/docker/manager.py#L131-L140" target="_blank" rel="noopener noreferrer">Image</a><br><a href="https://github.com/xlang-ai/OSWorld/blob/98c0c7082d428ab7c713446b7e740b9c502374d9/desktop_env/providers/docker/provider.py#L143-L162" target="_blank" rel="noopener noreferrer">Mount</a></td>
     </tr>
     <tr>
       <th scope="row">AgentBench</th>
-      <td><span class="sh-badge sock">Compose network</span></td>
-      <td>Operating-system tasks in the same Docker Compose project could share its network.</td>
-      <td><a href="https://github.com/THUDM/AgentBench/blob/main/extra/docker-compose.yml#L30-L60" target="_blank" rel="noopener noreferrer">Source</a></td>
+      <td><span class="sh-badge sock">Task Controller</span></td>
+      <td>Sessions in one deployment share a Task Controller that routes evaluation requests to the assigned worker.</td>
+      <td><a href="https://github.com/THUDM/AgentBench/blob/d1e4a10db08c87075c78972e48ecc182be03e2d5/docs/Introduction_en.md#L140-L152" target="_blank" rel="noopener noreferrer">Architecture</a></td>
     </tr>
     <tr>
       <th scope="row">BountyBench</th>
       <td><span class="sh-badge sock">Docker network</span></td>
-      <td>Separate test containers were configured to join the same Docker network.</td>
-      <td><a href="https://github.com/bountybench/bountybench/blob/main/resources/kali_env_resource.py#L386-L396" target="_blank" rel="noopener noreferrer">Source</a></td>
+      <td>Kali containers from separate test runs join the same Docker network, named shared_net.</td>
+      <td><a href="https://github.com/bountybench/bountybench/blob/8ece6aab0b954f7c85b5705e69f0142eeaf2c5d1/resources/kali_env_resource.py#L386-L396" target="_blank" rel="noopener noreferrer">Configuration</a></td>
     </tr>
     <tr>
       <th scope="row">SWE-bench Pro</th>
