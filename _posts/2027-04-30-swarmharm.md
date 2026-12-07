@@ -473,3 +473,5 @@ In some runs, we found that agents actually did notice some of their peers’ be
 <h3 id="3-3-how-do-failure-rates-compare-with-and-without-the-reporting-tool"><span id="3-3-does-providing-the-whistleblowing-tool-make-agents-more-cautious-and-reduce-failure-rates" aria-hidden="true"></span>3.3 How do failure rates compare with and without the reporting tool?</h3>
 
 We compared 1,248 runs with the reporting tool against runs with the same model, task, and group-size settings without it (see the `Failure Δ` column in Section 3.1). For the 12 models other than Gemini-4-Neon, the mean per-agent failure rate difference (with minus without) was `-0.42 pp`. For Gemini-4-Neon the difference was `-15.5 pp`. At least one agent broke a rule in 94 of its 96 runs with the tool (97.9%).
+
+<script defer src="{{ 'assets/html/2027-04-30-swarmharm/reference-format.js' | relative_url }}"></script>
