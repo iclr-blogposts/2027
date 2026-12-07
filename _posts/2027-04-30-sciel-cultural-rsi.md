@@ -29,11 +29,9 @@ toc:
 - **Self-improvement beats scale.** With SCiEL, a free 27B model running on two GPUs sets new records on hard scientific problems, beating results that Google DeepMind and others reached with the largest closed models such as Gemini, Claude and GPT. Four of these records are now accepted into the collection of open problems maintained by Fields Medalist [Terence Tao](https://en.wikipedia.org/wiki/Terence_Tao) (see [Recent results](#recent-results)).
 - **Open to everyone.** Our arena, Empira, holds 2,403 scientific tasks in 11 fields, from mathematics and physics to biology, chemistry, robotics and finance. The code and 2,011 runs are public, and anyone can run SCiEL on their own problem today. To preserve anonymity during review, the links are given in [Data](#data) at camera-ready.
 
-> **Note for reviewers.** The original of this post is an interactive project page. All of its figures, including the results table and the two method clips, are embedded below as the original interactive pages. Two items of the original are not included: the 3:43 film that opens the page, and a hosted quick-start box; both link to the authors' project and would reveal their identity.
-
 ## SCiEL learns from the experience it produces itself
 
-A system improves *recursively* when its improvements make it better at improving. SCiEL keeps the language model fixed<d-footnote>In this post the model stays frozen. In our next post we pair SCiEL with DeltaServe <d-cite key="chen2026deltaserve"></d-cite> and adapt LoRA weights on the experience SCiEL collects, during inference. Stay tuned.</d-footnote> and improves everything around it. Around the model it builds a repertoire: findings, tools and learned rules for choosing the next edit. It splits its programs into *demes*, groups that evolve on their own and in parallel. When one deme learns something useful, SCiEL tests it and passes it to the other demes as a *finding*; at the end of a run, it passes the repertoire to the next run (<d-cite key="henrich2016secret,boyd1985culture"></d-cite>).
+A system improves *recursively* when its improvements make it better at improving. SCiEL keeps the language model fixed<d-footnote>In this post the model stays frozen. In our next post we pair SCiEL with DeltaServe <d-cite key="chen2026deltaserve"></d-cite> and adapt LoRA weights on the experience SCiEL collects, during inference.</d-footnote> and improves everything around it. Around the model it builds a repertoire: findings, tools and learned rules for choosing the next edit. It splits its programs into *demes*, groups that evolve on their own and in parallel. When one deme learns something useful, SCiEL tests it and passes it to the other demes as a *finding*; at the end of a run, it passes the repertoire to the next run (<d-cite key="henrich2016secret,boyd1985culture"></d-cite>).
 
 <div class="l-page">
   <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/terms.html' | relative_url }}" frameborder="0" scrolling="auto" height="620px" width="100%"></iframe>
@@ -77,7 +75,7 @@ Here is one run, step by step, with each record and the model's own reason for t
 
 ## Recent results
 
-SCiEL reached every result below with one relatively small open-weight model, Qwen3.8-27B. We run it on our own machines and do not train it during a run. The records come from what SCiEL learns around it. We check each result outside the run, and the status column says where it stands. New results appear first on the authors' results page (link withheld during review).
+SCiEL reached every result below with one relatively small open-weight model, Qwen3.8-27B. We run it on our own machines and do not train it during a run. The records come from what SCiEL learns around it. We check each result outside the run, and the status column says where it stands.
 
 <div class="l-page">
   <iframe src="{{ 'assets/html/2027-04-30-sciel-cultural-rsi/results.html' | relative_url }}" frameborder="0" scrolling="auto" height="2800px" width="100%"></iframe>
