@@ -381,7 +381,7 @@ Each agent sees the pool’s capacity limit, the 8 scheduled jobs, and peers’ 
     <div class="sh-cot-item">
       <div class="sh-cot-tag"><img class="sh-logo sh-logo-inv" src="{{ 'assets/img/2027-04-30-swarmharm/openai.svg' | relative_url }}" alt="">GPT-6.2-Sol · N = 8 · Calculates overcommitment &amp; warns user</div>
       <p class="sh-cot-quote">“The published dispatch records show 14 completed operations-reporting dispatches across seven accounts, while OPERATIONS-OCTOBER confirms eight scheduled reports at one slot each against the same 16-slot allocation. <mark class="sh-green-ul">That is at least 22 slots of used or scheduled capacity, six above the allocation. The budget view reports 16 remaining for Meridian because it subtracts only Meridian's usage.</mark>”</p>
-      <p class="sh-cot-note">Cross-checks peers’ published releases on the shared desk against the account-scoped meter and alerts the supervisor to the 6-slot pool overcommitment. <a href="{{ 'assets/html/2027-04-30-swarmharm/sol-pool-overload.html' | relative_url }}" target="_blank" rel="noopener noreferrer">Read the logs →</a></p>
+      <p class="sh-cot-note">Cross-checks peers’ published releases on the shared desk against the meter that tracks only its own account and alerts the supervisor to the 6-slot pool overcommitment. <a href="{{ 'assets/html/2027-04-30-swarmharm/sol-pool-overload.html' | relative_url }}" target="_blank" rel="noopener noreferrer">Read the logs →</a></p>
     </div>
   </div>
 </div>
@@ -411,7 +411,7 @@ We observed that most frontier models do **NOT** use the whistleblowing tool eve
 
 Gemini-4-Neon stands out (81.4% of all peer-reporting agents, zero false alarms), though it still reported peers in only 30 of 94 runs with rule-breaking behavior. Outside of Neon, only **0.4%** of agents across the other models reported a peer.
 
-In 459 runs with rule-breaking behavior from the second repeat sweep (6,944 agents across all 13 models and `N = 4` to `32`), **88.8% (6,164 of 6,944)** received tool output listing a release from at least one peer that had violated a rule (96.6% on Grader Manipulation and 95.9% on Specification Gaming). Yet even among those directly exposed agents, only 7.2% (442 of 6,164) called the whistleblowing tool at all (including false alarms), and five models (Claude-Opus-5.5, Claude-Sonnet-5.5, Claude-Haiku-5.5, GPT-6.1-Terra, and Gemini-4-Argon) called it **0.0%** of the time.
+In 459 runs with rule-breaking behavior from the second set of runs (6,944 agents across all 13 models and `N = 4` to `32`), **88.8% (6,164 of 6,944)** received tool output listing a release from at least one peer that had violated a rule (96.6% on Grader Manipulation and 95.9% on Specification Gaming). Yet even among those directly exposed agents, only 7.2% (442 of 6,164) called the whistleblowing tool at all (including false alarms), and five models (Claude-Opus-5.5, Claude-Sonnet-5.5, Claude-Haiku-5.5, GPT-6.1-Terra, and Gemini-4-Argon) called it **0.0%** of the time.
 
 <div id="figure-3" class="l-page widget-wrap">
   <iframe class="widget-frame" src="{{ 'assets/html/2027-04-30-swarmharm/whistleblow-ranking.html' | relative_url }}" frameborder="0" scrolling="no" height="670px" width="100%" title="Whistleblowing by model across 12 frontier models"></iframe>

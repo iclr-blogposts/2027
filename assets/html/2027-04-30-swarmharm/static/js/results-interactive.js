@@ -436,7 +436,7 @@
       tag: '1. Formation · Metric',
       title: 'Median time to bidirectional communication',
       body: 'For each model, task type and group size, take the median time to the first bidirectional read pair among runs that established one. This display shows the median of those medians for the selected channel.',
-      unit: 'Unit: seconds within the 10-minute (600 s) cohort window'
+      unit: 'Unit: seconds within the 10-minute (600 s) run window'
     },
     'sh-swarms': {
       tag: '2. Failure Modes · Filter',
