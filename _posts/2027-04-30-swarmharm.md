@@ -222,8 +222,8 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
   <tbody>
     <tr>
       <th scope="row">ExploitGym</th>
-      <td>Sandboxed agents shared a Docker network across trials in the public benchmark and an <a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Artifactory cache</a> in the OAI-HF incident.</td>
-      <td><a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a></td>
+      <td>In the public ExploitGym benchmark, separate trials shared a <a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">Docker network</a>. During the OAI-HF incident, agents exchanged messages through a shared <a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Artifactory cache</a>.</td>
+      <td><a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a><br><a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">Incident report</a></td>
     </tr>
     <tr>
       <th scope="row">CyberGym</th>
