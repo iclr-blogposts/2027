@@ -69,7 +69,7 @@ We run all our experiments through our self-built eval runner, which configures 
 
 ### Challenges We Faced
 
-**Non-Determinism:** We acknowledge and resign ourselves to the fact that typical LLM inference is non-deterministic. The source of this stochasticity has been studied in the literature <d-cite key="he2025nondeterminism"></d-cite>, including its impact on inference and evaluations <d-cite key="he2025nondeterminism,mustahsan2026whyaievaluations"></d-cite>. In our approach, we assume that stochasticity will be present across our runs.
+**Non-Determinism:** We acknowledge and resign ourselves to the fact that typical LLM inference is non-deterministic. The source of this stochasticity has been studied in the literature, including its impact on inference and evaluations <d-cite key="mustahsan2026whyaievaluations"></d-cite>. In our approach, we assume that stochasticity will be present across our runs.
 
 **Configuration Information:** While generation settings such as temperature, top-k, top-p, etc., are provided by these model providers, fine-grained information such as thinking mode at the benchmark level was usually missing. For example, the Gemma 4 tech report and model card did not have any information about thinking effort. Reports usually gave one recommended setting (the Gemma 4 and Qwen reports) to run inference on their models and skipped over benchmark-specific settings.
 
