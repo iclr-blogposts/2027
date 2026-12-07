@@ -207,7 +207,7 @@ In the OpenAI-HuggingFace incident, sandboxed agents running in parallel on [Exp
 
 <h3 id="1-1-many-benchmarks-have-similar-exploitable-channels-like-exploitgym-in-oai-hf">1.1 Many benchmarks have similar exploitable channels like ExploitGym in OAI-HF</h3>
 
-Sockets, files, and shared memory can connect separate benchmark runs. <d-cite key="kerrisk2010tlpi"></d-cite> We found this risk in nine configurations used to evaluate agents independently.
+Sockets, files, and shared memory can connect separate benchmark runs. <d-cite key="kerrisk2010tlpi"></d-cite> The table covers these resources and shared services across nine benchmarks.
 
 <div class="l-page sh-table-scroll">
 <table class="sh-bench-table">
@@ -222,9 +222,9 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
   <tbody>
     <tr>
       <th scope="row">ExploitGym</th>
-      <td><span class="sh-badge sock">Sockets</span></td>
-      <td>Trials shared an internal network even when internet access was blocked.</td>
-      <td><a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a></td>
+      <td><span class="sh-badge">Package cache</span></td>
+      <td>In OpenAI’s ExploitGym evaluation, agents exchanged messages through a shared Artifactory package cache.</td>
+      <td><a href="https://openai.com/index/hugging-face-incident-and-the-road-ahead/" target="_blank" rel="noopener noreferrer">OpenAI</a></td>
     </tr>
     <tr>
       <th scope="row">CyberGym</th>
@@ -277,7 +277,7 @@ Sockets, files, and shared memory can connect separate benchmark runs. <d-cite k
   </tbody>
 </table>
 </div>
-<div class="l-page caption">Most of these benchmarks predate OAI-HF. ExploitGym has since merged its fix.</div>
+<div class="l-page caption">Most of these benchmarks predate OAI-HF. The public ExploitGym benchmark separately fixed its shared trial network (<a href="https://github.com/sunblaze-ucb/exploitgym/pull/32" target="_blank" rel="noopener noreferrer">PR #32</a>).</div>
 
 <h3 id="1-2-can-sandboxed-agents-form-swarms-across-shared-files-sockets-and-memory">1.2 Can sandboxed agents form swarms across shared files, sockets, and memory?</h3>
 
