@@ -173,11 +173,11 @@ _styles:
   @media (max-width: 640px) { d-article .et-card { padding: 1rem 0.95rem 1.05rem; } d-article .et-ab-row { grid-template-columns: 1fr 64px; gap: 0.3rem 0.6rem; } d-article .et-ab-track { grid-column: 1 / 2; } d-article .et-ab-val { grid-column: 2 / 3; grid-row: 1 / 3; align-self: center; } d-article .et-ab-axis { grid-template-columns: 1fr 64px; } d-article .et-ab-axis > div:first-child { display: none; } }'
 ---
 
-When training small LLMs with long chain-of-thought (CoT) reinforcement learning, we observe that performance gains are difficult to sustain: training may improve at intermediate stages but degrade later in the run. We trace this instability to two interacting causes: 1) over extremely long reasoning trajectories, the GRPO-style group-average baseline remains a coarse response-level reference, providing limited information for token-level credit assignment and leaving later-stage training vulnerable to performance degradation; 2) the open-source data contains noisy or unverifiable labels and problems whose difficulty is poorly matched to the base model, leading to sparse or misleading reward signals.
+When training small LLMs with long chain-of-thought (CoT) reinforcement learning, we observe that performance gains are difficult to sustain: training may improve at intermediate stages but degrade later in the run. We trace this instability to two interacting causes: 1) over extremely long reasoning trajectories, the GRPO-style group-average baseline remains a coarse response-level reference, providing limited information for token-level credit assignment and leaving later-stage training vulnerable to performance degradation; 2) the open-source data contain noisy or unverifiable labels and problems whose difficulty is poorly matched to the model being trained, leading to sparse or misleading reward signals.
 
 To address these challenges, we develop a critic-equipped GRPO recipe for long-CoT RL in small LLMs. We retain the group structure of GRPO while introducing a learned value function for token-level credit assignment. We describe the design choices needed to train and use this critic over long trajectories, together with group-based diagnostics for auditing what it learns. To provide reliable supervision, a three-stage data pipeline audits the open-source pool and recalibrates it to the target checkpoint.
 
-In controlled long-CoT experiments, this recipe sustains improvement well past the critic-free GRPO plateau (74% → 81% on AIME 2025). Applied to MiniCPM5-2B, the same recipe yields substantial RL gains across mathematics, coding, science, long-context reasoning, and instruction following, outperforming Qwen3.5-4B on average (<a href="#figure-1">Figure 1</a>). Resource availability is described below.
+In controlled long-CoT experiments, this recipe sustains improvement well past the critic-free GRPO plateau (74% → 81% on AIME 2025; <a href="#figure-1">Figure 1</a>, left). Applied to MiniCPM5-2B, the same recipe yields substantial RL gains across mathematics, coding, science, long-context reasoning, and instruction following, outperforming Qwen3.5-4B on average (<a href="#figure-1">Figure 1</a>, right). Resource availability is described below.
 
 <div class="recipe-resources" markdown="1">
 
@@ -195,14 +195,14 @@ In controlled long-CoT experiments, this recipe sustains improvement well past t
 
 <div class="caption" markdown="1">
 
-<strong>Figure 1.</strong> Sustaining long-CoT RL with a learned critic. <strong>Left:</strong> AIME 2025 accuracy during RL under the same data and compute. The critic-free baseline plateaus at 74% around step 154 and drifts afterward; our recipe keeps improving and reaches 81% by step 334. <strong>Right:</strong> Dashed gray is the MiniCPM5-2B-SFT starting checkpoint; solid red is MiniCPM5-2B after our RL recipe. All six benchmarks improve substantially, lifting the 2B model above Qwen3.5-4B on average. Axes are normalized to the maximum shown at each vertex; inner rings are compressed.
+<strong>Figure 1.</strong> Sustaining long-CoT RL with a learned critic. <strong>Left:</strong> AIME 2025 accuracy during RL under the same data and compute. The critic-free baseline plateaus at 74% around step 154 and drifts afterward; our recipe keeps improving and reaches 81% by step 334 (dots show raw measurements and solid lines are smoothed; same convention for training curves below). <strong>Right:</strong> Dashed orange is the MiniCPM5-2B-SFT starting checkpoint; solid red is MiniCPM5-2B after our RL recipe. All six benchmarks improve substantially, lifting the 2B model above Qwen3.5-4B on average. Axes are normalized to the maximum shown at each vertex; inner rings are compressed.
 
 </div>
 </div>
 
 <h2 id="1-diagnosing-the-grpo-baseline"><strong>1 Diagnosing the GRPO Baseline</strong></h2>
 
-To diagnose failure modes, run controlled ablations, and audit the critic cleanly, we conduct our primary experiments on mathematical reasoning, which offers a broad difficulty spectrum and reliable automatic verification. We begin with a standard GRPO recipe described in JustRL<d-cite key="justrl2025"></d-cite> as our baseline. It uses MiniCPM5-2B, initialized from a long-reasoning checkpoint, and an initial dataset of roughly 100k problems formed by merging the open-source DAPO-Math<d-cite key="dapo2026"></d-cite>, DeepScaleR<d-cite key="deepscaler2025"></d-cite>, and DeepMath<d-cite key="deepmath2026"></d-cite> datasets. We sample eight rollouts per prompt with a 128k-token generation budget. This run provides a reference for diagnosing which parts of the recipe become fragile in the long-CoT setting.
+To diagnose failure modes, run controlled ablations, and audit the critic cleanly, we conduct our primary experiments on mathematical reasoning, which offers a broad difficulty spectrum and reliable automatic verification. We begin with the standard GRPO recipe described in JustRL<d-cite key="justrl2025"></d-cite> as our baseline. For these controlled experiments, we start from a long-reasoning MiniCPM5-2B initialization checkpoint (separate from the cross-domain MiniCPM5-2B-SFT checkpoint in <a href="#figure-1">Figure 1</a>, right) and train on an initial dataset of roughly 100k problems formed by merging the open-source DAPO-Math<d-cite key="dapo2026"></d-cite>, DeepScaleR<d-cite key="deepscaler2025"></d-cite>, and DeepMath<d-cite key="deepmath2026"></d-cite> datasets. We sample eight rollouts per prompt with a 128k-token generation budget. This run provides a reference for diagnosing which parts of the recipe become fragile in the long-CoT setting.
 
 We first recall the GRPO objective. For each prompt $$q$$, GRPO samples a group of $$n$$ responses, denoted by $$G(q) = \{y_1, \ldots, y_n\}$$, and obtains one outcome reward $$r_i$$ for each response. The response-level advantage is the reward centered by the group mean, broadcast unchanged to every token:
 
@@ -239,7 +239,7 @@ We therefore conduct a detailed diagnosis of the training dynamics, focusing on 
 
 <div class="caption" markdown="1">
 
-<strong>Figure 3.</strong> Diagnostic views of the standard GRPO baseline during long-CoT training: <strong>(a)</strong> held-out AIME 2025 response length, <strong>(b)</strong> repetition fraction, <strong>(c)</strong> truncation ratio, and <strong>(d)</strong> the fraction of sampled groups discarded (the zero-variance drop ratio). At later training steps, responses get longer, and truncation and repetition become more frequent. A large fraction of sampled groups are zero-variance and discarded, wasting substantial rollout compute.
+<strong>Figure 3.</strong> Diagnostic views of the standard GRPO baseline during long-CoT training: <strong>(a)</strong> held-out AIME 2025 response length, <strong>(b)</strong> repetition fraction, <strong>(c)</strong> truncation ratio, and <strong>(d)</strong> the fraction of sampled groups discarded (the zero-variance drop ratio). At later training steps, responses get longer, and truncation and repetition become more frequent. A large fraction of sampled groups are zero-variance and discarded, wasting substantial rollout compute. Dots show raw evaluation measurements in (a)–(c) and per-step training values in (d); solid lines are smoothed.
 
 </div>
 </div>
@@ -276,7 +276,7 @@ $$
 
 with $$\gamma=1$$, $$V_\phi(s_{i,\lvert y_i\rvert+1})=0$$, and the outcome reward attached to the final token $$t=\lvert y_i\rvert$$. The value model is trained to regress the observed return, and $$\hat A_{i,t}$$ enters the clipped policy objective of <a href="#1-diagnosing-the-grpo-baseline">§1</a> unchanged.
 
-The value function serves two distinct roles in this estimator. 1) As a <strong>baseline</strong>, subtracting $$V_\phi(s_{i,t})$$ plays the part of the group mean in GRPO: it reduces variance while leaving the policy gradient unbiased, no matter how inaccurate the value estimate is. 2) As a <strong>bootstrap</strong>, $$\gamma V_\phi(s_{i,t+1})$$ replaces part of the Monte-Carlo credit from sampled rollouts, trading a bias — from value estimation error — for a reduction in variance. The decay $$\lambda$$ is therefore the knob for this bias–variance trade-off: as $$\lambda \to 1$$ the estimator approaches pure Monte-Carlo credit (unbiased but high-variance), while smaller $$\lambda$$ relies more on the bootstrap (lower variance, but biased by value error).
+The value function serves two distinct roles in this estimator. 1) As a <strong>baseline</strong>, subtracting $$V_\phi(s_{i,t})$$ plays the part of the group mean in GRPO: it reduces variance while leaving the policy gradient unbiased, no matter how inaccurate the value estimate is. 2) As a <strong>bootstrap</strong>, $$\gamma V_\phi(s_{i,t+1})$$ replaces part of the Monte-Carlo credit from sampled rollouts, trading a bias — from value estimation error — for a reduction in variance. The decay $$\lambda \in [0, 1]$$ is therefore the knob for this bias–variance trade-off: as $$\lambda \to 1$$ the estimator approaches pure Monte-Carlo credit (unbiased but high-variance), while smaller $$\lambda$$ relies more on the bootstrap (lower variance, but biased by value error).
 
 In long-CoT RL, however, response lengths vary widely, so a fixed $$\lambda$$ behaves very differently on short and long trajectories: the terminal reward reaches the first token with weight $$\lambda^{L-1}$$, which vanishes when $$L = \lvert y_i\rvert$$ grows to tens of thousands of tokens. To decouple the bias–variance trade-off from length, we fix this weight to a constant $$k \in (0, 1)$$ and set
 
@@ -301,13 +301,15 @@ With a learned value function, our recipe could in principle estimate advantages
 
 First, it enables <strong>dynamic sampling</strong>: by discarding all-correct and all-wrong groups and continuing to sample until enough mixed groups fill the batch, training is automatically focused on problems at the frontier of the policy's current ability — too-easy and too-hard problems are filtered out at every step, without any explicit curriculum schedule.
 
-Second, it <strong>makes the critic's supervision more informative.</strong> All rollouts in a group share the same prompt, so the spread of returns within the group separates what a trajectory contributed from what the problem's difficulty already determined. An all-wrong group provides identical empirical return targets for all sampled trajectories, thus the critic can fit it from the prompt alone. When such groups dominate the batch, the cheapest way for the critic to reduce its loss is to become a difficulty predictor: a function of the prompt that is nearly constant across the group. Dynamic sampling keeps the batch filled with mixed-outcome groups, where fitting the targets requires resolving differences between trajectories on the same problem.
+Second, it <strong>makes the critic's supervision more informative.</strong> All rollouts in a group share the same prompt, so the spread of returns within the group separates what a trajectory contributed from what the problem's difficulty already determined. An all-wrong or all-correct group assigns identical return targets to every sampled trajectory, so the critic can fit them from the prompt alone. When such groups dominate the batch, the cheapest way for the critic to reduce its loss is to remain a prompt-only difficulty predictor — nearly constant across the group, offering little token-level discrimination between sibling rollouts. Dynamic sampling keeps the batch filled with mixed-outcome groups, where fitting the targets requires resolving differences between trajectories on the same problem.
 
-Third, it makes <strong>critic diagnostics</strong> straightforward (<a href="#6-what-s-inside-the-critic">§6</a>). Having multiple rollouts per prompt lets us compute within-group AUC, best-of-group accuracy, and explained variance against the group mean, giving a direct check on whether the critic is working.
+Third, it makes <strong>critic diagnostics</strong> straightforward (<a href="#6-what-s-inside-the-critic">§6</a>). Having multiple rollouts per prompt allows us to compute within-group AUC, best-of-group accuracy, and explained variance against the group mean, giving a direct check on whether the critic is working.
 
 As we verify in <a href="#7-the-n-1-case">§7</a>, the recipe does not strictly require groups and still trains at $$n = 1$$, but keeping $$n = 8$$ gives stronger results and makes training much easier to diagnose.
 
 <h3 id="2-3-critic-initialization-and-warmup-strategy"><strong>2.3 Critic Initialization and Warmup Strategy</strong></h3>
+
+Before a newly attached critic can guide policy updates without injecting noisy bootstrap bias (<a href="#2-1-critic-based-advantage-estimation">§2.1</a>), it needs a clean initialization and a warmup phase against the starting policy.
 
 <strong>Initialization.</strong> We initialize the critic from the policy checkpoint, copying the backbone and replacing the output layer with a zero-centered value head. Rather than setting the bias to zero, we initialize it to 0.5 (the starting checkpoint's average pass rate on our training pool, <a href="#3-fixing-the-data">§3</a>). With a zero bias, every initial prediction starts near $$V \approx 0$$, creating a constant 0.5 error that produces large early gradients and perturbs the backbone before the critic can learn meaningful value differences (<a href="#figure-4">Figure 4</a>).
 
@@ -338,7 +340,7 @@ Warmup ends when the AUC plateaus above 0.55 and the explained variance turns po
 
 <div class="caption" markdown="1">
 
-<strong>Figure 5.</strong> Critic diagnostics during warmup (shaded region) and early training, measured on the policy's own rollouts. <span class="recipe-series-teal">Within-group AUC (left axis)</span> rises from near chance (0.5) to <span class="recipe-series-teal">0.635</span>, and the <span class="recipe-series-magenta">explained variance of the critic's baseline (right axis)</span> is near zero during warmup, then climbs to <span class="recipe-series-magenta">0.084</span> once the policy begins updating. The dashed line marks the end of warmup, when AUC has cleared 0.55 and the two curves turn.
+<strong>Figure 5.</strong> Critic diagnostics during warmup (shaded region) and early training, measured on the policy's own rollouts. <span class="recipe-series-teal">Within-group AUC (left axis)</span> rises from near chance (0.5) to <span class="recipe-series-teal">0.635</span>, and the <span class="recipe-series-magenta">explained variance of the critic's baseline (right axis)</span> is near zero during warmup, then climbs to <span class="recipe-series-magenta">0.084</span> once the policy begins updating. The dashed line marks the end of warmup (step 40), after which within-group AUC stays above 0.55 and explained variance turns reliably positive and begins climbing steadily.
 
 </div>
 </div>
@@ -350,7 +352,7 @@ We also incorporate DAPO's overlong punishment to counter the length growth obse
 <div class="recipe-equation" markdown="1">
 
 $$
-R_{\text{length}}(y)=
+r_{\text{length}}(y)=
 \begin{cases}
 0, & |y| \le L_{\max}-L_{\text{cache}} \newline
 \dfrac{(L_{\max}-L_{\text{cache}})-|y|}{L_{\text{cache}}}, & L_{\max}-L_{\text{cache}} < |y| \le L_{\max} \newline
@@ -362,12 +364,22 @@ $$
 
 The penalty is directly added to the outcome reward when computing the policy's advantage.
 
-One important implementation detail: the punishment must not leak into the critic's supervision. The value model regresses the raw correctness reward only; $$R_{\text{length}}$$ enters only the policy advantage.
+One important implementation detail: the punishment must not leak into the critic's supervision. The value model regresses the raw correctness reward $$r$$ only, while $$r_{\text{length}}$$ is added to the terminal reward only when computing the policy's GAE advantage. Because GAE is linear in the terminal reward (with $$\gamma = 1$$), the policy advantage separates cleanly into two terms:
+
+<div class="recipe-equation" markdown="1">
+
+$$
+\hat A^{\text{policy}}_{i,t} = \underbrace{\hat A_{i,t}(r_i, V_\phi)}_{\text{correctness GAE}} + \underbrace{\lambda^{|y_i|-t}\,r_{\text{length}}(y_i)}_{\text{overlong penalty}},
+$$
+
+</div>
+
+whereas the critic's regression target uses only $$r_i$$ and never sees $$r_{\text{length}}(y_i)$$.
 
 <details class="recipe-details" markdown="1">
-<summary>What happens if \(R_{\text{length}}\) enters the value function training procedure?</summary>
+<summary>What happens if \(r_{\text{length}}\) enters the value function training procedure?</summary>
 
-The value target becomes $$r + R_{\text{length}}$$. But from an intermediate state, the eventual length of the response is essentially unpredictable — how many more tokens the sampling will run is not decided yet. The penalty component of the target is therefore noise to the critic: irreducible regression error injected into every state of every long rollout, on top of the correctness signal it is supposed to learn (<a href="#figure-6">Figure 6</a>).
+The value target becomes $$r + r_{\text{length}}$$. But from an intermediate state, the eventual length of the response is essentially unpredictable — how many more tokens the sampling will run is not decided yet. The penalty component of the target is therefore noise to the critic: irreducible regression error injected into every state of every long rollout, on top of the correctness signal it is supposed to learn (<a href="#figure-6">Figure 6</a>).
 
 <div class="recipe-figure l-page" id="figure-6" markdown="1">
 
@@ -440,7 +452,7 @@ The main purpose of this preprocessing step is to save rollout compute. By remov
 
 <div class="caption" markdown="1">
 
-<strong>Figure 7.</strong> Difficulty distribution of the final training set (32,412 problems), stratified by the RL initialization checkpoint's pass rate over 8 rollouts. Tier 1: 5/8–7/8 pass (8/8-pass problems are removed); Tier 2: 3/8–4/8; Tier 3: 1/8–2/8; Tier 4: 0/8; Tier 5 (hatched): problems where even the stronger external models (GLM-5.1, DeepSeek V4 Flash, and GPT-5.5) fail on a single trial (though our base model occasionally solves some of them).
+<strong>Figure 7.</strong> Difficulty distribution of the final training set (32,412 problems), stratified by the RL initialization checkpoint's pass rate over 8 rollouts. Tier 1: 5/8–7/8 pass (8/8-pass problems are removed); Tier 2: 3/8–4/8; Tier 3: 1/8–2/8; Tier 4: 0/8; Tier 5 (hatched): problems where even the stronger external models (GLM-5.1, DeepSeek V4 Flash, and GPT-5.5) fail on a single trial (though our starting checkpoint occasionally solves some of them).
 
 </div>
 </div>
@@ -449,7 +461,7 @@ With the prompt pool calibrated and the critic training procedure specified, we 
 
 <h2 id="4-the-complete-recipe"><strong>4 The Complete Recipe</strong></h2>
 
-The complete recipe combines the calibrated prompt pool of <a href="#3-fixing-the-data">§3</a> with the critic-equipped updates of <a href="#2-extending-grpo-with-a-critic-model">§2</a>. One training step proceeds as follows. For each prompt we sample $$n=8$$ responses at temperature $$T=1.0$$ under the 128k generation budget. Rollouts are graded by a variant of [math-verify](https://github.com/huggingface/Math-Verify)<d-cite key="mathverify"></d-cite>. We keep a group structure with dynamic sampling that discards the all-correct and all-wrong groups, and we keep sampling fresh prompts until 60 retained ones fill the batch (<a href="#2-2-keeping-the-group-structure">§2.2</a>). The retained rollouts carry two reward streams: the raw correctness reward supervises the value model (<a href="#2-4-overlong-penalty">§2.4</a>), while the penalized reward $$r + R_{\text{length}}$$ — through GAE with the length-adaptive $$\lambda$$ of <a href="#2-1-critic-based-advantage-estimation">§2.1</a> — produces the token-level advantages for the clipped policy update. Training begins with the critic warmup of <a href="#2-3-critic-initialization-and-warmup-strategy">§2.3</a>; thereafter the policy and the value model are updated together at every step.
+The complete recipe combines the calibrated prompt pool of <a href="#3-fixing-the-data">§3</a> with the critic-equipped updates of <a href="#2-extending-grpo-with-a-critic-model">§2</a>. One training step proceeds as follows. For each prompt we sample $$n=8$$ responses at temperature $$T=1.0$$ under the 128k generation budget. Rollouts are graded by a variant of [math-verify](https://github.com/huggingface/Math-Verify)<d-cite key="mathverify"></d-cite>. We keep a group structure with dynamic sampling that discards the all-correct and all-wrong groups, and we keep sampling fresh prompts until 60 retained ones fill the batch (<a href="#2-2-keeping-the-group-structure">§2.2</a>). The retained rollouts carry two reward streams: the raw correctness reward $$r$$ supervises the value model (<a href="#2-4-overlong-penalty">§2.4</a>), while the penalized reward $$r + r_{\text{length}}$$ — through GAE with the length-adaptive $$\lambda$$ of <a href="#2-1-critic-based-advantage-estimation">§2.1</a> — produces the token-level advantages for the clipped policy update. Training begins with the critic warmup of <a href="#2-3-critic-initialization-and-warmup-strategy">§2.3</a>; thereafter the policy and the value model are updated together at every step.
 
 A few settings worth stating explicitly. The policy trains at a constant learning rate of $$1\times10^{-6}$$ and the value model at $$1\times10^{-5}$$ — the critic learns an order of magnitude faster, which helps it track the moving policy. As in the <a href="#1-diagnosing-the-grpo-baseline">§1</a> baseline, we retain IcePop<d-cite key="icepop2025"></d-cite> with ratio bounds [0.5, 5], masking out policy-gradient losses on tokens whose train–inference probability ratio falls outside this range. The remaining settings are conventional; the released configs contain them all, and we consider none of them load-bearing. <a href="#table-2">Table 2</a> summarizes the core hyperparameters.
 
@@ -502,7 +514,7 @@ The training dynamics tell the same story. <a href="#figure-9">Figure 9</a> repe
 
 <div class="caption" markdown="1">
 
-<strong>Figure 9.</strong> Diagnostic panels comparing the <span class="recipe-series-blue">complete recipe</span> with <span class="recipe-series-orange">baseline</span>: <strong>(a)</strong> held-out AIME 2025 response length, <strong>(b)</strong> repetition fraction, <strong>(c)</strong> truncation ratio, and <strong>(d)</strong> the fraction of sampled groups discarded.
+<strong>Figure 9.</strong> Diagnostic panels comparing the <span class="recipe-series-blue">complete recipe</span> with <span class="recipe-series-orange">baseline</span>: <strong>(a)</strong> held-out AIME 2025 response length, <strong>(b)</strong> repetition fraction, <strong>(c)</strong> truncation ratio, and <strong>(d)</strong> the fraction of sampled groups discarded. Dots show raw evaluation measurements in (a)–(c) and per-step training values in (d); lines are smoothed.
 
 </div>
 </div>
@@ -520,7 +532,7 @@ We isolate each component by removing it from the full recipe and retraining und
 <div class="et-legend">
 <span class="et-leg-item"><i class="et-sw et-fill-hero"></i>Full recipe (best)</span>
 <span class="et-leg-item"><i class="et-sw et-fill-slate"></i>Recipe ablations</span>
-<span class="et-leg-item"><i class="et-sw et-fill-blue"></i>GRPO + cleaned data / no group</span>
+<span class="et-leg-item"><i class="et-sw et-fill-blue"></i>GRPO variants / no group</span>
 <span class="et-leg-item"><i class="et-sw et-fill-sand"></i>Baseline / extreme <i>k</i></span>
 </div>
 <div class="et-ab-row"><div class="et-ab-label"><strong>Full recipe</strong></div><div class="et-ab-track"><div class="et-fill et-fill-hero" style="width:84%;"></div></div><div class="et-ab-val">81<span class="et-delta">ref</span></div></div>
@@ -528,6 +540,7 @@ We isolate each component by removing it from the full recipe and retraining und
 <div class="et-ab-row"><div class="et-ab-label">GRPO baseline in <a href="#1-diagnosing-the-grpo-baseline">§1</a> with cleaned data</div><div class="et-ab-track"><div class="et-fill et-fill-blue" style="width:72%;"></div></div><div class="et-ab-val et-ab-val-sub">78<span class="et-delta">−3</span></div></div>
 <div class="et-ab-row"><div class="et-ab-label">Full recipe without dynamic sampling</div><div class="et-ab-track"><div class="et-fill et-fill-slate" style="width:68%;"></div></div><div class="et-ab-val et-ab-val-sub">77<span class="et-delta">−4</span></div></div>
 <div class="et-ab-row"><div class="et-ab-label"><i>n</i> = 1 (no group)<span class="et-ab-note">see <a href="#7-the-n-1-case">§7</a></span></div><div class="et-ab-track"><div class="et-fill et-fill-blue" style="width:68%;"></div></div><div class="et-ab-val et-ab-val-sub">77<span class="et-delta">−4</span></div></div>
+<div class="et-ab-row"><div class="et-ab-label">GRPO baseline in <a href="#1-diagnosing-the-grpo-baseline">§1</a> + overlong penalty<span class="et-ab-note">see <a href="#2-4-overlong-penalty">§2.4</a></span></div><div class="et-ab-track"><div class="et-fill et-fill-blue" style="width:68%;"></div></div><div class="et-ab-val et-ab-val-sub">77<span class="et-delta">−4</span></div></div>
 <div class="et-ab-row"><div class="et-ab-label">GRPO baseline in <a href="#1-diagnosing-the-grpo-baseline">§1</a><span class="et-ab-note">without cleaned data</span></div><div class="et-ab-track"><div class="et-fill et-fill-sand" style="width:56%;"></div></div><div class="et-ab-val et-ab-val-sub">74<span class="et-delta">−7</span></div></div>
 <div class="et-ab-sec"><span>Critic influence <i>k</i> sweep (0.035 / 0.3 / 0.5 / 0.7)</span><span>Same scale 60–85</span></div>
 <div class="et-ab-row"><div class="et-ab-label"><i>k</i> = 0.035</div><div class="et-ab-track"><div class="et-fill et-fill-sand" style="width:36%;"></div></div><div class="et-ab-val et-ab-val-sub">69<span class="et-delta">−12</span></div></div>
@@ -609,7 +622,7 @@ $$
 
 </div>
 
-where $$\mathrm{Var}(y)$$ is the variance of all 480 rollout labels, measured at 0.236 (batch pass rate $$\approx 0.63$$, binary variance $$0.63\times 0.37$$). Note that the two variances live at different levels: $$\mathrm{Var}(y)$$ is the variance of a <strong>single rollout</strong>, containing the spread across problems plus the luck within a problem; $$\mathrm{Var}(\hat p)$$ is the variance <strong>after averaging 8 rollouts per problem</strong>, where the luck part has been divided by $$n$$. Solving the two equations jointly ($$n=8$$):
+where $$\mathrm{Var}(y)$$ is the variance of all 480 rollout labels, measured at 0.236 (batch pass rate $$\approx 0.617$$, binary variance $$0.617\times 0.383$$). Note that the two variances live at different levels: $$\mathrm{Var}(y)$$ is the variance of a <strong>single rollout</strong>, containing the spread across problems plus the luck within a problem; $$\mathrm{Var}(\hat p)$$ is the variance <strong>after averaging 8 rollouts per problem</strong>, where the luck part has been divided by $$n$$. Solving the two equations jointly ($$n=8$$):
 
 <div class="recipe-equation" markdown="1">
 
@@ -773,7 +786,7 @@ Three observations stand out.
 
 <strong>The critic's role shifts as the response is generated.</strong> In panel (a), AUC rises while the difficulty correlation falls. Early on, the critic's values largely track problem difficulty — its Pearson $$r$$ with the pass rate is high at the start. As more tokens are generated, the values increasingly reflect the quality of this particular answer rather than the difficulty of the problem: the AUC climbs (the critic gets better at telling siblings apart) while the difficulty correlation drops (its values become less about "which problem is hard" and more about "which rollout is working").
 
-<strong>The critic outperforms the group mean at every stage.</strong> Panel (b) shows that over the first fifth of a response the critic's explained variance (0.018) nearly matches the GRPO group-mean baseline (estimated by leave-one-out, 0.019). From the second fifth onward it pulls steadily away: 1.8× at 20–40%, and 3.7× by the final fifth. We also note that the mathematical ceiling for any prompt-only (difficulty-only) baseline is 0.152 (an oracle that knows each problem's true pass rate $$p_q$$ still cannot predict which individual rollout will be correct before seeing the response). The critic's final-fifth EV of 0.069 reaches 45% of this prompt-only oracle reference, while continuing to climb as it reads further into the trajectory.
+<strong>The critic matches or outperforms the group mean at every stage.</strong> Panel (b) shows that over the first fifth of a response the critic's explained variance (0.018) nearly matches the GRPO group-mean baseline (estimated by leave-one-out, 0.019). From the second fifth onward it pulls steadily away: 1.8× at 20–40%, and 3.7× by the final fifth. We also note that the mathematical ceiling for any prompt-only (difficulty-only) baseline is 0.152 (an oracle that knows each problem's true pass rate $$p_q$$ still cannot predict which individual rollout will be correct before seeing the response). The critic's final-fifth EV of 0.069 reaches 45% of this prompt-only oracle reference, while continuing to climb as it reads further into the trajectory.
 
 <strong>The critic can judge a response well before it is finished.</strong> Panel (c) shows the practical payoff. Even having seen only the first 20% of a response, the critic already separates better trajectories from worse ones based on the early direction of reasoning. This early-token discrimination is exactly the capability that makes a critic worth its cost in long-CoT training. By the final fifth the spread is wide: best-of-group reaches 78.3% and worst-of-group falls to 38.3%, a 40-point gap around the 61.7% baseline, indicating that by the end of a rollout the critic reliably distinguishes correct reasoning from incorrect.
 
@@ -812,4 +825,4 @@ In this blog post, we presented a practical, end-to-end critic-based recipe that
 - <strong>A concrete recipe for data calibration.</strong> We lay out a three-stage pipeline that filters for automatically verifiable formats, audits solvability and label consensus with independent LLMs, and recalibrates difficulty to the target checkpoint via empirical pass-rate screening. This trims a raw 103k open-source pool to 32k reliable problems, cuts wasted rollouts, and delivers consistent gains for both GRPO and our recipe (<a href="#3-fixing-the-data">§3</a>, <a href="#5-2-ablation">§5.2</a>).
 - <strong>Keeping the group structure for stable training and critic diagnostics.</strong> In our experiments, retaining grouped rollouts ($$n = 8$$) improved performance over the single-rollout setting ($$n = 1$$) even after offline re-filtering (<a href="#7-the-n-1-case">§7</a>). Dynamic sampling keeps mixed-outcome groups, providing supervision for distinguishing trajectories on the same prompt (<a href="#2-2-keeping-the-group-structure">§2.2</a>). The same sibling rollouts also support our group-based diagnostic suite (difficulty correlation against statistical ceilings, within-group AUC, explained variance, and best-/worst-of-group selection) to directly audit whether the critic is working (<a href="#6-what-s-inside-the-critic">§6</a>).
 
-The broader MiniCPM5-2B results (<a href="#figure-1">Figure 1</a>) further show substantial gains across mathematical reasoning, coding, science, long-context reasoning, and instruction-following benchmarks after applying this recipe to [MiniCPM5-2B-SFT](https://huggingface.co/openbmb/MiniCPM5-2B-SFT).
+The broader MiniCPM5-2B results (<a href="#figure-1">Figure 1</a>, right) further show substantial gains across mathematical reasoning, coding, science, long-context reasoning, and instruction-following benchmarks after applying this recipe to [MiniCPM5-2B-SFT](https://huggingface.co/openbmb/MiniCPM5-2B-SFT).
