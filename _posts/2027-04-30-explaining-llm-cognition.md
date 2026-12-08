@@ -21,8 +21,6 @@ toc:
       - name: "The Königsberg bridges: mathematical constraints"
       - name: "Efficient coding: explaining the emergence of representations"
   - name: "4. Conclusion"
-    subsections:
-      - name: "Takeaways"
 ---
 
 ## 1. Introduction
@@ -30,14 +28,14 @@ toc:
 Is Mechanistic Interpretability (MI) the best approach for understanding LLMs? Given the rapid growth of MI, this question might sound strange.
 
 In this article, we hope to make this question sound less strange, by doing two things.
-First, we argue that MI assumes a particular framework, or *explanatory paradigm*, that determines the vocabular and methods for devising and testing explanations of the complex systems, i.e. neural networks, that we want to understand.
+First, we argue that MI assumes a particular framework, or *explanatory paradigm*, that determines the vocabulary and methods for devising and testing explanations of the complex systems, i.e. neural networks, that we want to understand.
 This explanatory paradigm is computationalism.
-In simple terms, computationalism posits that the system to be analyzed is best understood as performing computation over represententations.
+In simple terms, computationalism posits that the system to be analyzed is best understood as performing computation over representations.
 Computationalism is an intuitively appealing paradigm for interpretability researchers with a computer science background, since one can think of representations as variables that have certain values and of computations as function application that returns new values.
 Second, we draw connections to other sciences in which computationalism was or still is a dominant explanatory paradigm and give an overview of alternative modes of explanation.
 
 At the finest level of explanation, corresponding to the implementation or hardware level in Marr's levels of analysis <d-cite key="marr1982vision"></d-cite>, computationalism is trivially true for all artificial neural networks that are defined by a computation graph.
-What computationalism posits is that computation is also the best approach for simplifying and abstracting low-level computation to a higher level, corresponding to Marr's algorithmic level, which is typicall more amenable to human understanding.
+What computationalism posits is that computation is also the best approach for simplifying and abstracting low-level computation to a higher level, corresponding to Marr's algorithmic level, which is typically more amenable to human understanding.
 
 Computational abstractions have two kinds of constituents, namely (1) representations and (2) computation over these representations.
 Suppose we think we have identified the algorithm a network uses, including the activations that represent one of its variables. We can test this account by changing the value of that variable. For the same input, we run the algorithm with the new value and compare its output with the output we decode from the network after setting the corresponding activations. If the two routes give the same answer for the inputs and interventions of interest, the diagram *commutes*. [Figure 1](#mi-goal-levels) illustrates this criterion for a causal abstraction using the circuit and mapping from Méloux et al. [Méloux et al. (2025), Figure 1](https://arxiv.org/html/2502.20914v1#S2.F1) and [§2.3](https://arxiv.org/html/2502.20914v1#S2.SS3) <d-cite key="meloux2025identifiable"></d-cite>
@@ -65,13 +63,6 @@ Suppose we think we have identified the algorithm a network uses, including the 
 </figure>
 
 We see MI as a worthwhile scientific endeavour with practical uses. Goodfire and Rakuten used model activations to [detect personally identifiable information in messages to Rakuten’s AI agent](https://www.goodfire.com/research/rakuten-sae-probes-for-pii-detection) <d-cite key="nguyen2025rakuten"></d-cite>. The Qwen team compared the features activated by different benchmarks to [look for overlap and gaps in what they test](https://qwen.ai/blog?id=qwen-scope#evaluation-addressing-redundancy-and-gaps-in-test-samples) <d-cite key="qwen2026scope"></d-cite>. MI’s role in AI safety is more contested. Hendrycks and Hiscott [question how much reverse-engineering models can contribute to safety](https://ai-frontiers.org/articles/the-misguided-quest-for-mechanistic-ai-interpretability) <d-cite key="frontiers2025misguided"></d-cite>. Dario Amodei [argues that inspecting models could reveal risks before deployment](https://darioamodei.com/post/the-urgency-of-interpretability) <d-cite key="amodei2025urgency"></d-cite>, and Anthropic’s interpretability team reports [using model activations to look for signs of misalignment during training](https://transformer-circuits.pub/2026/priorities-update/index.html) <d-cite key="anthropic2026priorities"></d-cite>.
-
-What we *do* want to is
-
-- highlight some of the fundamental(?) problems of MI
-- point out that MI is only one possible approach/framework in one explanatory paradigm
-- discuss alternative explanatory paradigms
-- draw parallels to other sciences
 
 ## 2. Is Reconstructing Computation Enough?
 
@@ -123,9 +114,9 @@ A dynamical perspective has already been applied to understanding recurrent neur
 
 ### The ideal gas: statistical explanation
 
-Imagine having access to a molecular simulation of a gas and trying to explain the pressure it exerts on its container. We could trace the contribution of individual particles, identify the collisions responsible for changes in pressure, and reconstruct how momentum is transferred through the system. But which of these causal relationships would we want to preserve in our explanation? Statistical mechanics dispenses with the identities and trajectories of individual particles.
+Imagine having access to a molecular simulation of a gas and trying to explain the pressure it exerts on its container. Maybe we would compute the contributions of individual particles or reconstruct how momentum is transferred through the system via collisions. But it is not clear how these causal relationships would produce the same amount of insights as statistical mechanics, which completely ignores the identities and trajectories of individual particles.
 
-For a monatomic ideal gas at equilibrium, pressure is related to the total kinetic energy $E$ by $PV = \frac{2}{3}E$, from which the ideal gas law can be derived. Here $E$ is the mean total kinetic energy of the particles. For $N$ particles at absolute temperature $T$, this mean is $\frac{3}{2}Nk_{\mathrm B}T$. Substitution gives the **equation of state** $PV=Nk_{\mathrm B}T$. The explanation accounts for why gases with vastly different microscopic configurations obey the same macroscopic law. Averaging over microscopic states is central to the explanation: the particular sequence of collisions that produces a given pressure is largely irrelevant to the relationship we are trying to explain. A computational reconstruction of this sequence, however accurate or compact, would miss this generality. [OpenStax, *Kinetic Theory*](https://openstax.org/books/college-physics-2e/pages/13-4-kinetic-theory-atomic-and-molecular-explanation-of-pressure-and-temperature) <d-cite key="openstax2022kinetic"></d-cite>
+For a monatomic ideal gas at equilibrium, pressure is related to the total kinetic energy $E$ by $PV = \frac{2}{3}E$, from which the ideal gas law can be derived. Here $E$ is the mean total kinetic energy of the particles. For $N$ particles at absolute temperature $T$, this mean is $\frac{3}{2}Nk_{\mathrm B}T$. Substitution gives the **equation of state** $PV=Nk_{\mathrm B}T$. The explanation accounts for why gases with completely different microscopic configurations obey the same macroscopic law. Averaging over microscopic states makes it irrelevant which was the particular sequence of collisions that produces a given pressure. A computational reconstruction of this sequence, even if very compact, would miss this generality. [OpenStax, *Kinetic Theory*](https://openstax.org/books/college-physics-2e/pages/13-4-kinetic-theory-atomic-and-molecular-explanation-of-pressure-and-temperature) <d-cite key="openstax2022kinetic"></d-cite>
 
 <figure id="fig-statistical-explanation" class="explanation-figure">
   <img data-zoomable loading="lazy" src="{{ '/assets/img/2027-04-30-explaining-llm-cognition/paradigm-statistical.svg' | relative_url }}" width="1240" height="314" alt="Two snapshots from the same gas show different molecular positions and velocities. An arrow labeled Average leads to the ideal gas law.">
@@ -186,12 +177,8 @@ Neurons in the primary visual cortex respond selectively to edges of particular 
 
 ## 4. Conclusion
 
-What these examples have in common is that the successful explanations involve a substantial inductive leap. Entire aspects of the system are ignored in favor of a few abstract properties. This involves a conceptual step that goes beyond the analysis and compression of experimental data, however extensive these data may be. Once formulated, these abstractions can account for a large body of experimental results and predict new ones.
+What these examples have in common is that the successful explanations involve a substantial inductive leap. Entire aspects of the system are ignored in favor of a few abstract properties. This involves a conceptual step that goes beyond the analysis and compression of experimental data, however extensive these data may be. Once formulated, these abstractions can, however, account for a large body of experimental results and predict new ones.
 
-We should continue our efforts to extract and compress information about neural computations. The question for AI interpretability is therefore how the knowledge gained in doing so can inform such productive inductive leaps.
+The examples do not invalidate computationalism in general. Philosophers of science have already argued that many different forms of explanation can give different types of understanding, and the idealizations that make an explanation insightful depend on what we want to explain. The concern with our current excessive focus on MI is that, by privileging computational abstractions, we constrain the types of inductive leaps we can make.
 
-### Takeaways
-
-- Mechanistic interpretability can explain how a particular model computes an answer. Even a successful reconstruction can leave open why models with different mechanisms behave alike.
-- What an explanation should preserve depends on the question. The examples from other sciences show how leaving out details can reveal a relationship that holds across many cases.
-- What we learn about neural computations can suggest more general explanations. We can judge an abstraction by the observations it brings together and the new predictions it makes possible.
+While we pursue our efforts to compress experimental data about LLMs, we should also try to imagine new explanatory paradigms. What other mathematical idealizations could capture regularities in the behavior of LLMs? What scientific concepts are we missing to even formulate some of these regularities? Other sciences offer a wealth of explanatory frameworks and metaphors that we haven't yet really explored in AI interpretability. Only a few may prove fruitful, and understanding LLMs may well require developing entirely new ones.
