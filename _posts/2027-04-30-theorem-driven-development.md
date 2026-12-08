@@ -607,21 +607,22 @@ In _active learning_, a model chooses which experiment to run next.
 An _acquisition function_ scores every candidate experiment, and we run the one with the highest score.
 Expected predictive information gain (EPIG)<d-cite key="bickfordsmith2023prediction"></d-cite> scores a candidate by how much we expect its outcome to reduce uncertainty about the model's predictions at the inputs we care about.
 In practice, we usually hold the model's hyperparameters fixed when we compute EPIG, either at their most probable value (maximum a posteriori, or MAP EPIG) or at each plausible value in turn, averaging the resulting scores (θ-averaged EPIG).
-Here _hyperparameters_ means the assumptions built into the model, such as whether two effects add up or interact, and not training settings such as the learning rate.
+By _hyperparameters_ here, we mean the assumptions built into the model, such as whether two effects add up or interact.
 In both cases, the score ignores what an experiment would reveal about the hyperparameters themselves, which can lead it to select the wrong experiments.
 
 To see why, consider a treatment that combines two drugs, A and B.
-Suppose we have a history of experiments, but every past experiment raised both doses together, so all existing data lie on the diagonal.
+Suppose we have a history of experiments, in which every past experiment raised both doses together, so all existing data lies on the diagonal.
 We want to predict how patients respond when both doses are high, but this is a regime too risky to test directly.
 If the effects of the two drugs simply add up, experiments with one dose high and the other low tell us what we need, whereas if the drugs interact, they do not.
-Data on the diagonal cannot distinguish between these two cases.
+More data on the diagonal cannot distinguish between these two cases.
 In a probabilistic model of the response, whether the effects of the two drugs add up or interact is a hyperparameter.
 
-If the effects add up, opposite corners of any rectangle in the space of the two doses have the same total, so three corners determine the fourth.
-This is how experiments with one dose high and the other low predict the target, but they cannot test the assumption, because the fourth corner of their rectangle is the unmeasurable target itself.
+If the effects add up, opposite corners of any rectangle in the space of the two doses (see the figure below) have the same total, so three corners determine the fourth.
+This is how experiments with one dose high and the other dose low predict the target, but they cannot test the assumption of additivity, because the fourth corner of their rectangle is the unmeasurable target itself.
 What can test it is a pair of _probes_: experiments in which both doses are low but unequal, which together with two points on the diagonal complete a small rectangle whose four corners are all safe to measure.
 Probes say little about the high-dose regime directly, but they tell us whether we can trust our predictions there.
-A score that holds the hyperparameters fixed gives them almost no value.
+All of a probe's value therefore comes from what it reveals about the hyperparameter.
+A score that holds the hyperparameters fixed cannot count this, so it gives probes almost no value.
 
 <figure class="valid-dose">
   <picture class="only-light">
