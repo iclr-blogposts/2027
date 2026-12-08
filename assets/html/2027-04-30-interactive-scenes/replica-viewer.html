@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive replica viewer</title>
+<style>
+@font-face { font-family: "Roboto"; src: url("replica-viewer/roboto-latin.woff2") format("woff2"); font-weight: 100 900; }
+:root {
+  --bg: #ffffff; --fg: #1a1a1a; --muted: #5c6166; --panel: rgba(255,255,255,.92); --line: #8a9096;
+  --chip: #f1f3f5; --chip-on: #1a1a1a; --chip-on-fg: #ffffff; --rev: #d9480f; --pri: #2563eb;
+}
+:root[data-theme="dark"] {
+  --bg: #1c1c1d; --fg: #e8e8e8; --muted: #a9aeb3; --panel: rgba(28,28,29,.92); --line: #73787d;
+  --chip: #2b2c2e; --chip-on: #e8e8e8; --chip-on-fg: #1c1c1d; --rev: #f0703a; --pri: #6b9cf5;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden;
+  font-family: Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 400; font-size: 13px; }
+#stage { position: absolute; inset: 0; }
+canvas { display: block; touch-action: none; }
+.panel { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+#controls { top: 8px; left: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg button { font: inherit; border: 0; background: var(--chip); color: var(--fg); padding: 5px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--chip-on); color: var(--chip-on-fg); font-weight: 500; }
+#hint { top: 52px; left: 8px; color: var(--muted); padding: 4px 8px; max-width: calc(100% - 16px); }
+#bottom { left: 8px; right: 8px; bottom: 8px; }
+#status { min-height: 18px; padding: 0 2px 5px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+#status b { font-weight: 500; }
+#status .k { color: var(--muted); }
+.key { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.key i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+#chips { display: flex; flex-wrap: wrap; gap: 5px; max-height: 32vh; overflow-y: auto; scrollbar-width: thin; }
+#chips button { font: inherit; white-space: nowrap; border: 1px solid var(--line); background: var(--chip); color: var(--fg);
+  border-radius: 12px; padding: 3px 10px; cursor: pointer; }
+#chips button[aria-pressed="true"] { background: var(--chip-on); color: var(--chip-on-fg); border-color: var(--chip-on); }
+#chips button.all { font-weight: 500; }
+button:focus-visible { outline: 2px solid var(--pri); outline-offset: 1px; }
+#input { right: 8px; top: 8px; display: none; padding: 6px 6px 4px; }
+#input .t { padding: 0 2px 5px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+#input .t b { font-weight: 500; }
+#input .t .k { color: var(--muted); }
+#input .frame { position: relative; line-height: 0; }
+#input img { display: block; border-radius: 3px; }
+#input svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.key i.box { height: 10px; width: 14px; border-radius: 1px; background: none; border: 2px solid #ff3d9a; box-shadow: 0 0 0 1px rgba(0,0,0,.55); }
+#loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+@media (max-width: 560px) { #hint { display: none; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="loading">Loading…</div>
+<div id="controls" class="panel">
+  <div class="seg" id="scenes" role="group" aria-label="Scene"></div>
+  <div class="seg" id="views" role="group" aria-label="View">
+    <button data-view="replica" aria-pressed="true">Replica</button>
+    <button data-view="capture" aria-pressed="false">Capture</button>
+  </div>
+</div>
+<div id="hint" class="panel">Drag to orbit, scroll to zoom. Click an object to see its input frame and move its joints.</div>
+<div id="input" class="panel" aria-live="polite">
+  <div class="t"></div>
+  <div class="frame"><img alt=""><svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+    <path class="dim" fill="rgba(0,0,0,.42)" fill-rule="evenodd"></path>
+    <rect class="halo" fill="none" stroke="rgba(0,0,0,.6)" stroke-width="4" vector-effect="non-scaling-stroke"></rect>
+    <rect class="edge" fill="none" stroke="#ff3d9a" stroke-width="2" vector-effect="non-scaling-stroke"></rect>
+  </svg></div>
+</div>
+<div id="bottom" class="panel">
+  <div id="status"></div>
+  <div id="chips" role="group" aria-label="Articulated objects"></div>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const DATA = "replica-viewer/";
+const params = new URLSearchParams(location.search);
+
+// ---------------------------------------------------------------- theme: follow the post's toggle when same-origin
+function parentTheme() {
+  try {
+    if (window.parent !== window) {
+      const t = window.parent.document.documentElement.getAttribute("data-theme");
+      if (t === "dark" || t === "light") return t;
+    }
+  } catch (e) { /* cross-origin */ }
+  return null;
+}
+function currentTheme() {
+  return params.get("theme") || parentTheme() || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+}
+function applyTheme() {
+  const t = currentTheme();
+  document.documentElement.setAttribute("data-theme", t);
+  if (renderer) renderer.setClearColor(t === "dark" ? 0x1c1c1d : 0xffffff);
+  if (axesGroup) for (const a of axesGroup.children) a.userData.recolour?.();
+}
+try {
+  if (window.parent !== window) new MutationObserver(applyTheme)
+    .observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+} catch (e) { /* cross-origin */ }
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+
+// ---------------------------------------------------------------- three.js stage (z up, like MuJoCo)
+const stage = document.getElementById("stage");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.minDistance = 0.6;
+controls.maxDistance = 14;
+const world = new THREE.Scene();
+world.add(new THREE.HemisphereLight(0xffffff, 0x8a8a80, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(2, -3, 6);
+world.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.5);
+fill.position.set(-3, 4, 2);
+world.add(fill);
+let axesGroup = new THREE.Group();
+world.add(axesGroup);
+applyTheme();
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+resize();
+
+// ---------------------------------------------------------------- data
+const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+const LUT = new Float32Array(256).map((_, i) => srgbToLinear(i / 255));
+
+function geometry(buf, c) {
+  const q = new Int16Array(buf, c.pos, c.nv * 3);
+  const pos = new Float32Array(c.nv * 3);
+  for (let i = 0; i < c.nv; i++)
+    for (let k = 0; k < 3; k++) pos[3 * i + k] = c.lo[k] + ((q[3 * i + k] + 32768) / 65535) * c.span[k];
+  const rgb = new Uint8Array(buf, c.col, c.nv * 3);
+  const col = new Float32Array(c.nv * 3);
+  for (let i = 0; i < col.length; i++) col[i] = LUT[rgb[i]];
+  const idx = c.wide ? new Uint32Array(buf, c.idx, c.ni) : new Uint16Array(buf, c.idx, c.ni);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
+const pretty = (o) => S?.man.names?.[o] ?? o.replace(/_/g, " ").replace(/\.(\d+)$/, " $1");
+const cache = {};
+let S = null; // current scene state
+
+async function loadScene(sid) {
+  if (cache[sid]) return cache[sid];
+  const man = await (await fetch(DATA + sid + ".json")).json();
+  const buf = await (await fetch(DATA + man.bin)).arrayBuffer();
+  const root = new THREE.Group();
+  const replica = new THREE.Group();
+  const capture = new THREE.Group();
+  root.add(replica, capture);
+  const walls = [];
+  for (const r of man.room) {
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
+    const mesh = new THREE.Mesh(geometry(buf, r), mat);
+    replica.add(mesh);
+    if (r.wall) walls.push({ mesh, n: new THREE.Vector3(...r.normal), c: new THREE.Vector3(...r.centre) });
+  }
+  const nodes = [], pickable = [], byObject = {};
+  man.bodies.forEach((b, i) => {
+    const node = new THREE.Group();
+    node.matrixAutoUpdate = false;
+    node.userData = {
+      base: new THREE.Matrix4().compose(new THREE.Vector3(...b.pos),
+        new THREE.Quaternion(b.quat[1], b.quat[2], b.quat[3], b.quat[0]), new THREE.Vector3(1, 1, 1)),
+      joints: b.joints.map((j) => ({ ...j, q: 0, a: new THREE.Vector3(...j.axis).normalize(), p: new THREE.Vector3(...j.pos) })),
+    };
+    (b.parent < 0 ? replica : nodes[b.parent]).add(node);
+    nodes.push(node);
+    (byObject[b.object] ||= { nodes: [], meshes: [], joints: [] }).nodes.push(node);
+    for (const j of node.userData.joints) byObject[b.object].joints.push({ j, node });
+    if (b.mesh) {
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
+      const mesh = new THREE.Mesh(geometry(buf, b.mesh), mat);
+      mesh.userData.object = b.object;
+      node.add(mesh);
+      pickable.push(mesh);
+      byObject[b.object].meshes.push(mesh);
+    }
+  });
+  const scanMesh = new THREE.Mesh(geometry(buf, man.scan), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide }));
+  capture.add(scanMesh);
+  // view: room centre from the floor slabs, camera behind the room's articulated objects
+  const floors = man.room.filter((r) => r.name.startsWith("room:floor"));
+  const centre = new THREE.Vector3();
+  floors.forEach((r) => centre.add(new THREE.Vector3(...r.centre)));
+  centre.divideScalar(floors.length);
+  const box = new THREE.Box3().setFromObject(scanMesh);
+  const size = box.getSize(new THREE.Vector3());
+  const s = { man, root, replica, capture, scanMesh, walls, nodes, pickable, byObject, centre, size };
+  cache[sid] = s;
+  return s;
+}
+
+function pose(s) {
+  const m = new THREE.Matrix4(), t = new THREE.Matrix4(), r = new THREE.Matrix4();
+  for (const node of s.nodes) {
+    m.copy(node.userData.base);
+    for (const j of node.userData.joints) {
+      if (j.type === "hinge") {
+        t.makeTranslation(j.p.x, j.p.y, j.p.z); m.multiply(t);
+        r.makeRotationAxis(j.a, j.q); m.multiply(r);
+        t.makeTranslation(-j.p.x, -j.p.y, -j.p.z); m.multiply(t);
+      } else {
+        t.makeTranslation(j.a.x * j.q, j.a.y * j.q, j.a.z * j.q); m.multiply(t);
+      }
+    }
+    node.matrix.copy(m);
+    node.matrixWorldNeedsUpdate = true;
+  }
+}
+
+// ---------------------------------------------------------------- UI
+const $ = (id) => document.getElementById(id);
+let view = "replica", selected = null, hovered = null, allOpen = false;
+const anims = new Map(); // joint -> {from, to, t0, dur, then}
+
+const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+const upper = (j) => (j.range[1] > 0 ? j.range[1] : j.range[0]);
+function animate(j, to, dur = 1100, delay = 0, then = null) {
+  anims.set(j, { from: j.q, to, t0: performance.now() + delay, dur, then });
+}
+function sweep(obj) {
+  const o = S.byObject[obj];
+  for (const { j } of o.joints) animate(j, upper(j), 1100, 0, () => animate(j, 0, 1100, 700));
+}
+
+function setView(v) {
+  view = v;
+  for (const b of $("views").children) b.setAttribute("aria-pressed", String(b.dataset.view === v));
+  S.replica.visible = v === "replica";
+  S.capture.visible = v === "capture";
+  axesGroup.visible = v === "replica";
+  status();
+}
+$("views").addEventListener("click", (e) => e.target.dataset.view && setView(e.target.dataset.view));
+
+function highlight() {
+  for (const [obj, o] of Object.entries(S.byObject))
+    for (const mesh of o.meshes)
+      mesh.material.emissive.setHex(obj === selected ? 0x553300 : obj === hovered ? 0x2a2a2a : 0x000000);
+}
+
+function jointAxes(obj) {
+  axesGroup.clear();
+  if (!obj) return;
+  for (const { j, node } of S.byObject[obj].joints) {
+    const kind = j.type === "hinge" ? "--rev" : "--pri";
+    const arrow = new THREE.ArrowHelper(j.a, j.p, j.type === "hinge" ? 0.45 : 0.35, 0xffffff, 0.09, 0.05);
+    arrow.line.material.depthTest = arrow.cone.material.depthTest = false;
+    arrow.renderOrder = 10;
+    arrow.userData.recolour = () => arrow.setColor(getComputedStyle(document.documentElement).getPropertyValue(kind).trim());
+    arrow.userData.recolour();
+    arrow.userData.node = node;
+    // hinge: at the anchor, in the parent body's frame (the hinge line does not move with its own joint);
+    // slide: through the centre of the moving part, in the part's own frame so the arrow travels with it
+    // (the stored anchor of a slide joint is the object's base, which says nothing for a translation)
+    arrow.userData.slide = j.type !== "hinge";
+    const part = node.children.find((c) => c.isMesh);
+    let p = j.p.clone();
+    if (arrow.userData.slide && part) {
+      part.geometry.computeBoundingBox();
+      p = part.geometry.boundingBox.getCenter(new THREE.Vector3());
+    }
+    arrow.userData.local = { p, a: j.a.clone() };
+    axesGroup.add(arrow);
+  }
+}
+
+function select(obj, toggle = true) {
+  if (view !== "replica") setView("replica");
+  if (toggle && selected === obj) { sweep(obj); return; }
+  selected = obj;
+  for (const b of $("chips").children) b.setAttribute("aria-pressed", String(b.dataset.object === obj));
+  highlight();
+  jointAxes(obj);
+  if (obj && S.byObject[obj].joints.length) sweep(obj);
+  status();
+}
+
+// the selected (or hovered) object's input: the frame it was generated from and its detection box in that frame
+function inputPanel(obj) {
+  const panel = $("input"), inp = S.man.inputs, o = obj && view === "replica" && inp?.objects[obj];
+  $("hint").style.visibility = o ? "hidden" : "";
+  if (!o) { panel.style.display = "none"; return; }
+  const f = inp.frames[o.frame], [x0, y0, x1, y1] = o.box;
+  panel.querySelector(".t").innerHTML = `<span><b>Input frame</b></span>` +
+    `<span class="key"><i class="box"></i>detected box</span>`;
+  const img = panel.querySelector("img");
+  if (img.getAttribute("src") !== DATA + f.img) img.src = DATA + f.img;
+  img.alt = `Input frame with the detected box of ${pretty(obj)}`;
+  const svg = panel.querySelector("svg");
+  svg.querySelector(".dim").setAttribute("d", `M0 0H1V1H0Z M${x0} ${y0}H${x1}V${y1}H${x0}Z`);
+  for (const r of svg.querySelectorAll("rect")) {
+    r.setAttribute("x", x0); r.setAttribute("y", y0);
+    r.setAttribute("width", x1 - x0); r.setAttribute("height", y1 - y0);
+  }
+  panel.style.display = "block";
+  panel.dataset.w = f.w; panel.dataset.h = f.h;
+  requestAnimationFrame(layoutInput); // after the status line below has its new text
+}
+// fit the frame to the right of the scene/view buttons (or below them) and above the chips
+function layoutInput() {
+  const panel = $("input");
+  if (panel.style.display === "none") return;
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const c = $("controls").getBoundingClientRect(), b = $("bottom").getBoundingClientRect();
+  const fw = +panel.dataset.w, fh = +panel.dataset.h;
+  const fit = (top, maxW) => {
+    const maxH = b.top - 8 - top - 12 - 26;
+    const k = Math.max(0, Math.min(maxW / fw, maxH / fh, 340 / Math.max(fw, fh)));
+    return { top, k };
+  };
+  const beside = fit(8, Math.min(W * 0.42, W - c.right - 24));
+  const below = fit(c.bottom + 6, Math.min(W * 0.6, W - 28));
+  const { top, k } = beside.k * fw >= 200 && beside.k >= below.k * 0.8 ? beside : below;
+  const img = panel.querySelector("img");
+  img.style.width = Math.round(fw * k) + "px";
+  img.style.height = Math.round(fh * k) + "px";
+  panel.style.top = top + "px";
+  panel.style.maxWidth = Math.max(Math.round(fw * k) + 14, 0) + "px";
+}
+addEventListener("resize", layoutInput);
+
+function status() {
+  const el = $("status");
+  inputPanel(view === "replica" ? selected || hovered : null);
+  const a = S.man.articulated, n = Object.values(a).reduce((x, y) => x + y, 0);
+  if (view === "capture") {
+    el.innerHTML = `<span><b>Capture</b></span><span class="k">${S.man.capture}</span>`;
+    return;
+  }
+  const obj = selected || hovered;
+  if (obj) {
+    const js = S.byObject[obj].joints;
+    const rev = js.filter((x) => x.j.type === "hinge").length, pri = js.length - rev;
+    const parts = [rev && `${rev} revolute`, pri && `${pri} prismatic`].filter(Boolean).join(", ");
+    el.innerHTML = `<span><b>${pretty(obj)}</b></span><span class="k">${js.length ? js.length + " joint" + (js.length > 1 ? "s" : "") + ": " + parts : "static"}</span>` +
+      (rev ? `<span class="key"><i style="background:var(--rev)"></i>revolute axis</span>` : "") +
+      (pri ? `<span class="key"><i style="background:var(--pri)"></i>prismatic axis</span>` : "");
+  } else {
+    el.innerHTML = `<span><b>${S.man.label}</b></span><span class="k">${S.man.objects.length} objects, ${Object.keys(a).length} articulated, ${n} joints, built from ${S.man.source} alone with no annotations</span>`;
+  }
+}
+
+function chips() {
+  const el = $("chips");
+  el.innerHTML = "";
+  const all = document.createElement("button");
+  all.className = "all";
+  all.textContent = allOpen ? "Close all" : "Open all";
+  all.addEventListener("click", () => {
+    allOpen = !allOpen;
+    if (view !== "replica") setView("replica");
+    let k = 0;
+    for (const o of Object.values(S.byObject))
+      for (const { j } of o.joints) animate(j, allOpen ? upper(j) : 0, 1100, 25 * k++);
+    all.textContent = allOpen ? "Close all" : "Open all";
+  });
+  el.appendChild(all);
+  for (const obj of Object.keys(S.man.articulated).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
+    const b = document.createElement("button");
+    b.dataset.object = obj;
+    b.textContent = pretty(obj);
+    b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", () => select(obj));
+    b.addEventListener("mouseenter", () => { hovered = obj; highlight(); status(); });
+    b.addEventListener("mouseleave", () => { hovered = null; highlight(); status(); });
+    el.appendChild(b);
+  }
+}
+
+function frameCamera(s) {
+  const target = s.centre.clone().add(new THREE.Vector3(0, 0, 0.35));
+  // look from the side opposite the articulated objects, so their fronts face the camera
+  const c = new THREE.Vector3(); let k = 0;
+  for (const obj of Object.keys(s.man.articulated)) {
+    const o = s.byObject[obj];
+    if (!o) continue;
+    const b = new THREE.Box3();
+    o.meshes.forEach((m) => b.expandByObject(m));
+    if (!b.isEmpty()) { c.add(b.getCenter(new THREE.Vector3())); k++; }
+  }
+  const dir = s.man.view ? new THREE.Vector3(s.man.view[0], s.man.view[1], 0)
+    : k ? target.clone().sub(c.divideScalar(k)).setZ(0) : new THREE.Vector3(1, -1, 0);
+  if (dir.length() < 1e-3) dir.set(1, -1, 0);
+  dir.normalize();
+  const dist = Math.max(s.size.x, s.size.y) * 1.05 + 1.0;
+  const elev = 0.95; // ~54 degrees
+  camera.position.copy(target).add(dir.multiplyScalar(Math.cos(elev) * dist)).add(new THREE.Vector3(0, 0, Math.sin(elev) * dist));
+  controls.target.copy(target);
+  controls.update();
+}
+
+async function show(sid) {
+  $("loading").style.display = "grid";
+  for (const b of $("scenes").children) b.setAttribute("aria-pressed", String(b.dataset.scene === sid));
+  const s = await loadScene(sid);
+  if (S) world.remove(S.root);
+  S = s;
+  world.add(S.root);
+  selected = hovered = null; allOpen = false;
+  anims.clear();
+  for (const o of Object.values(S.byObject)) for (const { j } of o.joints) j.q = 0;
+  pose(S);
+  axesGroup.clear();
+  chips(); highlight(); setView(view); frameCamera(S);
+  $("loading").style.display = "none";
+}
+
+// picking
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pick(e) {
+  if (view !== "replica") return null;
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(S.pickable.filter((m) => m.visible), false)[0];
+  return hit ? hit.object.userData.object : null;
+}
+let down = null;
+renderer.domElement.addEventListener("pointerdown", (e) => (down = [e.clientX, e.clientY]));
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || !S) return;
+  const obj = pick(e);
+  if (obj && S.byObject[obj].joints.length) select(obj);
+  else if (obj) { selected = obj; highlight(); jointAxes(null); status(); }
+  else { select(null, false); }
+});
+renderer.domElement.addEventListener("pointermove", (e) => {
+  if (!S || e.buttons) return;
+  const obj = pick(e);
+  if (obj !== hovered) { hovered = obj; highlight(); status(); }
+  renderer.domElement.style.cursor = obj ? "pointer" : "grab";
+});
+
+// ---------------------------------------------------------------- loop
+const tmp = new THREE.Vector3();
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (!S) return;
+  let moved = false;
+  for (const [j, a] of anims) {
+    const u = Math.min(1, Math.max(0, (now - a.t0) / a.dur));
+    if (now < a.t0) continue;
+    j.q = a.from + (a.to - a.from) * ease(u);
+    moved = true;
+    if (u >= 1) { anims.delete(j); a.then?.(); }
+  }
+  if (moved) pose(S);
+  // hide the room's walls between the camera and the room
+  for (const w of S.walls) w.mesh.visible = w.n.dot(tmp.copy(camera.position).sub(w.c)) <= 0;
+  S.root.updateMatrixWorld(true);
+  for (const arrow of axesGroup.children) {
+    const node = arrow.userData.node, par = node.parent;
+    // joint anchor and axis in world: parent frame x body base pose
+    const M = arrow.userData.slide ? node.matrixWorld : new THREE.Matrix4().multiplyMatrices(par.matrixWorld, node.userData.base);
+    arrow.position.copy(arrow.userData.local.p).applyMatrix4(M);
+    arrow.setDirection(arrow.userData.local.a.clone().transformDirection(M));
+  }
+  controls.update();
+  renderer.render(world, camera);
+}
+requestAnimationFrame(tick);
+
+// ---------------------------------------------------------------- start
+const index = await (await fetch(DATA + "index.json")).json();
+for (const e of index) {
+  const b = document.createElement("button");
+  b.dataset.scene = e.scene;
+  b.textContent = e.label;
+  b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", () => show(e.scene));
+  $("scenes").appendChild(b);
+}
+await show(params.get("scene") || index[0].scene);
+if (params.get("select") && S.byObject[params.get("select")]) select(params.get("select"));
+window.__viewer = { select, setView, show, get state() { return S; } };
+</script>
+</body>
+</html>
