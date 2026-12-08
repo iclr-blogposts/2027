@@ -144,7 +144,7 @@ $$
 Great, so we have successfully reduced the problem to the estimation of the local free energy. 
 
 
-Watanabe showed the following <d-cite key="watanabe2013widely"></d-cite>: at the inverse temperature $$\beta^* = 1/\log n$$, the average of $$n L_n(w)$$ under the tempered posterior $$\propto \varphi(w)\, e^{-n\beta^* L_n(w)}$$ equals the free energy to leading order. In the local form used here, with the ball replaced by a Gaussian leash, the estimator provably matches the leading terms of a Gaussian-localised free energy, but that the coefficient appearing there equals the LLC is conjectured rather than proven <d-cite key="lau2023llc"></d-cite>. Substituting this into the formula for $$\lambda$$ gives the estimator of Lau et al. <d-cite key="lau2023llc"></d-cite>:
+Watanabe showed that at the inverse temperature $$\beta^* = 1/\log n$$, the average of $$n L_n(w)$$ under the tempered posterior $$\propto \varphi(w)\, e^{-n\beta^* L_n(w)}$$ equals the free energy to leading order <d-cite key="watanabe2013widely"></d-cite>. Substituting this into the formula for $$\lambda$$ gives the estimator of Lau et al. <d-cite key="lau2023llc"></d-cite>:
 
 $$
 \hat\lambda(w^*) = n\beta^* \left( \mathbb{E}^{\beta^*}_{w \mid w^*, \gamma}\left[L_n(w)\right] - L_n(w^*) \right).
@@ -156,27 +156,29 @@ $$
 p(w \mid w^*, \beta^*, \gamma) \propto \exp\left( -n\beta^* L_n(w) - \frac{\gamma}{2} \|w - w^*\|^2 \right).
 $$
 
+That this localised estimator recovers the LLC is conjectured rather than proven <d-cite key="lau2023llc"></d-cite>.
+
 The estimator thus needs the average loss under this distribution. We estimate it by sampling with stochastic gradient Langevin dynamics (SGLD) <d-cite key="welling2011bayesian"></d-cite>:
 
 $$
 w_{t+1} = w_t - \frac{\eta}{2}\left( n\beta^* \nabla L_{\text{batch}}(w_t) + \gamma (w_t - w^*) \right) + \xi_t, \qquad \xi_t \sim \mathcal{N}(0, \eta I).
 $$
 
-Observe that SGLD is essentially SGD with added noise. This is a natural process to consider since we are trying to figure out the geometry near the minimum, and the added noise helps us explore that local region. The noise is not arbitrary: its variance equals the step size, which is what makes the chain sample from the distribution above, and the leash term $$\gamma(w_t - w^*)$$ keeps it local. The estimator has three hyperparameters, the step size $$\eta$$, the leash strength $$\gamma$$ and $$n\beta$$, and the experiments below show how much they matter.
+Observe that SGLD is essentially SGD with added noise. This is a natural process to consider since we are trying to figure out the geometry near the minimum, and the added noise helps us explore that local region. The estimator has three hyperparameters, the step size $$\eta$$, the localization strength $$\gamma$$ and $$n\beta$$, and we see how these hyperparameters affect the experiments below.
 
 <div class="l-page">
   {% include figure.liquid path="assets/img/2027-04-30-understanding-local-learning-coefficient/sketch_fig4_sgld_leash.png" class="img-fluid" %}
 </div>
 <div class="caption">
-  SGLD as a marble on a leash. The gradient pulls the chain down, the noise kicks it up, and the leash \(\gamma\) keeps it near \(w^*\). With steep walls (\(w^2\), \(\lambda = 1/2\)) the kicks push it up the sides and its average loss rises a lot. With a flat bottom (\(w^4\), \(\lambda = 1/4\)) it wanders much further, yet its average loss rises only half as much. The estimator reads \(\lambda\) off this rise.
+  SGLD around a minimum of \(w^2\) (\(\lambda = 1/2\)) and of \(w^4\) (\(\lambda = 1/4\)). The dots show where the chain spends its time. Around \(w^2\) the samples stay close to \(w^*\) but their average loss rises more; around \(w^4\) they spread further, yet their average loss rises only half as much. The estimator reads \(\lambda\) off this rise.
 </div>
 
-Below is the same estimator running live. Try the three landscapes, and the effect of the step size, the leash and $$n\beta$$.
+Below is the same estimator running live. Try the three landscapes, and the effect of the step size, $$\gamma$$ and $$n\beta$$.
 <div class="l-page">
   <iframe src="{{ 'assets/html/2027-04-30-understanding-local-learning-coefficient/sgld.html' | relative_url }}" frameborder="0" scrolling="no" height="540px" width="100%"></iframe>
 </div>
 <div class="caption">
-  400 SGLD chains started at \(w^*\) (red cross) on three two-dimensional landscapes. The running estimate converges to the exact expected value for the chosen \(n\beta\) and \(\gamma\) (orange). The remaining gap to the true LLC (dashed) comes from the finite temperature and the leash, and it is largest at the singular point, where the estimate approaches \(1/2\) only logarithmically in \(n\beta\). A large step size biases the estimate upwards, and on the quartic landscape it makes the chains diverge.
+  400 SGLD chains started at \(w^*\) (red cross) on three two-dimensional landscapes. The running estimate converges to the exact expected value for the chosen \(n\beta\) and \(\gamma\) (orange). The remaining gap to the true LLC (dashed) comes from the finite temperature and the localization term, and it is largest at the singular point, where the estimate approaches \(1/2\) only logarithmically in \(n\beta\). A large step size biases the estimate upwards, and on the quartic landscape it makes the chains diverge.
 </div>
 
 ## Experiments
@@ -197,7 +199,7 @@ so $$d = 10$$ and the true LLC is $$5$$.
 <summary>Experimental details</summary>
 <ul>
   <li>\(w_{\text{true}} \sim \mathcal{N}(0, I_{10})\), and \(w^*\) is the least-squares solution.</li>
-  <li>SGLD: \(n\beta = n/\log n\), leash \(\gamma = 100\), minibatches of 256, 4,000 steps with the first 1,000 discarded, 8 chains per step size.</li>
+  <li>SGLD: \(n\beta = n/\log n\), \(\gamma = 100\), minibatches of 256, 4,000 steps with the first 1,000 discarded, 8 chains per step size.</li>
   <li>Step sizes \(\eta \in \{3\times10^{-6}, 10^{-5}, 3\times10^{-5}, 10^{-4}, 3\times10^{-4}\}\).</li>
   <li>Estimates: \(4.89 \pm 0.35\), \(4.83 \pm 0.32\), \(5.46 \pm 0.34\), \(8.71 \pm 0.26\), \(18.4 \pm 0.3\) (mean ± standard error over chains).</li>
   <li>Predicted curve: in each direction with loss curvature \(k\) and total curvature \(c = k + \gamma\), discrete steps inflate the chain's spread by \(1/(1 - \eta c/4)\), and minibatch gradients add noise whose variance grows like \(\eta^2\). The prediction underestimates the two largest step sizes by 5–8%.</li>
@@ -206,7 +208,7 @@ so $$d = 10$$ and the true LLC is $$5$$.
 
 {% include figure.liquid path="assets/img/2027-04-30-understanding-local-learning-coefficient/fig1_llc_vs_eps.png" class="img-fluid" %}
 <div class="caption">
-  The estimated LLC of a 10-parameter linear regression as a function of the SGLD step size \(\eta\). At small step sizes the estimate matches the true value \(d/2 = 5\). At large step sizes it climbs almost fourfold, and a simple formula (orange) predicts the climb.
+  The estimated LLC of a 10-parameter linear regression as a function of the SGLD step size \(\eta\). At small step sizes the estimate matches the true value \(d/2 = 5\). We see that our estimate deviates from the true value as we increase the step size.
 </div>
 
 Hence we see here that at small step sizes, the estimate is accurate, and it becomes worse with an increase in step size. In a real neural network the problem is worse: curvatures span many orders of magnitude, so no single step size suits every direction, and the bias can no longer be predicted. Lau et al. call the step size the most important hyperparameter of the estimator, and report that poorly tuned runs give estimates that are negative or diverge <d-cite key="lau2023llc"></d-cite>. This suggests moving away from looking at the value of the estimate, and analysing a different quantity instead.  
@@ -277,11 +279,11 @@ where $$W_{\text{true}}$$ has rank 3 with singular values 10, 2 and 0.4. Accordi
 
 One can make three observations from this figure: 
 
-1) Within each stage the estimate is roughly constant, and it changes at every stage boundary. This holds for all three settings of $$n\beta$$ and all three seeds, at the resolution of our 20 checkpoints, so the estimate reliably signals when the network learns something new. A wider sweep over the step size and the leash strength could still reveal settings where the timing shifts.
+1) Within each stage the estimate is roughly constant, and it changes at every stage boundary. This holds for all three settings of $$n\beta$$ and all three seeds, at the resolution of our 20 checkpoints, so the estimate reliably signals when the network learns something new. A wider sweep over the step size and the localization strength could still reveal settings where the timing shifts.
 
 2) For exactly the same weights, the three settings give clearly different values. This is expected: as with the step size in the first experiment, the absolute value of the estimate depends on the sampler settings. 
  
-3) On the plateaus, the estimate is not the complexity we aimed for. We can tell because it is often negative. This makes sense: in this model the plateaus are saddle points of the loss, not minima <d-cite key="saxe2014exact,jacot2021saddle"></d-cite>, and saddle points are common in the high-dimensional loss landscapes of neural networks more generally <d-cite key="dauphin2014identifying"></d-cite>. At a saddle some directions slope downhill, so the chain slides down and its average loss ends up below the starting loss. This is also why we use $$n\beta$$ well below the theoretical $$n/\log n$$, as Hoogland et al. also do in their stagewise analysis, there for computational reasons <d-cite key="hoogland2024stagewise"></d-cite>. In our setting, a hotter sampler also lets the leash hold the chain back from the downhill directions. At these temperatures, however, the estimator measures a tempered version of the LLC rather than the LLC itself. Even at the theoretical temperature, the estimate at the end of training falls about 18% short of the exact value, perhaps because the leash limits how far the chain explores the flat directions, or because $$n$$ is finite; we have not tested either.
+3) On the plateaus, the estimate is not the complexity we aimed for. We can tell because it is often negative. This makes sense: in this model the plateaus are saddle points of the loss, not minima <d-cite key="saxe2014exact,jacot2021saddle"></d-cite>, and saddle points are common in the high-dimensional loss landscapes of neural networks more generally <d-cite key="dauphin2014identifying"></d-cite>. At a saddle some directions slope downhill, so the chain slides down and its average loss ends up below the starting loss. This is also why we use $$n\beta$$ well below the theoretical $$n/\log n$$, as Hoogland et al. also do in their stagewise analysis, there for computational reasons <d-cite key="hoogland2024stagewise"></d-cite>. In our setting, a hotter sampler also lets the localization term hold the chain back from the downhill directions. At these temperatures, however, the estimator measures a tempered version of the LLC rather than the LLC itself. Even at the theoretical temperature, the estimate at the end of training falls about 18% short of the exact value, perhaps because the localization term limits how far the chain explores the flat directions, or because $$n$$ is finite; we have not tested either.
 
 Hence, together with the first experiment, we empirically observe on this toy example that **the timing of changes in the estimate is robust, while its absolute level is not.**
 
