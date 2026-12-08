@@ -53,32 +53,34 @@ More recently, within the last year, evidence for another axis of research in lo
 <!-- #### Preliminaries -->
 
 #### Step level transition
-GRPO <d-cite key="shao2024deepseekmathpushinglimitsmathematical"></d-cite> and related algorithms RLOO <d-cite key="ahmadian-etal-2024-back"></d-cite> etc. allowed to bypass learning a critic model in PPO <d-cite key="schulman2017proximalpolicyoptimizationalgorithms"></d-cite>. This helped because it learns a baseline instead of value function V(s) but GRPO still had the issue of sparse feedback from outcome reward only. 
-One way to address this issue is to form groups within the outer trajectory level groups in GRPO.
-Group in group level policy optimization <d-cite key="feng2025groupingroup"></d-cite>, Hierarchical GigPO <d-cite key="he2026hierarchyofgroups"></d-cite> find when the trajectories from the same prompt group when they share the same current state or same history. 
+GRPO <d-cite key="shao2024deepseekmathpushinglimitsmathematical"></d-cite> and related algorithms RLOO <d-cite key="ahmadian-etal-2024-back"></d-cite> etc. allowed to bypass learning a critic model in PPO <d-cite key="schulman2017proximalpolicyoptimizationalgorithms"></d-cite>. This improved performance because GRPO learns a baseline instead of value function V(s) but GRPO still has the issue of sparse feedback from outcome reward only. 
+To address this issue a line of work including Group in group level policy optimization <d-cite key="feng2025groupingroup"></d-cite> , <d-cite key="he2026hierarchyofgroups"></d-cite> proposed forming step level groups within the outer trajectory level groups. Specifically, step level groups consist of all the steps from rollout trajectories that share the same current state.
+<!-- find when the trajectories from the same prompt group when they share the same current state or same history.  -->
 
+<div style="max-width: 300px; margin: 0 auto;">
 {% include figure.liquid
-   path="assets/img/2027-04-30-transition-points/step_level.png"
+   path="assets/img/2027-04-30-transition-points/step_level_gigpo.png"
    class="img-fluid"
-   caption='The above figure from <d-cite key="feng2025groupingroup"></d-cite> shows step level transition and grouping'
+   caption='The above figure adapted from <d-cite key="feng2025groupingroup"></d-cite> shows step level transition and grouping'
 %}
+</div>
 
-Even without learning any reward model and only using discounted rewards for the step level rewards, learning the state level grouping and nested groups improves performance as it learns to assign credit to shorter vs longer trajectories and avoid the problem of getting stuck.
-
-The state level groupsing shown in Figure 1 from  <d-cite key="feng2025groupingroup"></d-cite> corresponds to natural steps like arriving at the same product page via different routes.
+As shown in the above figure from <d-cite key="feng2025groupingroup"></d-cite>, the steps with the same/similar state $\tilde{s}$ are grouped together to get the step advantage. Note that these works did not involve any partial progress reward models. They used outcome discounted returns for step level rewards. This has two consequences. First, for rollout trajectories with successful outcome, the shorter and more direct trajectory is preferred since the shorter trajectory would get higher step level advantage. Second, unsuccessful trajectories get no step level credit even if part of the trajectory was successful.  
+<!-- Even without learning any reward model and only using discounted rewards for the step level rewards, learning the state level grouping and nested groups improves performance as it learns to assign credit to shorter vs longer trajectories and avoid the problem of getting stuck. -->
+While the step level transition corresponds to natural agentic boundaries like in Webshop, arriving at the same product page via different routes its unclear why every step should be assigned credit. 
 
 #### Chunk level transition
-Chunk Level MDP in agentic tasks goes a step further, where instead of using the agentic steps or tokens they find semantic chunk interaction boundaries 
+Chunk Level MDP in agentic tasks <d-cite key="wang2026letflowagenticcrafting"></d-cite> goes a step further, where instead of using the agentic steps or tokens they find semantic chunk interaction boundaries. 
 <!-- Specifically cite() find the crucial forks  -->
 
 {% include figure.liquid
-   path="assets/img/2027-04-30-transition-points/chunk_level.png"
+   path="assets/img/2027-04-30-transition-points/chunk_level_interaction.png"
    class="img-fluid"
    caption='The above figure from <d-cite key="wang2026letflowagenticcrafting"></d-cite> shows chunk level interaction'
 %}
 
 
-These works did not consider any partial progress rewards. They use discounted returns for step level credit. Thus a failed trajectory gets no credit assignment for any of the steps. The discounted returns ensures that later steps get more credit as compared to the earlier steps.
+<!-- These works did not consider any partial progress rewards. They use discounted returns for step level credit. Thus a failed trajectory gets no credit assignment for any of the steps. The discounted returns ensures that later steps get more credit as compared to the earlier steps. -->
 
 MiRA <d-cite key="wang2026a"></d-cite>
 
