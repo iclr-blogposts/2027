@@ -45,7 +45,7 @@
 
 <span class="kn">from</span> <span class="n">horizon</span> <span class="kn">import</span> <span class="n">exceptions</span>
 <span class="kn">from</span> <span class="n">horizon</span> <span class="kn">import</span> <span class="n">tabs</span>
-</code></pre></div></div> <p>We fed it to three versions of OLMoE and asked each one how likely the real next token was.</p> <table> <thead> <tr> <th>After this token</th> <th>The real next token</th> <th>Unpruned</th> <th>Least-used 50% removed</th> <th>Random 50% removed</th> </tr> </thead> <tbody> <tr> <td><code class="language-plaintext highlighter-rouge">_</code></td> <td>newline</td> <td>0.90</td> <td>0.009 (guesses <code class="language-plaintext highlighter-rouge">.</code>)</td> <td>0.09</td> </tr> <tr> <td>newline</td> <td><code class="language-plaintext highlighter-rouge">from</code></td> <td>0.85</td> <td>0.002 (guesses newline)</td> <td>0.012</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">from</code></td> <td> <code class="language-plaintext highlighter-rouge">horizon</code> (second time)</td> <td>0.96</td> <td>0.006 (guesses <code class="language-plaintext highlighter-rouge">the</code>)</td> <td>0.003</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">horizon</code></td> <td><code class="language-plaintext highlighter-rouge">import</code></td> <td>0.90</td> <td>0.00009 (guesses <code class="language-plaintext highlighter-rouge">.</code>)</td> <td>0.003</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">exceptions</code></td> <td>newline</td> <td>0.95</td> <td>0.045 (guesses <code class="language-plaintext highlighter-rouge">.</code>)</td> <td>0.05</td> </tr> <tr> <td><strong>Perplexity of the 12-token snippet</strong></td> <td> </td> <td><strong>2.7</strong></td> <td><strong>713</strong></td> <td><strong>203</strong></td> </tr> </tbody> </table> <p>The unpruned model is almost certain about every token. The model pruned by usage guesses <code class="language-plaintext highlighter-rouge">the</code>, <code class="language-plaintext highlighter-rouge">.</code> and <code class="language-plaintext highlighter-rouge">to</code>, which is how a model of web text behaves: it has lost its code experts. Over all 131K code tokens the three perplexities are 2.5, 3,281 and 9.9, so random pruning recovers far better on code as a whole than this one snippet suggests.</p> <p>Least-used pruning is not good on web text either. Here is a sentence from the C4 web text we calibrated on, <em>“This Japanese Pop Culture Snack Set is available to buy online too”</em>:</p> <table> <thead> <tr> <th>After this token</th> <th>The real next token</th> <th>Unpruned</th> <th>Least-used 50% removed</th> <th>Random 50% removed</th> </tr> </thead> <tbody> <tr> <td><code class="language-plaintext highlighter-rouge">covered</code></td> <td><code class="language-plaintext highlighter-rouge">.</code></td> <td>0.44</td> <td>0.037 (guesses newline)</td> <td>0.17</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">Sn</code></td> <td><code class="language-plaintext highlighter-rouge">ack</code></td> <td>0.75</td> <td>0.000007 (guesses newline)</td> <td>0.13</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">Set</code></td> <td><code class="language-plaintext highlighter-rouge">is</code></td> <td>0.19</td> <td>0.11</td> <td>0.075</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">is</code></td> <td><code class="language-plaintext highlighter-rouge">available</code></td> <td>0.033 (guesses <code class="language-plaintext highlighter-rouge">a</code>)</td> <td>0.002 (guesses <code class="language-plaintext highlighter-rouge">is</code>)</td> <td>0.016 (guesses <code class="language-plaintext highlighter-rouge">a</code>)</td> </tr> <tr> <td><strong>Perplexity of the 10-token snippet</strong></td> <td> </td> <td><strong>95</strong></td> <td><strong>1,940</strong></td> <td><strong>249</strong></td> </tr> </tbody> </table> <p>The snippet is hard even for the unpruned model, because product names like <em>Japanese Pop Culture Snack Set</em> are unpredictable. Still, the model pruned by usage cannot finish the word <em>Snack</em> after <em>Sn</em>, and over all of our web test text it ends up twice as bad as random pruning (perplexity 120 against 60).</p> <h3 id="rarely-used-on-web-text-busy-on-code">Rarely used on web text, busy on code</h3> <p>Why does the pruned model lose its code? Look at three experts in layer 8 of OLMoE. For each one, the table shows how often the router picks it, relative to an even share (1.0 means it gets exactly 1/64 of the picks):</p> <table> <thead> <tr> <th>Layer-8 expert</th> <th>Picked on web text</th> <th>Picked on code</th> <th>Picked on math</th> <th>Removed by least-used?</th> </tr> </thead> <tbody> <tr> <td>54</td> <td>0.34x</td> <td>7.1x</td> <td>6.3x</td> <td>yes</td> </tr> <tr> <td>3</td> <td>0.56x</td> <td>6.9x</td> <td>0.5x</td> <td>yes</td> </tr> <tr> <td>16</td> <td>0.45x</td> <td>5.4x</td> <td>2.6x</td> <td>yes</td> </tr> </tbody> </table> <p>These three experts were picked for nearly every token of the django snippet above. On web text they look idle, so least-used pruning removes them. On code they are among the busiest experts in the layer.</p> <p>The same pattern holds across whole layers. Below, every dot is one expert, placed by its share of routing decisions on web text and on code (1.0 means an even share). Red experts are the ones that least-used pruning removes at 50%.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-expert-pruning/usage_web_vs_code-480.webp 480w,/2027/assets/img/2027-04-30-moe-expert-pruning/usage_web_vs_code-800.webp 800w,/2027/assets/img/2027-04-30-moe-expert-pruning/usage_web_vs_code-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-expert-pruning/usage_web_vs_code.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Each expert's share of routing on web text and on code, for one middle layer. Red experts are removed when pruning 50% of experts by tokens routed on web text.</div> <p>Qwen3’s experts are strongly specialized. In a typical layer, 22 of its 128 experts handle half of all routing on web text, and 46 experts get less than a quarter of an even share. Many of those are among the busiest experts on code. Counting across layers, the share of bottom-quarter experts on web text that are top-quarter experts on code is:</p> <table> <thead> <tr> <th>Model</th> <th>Rare on web, busy on code</th> <th>Rare on web, busy on math</th> </tr> </thead> <tbody> <tr> <td>OLMoE</td> <td>50%</td> <td>31%</td> </tr> <tr> <td>Qwen1.5-MoE</td> <td>33%</td> <td>20%</td> </tr> <tr> <td>Qwen3-30B-A3B</td> <td>44%</td> <td>12%</td> </tr> </tbody> </table> <p>The same holds when importance is measured directly. We removed each expert of OLMoE and Qwen1.5 one at a time and measured the loss increase on 131K tokens of web text, twice on separate samples, and once on code. The two web samples agree reasonably well (rank correlation 0.70 for OLMoE and 0.49 for Qwen1.5). Web and code do not agree at all (0.05 and -0.01). An expert’s importance on web text tells you nothing about its importance on code.</p> <h3 id="benchmarks-do-not-catch-it">Benchmarks do not catch it</h3> <p>Common zero-shot benchmarks are mostly English text, so they miss the damage.</p> <table> <thead> <tr> <th>Average zero-shot accuracy (6 tasks)</th> <th>Unpruned</th> <th>Tokens routed</th> <th>Router weight</th> <th>REAP</th> <th>Random</th> </tr> </thead> <tbody> <tr> <td>Qwen3-30B-A3B, 25% removed</td> <td>73.7</td> <td>74.5</td> <td>74.9</td> <td>73.2</td> <td>71.3</td> </tr> <tr> <td>Qwen3-30B-A3B, 50% removed</td> <td>73.7</td> <td>64.8</td> <td>63.3</td> <td>66.3</td> <td>62.2</td> </tr> <tr> <td>OLMoE, 50% removed</td> <td>68.8</td> <td>47.3</td> <td>49.0</td> <td>52.1</td> <td>48.3</td> </tr> </tbody> </table> <p>At 25%, least-used pruning of Qwen3 even scores slightly <em>above</em> the unpruned model, while its code perplexity has gone up 177%. An evaluation that only uses web text and these benchmarks would pick the rule that breaks code.</p> <h3 id="how-much-code-does-calibration-need">How much code does calibration need</h3> <p>If the problem is that the calibration data has no code, the fix is to add some. We mixed a share \(p\) of code into the web-text statistics and pruned 50% of the experts.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-expert-pruning/calibration_code_share-480.webp 480w,/2027/assets/img/2027-04-30-moe-expert-pruning/calibration_code_share-800.webp 800w,/2027/assets/img/2027-04-30-moe-expert-pruning/calibration_code_share-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-expert-pruning/calibration_code_share.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Code (solid) and web (dashed) perplexity after removing 50% of experts, as the share of code in the calibration data grows.</div> <p>| Code perplexity increase, 50% removed | 0% code | 1% | 2% | 5% | 10% | 25% | 50% | | ————————————- | ——— | ——— | ——— | ——– | ——- | —– | —– | | OLMoE, tokens routed | +130,572% | +132,482% | +132,462% | +92,248% | +2,281% | +60% | +28% | | OLMoE, REAP | +1,693% | +1,168% | +905% | +228% | +118% | +69% | +66% | | Qwen3-30B-A3B, tokens routed | +2,155% | +1,873% | +1,826% | +1,441% | +956% | +236% | +222% | | Qwen3-30B-A3B, REAP | +81% | +40% | +39% | +37% | +37% | +36% | +36% |</p> <p>The two rules need very different amounts. REAP averages over the tokens an expert actually serves, so a few hundred code tokens are enough to show that a code expert produces large, confident outputs on them. With just 1% code, Qwen3’s code damage under REAP halves, and with 5% OLMoE’s drops sevenfold. Counting tokens only protects an expert once it is <em>frequent</em>, so code has to be a large share of the calibration text, around 25%. Pushing further starts to hurt web text: for Qwen3, raising the code share from 10% to 50% takes web perplexity from +91% to +430% under token counting, while REAP’s web perplexity barely moves.</p> <p>A balanced calibration set with equal amounts of web, Wikipedia, code and math is a good default. With REAP scores it brings the average perplexity increase over all four domains at 50% pruning to +165% for OLMoE (from +656% with web-only REAP), +50% for Qwen3 (from +67%) and +56% for Qwen1.5 (from +80%).</p> <h3 id="where-the-domain-experts-sit">Where the domain experts sit</h3> <p>To see where the code experts live, we removed half of the experts in only one third of the layers and left the other two thirds untouched. Layers are numbered from 0.</p> <p><strong>Least-used pruning (tokens routed on web text), 50% removed in the listed layers only:</strong></p> <table> <thead> <tr> <th>Model</th> <th>Layers pruned</th> <th>Web</th> <th>Code</th> <th>Math</th> </tr> </thead> <tbody> <tr> <td>OLMoE (16 layers)</td> <td>first third, 0 to 4</td> <td>+168%</td> <td>+347%</td> <td>+71%</td> </tr> <tr> <td> </td> <td><strong>middle third, 5 to 9</strong></td> <td><strong>+45%</strong></td> <td><strong>+226%</strong></td> <td>+92%</td> </tr> <tr> <td> </td> <td>last third, 10 to 15</td> <td>+184%</td> <td>+2,450%</td> <td>+126%</td> </tr> <tr> <td>Qwen3-30B-A3B (48 layers)</td> <td>first third, 0 to 15</td> <td>+45%</td> <td>+215%</td> <td>+29%</td> </tr> <tr> <td> </td> <td><strong>middle third, 16 to 31</strong></td> <td><strong>+3%</strong></td> <td><strong>+48%</strong></td> <td><strong>+5%</strong></td> </tr> <tr> <td> </td> <td>last third, 32 to 47</td> <td>+17%</td> <td>+410%</td> <td>+7%</td> </tr> <tr> <td>Qwen1.5-MoE (24 layers)</td> <td>first third, 0 to 7</td> <td>+258%</td> <td>+295%</td> <td>+157%</td> </tr> <tr> <td> </td> <td><strong>middle third, 8 to 15</strong></td> <td><strong>+20%</strong></td> <td><strong>+17%</strong></td> <td><strong>+4%</strong></td> </tr> <tr> <td> </td> <td>last third, 16 to 23</td> <td>+48%</td> <td>+37%</td> <td>+18%</td> </tr> </tbody> </table> <p><strong>REAP, same setup:</strong></p> <table> <thead> <tr> <th>Model</th> <th>First third</th> <th>Middle third</th> <th>Last third</th> </tr> </thead> <tbody> <tr> <td>OLMoE, web / code</td> <td>+44% / +99%</td> <td><strong>+34% / +83%</strong></td> <td>+95% / +171%</td> </tr> <tr> <td>Qwen3-30B-A3B, web / code</td> <td>+18% / +21%</td> <td><strong>+11% / +13%</strong></td> <td>+55% / +46%</td> </tr> <tr> <td>Qwen1.5-MoE, web / code</td> <td>+20% / +37%</td> <td><strong>+20% / +18%</strong></td> <td>+34% / +27%</td> </tr> </tbody> </table> <p>Three things stand out.</p> <ol> <li> <strong>The middle layers are the safest to prune.</strong> In all three models, removing half the experts in the middle third costs the least (or ties for least) on web text and code, with either rule. Qwen3 barely notices: halving the experts in layers 16 to 31 costs 3% on web text by usage, or 11% with REAP. Math is the exception: in OLMoE, and with REAP in all three models, pruning the first third costs slightly less on math.</li> <li> <strong>The last layers hold the code specialists.</strong> Pruning the last third by usage multiplies OLMoE’s code perplexity by 25 (+2,450%) and Qwen3’s by 5 (+410%), while web text suffers far less.</li> <li> <strong>The first layers hold something else.</strong> Random pruning of only layers 0 to 7 of Qwen1.5 raises code perplexity by 89,000%. That is where its super experts live, which we get into now.</li> </ol> <p>If you can only prune part of the network, start with layers 5 to 9 of OLMoE, 16 to 31 of Qwen3 and 8 to 15 of Qwen1.5.</p> <h2 id="part-2---super-experts">Part 2 - Super Experts</h2> <h3 id="what-a-super-expert-does">What a super expert does</h3> <p>Su et al. <d-cite key="su2026superexperts"></d-cite> found that a handful of experts in MoE models produce extreme outputs on a few tokens. These outputs create the <em>massive activations</em> <d-cite key="sun2024massive"></d-cite> that turn the first token of a sequence into an <em>attention sink</em> <d-cite key="xiao2024attentionsinks"></d-cite>: a place where attention heads park the attention they do not want to spend elsewhere. Pruning just three of Qwen3-30B-A3B’s 6,144 experts collapses the model. We reproduced this and found the same three experts: expert 68 in layer 1, expert 92 in layer 2 and expert 82 in layer 3. Together they build a single huge value on the first token, in hidden dimension 940. It reaches about 128 after layer 1, 800 after layer 2 and 1,240 after layer 3, while a typical value is around 0.2.</p> <p>Qwen1.5-MoE has its own set, and it is a clean example of what these experts look like from the outside. Experts 37 and 40 in layer 6 are picked for 5% to 7% of tokens, almost exactly an even share. On nearly all of those tokens their outputs are tiny. On a few, namely the first token, the first sentence-ending token and the space before a number in a math problem, the router picks both and they write 330 and 636 into the same hidden dimension, 797. After the layer, that dimension holds 386 on those tokens, compared with about 0.3 for a typical value.</p> <p>Removing the pair drops that value from 386 to 15, and attention stops parking on the first token. In layer 7 the share of attention that goes to the first token falls from 41% to 25%, in layer 9 from 35% to 19%, and in layer 15 from 27% to 17%. The freed attention lands on real words and adds noise. In the web sentence <em>“…providing customer service and making available other programs, products and services to our end users”</em>, the probability of <em>making</em> after <em>customer service and</em> drops from 0.94 to 0.13, and the probability of <em>to</em> after <em>services</em> drops from 0.64 to 0.05.</p> <h3 id="super-experts-back-each-other-up">Super experts back each other up</h3> <p>The surprising part is what happens when super experts are removed one at a time.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-expert-pruning/super_expert_removal-480.webp 480w,/2027/assets/img/2027-04-30-moe-expert-pruning/super_expert_removal-800.webp 800w,/2027/assets/img/2027-04-30-moe-expert-pruning/super_expert_removal-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-expert-pruning/super_expert_removal.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Web perplexity after removing single super experts, all of them, or all but one, in Qwen1.5-MoE and Qwen3-30B-A3B. We remove experts in two ways: delete and re-route, or skip, where the router is unchanged and only the expert's output is dropped (the method of Su et al.).</div> <p>| Qwen3-30B-A3B, web perplexity | Delete and re-route | Skip | | —————————– | ——————- | —- | | nothing removed | 7.04 | 7.04 | | expert 68 (layer 1) only | 7.21 | 7.25 | | expert 92 (layer 2) only | 7.07 | 7.07 | | expert 82 (layer 3) only | 7.09 | 7.09 | | experts 68 and 92 | 7.47 | 7.48 | | experts 92 and 82 | 8.81 | 9.94 | | experts 68 and 82 | 36.1 | 37.1 | | all three | 40.6 | 39.8 |</p> <p>Removing any single super expert costs at most about 0.2 perplexity. Removing experts 68 and 82 together breaks the model. Expert 92 has the largest output of the three, yet it can be removed as long as the other two stay. The two removal methods give the same picture, so the backup effect is not an artifact of re-routing.</p> <p>Qwen1.5 builds its sink in two stages: experts 0 and 42 in layer 1 write one hidden dimension, then the layer-6 pair writes another. Removing any one of the four experts leaves web perplexity at 8.5 to 8.6. Removing all four raises it to 20. Removing only the layer-6 pair is much worse: web perplexity 52 and code perplexity 11,219. A half-built sink hurts more than no sink at all.</p> <p>This also explains a strange result from Part 1. Of three random seeds that removed 50% of Qwen1.5’s experts, two gave web perplexity around 19, and one gave 477. The bad seed was the only one that deleted both layer-6 experts.</p> <h3 id="which-pruning-rules-delete-them">Which pruning rules delete them</h3> <table> <thead> <tr> <th>Qwen3-30B-A3B</th> <th>Deletes super experts?</th> <th>Web perplexity at 50% removed</th> </tr> </thead> <tbody> <tr> <td>tokens routed (web text)</td> <td>expert 92 from 37.5% removed, experts 92 and 82 at 50%</td> <td>18.1</td> </tr> <tr> <td>tokens routed (balanced mix)</td> <td>all three at 50%</td> <td>43.5</td> </tr> <tr> <td>router weight (web text)</td> <td>experts 92 and 82 at 50%, all three at 75%</td> <td>17.1</td> </tr> <tr> <td>REAP, layer-output change, leave-one-out</td> <td>never, at any budget up to 75%</td> <td>12.1 to 17.3</td> </tr> </tbody> </table> <p>Expert 92 is rarely picked on web text (0.08 of an even share), so usage-based rules are the first to remove it. Token counting on web text happens to keep expert 68, so the model survives at 50%. With a balanced calibration mix it removes all three, and web perplexity jumps to 43.5, against 17.9 for REAP on the same mix: the super experts are rare on every domain. Rules that look at the size of an expert’s output never touched them.</p> <p><strong>This is the strongest reason to use an output-aware score like REAP.</strong> A super expert is rare by design: it fires on a handful of tokens, such as the first token of each sequence. Any rule that only counts how often an expert is picked, or how much router weight it gets, will rank it near the bottom and remove it early, and with it goes the attention sink that holds the model together. REAP multiplies the router weight by the size of the expert’s output, so an expert that writes values in the hundreds scores high even if it fires rarely.</p> <p>If you prefer a usage-based rule, add a simple safeguard. Before pruning, record each expert’s largest output on the calibration set and always keep any expert whose largest output is far above the median expert in its layer, for example 10 times or more. Then rank the remaining experts by usage or REAP as usual. The super experts we found write values in the hundreds where a typical value is below 1, so they should clear such a threshold easily. We did not run this hybrid as a separate rule, so treat the threshold as a starting point.</p> <h3 id="not-every-moe-has-super-experts">Not every MoE has super experts</h3> <p>We applied the same detection criterion as Su et al. to the other models.</p> <table> <thead> <tr> <th>Model</th> <th>Super experts</th> <th>Removing them</th> </tr> </thead> <tbody> <tr> <td>Qwen3-30B-A3B</td> <td>3 routed (layers 1 to 3)</td> <td>breaks the model (web 7.0 to 40.6)</td> </tr> <tr> <td>Qwen1.5-MoE-A2.7B</td> <td>4 routed (layers 1 and 6)</td> <td>breaks the model (web 8.5 to 20, or 52 for the layer-6 pair alone)</td> </tr> <tr> <td>Qwen2-57B-A14B</td> <td>the shared expert of layer 3</td> <td>breaks the model (web 6.2 to 292)</td> </tr> <tr> <td>OLMoE-1B-7B</td> <td>2 candidates (layers 2 and 4)</td> <td>harmless (web 8.69 to 8.82)</td> </tr> <tr> <td>Moonlight-16B-A3B</td> <td>none</td> <td>not applicable</td> </tr> <tr> <td>Kimi-Linear-48B-A3B</td> <td>1 candidate (layer 19)</td> <td>harmless (web 6.64 to 6.66)</td> </tr> </tbody> </table> <p>Qwen2-57B shows that the mechanism can sit in a shared expert that every token uses. Its first-token value jumps from 2 to 1,720 in layer 3, and zeroing that layer’s shared expert multiplies web perplexity by 47. Zeroing the shared expert of layer 2, 10 or 20 costs at most 5%. A method that only scores routed experts cannot see it.</p> <p>OLMoE publishes its intermediate pretraining checkpoints, so we could check whether super experts ever form during training.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-expert-pruning/olmoe_pretraining_outliers-480.webp 480w,/2027/assets/img/2027-04-30-moe-expert-pruning/olmoe_pretraining_outliers-800.webp 800w,/2027/assets/img/2027-04-30-moe-expert-pruning/olmoe_pretraining_outliers-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-expert-pruning/olmoe_pretraining_outliers.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Outlier expert outputs in OLMoE across 17 pretraining checkpoints, from 20B to 5.1T tokens.</div> <p>Large outliers appear early: by 20B tokens, the largest expert output is already about 100 times the typical one, rising to about 200 to 250 times and staying there. But the outlier experts keep changing identity (expert 17 in layer 5 at 83B tokens, expert 27 in layer 4 from 167B to 419B, then experts in layers 6, 2 and 8), and removing them never costs more than 0.23 perplexity at any checkpoint. OLMoE never develops the kind of super expert whose removal breaks the model.</p> <p>Besides OLMoE, the two models without harmful super experts, Moonlight and Kimi-Linear, were both trained with the Muon optimizer <d-cite key="liu2025muon"></d-cite> rather than AdamW. In Moonlight the first-token value builds up gradually over more than 20 layers instead of jumping in one, and only spikes in the final layer. This is suggestive, not causal: the two models also share training data and attention design, and Kimi-Linear uses linear attention in most layers.</p> <h2 id="takeaways">Takeaways</h2> <ul> <li> <strong>The calibration data matters more than the scoring rule.</strong> “Rarely used” only means rarely used on the data you measured. Counting tokens and summing router weight both delete the code experts when calibrated on web text.</li> <li> <strong>Use a balanced calibration set, and prefer REAP.</strong> With REAP, 1% to 5% code in the calibration data already removes most of the damage. Token counting needs about 25%.</li> <li> <strong>Never prune by usage alone.</strong> Usage-based rules remove super experts first, which breaks the model. Use an output-aware score like REAP, or switch to a threshold-based scheme where we always keep experts whose largest output is far above their layer’s median.</li> <li> <strong>Evaluate on code and math, not only web text and English benchmarks.</strong> Least-used pruning can look free on web text and benchmarks while tripling code perplexity.</li> <li> <strong>Prune the middle layers first.</strong> Domain specialists sit late in the network and super experts sit early. For our models that means layers 5 to 9 of OLMoE, 16 to 31 of Qwen3 and 8 to 15 of Qwen1.5.</li> <li> <strong>Find super experts before pruning and never test them one at a time.</strong> Their removal only shows up in combination, and a partial removal can be worse than a full one.</li> <li> <strong>Without retraining, about half the experts is the floor</strong> for a general-purpose model. Single-domain models can go much further.</li> </ul> <h2 id="conclusion">Conclusion</h2> <p>Both failures in this post come from the same assumption: that an expert’s importance is a property of the expert alone. It is not. An expert matters relative to the data the model will see and relative to the other experts around it. Usage statistics capture neither. They measure how often an expert is picked on whatever text happened to be in the calibration set, so a code expert looks idle on web text, and a super expert looks idle on almost everything because it fires on a handful of tokens.</p> <p>That points to three things a pruning rule needs. The calibration data has to cover what the pruned model will be asked to do, because specialization means an expert’s value is invisible outside its domain. The score has to reflect what an expert contributes, not just how often it is chosen, which is why output-aware scores such as REAP hold up on code and never touch super experts. And the rule has to respect interactions between experts: super experts back each other up, so judging them one at a time says nothing about removing them together.</p> <p>The more specialized a model is, the more these choices matter. Qwen3 and Moonlight, whose experts are mostly specialists, degrade gracefully when the calibration data is right and badly when it is not. Whether a model has super experts at all seems to depend on how it was trained. Expert pruning is therefore less a fixed recipe than a measurement problem: know what your model’s experts do, on the data you care about, before deciding which ones it can live without.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-moe-expert-pruning.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-short-helps-long/">Why do short windows help at long contexts? A mechanistic perspective</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-watches-the-watcher/">Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-confidence-becomes-a-reward/">When Confidence Becomes a Reward: Calibration Is Not the Same as Knowing When an Answer Is Correct</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+</code></pre></div></div> <p>We fed it to three versions of OLMoE and asked each one how likely the real next token was.</p> <table> <thead> <tr> <th>After this token</th> <th>The real next token</th> <th>Unpruned</th> <th>Least-used 50% removed</th> <th>Random 50% removed</th> </tr> </thead> <tbody> <tr> <td><code class="language-plaintext highlighter-rouge">_</code></td> <td>newline</td> <td>0.90</td> <td>0.009 (guesses <code class="language-plaintext highlighter-rouge">.</code>)</td> <td>0.09</td> </tr> <tr> <td>newline</td> <td><code class="language-plaintext highlighter-rouge">from</code></td> <td>0.85</td> <td>0.002 (guesses newline)</td> <td>0.012</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">from</code></td> <td> <code class="language-plaintext highlighter-rouge">horizon</code> (second time)</td> <td>0.96</td> <td>0.006 (guesses <code class="language-plaintext highlighter-rouge">the</code>)</td> <td>0.003</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">horizon</code></td> <td><code class="language-plaintext highlighter-rouge">import</code></td> <td>0.90</td> <td>0.00009 (guesses <code class="language-plaintext highlighter-rouge">.</code>)</td> <td>0.003</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">exceptions</code></td> <td>newline</td> <td>0.95</td> <td>0.045 (guesses <code class="language-plaintext highlighter-rouge">.</code>)</td> <td>0.05</td> </tr> <tr> <td><strong>Perplexity of the 12-token snippet</strong></td> <td> </td> <td><strong>2.7</strong></td> <td><strong>713</strong></td> <td><strong>203</strong></td> </tr> </tbody> </table> <p>The unpruned model is almost certain about every token. The model pruned by usage guesses <code class="language-plaintext highlighter-rouge">the</code>, <code class="language-plaintext highlighter-rouge">.</code> and <code class="language-plaintext highlighter-rouge">to</code>, which is how a model of web text behaves: it has lost its code experts. Over all 131K code tokens the three perplexities are 2.5, 3,281 and 9.9, so random pruning recovers far better on code as a whole than this one snippet suggests.</p> <p>Least-used pruning is not good on web text either. Here is a sentence from the C4 web text we calibrated on, <em>“This Japanese Pop Culture Snack Set is available to buy online too”</em>:</p> <table> <thead> <tr> <th>After this token</th> <th>The real next token</th> <th>Unpruned</th> <th>Least-used 50% removed</th> <th>Random 50% removed</th> </tr> </thead> <tbody> <tr> <td><code class="language-plaintext highlighter-rouge">covered</code></td> <td><code class="language-plaintext highlighter-rouge">.</code></td> <td>0.44</td> <td>0.037 (guesses newline)</td> <td>0.17</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">Sn</code></td> <td><code class="language-plaintext highlighter-rouge">ack</code></td> <td>0.75</td> <td>0.000007 (guesses newline)</td> <td>0.13</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">Set</code></td> <td><code class="language-plaintext highlighter-rouge">is</code></td> <td>0.19</td> <td>0.11</td> <td>0.075</td> </tr> <tr> <td><code class="language-plaintext highlighter-rouge">is</code></td> <td><code class="language-plaintext highlighter-rouge">available</code></td> <td>0.033 (guesses <code class="language-plaintext highlighter-rouge">a</code>)</td> <td>0.002 (guesses <code class="language-plaintext highlighter-rouge">is</code>)</td> <td>0.016 (guesses <code class="language-plaintext highlighter-rouge">a</code>)</td> </tr> <tr> <td><strong>Perplexity of the 10-token snippet</strong></td> <td> </td> <td><strong>95</strong></td> <td><strong>1,940</strong></td> <td><strong>249</strong></td> </tr> </tbody> </table> <p>The snippet is hard even for the unpruned model, because product names like <em>Japanese Pop Culture Snack Set</em> are unpredictable. Still, the model pruned by usage cannot finish the word <em>Snack</em> after <em>Sn</em>, and over all of our web test text it ends up twice as bad as random pruning (perplexity 120 against 60).</p> <h3 id="rarely-used-on-web-text-busy-on-code">Rarely used on web text, busy on code</h3> <p>Why does the pruned model lose its code? Look at three experts in layer 8 of OLMoE. For each one, the table shows how often the router picks it, relative to an even share (1.0 means it gets exactly 1/64 of the picks):</p> <table> <thead> <tr> <th>Layer-8 expert</th> <th>Picked on web text</th> <th>Picked on code</th> <th>Picked on math</th> <th>Removed by least-used?</th> </tr> </thead> <tbody> <tr> <td>54</td> <td>0.34x</td> <td>7.1x</td> <td>6.3x</td> <td>yes</td> </tr> <tr> <td>3</td> <td>0.56x</td> <td>6.9x</td> <td>0.5x</td> <td>yes</td> </tr> <tr> <td>16</td> <td>0.45x</td> <td>5.4x</td> <td>2.6x</td> <td>yes</td> </tr> </tbody> </table> <p>These three experts were picked for nearly every token of the django snippet above. On web text they look idle, so least-used pruning removes them. On code they are among the busiest experts in the layer.</p> <p>The same pattern holds across whole layers. Below, every dot is one expert, placed by its share of routing decisions on web text and on code (1.0 means an even share). Red experts are the ones that least-used pruning removes at 50%.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-expert-pruning/usage_web_vs_code-480.webp 480w,/2027/assets/img/2027-04-30-moe-expert-pruning/usage_web_vs_code-800.webp 800w,/2027/assets/img/2027-04-30-moe-expert-pruning/usage_web_vs_code-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-expert-pruning/usage_web_vs_code.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Each expert's share of routing on web text and on code, for one middle layer. Red experts are removed when pruning 50% of experts by tokens routed on web text.</div> <p>Qwen3’s experts are strongly specialized. In a typical layer, 22 of its 128 experts handle half of all routing on web text, and 46 experts get less than a quarter of an even share. Many of those are among the busiest experts on code. Counting across layers, the share of bottom-quarter experts on web text that are top-quarter experts on code is:</p> <table> <thead> <tr> <th>Model</th> <th>Rare on web, busy on code</th> <th>Rare on web, busy on math</th> </tr> </thead> <tbody> <tr> <td>OLMoE</td> <td>50%</td> <td>31%</td> </tr> <tr> <td>Qwen1.5-MoE</td> <td>33%</td> <td>20%</td> </tr> <tr> <td>Qwen3-30B-A3B</td> <td>44%</td> <td>12%</td> </tr> </tbody> </table> <p>The same holds when importance is measured directly. We removed each expert of OLMoE and Qwen1.5 one at a time and measured the loss increase on 131K tokens of web text, twice on separate samples, and once on code. The two web samples agree reasonably well (rank correlation 0.70 for OLMoE and 0.49 for Qwen1.5). Web and code do not agree at all (0.05 and -0.01). An expert’s importance on web text tells you nothing about its importance on code.</p> <h3 id="benchmarks-do-not-catch-it">Benchmarks do not catch it</h3> <p>Common zero-shot benchmarks are mostly English text, so they miss the damage.</p> <table> <thead> <tr> <th>Average zero-shot accuracy (6 tasks)</th> <th>Unpruned</th> <th>Tokens routed</th> <th>Router weight</th> <th>REAP</th> <th>Random</th> </tr> </thead> <tbody> <tr> <td>Qwen3-30B-A3B, 25% removed</td> <td>73.7</td> <td>74.5</td> <td>74.9</td> <td>73.2</td> <td>71.3</td> </tr> <tr> <td>Qwen3-30B-A3B, 50% removed</td> <td>73.7</td> <td>64.8</td> <td>63.3</td> <td>66.3</td> <td>62.2</td> </tr> <tr> <td>OLMoE, 50% removed</td> <td>68.8</td> <td>47.3</td> <td>49.0</td> <td>52.1</td> <td>48.3</td> </tr> </tbody> </table> <p>At 25%, least-used pruning of Qwen3 even scores slightly <em>above</em> the unpruned model, while its code perplexity has gone up 177%. An evaluation that only uses web text and these benchmarks would pick the rule that breaks code.</p> <h3 id="how-much-code-does-calibration-need">How much code does calibration need</h3> <p>If the problem is that the calibration data has no code, the fix is to add some. We mixed a share \(p\) of code into the web-text statistics and pruned 50% of the experts.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-expert-pruning/calibration_code_share-480.webp 480w,/2027/assets/img/2027-04-30-moe-expert-pruning/calibration_code_share-800.webp 800w,/2027/assets/img/2027-04-30-moe-expert-pruning/calibration_code_share-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-expert-pruning/calibration_code_share.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Code (solid) and web (dashed) perplexity after removing 50% of experts, as the share of code in the calibration data grows.</div> <p>| Code perplexity increase, 50% removed | 0% code | 1% | 2% | 5% | 10% | 25% | 50% | | ————————————- | ——— | ——— | ——— | ——– | ——- | —– | —– | | OLMoE, tokens routed | +130,572% | +132,482% | +132,462% | +92,248% | +2,281% | +60% | +28% | | OLMoE, REAP | +1,693% | +1,168% | +905% | +228% | +118% | +69% | +66% | | Qwen3-30B-A3B, tokens routed | +2,155% | +1,873% | +1,826% | +1,441% | +956% | +236% | +222% | | Qwen3-30B-A3B, REAP | +81% | +40% | +39% | +37% | +37% | +36% | +36% |</p> <p>The two rules need very different amounts. REAP averages over the tokens an expert actually serves, so a few hundred code tokens are enough to show that a code expert produces large, confident outputs on them. With just 1% code, Qwen3’s code damage under REAP halves, and with 5% OLMoE’s drops sevenfold. Counting tokens only protects an expert once it is <em>frequent</em>, so code has to be a large share of the calibration text, around 25%. Pushing further starts to hurt web text: for Qwen3, raising the code share from 10% to 50% takes web perplexity from +91% to +430% under token counting, while REAP’s web perplexity barely moves.</p> <p>A balanced calibration set with equal amounts of web, Wikipedia, code and math is a good default. With REAP scores it brings the average perplexity increase over all four domains at 50% pruning to +165% for OLMoE (from +656% with web-only REAP), +50% for Qwen3 (from +67%) and +56% for Qwen1.5 (from +80%).</p> <h3 id="where-the-domain-experts-sit">Where the domain experts sit</h3> <p>To see where the code experts live, we removed half of the experts in only one third of the layers and left the other two thirds untouched. Layers are numbered from 0.</p> <p><strong>Least-used pruning (tokens routed on web text), 50% removed in the listed layers only:</strong></p> <table> <thead> <tr> <th>Model</th> <th>Layers pruned</th> <th>Web</th> <th>Code</th> <th>Math</th> </tr> </thead> <tbody> <tr> <td>OLMoE (16 layers)</td> <td>first third, 0 to 4</td> <td>+168%</td> <td>+347%</td> <td>+71%</td> </tr> <tr> <td> </td> <td><strong>middle third, 5 to 9</strong></td> <td><strong>+45%</strong></td> <td><strong>+226%</strong></td> <td>+92%</td> </tr> <tr> <td> </td> <td>last third, 10 to 15</td> <td>+184%</td> <td>+2,450%</td> <td>+126%</td> </tr> <tr> <td>Qwen3-30B-A3B (48 layers)</td> <td>first third, 0 to 15</td> <td>+45%</td> <td>+215%</td> <td>+29%</td> </tr> <tr> <td> </td> <td><strong>middle third, 16 to 31</strong></td> <td><strong>+3%</strong></td> <td><strong>+48%</strong></td> <td><strong>+5%</strong></td> </tr> <tr> <td> </td> <td>last third, 32 to 47</td> <td>+17%</td> <td>+410%</td> <td>+7%</td> </tr> <tr> <td>Qwen1.5-MoE (24 layers)</td> <td>first third, 0 to 7</td> <td>+258%</td> <td>+295%</td> <td>+157%</td> </tr> <tr> <td> </td> <td><strong>middle third, 8 to 15</strong></td> <td><strong>+20%</strong></td> <td><strong>+17%</strong></td> <td><strong>+4%</strong></td> </tr> <tr> <td> </td> <td>last third, 16 to 23</td> <td>+48%</td> <td>+37%</td> <td>+18%</td> </tr> </tbody> </table> <p><strong>REAP, same setup:</strong></p> <table> <thead> <tr> <th>Model</th> <th>First third</th> <th>Middle third</th> <th>Last third</th> </tr> </thead> <tbody> <tr> <td>OLMoE, web / code</td> <td>+44% / +99%</td> <td><strong>+34% / +83%</strong></td> <td>+95% / +171%</td> </tr> <tr> <td>Qwen3-30B-A3B, web / code</td> <td>+18% / +21%</td> <td><strong>+11% / +13%</strong></td> <td>+55% / +46%</td> </tr> <tr> <td>Qwen1.5-MoE, web / code</td> <td>+20% / +37%</td> <td><strong>+20% / +18%</strong></td> <td>+34% / +27%</td> </tr> </tbody> </table> <p>Three things stand out.</p> <ol> <li> <strong>The middle layers are the safest to prune.</strong> In all three models, removing half the experts in the middle third costs the least (or ties for least) on web text and code, with either rule. Qwen3 barely notices: halving the experts in layers 16 to 31 costs 3% on web text by usage, or 11% with REAP. Math is the exception: in OLMoE, and with REAP in all three models, pruning the first third costs slightly less on math.</li> <li> <strong>The last layers hold the code specialists.</strong> Pruning the last third by usage multiplies OLMoE’s code perplexity by 25 (+2,450%) and Qwen3’s by 5 (+410%), while web text suffers far less.</li> <li> <strong>The first layers hold something else.</strong> Random pruning of only layers 0 to 7 of Qwen1.5 raises code perplexity by 89,000%. That is where its super experts live, which we get into now.</li> </ol> <p>If you can only prune part of the network, start with layers 5 to 9 of OLMoE, 16 to 31 of Qwen3 and 8 to 15 of Qwen1.5.</p> <h2 id="part-2---super-experts">Part 2 - Super Experts</h2> <h3 id="what-a-super-expert-does">What a super expert does</h3> <p>Su et al. <d-cite key="su2026superexperts"></d-cite> found that a handful of experts in MoE models produce extreme outputs on a few tokens. These outputs create the <em>massive activations</em> <d-cite key="sun2024massive"></d-cite> that turn the first token of a sequence into an <em>attention sink</em> <d-cite key="xiao2024attentionsinks"></d-cite>: a place where attention heads park the attention they do not want to spend elsewhere. Pruning just three of Qwen3-30B-A3B’s 6,144 experts collapses the model. We reproduced this and found the same three experts: expert 68 in layer 1, expert 92 in layer 2 and expert 82 in layer 3. Together they build a single huge value on the first token, in hidden dimension 940. It reaches about 128 after layer 1, 800 after layer 2 and 1,240 after layer 3, while a typical value is around 0.2.</p> <p>Qwen1.5-MoE has its own set, and it is a clean example of what these experts look like from the outside. Experts 37 and 40 in layer 6 are picked for 5% to 7% of tokens, almost exactly an even share. On nearly all of those tokens their outputs are tiny. On a few, namely the first token, the first sentence-ending token and the space before a number in a math problem, the router picks both and they write 330 and 636 into the same hidden dimension, 797. After the layer, that dimension holds 386 on those tokens, compared with about 0.3 for a typical value.</p> <p>Removing the pair drops that value from 386 to 15, and attention stops parking on the first token. In layer 7 the share of attention that goes to the first token falls from 41% to 25%, in layer 9 from 35% to 19%, and in layer 15 from 27% to 17%. The freed attention lands on real words and adds noise. In the web sentence <em>“…providing customer service and making available other programs, products and services to our end users”</em>, the probability of <em>making</em> after <em>customer service and</em> drops from 0.94 to 0.13, and the probability of <em>to</em> after <em>services</em> drops from 0.64 to 0.05.</p> <h3 id="super-experts-back-each-other-up">Super experts back each other up</h3> <p>The surprising part is what happens when super experts are removed one at a time.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-expert-pruning/super_expert_removal-480.webp 480w,/2027/assets/img/2027-04-30-moe-expert-pruning/super_expert_removal-800.webp 800w,/2027/assets/img/2027-04-30-moe-expert-pruning/super_expert_removal-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-expert-pruning/super_expert_removal.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Web perplexity after removing single super experts, all of them, or all but one, in Qwen1.5-MoE and Qwen3-30B-A3B. We remove experts in two ways: delete and re-route, or skip, where the router is unchanged and only the expert's output is dropped (the method of Su et al.).</div> <p>| Qwen3-30B-A3B, web perplexity | Delete and re-route | Skip | | —————————– | ——————- | —- | | nothing removed | 7.04 | 7.04 | | expert 68 (layer 1) only | 7.21 | 7.25 | | expert 92 (layer 2) only | 7.07 | 7.07 | | expert 82 (layer 3) only | 7.09 | 7.09 | | experts 68 and 92 | 7.47 | 7.48 | | experts 92 and 82 | 8.81 | 9.94 | | experts 68 and 82 | 36.1 | 37.1 | | all three | 40.6 | 39.8 |</p> <p>Removing any single super expert costs at most about 0.2 perplexity. Removing experts 68 and 82 together breaks the model. Expert 92 has the largest output of the three, yet it can be removed as long as the other two stay. The two removal methods give the same picture, so the backup effect is not an artifact of re-routing.</p> <p>Qwen1.5 builds its sink in two stages: experts 0 and 42 in layer 1 write one hidden dimension, then the layer-6 pair writes another. Removing any one of the four experts leaves web perplexity at 8.5 to 8.6. Removing all four raises it to 20. Removing only the layer-6 pair is much worse: web perplexity 52 and code perplexity 11,219. A half-built sink hurts more than no sink at all.</p> <p>This also explains a strange result from Part 1. Of three random seeds that removed 50% of Qwen1.5’s experts, two gave web perplexity around 19, and one gave 477. The bad seed was the only one that deleted both layer-6 experts.</p> <h3 id="which-pruning-rules-delete-them">Which pruning rules delete them</h3> <table> <thead> <tr> <th>Qwen3-30B-A3B</th> <th>Deletes super experts?</th> <th>Web perplexity at 50% removed</th> </tr> </thead> <tbody> <tr> <td>tokens routed (web text)</td> <td>expert 92 from 37.5% removed, experts 92 and 82 at 50%</td> <td>18.1</td> </tr> <tr> <td>tokens routed (balanced mix)</td> <td>all three at 50%</td> <td>43.5</td> </tr> <tr> <td>router weight (web text)</td> <td>experts 92 and 82 at 50%, all three at 75%</td> <td>17.1</td> </tr> <tr> <td>REAP, layer-output change, leave-one-out</td> <td>never, at any budget up to 75%</td> <td>12.1 to 17.3</td> </tr> </tbody> </table> <p>Expert 92 is rarely picked on web text (0.08 of an even share), so usage-based rules are the first to remove it. Token counting on web text happens to keep expert 68, so the model survives at 50%. With a balanced calibration mix it removes all three, and web perplexity jumps to 43.5, against 17.9 for REAP on the same mix: the super experts are rare on every domain. Rules that look at the size of an expert’s output never touched them.</p> <p><strong>This is the strongest reason to use an output-aware score like REAP.</strong> A super expert is rare by design: it fires on a handful of tokens, such as the first token of each sequence. Any rule that only counts how often an expert is picked, or how much router weight it gets, will rank it near the bottom and remove it early, and with it goes the attention sink that holds the model together. REAP multiplies the router weight by the size of the expert’s output, so an expert that writes values in the hundreds scores high even if it fires rarely.</p> <p>If you prefer a usage-based rule, add a simple safeguard. Before pruning, record each expert’s largest output on the calibration set and always keep any expert whose largest output is far above the median expert in its layer, for example 10 times or more. Then rank the remaining experts by usage or REAP as usual. The super experts we found write values in the hundreds where a typical value is below 1, so they should clear such a threshold easily. We did not run this hybrid as a separate rule, so treat the threshold as a starting point.</p> <h3 id="not-every-moe-has-super-experts">Not every MoE has super experts</h3> <p>We applied the same detection criterion as Su et al. to the other models.</p> <table> <thead> <tr> <th>Model</th> <th>Super experts</th> <th>Removing them</th> </tr> </thead> <tbody> <tr> <td>Qwen3-30B-A3B</td> <td>3 routed (layers 1 to 3)</td> <td>breaks the model (web 7.0 to 40.6)</td> </tr> <tr> <td>Qwen1.5-MoE-A2.7B</td> <td>4 routed (layers 1 and 6)</td> <td>breaks the model (web 8.5 to 20, or 52 for the layer-6 pair alone)</td> </tr> <tr> <td>Qwen2-57B-A14B</td> <td>the shared expert of layer 3</td> <td>breaks the model (web 6.2 to 292)</td> </tr> <tr> <td>OLMoE-1B-7B</td> <td>2 candidates (layers 2 and 4)</td> <td>harmless (web 8.69 to 8.82)</td> </tr> <tr> <td>Moonlight-16B-A3B</td> <td>none</td> <td>not applicable</td> </tr> <tr> <td>Kimi-Linear-48B-A3B</td> <td>1 candidate (layer 19)</td> <td>harmless (web 6.64 to 6.66)</td> </tr> </tbody> </table> <p>Qwen2-57B shows that the mechanism can sit in a shared expert that every token uses. Its first-token value jumps from 2 to 1,720 in layer 3, and zeroing that layer’s shared expert multiplies web perplexity by 47. Zeroing the shared expert of layer 2, 10 or 20 costs at most 5%. A method that only scores routed experts cannot see it.</p> <p>OLMoE publishes its intermediate pretraining checkpoints, so we could check whether super experts ever form during training.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-expert-pruning/olmoe_pretraining_outliers-480.webp 480w,/2027/assets/img/2027-04-30-moe-expert-pruning/olmoe_pretraining_outliers-800.webp 800w,/2027/assets/img/2027-04-30-moe-expert-pruning/olmoe_pretraining_outliers-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-expert-pruning/olmoe_pretraining_outliers.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Outlier expert outputs in OLMoE across 17 pretraining checkpoints, from 20B to 5.1T tokens.</div> <p>Large outliers appear early: by 20B tokens, the largest expert output is already about 100 times the typical one, rising to about 200 to 250 times and staying there. But the outlier experts keep changing identity (expert 17 in layer 5 at 83B tokens, expert 27 in layer 4 from 167B to 419B, then experts in layers 6, 2 and 8), and removing them never costs more than 0.23 perplexity at any checkpoint. OLMoE never develops the kind of super expert whose removal breaks the model.</p> <p>Besides OLMoE, the two models without harmful super experts, Moonlight and Kimi-Linear, were both trained with the Muon optimizer <d-cite key="liu2025muon"></d-cite> rather than AdamW. In Moonlight the first-token value builds up gradually over more than 20 layers instead of jumping in one, and only spikes in the final layer. This is suggestive, not causal: the two models also share training data and attention design, and Kimi-Linear uses linear attention in most layers.</p> <h2 id="takeaways">Takeaways</h2> <ul> <li> <strong>The calibration data matters more than the scoring rule.</strong> “Rarely used” only means rarely used on the data you measured. Counting tokens and summing router weight both delete the code experts when calibrated on web text.</li> <li> <strong>Use a balanced calibration set, and prefer REAP.</strong> With REAP, 1% to 5% code in the calibration data already removes most of the damage. Token counting needs about 25%.</li> <li> <strong>Never prune by usage alone.</strong> Usage-based rules remove super experts first, which breaks the model. Use an output-aware score like REAP, or switch to a threshold-based scheme where we always keep experts whose largest output is far above their layer’s median.</li> <li> <strong>Evaluate on code and math, not only web text and English benchmarks.</strong> Least-used pruning can look free on web text and benchmarks while tripling code perplexity.</li> <li> <strong>Prune the middle layers first.</strong> Domain specialists sit late in the network and super experts sit early. For our models that means layers 5 to 9 of OLMoE, 16 to 31 of Qwen3 and 8 to 15 of Qwen1.5.</li> <li> <strong>Find super experts before pruning and never test them one at a time.</strong> Their removal only shows up in combination, and a partial removal can be worse than a full one.</li> <li> <strong>Without retraining, about half the experts is the floor</strong> for a general-purpose model. Single-domain models can go much further.</li> </ul> <h2 id="conclusion">Conclusion</h2> <p>Both failures in this post come from the same assumption: that an expert’s importance is a property of the expert alone. It is not. An expert matters relative to the data the model will see and relative to the other experts around it. Usage statistics capture neither. They measure how often an expert is picked on whatever text happened to be in the calibration set, so a code expert looks idle on web text, and a super expert looks idle on almost everything because it fires on a handful of tokens.</p> <p>That points to three things a pruning rule needs. The calibration data has to cover what the pruned model will be asked to do, because specialization means an expert’s value is invisible outside its domain. The score has to reflect what an expert contributes, not just how often it is chosen, which is why output-aware scores such as REAP hold up on code and never touch super experts. And the rule has to respect interactions between experts: super experts back each other up, so judging them one at a time says nothing about removing them together.</p> <p>The more specialized a model is, the more these choices matter. Qwen3 and Moonlight, whose experts are mostly specialists, degrade gracefully when the calibration data is right and badly when it is not. Whether a model has super experts at all seems to depend on how it was trained. Expert pruning is therefore less a fixed recipe than a measurement problem: know what your model’s experts do, on the data you care about, before deciding which ones it can live without.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-moe-expert-pruning.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-short-helps-long/">Why do short windows help at long contexts? A mechanistic perspective</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-confidence-becomes-a-reward/">When Confidence Becomes a Reward: Calibration Is Not the Same as Knowing When an Answer Is Correct</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
   window.alFolio = {
     compatBootstrap: false
   };
@@ -177,17 +177,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/why-dont-jepas-collapse/";
           
         },
-      },{id: "post-who-watches-the-watcher-lessons-learned-from-evaluating-agent-monitors-and-auditors",
-        
-          title: "Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors",
-        
-        description: "Agentic runs require monitoring systems as a precursor to intervention. We evaluate online monitors, offline auditors and cascades of both across multiple agent benchmarks, and show that the baseline, the label view and the operating point change what a single number means. Before trusting a monitor to watch agents, practitioners should check it against a simple but strong baseline, on trustworthy labels with a validated alert threshold; our lessons show how critical these considerations are.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/who-watches-the-watcher/";
-          
-        },
       },{id: "post-who-39-s-wrong-when-the-model-disagrees-evaluating-llm-label-sets",
         
           title: "Who's wrong when the model disagrees? Evaluating LLM label sets",
@@ -241,17 +230,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/when-confidence-becomes-a-reward/";
-          
-        },
-      },{id: "post-when-b-is-correct",
-        
-          title: "When B Is Correct",
-        
-        description: "On 72 multiple-choice questions, simply reversing the order of two answer lines changed whether activation steering helped either of two small language models. With the correct letters held fixed and 144 responses per layout, steering gave Qwen 11 more correct answers when A appeared first and 19 fewer when B appeared first. SmolLM2 showed the same reversal, yet all 16 of its changed answers went to the first printed line, compared with 13 of 34 for Qwen.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/when-b-is-correct/";
           
         },
       },{id: "post-when-an-llm-hesitates-should-you-intervene",
@@ -318,17 +296,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/what-grpo-dapo-gspo-change/";
-          
-        },
-      },{id: "post-wrong-clips-right-categories-what-cross-modal-alignment-actually-learns",
-        
-          title: "Wrong Clips, Right Categories: What Cross-Modal Alignment Actually Learns",
-        
-        description: "Rotating audio and video embeddings into alignment boosts cross-modal event recognition from 36.7% to 90.5%. Yet shuffling almost every audio-video pair within its category gives nearly the same score (90.1%), while holding out categories breaks transfer completely.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/what-did-the-alignment-learn/";
           
         },
       },{id: "post-how-big-an-effect-can-an-average-hide-three-checks-for-cheap-stand-ins-in-llm-social-simulations",
@@ -441,17 +408,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/understanding-local-learning-coefficient/";
           
         },
-      },{id: "post-the-fundamental-role-of-schur-convexity-in-uncertainty-estimation",
-        
-          title: "The Fundamental Role of Schur Convexity in Uncertainty Estimation",
-        
-        description: "We discuss how Schur convexity is a fundamental property of many confidences scores used for selective prediction in deep learning. We provide an intuitive introduction centred around the idea that confidence should decrease after a “Robin Hood” transfer that decreases inequality between softmax probabilities. We then discuss the quiet prevalence of Schur convexity in the confidence score literature, as well as the limits of the extent to which it characterises confidence score behaviour.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/uncertainty-schur-convexity/";
-          
-        },
       },{id: "post-two-roads-to-no-refusal-neuron-vs-refusal-direction",
         
           title: "Two Roads to No: Refusal Neuron vs Refusal Direction",
@@ -461,17 +417,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/two-roads-to-no/";
-          
-        },
-      },{id: "post-two-fragments-or-silence",
-        
-          title: "Two Fragments, or Silence",
-        
-        description: "A personal agent that already holds memories a person chose to share should default to silence. The only other action returns two original fragments and one gap or causal constraint already written in those texts. Semantic nearness is not a trigger, a feeling of insight is not evidence, and whether an interruption is worth making is left open.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/two-fragments-or-silence/";
           
         },
       },{id: "post-trust-that-moves-agents-that-don-39-t-why-dynamic-personas-don-39-t-make-simulated-conversations-derail",
@@ -527,17 +472,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/traffic-accident/";
-          
-        },
-      },{id: "post-toward-observability-in-physical-ai-offline-diagnostics-for-imitation-learning-policies-in-robotics",
-        
-          title: "Toward Observability in Physical AI: Offline Diagnostics for Imitation-Learning Policies in Robotics",
-        
-        description: "When an imitation-learning policy fails on a robot, the failure looks the same whatever its cause. We turn the terms of the objective behind the Action Chunking Transformer into ten metrics that are computed from recorded demonstrations and saved policies, without a robot, each with a reference value and a place in a fixed order of checks. On two datasets from a low-cost arm they expose a policy that had been trained for 2 steps instead of 20,000, policies that take 98 to 100% of their output from the cameras and almost none from the joint readings, and a measure of the demonstrations alone that anticipates the error after training.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/toward-observability-in-physical-ai/";
           
         },
       },{id: "post-why-adding-a-thermal-camera-makes-vlms-worse",
@@ -826,28 +760,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/same-predictions-opposite-treatment-effects/";
           
         },
-      },{id: "post-same-collision-different-prediction-a-lesson-in-jepa-masking",
-        
-          title: "Same Collision, Different Prediction: A Lesson in JEPA Masking",
-        
-        description: "We use a collision simulation to ask which cues a predictor learns when part of an object's history is hidden. Flipping a lamp while holding the collision fixed changed the predicted motion more after masked training, even when the lamp was an imperfect cue. The experiment illustrates how masking and the training data together shape what a predictor relies on.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/same-collision-different-prediction/";
-          
-        },
-      },{id: "post-getting-sac-to-work-on-a-massively-parallel-simulator-an-rl-journey-with-off-policy-algorithms",
-        
-          title: "Getting SAC to Work on a Massively Parallel Simulator: An RL Journey With...",
-        
-        description: "This post details how to get the Soft Actor-Critic (SAC) and other off-policy reinforcement learning algorithms to work on massively parallel simulators (e.g., Isaac Sim with thousands of robots simulated in parallel) for locomotion tasks. In addition to tuning SAC for speed, the post also explores why SAC fails where PPO succeeds, highlighting a common problem in task design that many codebases share.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/sac-massive-sim/";
-          
-        },
       },{id: "post-run-the-zero-control-first",
         
           title: "Run the Zero Control First",
@@ -857,17 +769,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/run-the-zero-control-first/";
-          
-        },
-      },{id: "post-beyond-correctness-can-rubrics-expand-the-reasoning-frontier",
-        
-          title: "Beyond Correctness: Can Rubrics Expand the Reasoning Frontier?",
-        
-        description: "Rubrics offer fine-grained feedback beyond final-answer correctness, making them a promising source of rewards for reinforcement learning. But can rubric-based rewards expand the reasoning frontier of a base model? In this blog post, we explore this question across four mathematical reasoning benchmarks, examining the effects of rubric generators, judges, and reward design. Through comparisons with supervised and on-policy distillation, we further investigate where the gains from rubric-based learning come from.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/rubrics-and-rl/";
           
         },
       },{id: "post-what-should-a-reasoning-model-ignore",
@@ -956,28 +857,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/reproducible-is-not-verified/";
-          
-        },
-      },{id: "post-how-many-tasks-make-an-ai-evaluation-decision-repeatable",
-        
-          title: "How Many Tasks Make an AI Evaluation Decision Repeatable?",
-        
-        description: "On SWE-bench Verified, 43 tasks make scores dependable (Φ ≥ 0.90), but with the pass mark at the median score it takes 66 before two random task sets give the same pass/fail verdict 90% of the time on average. Across seven benchmarks, again at the median, the count for 90% agreement runs from about a fifth fewer than the Φ count to almost ten times it, so decide which target you need before choosing how many tasks to run.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/repeatable-evaluation-decisions/";
-          
-        },
-      },{id: "post-why-llms-can-t-let-go",
-        
-          title: "Why LLMs Can’t Let Go",
-        
-        description: "Large Language Models now have access to more context than ever before. A natural concern in this setting has been their ability to retrieve information from that context. We shed light on other problems that arise with larger context windows, not because the model cannot locate the relevant context, but because it cannot ignore the irrelevant context. Through this blog, we aim to motivate the community to think beyond scaling the context window and retrieving the right context, toward the model's ability to ignore what it does not need.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/remembering-everything/";
           
         },
       },{id: "post-what-changes-the-reliability-exponent",
@@ -1079,17 +958,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/prediction-finds-maps/";
           
         },
-      },{id: "post-what-are-we-actually-evolving-four-flaws-in-darwin-gödel-machine-s-polyglot-environment",
-        
-          title: "What Are We Actually Evolving? Four Flaws in Darwin Gödel Machine’s Polyglot Environment...",
-        
-        description: "Self-evolving coding agents such as Darwin Gödel Machine (DGM) use their scores on a coding benchmark to guide changes to their own harnesses, such as their tools and workflows. We find four flaws in DGM’s adaptation of Aider’s Polyglot benchmark that make these scores an unreliable signal of which harness changes improve a coding agent. Later systems such as Huxley-Gödel Machine reuse the same evaluation setup and inherit these flaws. In this misconfigured Polyglot environment, agents can access hidden tests and solutions, task contracts and supporting files are missing, and most Java tests are skipped. Repairing the environment shifts the score of the same gpt-5.4-mini agent by up to 12 percentage points. This sensitivity to the evaluation setup warrants revisiting DGM’s reported gains on Polyglot, and it shows that a correct environment is a precondition for reliable self-evolving systems.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/polyglot-dgm/";
-          
-        },
       },{id: "post-policy-ratio-clipping-in-llm-rlvr-from-ppo-grpo-and-dapo-to-verl",
         
           title: "Policy Ratio Clipping in LLM RLVR: From PPO, GRPO, and DAPO to veRL...",
@@ -1143,17 +1011,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/one-step-objective/";
-          
-        },
-      },{id: "post-one-recipe-for-the-geometries-of-flow-matching-from-densities-to-amplitudes",
-        
-          title: "One recipe for the geometries of flow matching: from densities to amplitudes",
-        
-        description: "Flow matching assumes your data lives in Euclidean space, but when each data point is a distribution, the straight line and the L2 norm need replacing, and Wasserstein, the linear mixture and Fisher-Rao are the usual choices. We show that all three come from one recipe with three ingredients, a state, a rule for how it may change and a price for each change. Made with complex amplitudes as the state, the same recipe gives a fourth geometry, Fubini-Study; samples cannot see its phase, and a signed amplitude lets a network represent zeros of a density that survive small errors.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/one-recipe-for-flow-matching-geometries/";
           
         },
       },{id: "post-on-the-threats-and-prospects-of-ai-agent-swarms",
@@ -1255,17 +1112,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/moe-expert-pruning/";
           
         },
-      },{id: "post-does-a-verlet-like-orbit-transformer-respect-the-mirror",
-        
-          title: "Does a Verlet-Like Orbit Transformer Respect the Mirror?",
-        
-        description: "Small transformers trained only on counter-clockwise planetary orbits have been described as close to Verlet, a textbook integration rule. Reflecting held-out orbits about their major axes leaves the physics intact, yet all five noise-free baseline models, trained on counter-clockwise orbits only, fail the mirror test while their rotation-equivariance error stays small. Adding mirrored orbits at the same training budget narrows the gap in steps, and for the recipe with input noise the outcome at 50% mirrored data is undetermined by the criterion set in advance.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/mirror-test/";
-          
-        },
       },{id: "post-what-might-interpretability-be-if-not-just-mechanistic",
         
           title: "What Might Interpretability Be, If Not (Just) Mechanistic?",
@@ -1299,17 +1145,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/memory-creativity-denoising/";
           
         },
-      },{id: "post-reusing-a-text-llm-megakernel-for-streaming-tts-what-transferred-and-what-broke",
-        
-          title: "Reusing a Text-LLM Megakernel for Streaming TTS: What Transferred and What Broke",
-        
-        description: "Persistent megakernels make batch-one LLM decoding fast by removing launch overhead. I took one written for a 0.6B text model and ran both transformer stages of a streaming codec-language-model TTS system through it, with a 20-line kernel diff. The latency numbers mostly landed, but quality did not: every clip gains a spurious syllable, and the model never stops on its own.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/megakernel-reuse-streaming-tts/";
-          
-        },
       },{id: "post-when-medicine-stops-being-a-language-problem",
         
           title: "When Medicine Stops Being a Language Problem",
@@ -1341,17 +1176,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/mathematical-intuitions-behind-long-context-attention/";
-          
-        },
-      },{id: "post-mamba-as-a-hierarchy-of-input-driven-linear-systems",
-        
-          title: "Mamba as a Hierarchy of Input-Driven Linear Systems",
-        
-        description: "Mamba's building block is a data-driven linear dynamical system. This post presents an interactive guide to these basic units through small hand-set demonstrations. We start with a single real and complex pole, continue through latches, a gyroscope–compass filter, path integration and a rhythm grammar and end up with the full Mamba-3 block.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/mamba-input-driven/";
           
         },
       },{id: "post-when-a-lossless-table-split-changes-a-prediction",
@@ -1442,17 +1266,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/learning-what-to-predict/";
           
         },
-      },{id: "post-learning-local-universes-neural-cellular-automata-as-decentralized-world-models",
-        
-          title: "Learning Local Universes: Neural Cellular Automata as decentralized world models",
-        
-        description: "Can a world model simulate complex environments using decentralized, repeated, and mostly local rules? We investigate Neural Cellular Automata (NCA) as a foundation for world modeling (W-NCA), achieving lightweight and generalizable simulations across diverse environments. To do that, W-NCA uses only 40k–140k parameters, making it runnable directly in the browser.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/learning-local-universes/";
-          
-        },
       },{id: "post-why-the-laws-of-physics-matter-to-kolmogorov-complexity",
         
           title: "Why the Laws of Physics Matter to Kolmogorov Complexity",
@@ -1462,6 +1275,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/laws-of-physics-and-kolmogorov-complexity/";
+          
+        },
+      },{id: "post-thinking-in-latents-is-latent-visual-reasoning-delivering-on-its-promise",
+        
+          title: "Thinking in Latents: Is Latent Visual Reasoning Delivering on Its Promise?",
+        
+        description: "Visual reasoning in Multimodal Large Language Models (MLLMs) has rapidly moved from thinking about images, to thinking with images, to the more recent latent visual reasoning (LVR). We compile claims and observations across recent LVR method and analysis papers, and ask whether LVR delivers on its two motivations: a cheaper alternative to thinking with images, and a step towards human-like visual imagination. We find that LVR comes close to the first but remains far from the more ambitious second motivation, and call for community agreement on standardized comparisons and reproduction.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/latent-visual-reasoning/";
           
         },
       },{id: "post-language-models-never-forget",
@@ -1629,17 +1453,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/hinglish-unlearning/";
           
         },
-      },{id: "post-halpern-iteration-accelerates-solving-high-order-monotone-variational-inequalities",
-        
-          title: "Halpern Iteration Accelerates Solving High-Order Monotone Variational Inequalities",
-        
-        description: "In this blog post, we revisit the classical Halpern iteration in 1967 and show its new applications in designing second- and higher-order methods for solving smooth monotone variational inequalities (MVI).  By using a large-step inexact Halpern iteration, we propose a novel pth-order method Halpern-ATM, that achieves a fast convergence rate of Õ(T⁻ᵖ). This improves the best-known results for p ≥ 2 since 2012 and matches the classical extragradient method for p = 1.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/halpern-npe/";
-          
-        },
       },{id: "post-h3-video-editing-through-qk-fusion",
         
           title: "H3 Video Editing through QK fusion",
@@ -1649,17 +1462,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/h3-video-editing/";
-          
-        },
-      },{id: "post-guidance-is-becoming-a-cheat-code-for-llms-with-loooop",
-        
-          title: "Guidance is becoming a cheat code for LLMs (with Loooop)",
-        
-        description: "Guidance can dramatically improve generation. Looped models offer a way to reduce the normalization gap between token-level guidance and the guided joint distribution over a full sequence.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/guidance-in-looped-models/";
           
         },
       },{id: "post-even-gpt-2-passes-most-functional-global-workspace-tests",
@@ -1849,28 +1651,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/eos-paradox-unmasking/";
           
         },
-      },{id: "post-telling-a-small-misaligned-model-it-39-s-being-evaluated-barely-moves-its-misalignment",
-        
-          title: "Telling a small misaligned model it's being evaluated barely moves its misalignment",
-        
-        description: "We trained a small open model on bad medical advice, then told it that it was being evaluated. Its answers stayed about as misaligned as before. The AI judge that scores those answers made a far bigger difference, which affects anyone measuring emergent misalignment or comparing results across papers.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/emergent-misalignment-evaluation-cue/";
-          
-        },
-      },{id: "post-ema-a-quiet-hyperparameter-that-moves-diffusion-leaderboards",
-        
-          title: "EMA: A Quiet Hyperparameter That Moves Diffusion Leaderboards",
-        
-        description: "Diffusion transformers are increasingly compared by convergence speed: who can reach a target FID in the fewest training epochs. But before changing the model architecture, loss, or input space, one quiet hyperparameter can already move the number: EMA decay.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/ema-in-diffusion-training/";
-          
-        },
       },{id: "post-interpretability-explainability-and-the-role-of-training",
         
           title: "Interpretability, Explainability, and the Role of Training",
@@ -1880,17 +1660,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/eft/";
-          
-        },
-      },{id: "post-the-linear-algebra-of-long-context-what-recurrent-sequence-models-remember-forget-and-overwrite",
-        
-          title: "The Linear Algebra of Long Context: What Recurrent Sequence Models Remember, Forget, and...",
-        
-        description: "This post examines scalar forgetting, directional memory updates, and simplified linear test-time training through a common matrix-state framework. Controlled associative-recall experiments illustrate why an exact local overwrite does not guarantee better aggregate retrieval.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/duality-of-sequence-models/";
           
         },
       },{id: "post-does-recursion-depth-mean-difficulty-a-token-level-test-of-mixture-of-recursions",
@@ -1915,17 +1684,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/does-eeg-pretraining-help/";
           
         },
-      },{id: "post-don-39-t-overthink-your-distributed-training",
-        
-          title: "Don't Overthink Your Distributed Training",
-        
-        description: "Communication is often described as the bottleneck of distributed training, and many methods aim to reduce it. We measure how large it actually is. With PyTorch's DDP on up to 32 GPUs, communication takes at most 6.5% of training time across transformer and CNN architectures. For models that fit on one GPU, on a well-connected cluster, plain DDP is hard to beat.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/distributed-training/";
-          
-        },
       },{id: "post-sample-blog-post",
         
           title: "Sample Blog Post",
@@ -1937,17 +1695,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/distill-example/";
           
         },
-      },{id: "post-from-strongly-adaptive-regret-to-discounted-regret",
-        
-          title: "From Strongly Adaptive Regret to Discounted Regret",
-        
-        description: "Discounted regret against a fixed comparator equals a convex combination of regrets over suffixes of the horizon. This post derives the identity, uses it to transfer strongly adaptive regret bounds to all nonincreasing discount sequences at once, and collects the resulting uniform bounds for convex, strongly convex, and exp-concave losses.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/discounted-regret-suffix-mixture/";
-          
-        },
       },{id: "post-what-do-we-actually-mean-by-frequency-bias-in-neural-forecasting",
         
           title: "What Do We Actually Mean by Frequency Bias in Neural Forecasting?",
@@ -1957,17 +1704,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/disambiguating-freq-bias-in-tsfm/";
-          
-        },
-      },{id: "post-what-makes-a-good-toy-example-for-diffusion-models",
-        
-          title: "What Makes a Good Toy Example for Diffusion Models?",
-        
-        description: "Toys help us see diffusion algorithms at the level of distributions—but the moment we design a toy, we may also (without noticing) choose a side by baking in preferences. Using guidance in diffusion models, we examine how class separation and within-class branching shape what we conclude from a toy.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/diffusion-toy-design/";
           
         },
       },{id: "post-delegating-work-without-surrendering-understanding",
@@ -2034,17 +1770,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/controllers-as-teachers/";
-          
-        },
-      },{id: "post-consequence-persistence-admission-control-for-open-agent-meshes",
-        
-          title: "Consequence Persistence: Admission Control for Open Agent Meshes",
-        
-        description: "Open agent meshes can fail while every request stays valid. A consequence persistence layer checks a signed header before the payload, keeps a subjective viability score by identity and task, and makes viability fall much faster than it recovers. The price of a fresh identity, false isolation of long tasks, and the receiver's cost of holding a delay are left open.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/consequence-persistence/";
           
         },
       },{id: "post-tuned-by-chance-what-the-geometry-of-a-concept-implies-for-its-features",
@@ -2135,17 +1860,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/can-llms-beat-a-ludo-bot/";
           
         },
-      },{id: "post-the-calculus-of-inference-time-scaling-unifying-process-verification-group-relative-policy-optimization-grpo-and-search-based-reasoning",
-        
-          title: "The Calculus of Inference-Time Scaling: Unifying Process Verification, Group Relative Policy Optimization (GRPO),...",
-        
-        description: "An investigation of training signals, verification reliability, and budgeted inference in reasoning systems. Interactive exhibits examine group-relative gradients, process aggregation, synthetic search, and verifier selection risk.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/calculus-of-inference-time-scaling/";
-          
-        },
       },{id: "post-when-safety-benchmarks-reward-a-broken-model",
         
           title: "When Safety Benchmarks Reward a Broken Model",
@@ -2177,17 +1891,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/beyond-the-words/";
-          
-        },
-      },{id: "post-beyond-surface-alignment-belief-as-the-gateway-to-deep-alignment-in-llms",
-        
-          title: "Beyond Surface Alignment: Belief as the Gateway to Deep Alignment in LLMs",
-        
-        description: "Surface alignment changes what a model says, but whether the internal beliefs of a model are aligned with the real world still lacks effective, unified means of observation and intervention. On this basis, we argue that alignment research needs to attend more closely to the belief layer.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/beyond-surface-alignment/";
           
         },
       },{id: "post-beyond-rendering-what-else-can-novel-view-synthesis-teach-us",
@@ -2419,28 +2122,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/accuracy-is-not-automation-readiness/";
-          
-        },
-      },{id: "post-a-two-lane-road-to-flow-matching",
-        
-          title: "A Two-Lane Road to Flow Matching",
-        
-        description: "Imagine you're taking part in a somewhat bizarre competition. You're standing next to a two-lane road, and your goal is to guess the average speed of cars. Two judges score your guess. The first is fond of gadgets. He uses one to measure the average speed of all cars, then scores your guess against that number. The second prefers to keep things simple. He scores the same guess against some individual cars in turn, then averages those scores. Both judges use squared error. Will they rank the contestants in the same order? It turns out that the answer to this bizarre puzzle, together with many additional interactive visualisations, will help us learn how flow matching works: how we can use a velocity field to carry us from noise to beautiful images and beyond. Along the way, we see how empirical flow matching builds a target by averaging velocities and why conditional flow matching can train on one sampled velocity at a time.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/a-two-lane-road-to-flow-matching/";
-          
-        },
-      },{id: "post-a-pass-is-not-a-guard",
-        
-          title: "A Pass Is Not a Guard",
-        
-        description: "A truncated tool call wrote a 16-line file while the agent reported success. Building a conformance suite around that case exposed a harder problem: nine ways our own measurement produced a confident wrong answer, and the rules we added to stop it.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/a-pass-is-not-a-guard/";
           
         },
       },{id: "post-a-filesystem-with-history-is-a-world-model",
