@@ -312,7 +312,7 @@ We now have a general view of how both families can enforce physical constraints
       <p class="pk-title c-gen"><span class="c-gen"> Generative methods </span></p>
       <ul>
         <li><strong>Final state projection </strong>  <d-cite key="utkarsh2025physicsconstrainedflowmatchingsampling"></d-cite> :\(\mathcal{P}_k = \mathrm{Id}\) for \(k &lt; K\), and \(\mathcal{P}_K=\mathcal{P}_{\mathcal{C}}\), i.e., no correction on the intermediate noisy states, only on the final state.</li>
-        <li> <strong> Primal Dual Constrained Sampling</strong> <d-cite key="chamon2025constrainedsamplingprimalduallangevin"></d-cite> : similarly to SNODE, the projection is guided via a gradient step towards \(\mathcal{C}\), i.e., \(\mathcal{P}_k(\tilde x) = \tilde x - \alpha_k \nabla g(\tilde x)\).</li>
+        <li> <strong> Primal Dual Constrained Sampling</strong> <d-cite key="chamon2025constrainedsamplingprimalduallangevin"></d-cite> : similarly to SNODE, the projection is guided via a stochastic gradient step towards \(\mathcal{C}\), i.e., \(\mathcal{P}_k(\tilde x) = \tilde x - \alpha_k^top \nabla g(\tilde x) + \sqrt{2\tau_k} \epsilon\).It is then alternated with a dual step to update the weight \alpha_k.</li>
       </ul>
     </div>
   </div>
@@ -340,8 +340,8 @@ We report this analysis for various state-of-the-art methods in the following ta
 | <span class="dyn"></span> SNODE <d-cite key="white2024stabilizedneuraldifferentialequations"></d-cite> | Physical time | Vector field $$f$$ | $$\mathcal{P}_k(x)=x-\gamma h_k G^{+}(x)g(x)$$ | $$\mathcal{C}$$ is asymptotically stable. |
 | <span class="dyn"></span>PNODE <d-cite key="pal2025semiexplicitneuraldaeslearning"></d-cite> | Physical time | Vector field $$f$$ | $$\mathcal{P}_k= \mathcal{P}_{\mathcal{C}}$$, projection onto $$\mathcal{C}$$ using Newton's method with a fixed Jacobian.| Full projection onto $$\mathcal{C}$$ at each step. |
 | <span class="gen"></span>GenCast <d-cite key="price2024gencastdiffusionbasedensembleforecasting"></d-cite>, Autoregressive conditional diffusion <d-cite key="kohl2024benchmarkingautoregressiveconditionaldiffusion"></d-cite> | Physical time + inner sampling loop | Conditional score of $$p(x_{t+\Delta_t}\mid x_t)$$ | None | – |
-| <span class="gen"></span>Constrained Sampling (primal-dual) <d-cite key="chamon2025constrainedsamplingprimalduallangevin"></d-cite> | Sampling time | Score function | Langevin sampling with correction $$\lambda^\top g + \nu^\top h$$, where g and h are respectively the equality and inequality constraint. Dual steps are interleaved between each steps. | Generated distribution satisfies the constraint in expectation, $$\mathbb{E}[g(x)]=0$$. |
-| <span class="gen"></span>Constrained Sampling (split) <d-cite key="blanke2026strictlyconstrainedgenerativemodeling"></d-cite> | Sampling time | Score | Variable splitting: the sampling and constraint are decorellated by adding a variable. The algorithm alternates a sampling step and a projection onto $$\mathcal{C}$$. | The final sample $x$ follows the  constraint in expectation, its projection z strictly respects it. |
+| <span class="gen"></span>Constrained Sampling (primal-dual) <d-cite key="chamon2025constrainedsamplingprimalduallangevin"></d-cite> | Sampling time | Score function | Langevin sampling with correction: $$\mathcal{P}_k(x)= x - \lambda_k^\top \nabla g(x) + \sqrt{2\tau_k} \epsilon $$. Dual steps are interleaved between each steps. | Generated distribution satisfies the constraint in expectation, $$\mathbb{E}[g(x)]=0 \quad $$. |
+| <span class="gen"></span>Constrained Sampling (split) <d-cite key="blanke2026strictlyconstrainedgenerativemodeling"></d-cite> | Sampling time | Score | Variable splitting: the sampling and constraint are decorellated by adding a variable $$z$$. The algorithm alternates a sampling step and a projection onto $$\mathcal{C}$$. $$\mathcal{P}_k(x)= x - \tau \rho (x - z + \mu_k) + \sqrt{2\tau} \epsilon_k$$ | The final sample $x$ follows the  constraint in expectation, its projection z strictly respects it. |
 | <span class="gen"></span>DPS <d-cite key="chung2024diffusionposteriorsamplinggeneral"></d-cite> | Sampling time | Score function $s_{\theta}(x_t, t)$ | $$\mathcal{P}_k(x)= - \zeta J^T \Vert h(\hat{x_0}(x_t)) \Vert^2$$ where $h$ is the constrainte to satisfy and $J = \frac{d \hat{x_0}}{d x_t}$| Soft constraint |
 
 
@@ -513,12 +513,12 @@ where $p$ is the learned distribution and $g$ the constraint function.
 <br>
 A primal-dual resolution of this problem is composed of a loop of two steps, first step to guide the trajectory with the gradient of the constraint and then dual step to adjust the parameter controlling the strengh of the guidance.
 
-$$x_{s+1} = x_{s} - \tau_s \nabla_x (\log p(x) + \lambda^T g(x))
+$$x_{s+1} = x_{s} - \tau_s \nabla_x (\log p(x_s) + \lambda^T g(x_s))
           + \sqrt{2 \tau_s}\,\epsilon, 
 \qquad \epsilon \sim \mathcal{N}(0,1)
 $$
 
-$$\lambda_{s+1} = \lambda_s + \eta g(x)$$
+$$\lambda_{s+1} = \lambda_s + \eta g(x_s)$$
 
 _NB: It is important to note that this algorithm is initially developed for diffusion and uses the score function in guidance, so we adapted the algorithm for the flow matching framework._
 
