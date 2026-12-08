@@ -151,7 +151,7 @@ All runs use 8 samples per prompt, optimizer updates of 64 samples, a symmetric 
 - accuracy on RandomCalculation, a set of freshly generated arithmetic problems <d-cite key="wu2025contamination"></d-cite>;
 - a partial-prompt recall probe.
 
-Every comparison comes with a paired-bootstrap 95% interval over problems. Prompts, graders and statistics are in the appendix.
+Every comparison comes with a paired-bootstrap 95% interval over problems. Training settings are in the appendix.
 
 ## Results
 
