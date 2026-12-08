@@ -330,7 +330,7 @@ paper. Something to note is that the baseline rows are copied from the paper and
 | Sheaf | 85.05±5.51 | 89.41±4.74 | 84.86±4.71 |
 | GRAFF | 88.38±4.53 | 87.45±2.94 | 83.24±6.49 |
 | **GREAD-BS (paper)** | **88.92±3.72** | **89.41±3.30** | **86.49±7.15** |
-| GREAD-BS (our run) | 83.78±5.27 | 83.53±5.56 | 74.59±4.05 |
+| GREAD-BS (validation run) | 83.78±5.27 | 83.53±5.56 | 74.59±4.05 |
 
 *Table 2. Mean ± std. test accuracy (%) over 10 splits. Baselines were
 provided by the paper <d-cite key="choi2023gread"></d-cite>.*
