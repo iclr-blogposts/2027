@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generative perplexity against token entropy for three samplers</title>
+<!--
+  Interactive figure: three samplers of a twelve-word toy language, scored by generative perplexity, token entropy and
+  a distance to the data. Every number is exact for the stationary chains involved (see the core block below).
+  Self-contained apart from its web fonts, so it can be embedded in an iframe anywhere.
+  URL parameters for stills: ?theme=light|dark  ?tb=<temperature of sampler B, 0.4 to 1.2>  ?sel=a|b|c  ?static=1
+-->
+<style>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+@import url('https://fonts.googleapis.com/css2?family=Volkhov:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap');
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --ink: #23222e; --ink-soft: #3a3950; --navy: #1d1b5e; --muted: #626074;
+  --hair: #e4e3ef; --rule: #c4c1f3; --tint: #f3f2ff; --tint-2: #eae9fe; --accent: #4f4bd6; --on-accent: #ffffff;
+  --s1: #6b67ee; --s2: #2f97c4; --s3: #2fa583; --s4: #b46bd6; --bad: #c4517b; --bad-tint: #fbeef3;
+  --g1: #6b67ee; --g2: #9793f8; --g3: #50b2d7; --g4: #60c7ab;
+  --sans: 'Source Serif 4', Georgia, 'Times New Roman', serif;   /* all figure text is serif (the name is kept so figure CSS needs no change) */
+  --display: 'Volkhov', Georgia, 'Times New Roman', serif;
+  --math: 'STIX Two Text', 'Times New Roman', Times, serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1938; --ink: #d6d5ee; --ink-soft: #c4c3e2; --navy: #c8c6ff; --muted: #9a98c4;
+  --hair: #2a2950; --rule: #3c3a6e; --tint: #24224d; --tint-2: #2c2a5c; --accent: #aeacff; --on-accent: #0f0e22;
+  --s1: #8f8af4; --s2: #50b2d7; --s3: #60c7ab; --s4: #d6a0ed; --bad: #e07a9e; --bad-tint: #3a1f33;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.fig { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.fig::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4)); }
+.fig-head { padding: 16px 20px 0; }
+.fig-title { margin: 0; font: 700 15.5px/1.35 var(--display); color: var(--navy); }
+.fig-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fig-body { padding: 12px 20px 18px; }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em; }
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--navy); font: 500 13px/1 var(--sans); cursor: pointer; }
+.btn:hover { background: var(--tint); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 11px; font: 500 12.5px/1.2 var(--sans); color: var(--navy); background: var(--surface); }
+.seg label + label span { border-left: 1px solid var(--rule); }
+.seg label:hover span { background: var(--tint); }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid #2c84ff; outline-offset: -3px; }
+.slider { display: flex; flex: 1 1 240px; align-items: center; gap: 10px; min-width: 200px; }
+.slider-label { flex: none; font: 500 12.5px/1.2 var(--sans); color: var(--navy); white-space: nowrap; }
+.slider input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--s1); cursor: ew-resize; }
+.slider output { flex: none; min-width: 4.2em; font: 500 12.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; width: 16px; height: 0; border-top: 2px solid var(--s1); }
+.key-2 { border-color: var(--s2); }
+.key-3 { border-color: var(--s3); }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s1); }
+.dot-2 { background: var(--s2); }
+.dot-3 { background: var(--s3); }
+.dot-bad { background: var(--bad); }
+.note { margin: 12px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note strong { font-weight: 600; color: var(--navy); }
+.tip { position: absolute; z-index: 3; pointer-events: none; min-width: 150px; padding: 7px 10px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 18px #1d1b5e24; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.tip b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+:focus-visible { outline: 3px solid #2c84ff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .fig-head { padding: 12px 14px 0; }
+  .fig-body { padding: 10px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* kit:end */
+
+.chart { position: relative; margin-top: 8px; }
+.chart svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.grid { stroke: var(--hair); stroke-width: 1; }
+.axis { stroke: var(--rule); stroke-width: 1; }
+.tick { fill: var(--muted); font: 11px var(--sans); font-variant-numeric: tabular-nums; }
+.axis-title { fill: var(--muted); font: 11.5px var(--sans); }
+.ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; }
+.ref-label { fill: var(--ink-soft); font: 11.5px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.curve { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.c1 { stroke: var(--s1); } .c2 { stroke: var(--s2); }
+.f1 { fill: var(--s1); } .f2 { fill: var(--s2); } .f3 { fill: var(--s3); }
+.mark { stroke: var(--surface); stroke-width: 2; }
+.step { stroke: var(--surface); stroke-width: 1.5; }
+.step-label { fill: var(--muted); font: 11px var(--sans); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.label { fill: var(--ink); font: 500 12px var(--sans); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.leader { stroke: var(--muted); stroke-width: 1; }
+.ring { fill: none; stroke: var(--navy); stroke-width: 1.5; pointer-events: none; }
+.hover { fill: var(--surface); stroke: var(--navy); stroke-width: 1.5; pointer-events: none; }
+.hit { fill: transparent; }
+.handle { cursor: grab; }
+.handle .hit { touch-action: none; }
+.handle:active { cursor: grabbing; }
+.picker { cursor: pointer; }
+
+.board { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 13px; line-height: 1.35; }
+.board caption { padding-bottom: 2px; font: 500 12px/1.4 var(--sans); color: var(--muted); text-align: left; }
+.board th { padding: 5px 8px; border-bottom: 1px solid var(--rule); font: 500 12px/1.3 var(--sans); color: var(--muted); text-align: right; vertical-align: bottom; }
+.board th:nth-child(1), .board th:nth-child(2) { text-align: left; }
+.board td { padding: 6px 8px; border-bottom: 1px solid var(--hair); color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.board td:nth-child(1) { width: 1.6em; color: var(--muted); text-align: left; }
+.board td:nth-child(2) { text-align: left; }
+.board tbody tr { cursor: pointer; }
+.board tbody tr:hover td { background: var(--tint); }
+.board tbody tr.is-selected td { background: var(--tint-2); }
+.board tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.pick { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 2px 0; border: 0; background: none; color: var(--navy); font: 500 13px/1.35 var(--sans); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
+.pick svg { flex: none; width: 13px; height: 13px; overflow: visible; }
+.only-narrow { display: none; }
+
+.sample { margin-top: 12px; padding: 8px 12px 9px; border-radius: 6px; background: var(--tint); }
+.sample-head { margin: 0 0 3px; font: 500 12px/1.4 var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+.sample-text { margin: 0; font: 13px/1.8 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.rare { text-decoration: underline wavy var(--bad); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.note { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 520px) {
+  .board th, .board td { padding-inline: 5px; }
+  .only-wide { display: none; }
+  .only-narrow { display: inline; }
+}
+@media (max-width: 340px) {
+  .board { font-size: 12px; }
+  .board th, .board td { padding-inline: 3px; }
+}
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="fig-head">
+    <h2 class="fig-title" id="fig-title">A ranking that one sampling knob can change</h2>
+    <p class="fig-hint">Drag B along its curve to change its temperature. Select a row to read its samples.</p>
+  </div>
+  <div class="fig-body">
+    <div class="chart" id="chart">
+      <svg id="svg" role="group" aria-labelledby="fig-title" aria-describedby="note"></svg>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+    <div class="ctrl-row">
+      <label class="slider"><span class="slider-label">Temperature of B</span><input type="range" id="tb" min="0.4" max="1.2" step="0.01" aria-describedby="note"><output id="tb-out" for="tb"></output></label>
+    </div>
+    <table class="board" id="board">
+      <caption>Ranked by generative perplexity</caption>
+      <thead>
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col">Sampler</th>
+          <th scope="col"><span class="only-wide">Generative perplexity</span><span class="only-narrow">Perplexity</span></th>
+          <th scope="col"><span class="only-wide">Token entropy</span><span class="only-narrow">Entropy</span></th>
+          <th scope="col"><span class="only-wide">Distance to the data</span><span class="only-narrow">Distance</span></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="sample">
+      <p class="sample-head" id="sample-head"></p>
+      <p class="sample-text" id="sample-text"></p>
+    </div>
+    <p class="note" id="note"><strong id="verdict" aria-live="polite"></strong> <span id="detail"></span></p>
+  </div>
+</div>
+
+<script>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+const Fig = (() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const themeListeners = [];
+
+  // Follow the page that embeds the figure: its data-theme attribute when reachable, else the system setting.
+  function hostTheme() {
+    try {
+      if (window.parent === window) return null;
+      const value = window.parent.document.documentElement.getAttribute('data-theme');
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch { return null; }
+  }
+  function applyTheme() {
+    const theme = params.get('theme') || hostTheme() || (dark.matches ? 'dark' : 'light');
+    if (root.dataset.theme === theme) return;
+    root.dataset.theme = theme;
+    for (const fn of themeListeners) fn(theme);
+  }
+  applyTheme();
+  dark.addEventListener('change', applyTheme);
+  try {
+    new MutationObserver(applyTheme).observe(window.parent.document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  } catch { /* not embedded, or embedded across origins */ }
+
+  // Keep the embedding iframe exactly as tall as the figure.
+  function fit() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { if (window.frameElement) window.frameElement.style.height = height + 'px'; } catch { /* cross-origin */ }
+  }
+  new ResizeObserver(fit).observe(document.body);
+  window.addEventListener('load', fit);
+
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // Small seeded generator, so every reader sees the same samples.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const gauss = rand => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+  }
+  // Runs `start` the first time the figure scrolls into view (never, if the reader asked for less motion).
+  function onFirstView(element, start) {
+    if (reduced.matches || params.get('static') || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      seen.disconnect();
+      start();
+    }, {threshold: .5});
+    seen.observe(element);
+  }
+  return {params, reduced, css, clamp, rng, gauss, svg, fit, onFirstView, onTheme: fn => themeListeners.push(fn)};
+})();
+/* kit:end */
+
+// <core>
+// The language is a first-order Markov chain over twelve words. GRAMMAR[w] lists the words that may follow w.
+const WORDS = ['the', 'a', 'cat', 'dog', 'sat', 'ran', 'on', 'to', 'mat', 'park', 'and', '.'];
+const GRAMMAR = {
+  the: {cat: .52, dog: .20, mat: .16, park: .12},
+  a: {dog: .44, cat: .24, park: .18, mat: .14},
+  cat: {sat: .60, ran: .22, and: .07, '.': .11},
+  dog: {ran: .52, sat: .30, and: .07, '.': .11},
+  sat: {on: .76, '.': .14, and: .10},
+  ran: {to: .70, '.': .17, and: .13},
+  on: {the: .74, a: .26},
+  to: {the: .66, a: .34},
+  mat: {'.': .66, and: .34},
+  park: {'.': .70, and: .30},
+  and: {the: .52, a: .30, sat: .08, ran: .10},
+  '.': {the: .70, a: .30},
+};
+const FLOOR = .02;          // share of every row spread over all twelve words, so that no pair is impossible
+const EPSILON = .25;        // sampler B: share of every row spread evenly over all twelve words
+const REPEAT = 'the cat sat on the mat and a dog ran to the park .';   // sampler C
+const T_MIN = .4, T_MAX = 1.2;
+
+const K = WORDS.length;
+const INDEX = Object.fromEntries(WORDS.map((word, i) => [word, i]));
+// The language, which is also the scoring model and sampler A.
+const LANGUAGE = WORDS.map(word => {
+  const row = new Array(K).fill(FLOOR / K);
+  for (const next in GRAMMAR[word]) row[INDEX[next]] += (1 - FLOOR) * GRAMMAR[word][next];
+  return row;
+});
+// Sampler B before any temperature is applied.
+const WORSE = LANGUAGE.map(row => row.map(p => (1 - EPSILON) * p + EPSILON / K));
+const REPEAT_SEQ = REPEAT.split(' ').map(word => INDEX[word]);
+// A pair of words the grammar does not contain (it has floor probability only).
+const isRare = (i, j) => !(WORDS[j] in GRAMMAR[WORDS[i]]);
+
+// Sampling at temperature T raises each transition probability to the power 1/T and renormalizes the row.
+function temper(M, T) {
+  return M.map(row => {
+    const top = Math.max(...row);
+    const raised = row.map(p => Math.pow(p / top, 1 / T));
+    const sum = raised.reduce((a, b) => a + b, 0);
+    return raised.map(p => p / sum);
+  });
+}
+// Stationary distribution of a chain: solve pi (M - I) = 0 together with sum(pi) = 1 by elimination.
+function stationary(M) {
+  const n = M.length;
+  const A = [];
+  for (let r = 0; r < n; r++) {
+    const row = new Array(n + 1).fill(0);
+    if (r === n - 1) { row.fill(1); }
+    else { for (let c = 0; c < n; c++) row[c] = M[c][r] - (c === r ? 1 : 0); row[n] = 0; }
+    A.push(row);
+  }
+  for (let col = 0; col < n; col++) {
+    let pivot = col;
+    for (let r = col + 1; r < n; r++) if (Math.abs(A[r][col]) > Math.abs(A[pivot][col])) pivot = r;
+    [A[col], A[pivot]] = [A[pivot], A[col]];
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const factor = A[r][col] / A[col][col];
+      if (factor === 0) continue;
+      for (let c = col; c <= n; c++) A[r][c] -= factor * A[col][c];
+    }
+  }
+  return A.map((row, r) => row[n] / row[r]);
+}
+// Scores of text sampled from a stationary chain M:
+//   ppl      generative perplexity, exp of the average of -log LANGUAGE[i][j] over the pairs (i, j) it produces
+//   entropy  entropy of its word frequencies (what the per-sample unigram entropy measures on long samples), in nats
+//   pairs    frequencies of adjacent word pairs, used for the distance to the data
+function scoreChain(M) {
+  const pi = stationary(M);
+  const pairs = new Array(K * K);
+  let cross = 0, entropy = 0;
+  for (let i = 0; i < K; i++) {
+    if (pi[i] > 0) entropy -= pi[i] * Math.log(pi[i]);
+    for (let j = 0; j < K; j++) {
+      const mass = pi[i] * M[i][j];
+      pairs[i * K + j] = mass;
+      if (mass > 0) cross -= mass * Math.log(LANGUAGE[i][j]);
+    }
+  }
+  return {ppl: Math.exp(cross), entropy, pairs, pi};
+}
+// The same scores for a fixed sequence repeated forever.
+function scoreLoop(seq) {
+  const n = seq.length, counts = new Array(K).fill(0), pairs = new Array(K * K).fill(0);
+  let cross = 0, entropy = 0;
+  for (let k = 0; k < n; k++) {
+    const i = seq[k], j = seq[(k + 1) % n];
+    counts[i] += 1 / n;
+    pairs[i * K + j] += 1 / n;
+    cross -= Math.log(LANGUAGE[i][j]) / n;
+  }
+  for (const share of counts) if (share > 0) entropy -= share * Math.log(share);
+  return {ppl: Math.exp(cross), entropy, pairs, pi: counts};
+}
+// Total variation distance between two sets of pair frequencies: 0 for identical statistics, 1 for disjoint ones.
+const distance = (a, b) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / 2;
+// n words from chain M, starting after the word `start`.
+function sampleChain(M, n, rand, start) {
+  const out = [];
+  let state = start;
+  for (let k = 0; k < n; k++) {
+    const u = rand();
+    let j = 0, acc = M[state][0];
+    while (u >= acc && j < K - 1) acc += M[state][++j];
+    out.push(j);
+    state = j;
+  }
+  return out;
+}
+const DATA = scoreChain(LANGUAGE);
+const samplerA = T => { const s = scoreChain(temper(LANGUAGE, T)); return {...s, T, distance: distance(s.pairs, DATA.pairs)}; };
+const samplerB = T => { const s = scoreChain(temper(WORSE, T)); return {...s, T, distance: distance(s.pairs, DATA.pairs)}; };
+const samplerC = () => { const s = scoreLoop(REPEAT_SEQ); return {...s, distance: distance(s.pairs, DATA.pairs)}; };
+// </core>
+
+(() => {
+  const {svg, clamp} = Fig;
+  const $ = id => document.getElementById(id);
+  const chart = $('chart'), root = $('svg'), tip = $('tip'), slider = $('tb'), sliderOut = $('tb-out');
+  const rowsNode = $('rows'), sampleHead = $('sample-head'), sampleText = $('sample-text');
+  const note = $('note'), verdict = $('verdict'), detail = $('detail');
+
+  const X0 = 1.95, X1 = 2.55, Y0 = 1.6, Y1 = 14;        // token entropy (nats) and perplexity (log scale) shown
+  const X_TICKS = [2, 2.1, 2.2, 2.3, 2.4, 2.5], Y_TICKS = [2, 3, 5, 10];
+  const STEP_LABELS = [.4, .6, .8, 1, 1.2];
+  const WORDS_SHOWN = 30, SEED = 50;
+  const STOP = INDEX['.'];
+  const state = {tb: .6, sel: 'b'};
+
+  // Everything that does not depend on B's temperature.
+  const A = {...samplerA(1), key: 'a'};
+  const C = {...samplerC(), key: 'c'};
+  const temps = [];
+  for (let i = 0; i <= Math.round((T_MAX - T_MIN) * 100); i++) temps.push(+(T_MIN + i / 100).toFixed(2));
+  const famA = temps.map(samplerA), famB = temps.map(samplerB);
+  let B = null, geo = null, nodes = null, dragging = false;
+  const shown = {order: '', sample: ''};
+
+  const f2 = x => x.toFixed(2);
+  const names = {
+    a: () => 'A, reference sampler',
+    b: () => `B, worse model at T = ${f2(state.tb)}`,
+    c: () => 'C, one sentence on repeat',
+  };
+  const current = key => (key === 'a' ? A : key === 'b' ? B : C);
+
+  // The three marks: a circle, a square and a diamond, so that identity never rests on color alone.
+  function shape(key, size, parent, cls) {
+    const g = svg('g', {class: cls || ''}, parent);
+    if (key === 'a') svg('circle', {class: 'mark f1', r: size}, g);
+    else if (key === 'b') svg('rect', {class: 'mark f2', x: -size * .92, y: -size * .92, width: size * 1.84, height: size * 1.84, rx: 2}, g);
+    else svg('path', {class: 'mark f3', d: `M0 ${-size * 1.2}L${size * 1.2} 0L0 ${size * 1.2}L${-size * 1.2} 0Z`}, g);
+    return g;
+  }
+  function swatch(key) {
+    const node = svg('svg', {viewBox: '-7 -7 14 14', 'aria-hidden': 'true'});
+    shape(key, 4.6, node);
+    return node;
+  }
+
+  // The leaderboard keeps one row per sampler and reorders them, so that a focused row keeps the focus.
+  const rows = {};
+  for (const key of ['a', 'b', 'c']) {
+    const row = document.createElement('tr');
+    const cells = Array.from({length: 5}, () => row.appendChild(document.createElement('td')));
+    const pick = document.createElement('button');
+    const name = document.createElement('span');
+    pick.type = 'button';
+    pick.className = 'pick';
+    pick.append(swatch(key), name);
+    cells[1].append(pick);
+    row.addEventListener('click', () => select(key));
+    rows[key] = {row, cells, pick, name};
+  }
+
+  function layout() {
+    const W = Math.max(280, chart.clientWidth);
+    const narrow = W < 520;
+    const left = narrow ? 30 : 40, right = narrow ? 10 : 16, top = 26;
+    const plotH = narrow ? 250 : 290;
+    const bottom = top + plotH, H = bottom + 40;
+    const x = h => left + (W - left - right) * (h - X0) / (X1 - X0);
+    const y = p => top + plotH * (1 - Math.log(p / Y0) / Math.log(Y1 / Y0));
+    const g = {W, H, narrow, left, right, top, bottom, plotH, x, y, xRef: x(A.entropy), yRef: y(A.ppl)};
+    // Both curves as closely spaced points, for keeping labels off them.
+    g.trace = [];
+    for (const family of [famA, famB]) {
+      for (let i = 1; i < family.length; i++) {
+        const ax = x(family[i - 1].entropy), ay = y(family[i - 1].ppl), bx = x(family[i].entropy), by = y(family[i].ppl);
+        const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 3));
+        for (let k = 0; k <= n; k++) g.trace.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]);
+      }
+    }
+    return g;
+  }
+  const pathOf = family => family.map((s, i) => (i ? 'L' : 'M') + geo.x(s.entropy).toFixed(1) + ' ' + geo.y(s.ppl).toFixed(1)).join('');
+  const at = (node, s) => node.setAttribute('transform', `translate(${geo.x(s.entropy).toFixed(1)} ${geo.y(s.ppl).toFixed(1)})`);
+
+  // Label placement. A label tries a short list of spots around its point and takes the first that is free: inside
+  // the plot, off both dotted lines, off both curves, and clear of every box placed before it.
+  const boxAt = (x, y, width, anchor, size) => {
+    const x0 = anchor === 'end' ? x - width : anchor === 'middle' ? x - width / 2 : x;
+    return {x0, x1: x0 + width, y0: y - .8 * size, y1: y + .25 * size};
+  };
+  const overlap = (a, b, pad) => a.x0 - pad < b.x1 && a.x1 + pad > b.x0 && a.y0 - pad < b.y1 && a.y1 + pad > b.y0;
+  function isFree(box, blocks) {
+    const g = geo;
+    if (box.x0 < g.left + 8 || box.x1 > g.W - 2 || box.y0 < g.top - 6 || box.y1 > g.bottom - 3) return false;
+    if (box.x0 - 3 < g.xRef && g.xRef < box.x1 + 3) return false;
+    if (box.y0 - 3 < g.yRef && g.yRef < box.y1 + 3) return false;
+    if (blocks.some(block => overlap(box, block, 5))) return false;
+    return !g.trace.some(([px, py]) => px > box.x0 - 3 && px < box.x1 + 3 && py > box.y0 - 3 && py < box.y1 + 3);
+  }
+  function place(node, x, y, spots, blocks, size, force) {
+    const width = node.getComputedTextLength();
+    let chosen = null;
+    for (const [dx, dy, anchor] of spots) {
+      const box = boxAt(x + dx, y + dy, width, anchor, size);
+      if (!chosen && isFree(box, blocks)) chosen = {...box, spot: [x + dx, y + dy, anchor]};
+    }
+    if (!chosen && force) {
+      const [dx, dy, anchor] = spots[0];
+      chosen = {...boxAt(x + dx, y + dy, width, anchor, size), spot: [x + dx, y + dy, anchor]};
+    }
+    node.setAttribute('visibility', chosen ? 'visible' : 'hidden');
+    if (chosen) {
+      node.setAttribute('x', chosen.spot[0].toFixed(1));
+      node.setAttribute('y', chosen.spot[1].toFixed(1));
+      node.setAttribute('text-anchor', chosen.spot[2]);
+    }
+    return chosen;
+  }
+  const HANDLE_SPOTS = [[-2, -19, 'end'], [-2, -31, 'end'], [14, 4, 'start'], [-2, -43, 'end'], [14, -12, 'start'], [-14, 4, 'end']];
+  const SPARE_SPOTS = [[-2, -55, 'end'], [-2, -67, 'end']];      // further up, tried last
+
+  function build() {
+    geo = layout();
+    const g = geo;
+    root.replaceChildren();
+    root.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`);
+    root.setAttribute('height', g.H);
+    nodes = {};
+    const blocks = [];        // boxes that later labels must stay clear of
+
+    for (const t of Y_TICKS) {
+      svg('line', {class: 'grid', x1: g.left, x2: g.W - g.right, y1: g.y(t), y2: g.y(t)}, root);
+      svg('text', {class: 'tick', x: g.left - 7, y: g.y(t) + 4, 'text-anchor': 'end'}, root).textContent = t;
+    }
+    svg('line', {class: 'axis', x1: g.left, x2: g.W - g.right, y1: g.bottom, y2: g.bottom}, root);
+    for (const t of X_TICKS) {
+      if (g.narrow && Math.round(t * 10) % 2) continue;
+      svg('line', {class: 'axis', x1: g.x(t), x2: g.x(t), y1: g.bottom, y2: g.bottom + 5}, root);
+      svg('text', {class: 'tick', x: g.x(t), y: g.bottom + 18, 'text-anchor': 'middle'}, root).textContent = t.toFixed(1);
+    }
+    svg('text', {class: 'axis-title', x: 0, y: 12}, root).textContent = 'generative perplexity (lower is better)';
+    svg('text', {class: 'axis-title', x: (g.left + g.W - g.right) / 2, y: g.bottom + 35, 'text-anchor': 'middle'}, root)
+      .textContent = 'token entropy of the samples (nats)';
+
+    // What the data itself scores.
+    svg('line', {class: 'ref', x1: g.xRef, x2: g.xRef, y1: g.top, y2: g.bottom}, root);
+    svg('line', {class: 'ref', x1: g.left, x2: g.W - g.right, y1: g.yRef, y2: g.yRef}, root);
+    const refX = svg('text', {class: 'ref-label', x: g.xRef - 7, y: g.top + 12, 'text-anchor': 'end'}, root);
+    refX.textContent = 'entropy of the data';
+    blocks.push(boxAt(g.xRef - 7, g.top + 12, refX.getComputedTextLength(), 'end', 11.5));
+    const refY = svg('text', {class: 'ref-label', x: g.left + 6, y: g.yRef - 6}, root);
+    refY.textContent = 'perplexity of the data';
+    blocks.push(boxAt(g.left + 6, g.yRef - 6, refY.getComputedTextLength(), 'start', 11.5));
+
+    // Each model at every temperature from 0.4 to 1.2.
+    svg('path', {class: 'curve c1', d: pathOf(famA)}, root);
+    svg('path', {class: 'curve c2', d: pathOf(famB)}, root);
+    const stepLayer = svg('g', {}, root), labelLayer = svg('g', {}, root);
+
+    // Labels of the two fixed points.
+    const ax = g.xRef, ay = g.yRef, cx = g.x(C.entropy), cy = g.y(C.ppl);
+    const markA = {x0: ax - 8, x1: ax + 8, y0: ay - 8, y1: ay + 8}, markC = {x0: cx - 9, x1: cx + 9, y0: cy - 9, y1: cy + 9};
+    const tipA = famA[famA.length - 1];
+    const labelA = svg('text', {class: 'label'}, labelLayer);
+    labelA.textContent = 'A, the data';
+    const boxA = place(labelA, ax, ay, [[g.x(tipA.entropy) - ax + 8, -8, 'start'], [9, 17, 'start'], [-9, 17, 'end']], [...blocks, markC], 12, true);
+    const labelC = svg('text', {class: 'label'}, labelLayer);
+    let boxC = null;
+    for (const text of ['C, one sentence on repeat', 'C, on repeat', 'C']) {
+      if (boxC) break;
+      labelC.textContent = text;
+      boxC = place(labelC, cx, cy, [[17, 4, 'start'], [13, 4, 'start']], [...blocks, markA, boxA], 12, text === 'C');
+    }
+    blocks.push(markA, markC, boxA, boxC);
+    nodes.blocks = blocks.slice();
+
+    // Temperature marks along B's curve.
+    nodes.steps = STEP_LABELS.map(T => {
+      const s = famB[Math.round((T - T_MIN) * 100)];
+      const px = g.x(s.entropy), py = g.y(s.ppl);
+      svg('circle', {class: 'step f2', r: 3, cx: px, cy: py}, stepLayer);
+      const text = svg('text', {class: 'step-label'}, labelLayer);
+      text.textContent = 'T = ' + T.toFixed(1);
+      const spots = s.entropy > A.entropy
+        ? [[8, 4, 'start'], [-8, -5, 'end'], [0, -9, 'middle']]
+        : [[-8, -5, 'end'], [-8, -12, 'end'], [0, -10, 'middle'], [0, -16, 'middle']];
+      const box = place(text, px, py, spots, blocks, 11, false);
+      if (box) blocks.push(box);
+      return {text, box};
+    });
+    nodes.leader = svg('line', {class: 'leader', visibility: 'hidden'}, labelLayer);
+    nodes.labelB = svg('text', {class: 'label'}, labelLayer);
+
+    nodes.ring = svg('circle', {class: 'ring', r: 12}, root);
+    // C and A are fixed points; selecting one shows its text.
+    for (const [key, s, title] of [['c', C, 'C, one sentence on repeat'], ['a', A, 'A at temperature 1, the data']]) {
+      const mark = shape(key, 6, root, 'picker');
+      at(mark, s);
+      const hit = svg('circle', {class: 'hit', r: 15, tabindex: 0, role: 'button', 'aria-label': 'Show text from ' + title}, mark);
+      hit.addEventListener('click', () => select(key));
+      hit.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        select(key);
+      });
+    }
+    // B is a handle that slides along its curve.
+    nodes.handle = shape('b', 6.5, root, 'handle');
+    nodes.grab = svg('circle', {class: 'hit', r: 19, tabindex: 0, role: 'slider', 'aria-label': 'Sampling temperature of B', 'aria-valuemin': T_MIN, 'aria-valuemax': T_MAX}, nodes.handle);
+    nodes.grab.addEventListener('pointerdown', startDrag);
+    nodes.grab.addEventListener('keydown', nudge);
+    nodes.grab.addEventListener('click', () => select('b'));
+    nodes.hover = svg('circle', {class: 'hover', r: 4, visibility: 'hidden'}, root);
+    shown.order = shown.sample = '';
+    render();
+    reserve();
+  }
+
+  // Everything that depends on B's temperature or on the selected sampler.
+  function render() {
+    const g = geo;
+    B = {...samplerB(state.tb), key: 'b'};
+    const bx = g.x(B.entropy), by = g.y(B.ppl);
+    at(nodes.handle, B);
+    nodes.grab.setAttribute('aria-valuenow', state.tb);
+    nodes.grab.setAttribute('aria-valuetext', `temperature ${f2(state.tb)}, perplexity ${f2(B.ppl)}, token entropy ${f2(B.entropy)}`);
+
+    // The label of B finds a free spot around the handle; temperature marks under it step aside.
+    const texts = g.narrow ? [`B at T = ${f2(state.tb)}`, 'B'] : [`B at T = ${f2(state.tb)}`];
+    let boxB = null;
+    texts.forEach((text, i) => {
+      if (boxB) return;
+      const last = i === texts.length - 1;
+      nodes.labelB.textContent = text;
+      boxB = place(nodes.labelB, bx, by, last ? [...HANDLE_SPOTS, ...SPARE_SPOTS] : HANDLE_SPOTS, nodes.blocks, 12, last);
+    });
+    // A label that had to move up, over the dotted line, keeps a short line to its handle.
+    const lifted = boxB.spot[2] === 'end' && boxB.spot[1] - by < -25;
+    nodes.leader.setAttribute('visibility', lifted ? 'visible' : 'hidden');
+    if (lifted) for (const [name, value] of [['x1', bx - 4], ['x2', bx - 4], ['y1', by - 15], ['y2', boxB.y1 + 2]]) nodes.leader.setAttribute(name, value.toFixed(1));
+    const around = {x0: bx - 14, x1: bx + 14, y0: by - 14, y1: by + 14};
+    for (const step of nodes.steps) {
+      if (step.box) step.text.setAttribute('visibility', overlap(step.box, boxB, 4) || overlap(step.box, around, 2) ? 'hidden' : 'visible');
+    }
+    const chosen = current(state.sel);
+    nodes.ring.setAttribute('cx', g.x(chosen.entropy));
+    nodes.ring.setAttribute('cy', g.y(chosen.ppl));
+    sliderOut.textContent = 'T = ' + f2(state.tb);
+
+    // The leaderboard, sorted by perplexity.
+    const {ranked, order, lead, numbers} = verdictFor(B);
+    ranked.forEach((s, i) => {
+      const {row, cells, pick, name} = rows[s.key];
+      cells[0].textContent = i + 1;
+      name.textContent = names[s.key]();
+      cells[2].textContent = f2(s.ppl);
+      cells[3].textContent = f2(s.entropy);
+      cells[4].textContent = f2(s.distance);
+      row.classList.toggle('is-selected', s.key === state.sel);
+      pick.setAttribute('aria-pressed', s.key === state.sel);
+    });
+    if (order !== shown.order) {
+      shown.order = order;
+      rowsNode.append(...ranked.map(s => rows[s.key].row));
+    }
+
+    // The text behind the selected row.
+    const sampleOf = state.sel === 'b' ? 'b' + state.tb : state.sel;
+    if (sampleOf !== shown.sample) {
+      shown.sample = sampleOf;
+      let words, before;
+      if (state.sel === 'c') {
+        words = Array.from({length: WORDS_SHOWN}, (_, i) => REPEAT_SEQ[i % REPEAT_SEQ.length]);
+        before = REPEAT_SEQ[REPEAT_SEQ.length - 1];
+      } else {
+        words = sampleChain(state.sel === 'a' ? LANGUAGE : temper(WORSE, state.tb), WORDS_SHOWN, Fig.rng(SEED), STOP);
+        before = STOP;
+      }
+      sampleHead.textContent = 'Sample from ' + names[state.sel]();
+      sampleText.replaceChildren();
+      words.forEach((word, i) => {
+        const span = document.createElement('span');
+        span.textContent = WORDS[word];
+        if (isRare(i ? words[i - 1] : before, word)) { span.className = 'rare'; span.title = 'an unlikely next word'; }
+        sampleText.append(span, ' ');
+      });
+    }
+
+    // Who is first, and what the distance says. The first sentence changes only when the order does.
+    if (verdict.textContent !== lead) verdict.textContent = lead;
+    detail.textContent = numbers;
+  }
+
+  // What the leaderboard says for a given position of B: the order, a first sentence that depends on the order
+  // alone, and the numbers behind it.
+  function verdictFor(b) {
+    const ranked = [A, b, C].sort((p, q) => p.ppl - q.ppl);
+    const order = ranked.map(s => s.key).join('');
+    const byDistance = [A, b, C].sort((p, q) => p.distance - q.distance);
+    const reversed = ranked.every((s, i) => s === byDistance[2 - i]);
+    const list = (samplers, value) => samplers.map(s => `${s.key.toUpperCase()} ${f2(s[value])}`).join(', ');
+    const lead = {
+      cba: 'By perplexity, C wins and A (the data) comes last.',
+      cab: 'By perplexity, C wins, ahead of A (the data).',
+      bca: 'By perplexity, B wins and A (the data) comes last.',
+    }[order];
+    const numbers = `By distance to the data${reversed ? ', the order flips' : ''}: ${list(byDistance, 'distance')}.`;
+    return {ranked, order, lead, numbers};
+  }
+
+  // Keep the figure the same height in every state, so that the page around it does not move while B is dragged:
+  // reserve room for the longest note and for the sample that wraps worst. Invisible copies are measured, so that
+  // the live region itself is left alone.
+  function reserve() {
+    const copy = note.cloneNode(true);
+    copy.removeAttribute('id');
+    for (const node of copy.children) { node.removeAttribute('id'); node.removeAttribute('aria-live'); }
+    copy.style.cssText = `position:absolute;visibility:hidden;margin:0;width:${note.offsetWidth}px`;
+    note.parentNode.append(copy);
+    let tallest = 0;
+    for (const T of [T_MIN, .6, 1]) {
+      const {lead, numbers} = verdictFor({...samplerB(T), key: 'b'});
+      copy.firstElementChild.textContent = lead;
+      copy.lastElementChild.textContent = numbers;
+      tallest = Math.max(tallest, copy.offsetHeight);
+    }
+    copy.remove();
+    note.style.minHeight = tallest + 'px';
+    const strip = sampleText.cloneNode(false);
+    strip.removeAttribute('id');
+    strip.style.cssText = `position:absolute;visibility:hidden;margin:0;width:${sampleText.offsetWidth}px`;
+    strip.textContent = ('x'.repeat(Math.max(...WORDS.map(word => word.length))) + ' ').repeat(WORDS_SHOWN);
+    sampleText.parentNode.append(strip);
+    sampleText.style.minHeight = strip.offsetHeight + 'px';
+    strip.remove();
+  }
+
+  function setT(T, fromSlider) {
+    const next = clamp(Math.round(T * 100) / 100, T_MIN, T_MAX);
+    if (next === state.tb && B) return;
+    state.tb = next;
+    if (!fromSlider) slider.value = next;
+    render();
+  }
+  function select(key) {
+    if (state.sel === key) return;
+    state.sel = key;
+    render();
+  }
+  slider.addEventListener('input', () => setT(+slider.value, true));
+
+  // Dragging: B follows the point of its curve that is closest to the pointer.
+  const point = event => {
+    const box = root.getBoundingClientRect();
+    return [(event.clientX - box.left) * geo.W / box.width, (event.clientY - box.top) * geo.H / box.height];
+  };
+  function nearest(family, px, py) {
+    let best = null, least = Infinity;
+    for (const s of family) {
+      const d = Math.hypot(geo.x(s.entropy) - px, geo.y(s.ppl) - py);
+      if (d < least) { least = d; best = s; }
+    }
+    return {s: best, d: least};
+  }
+  function startDrag(event) {
+    event.preventDefault();
+    dragging = true;
+    hideTip();
+    const target = event.currentTarget;
+    target.focus({preventScroll: true});
+    target.setPointerCapture(event.pointerId);
+    const move = e => { const [px, py] = point(e); setT(nearest(famB, px, py).s.T); };
+    const stop = () => {
+      dragging = false;
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', stop);
+      target.removeEventListener('pointercancel', stop);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', stop);
+    target.addEventListener('pointercancel', stop);
+  }
+  function nudge(event) {
+    const step = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[event.key];
+    if (!step) return;
+    event.preventDefault();
+    setT(state.tb + step * (event.shiftKey ? .05 : .01));
+  }
+
+  // Readout under the pointer: the scores of the nearest point on either curve, or of C.
+  function showTip(event) {
+    const [px, py] = point(event);
+    const a = nearest(famA, px, py), b = nearest(famB, px, py);
+    const c = {s: C, d: Math.hypot(geo.x(C.entropy) - px, geo.y(C.ppl) - py)};
+    const options = [
+      [c, 'c', 'C, one sentence on repeat'],
+      [b, 'b', `B at temperature ${f2(b.s.T)}`],
+      [a, 'a', `A at temperature ${f2(a.s.T)}` + (a.s.T === 1 ? ' (the data)' : '')],
+    ].sort((p, q) => p[0].d - q[0].d);
+    const [hit, key, title] = options[0];
+    if (hit.d > 26) return hideTip();
+    const hx = geo.x(hit.s.entropy), hy = geo.y(hit.s.ppl);
+    nodes.hover.setAttribute('cx', hx);
+    nodes.hover.setAttribute('cy', hy);
+    nodes.hover.setAttribute('visibility', key === 'c' ? 'hidden' : 'visible');
+    tip.replaceChildren();
+    const head = document.createElement('div'), name = document.createElement('b'), icon = swatch(key);
+    head.className = 'tip-row';
+    name.textContent = title;
+    icon.style.cssText = 'flex:none;width:12px;height:12px;overflow:visible';
+    head.append(icon, name);
+    tip.append(head, tipRow('generative perplexity ', hit.s.ppl), tipRow('token entropy ', hit.s.entropy), tipRow('distance to the data ', hit.s.distance));
+    tip.hidden = false;
+    const box = root.getBoundingClientRect(), scale = box.width / geo.W;
+    const left = hx * scale + 14, flip = left + tip.offsetWidth > box.width;
+    const above = hy * scale - tip.offsetHeight - 12;
+    tip.style.left = Math.max(0, flip ? hx * scale - tip.offsetWidth - 14 : left) + 'px';
+    tip.style.top = (above < 0 ? hy * scale + 14 : above) + 'px';
+  }
+  function tipRow(text, value) {
+    const row = document.createElement('div'), b = document.createElement('b');
+    b.textContent = f2(value);
+    row.append(text, b);
+    return row;
+  }
+  function hideTip() {
+    tip.hidden = true;
+    if (nodes) nodes.hover.setAttribute('visibility', 'hidden');
+  }
+  root.addEventListener('pointermove', event => {
+    if (dragging || (event.pointerType === 'mouse' && event.buttons)) hideTip();
+    else showTip(event);
+  });
+  root.addEventListener('pointerdown', event => { if (event.pointerType !== 'mouse' && !dragging) showTip(event); });
+  root.addEventListener('pointerleave', hideTip);
+
+  // Initial state, with optional overrides for stills.
+  const given = Fig.params;
+  if (given.get('tb')) state.tb = clamp(Math.round(+given.get('tb') * 100) / 100, T_MIN, T_MAX);
+  if (['a', 'b', 'c'].includes(given.get('sel'))) state.sel = given.get('sel');
+  slider.value = state.tb;
+  build();
+  let lastWidth = chart.clientWidth;
+  new ResizeObserver(() => {
+    if (chart.clientWidth === lastWidth) return;
+    lastWidth = chart.clientWidth;
+    build();
+  }).observe(chart);
+  window.__fig = {state, setT, select, samplers: () => ({A, B, C}), famA, famB, labels: () => nodes};
+})();
+</script>
+</body>
+</html>

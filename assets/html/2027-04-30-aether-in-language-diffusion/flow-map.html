@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Few-step sampling: Euler steps against a flow map</title>
+<!--
+  Interactive figure: the two-token language ("New York" 60%, "Los Angeles" 40%) sampled with a fixed number of
+  network calls. An Euler step aims at the current estimate of the clean string, so a few large steps end on blends
+  of the two names. A flow map takes the same straight step but aims at the two-time denoiser, the point that makes
+  the step land on the exact path, so it ends on the names with any number of calls.
+  Self-contained apart from its web fonts, so it can be embedded with an <iframe> anywhere.
+  URL parameters for stills: ?theme=light|dark  ?n=1|2|4|8 (network calls)  ?k=<0..n> (calls made; a fraction is
+  part-way through a call)  ?x=<-2.2..2.2>&y=<-2.2..2.2> (the highlighted noise sample)  ?static=1
+-->
+<style>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+@import url('https://fonts.googleapis.com/css2?family=Volkhov:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap');
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --ink: #23222e; --ink-soft: #3a3950; --navy: #1d1b5e; --muted: #626074;
+  --hair: #e4e3ef; --rule: #c4c1f3; --tint: #f3f2ff; --tint-2: #eae9fe; --accent: #4f4bd6; --on-accent: #ffffff;
+  --s1: #6b67ee; --s2: #2f97c4; --s3: #2fa583; --s4: #b46bd6; --bad: #c4517b; --bad-tint: #fbeef3;
+  --g1: #6b67ee; --g2: #9793f8; --g3: #50b2d7; --g4: #60c7ab;
+  --sans: 'Source Serif 4', Georgia, 'Times New Roman', serif;   /* all figure text is serif (the name is kept so figure CSS needs no change) */
+  --display: 'Volkhov', Georgia, 'Times New Roman', serif;
+  --math: 'STIX Two Text', 'Times New Roman', Times, serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1938; --ink: #d6d5ee; --ink-soft: #c4c3e2; --navy: #c8c6ff; --muted: #9a98c4;
+  --hair: #2a2950; --rule: #3c3a6e; --tint: #24224d; --tint-2: #2c2a5c; --accent: #aeacff; --on-accent: #0f0e22;
+  --s1: #8f8af4; --s2: #50b2d7; --s3: #60c7ab; --s4: #d6a0ed; --bad: #e07a9e; --bad-tint: #3a1f33;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.fig { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.fig::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4)); }
+.fig-head { padding: 16px 20px 0; }
+.fig-title { margin: 0; font: 700 15.5px/1.35 var(--display); color: var(--navy); }
+.fig-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fig-body { padding: 12px 20px 18px; }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em; }
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--navy); font: 500 13px/1 var(--sans); cursor: pointer; }
+.btn:hover { background: var(--tint); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 11px; font: 500 12.5px/1.2 var(--sans); color: var(--navy); background: var(--surface); }
+.seg label + label span { border-left: 1px solid var(--rule); }
+.seg label:hover span { background: var(--tint); }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid #2c84ff; outline-offset: -3px; }
+.slider { display: flex; flex: 1 1 240px; align-items: center; gap: 10px; min-width: 200px; }
+.slider-label { flex: none; font: 500 12.5px/1.2 var(--sans); color: var(--navy); white-space: nowrap; }
+.slider input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--s1); cursor: ew-resize; }
+.slider output { flex: none; min-width: 4.2em; font: 500 12.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; width: 16px; height: 0; border-top: 2px solid var(--s1); }
+.key-2 { border-color: var(--s2); }
+.key-3 { border-color: var(--s3); }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s1); }
+.dot-2 { background: var(--s2); }
+.dot-3 { background: var(--s3); }
+.dot-bad { background: var(--bad); }
+.note { margin: 12px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note strong { font-weight: 600; color: var(--navy); }
+.tip { position: absolute; z-index: 3; pointer-events: none; min-width: 150px; padding: 7px 10px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 18px #1d1b5e24; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.tip b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+:focus-visible { outline: 3px solid #2c84ff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .fig-head { padding: 12px 14px 0; }
+  .fig-body { padding: 10px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* kit:end */
+
+.aim { font-weight: 400; color: var(--muted); }
+.aim sub { font-size: 0.72em; font-style: italic; }
+.note[hidden] { display: none; }
+.fig-body:first-child { padding-top: 18px; }
+@media (max-width: 520px) { .fig-body:first-child { padding-top: 14px; } }
+
+.panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 22px; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; min-height: 34px; margin-bottom: 8px; }
+.panel-head h3 { margin: 0; font: 600 14px/1.3 var(--sans); color: var(--navy); }
+.panel-sub { font-size: 12.5px; color: var(--muted); }
+.stage { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--hair); border-radius: 6px; }
+.stage canvas, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage svg { user-select: none; -webkit-user-select: none; }
+.stage-flow { touch-action: pan-y; cursor: crosshair; }
+.frame { fill: none; stroke: var(--rule); stroke-width: 1; }
+.axis-line { stroke: var(--hair); stroke-width: 1; }
+.tick-label { fill: var(--muted); font: 11.5px var(--sans); }
+.axis-name { fill: var(--muted); font: 11px var(--sans); letter-spacing: .2px; }
+.corner-ok { stroke: var(--surface); stroke-width: 2; }
+.c-ny { fill: var(--s1); } .c-la { fill: var(--s2); }
+.corner-bad { stroke: var(--bad); stroke-width: 2.2; stroke-linecap: round; fill: none; }
+.corner-name { fill: var(--navy); font: 600 12.5px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.corner-share { fill: var(--ink); font: 500 12px var(--sans); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.hull { stroke: var(--navy); stroke-width: 1.2; opacity: .45; }
+.truth { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.trail { fill: none; stroke: var(--navy); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.aim { fill: none; stroke: var(--navy); stroke-width: 1.3; stroke-dasharray: .1 4; stroke-linecap: round; }
+.aim-past { opacity: .5; }
+.ring { fill: none; stroke: var(--navy); stroke-width: 2.2; }
+.ring-halo { fill: none; stroke: var(--surface); stroke-width: 6; }
+.ring-past { fill: none; stroke: var(--navy); stroke-width: 1.6; opacity: .8; }
+.ring-past-halo { fill: none; stroke: var(--surface); stroke-width: 4.5; opacity: .9; }
+.stop { fill: var(--navy); stroke: var(--surface); stroke-width: 1.5; }
+.now { fill: var(--navy); stroke: var(--surface); stroke-width: 2; }
+.handle { fill: var(--navy); stroke: var(--surface); stroke-width: 2; }
+.handle-hit { fill: transparent; cursor: grab; touch-action: none; }
+.plabel { fill: var(--ink); font: 500 12px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.ctrl-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 12px; }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; font-size: 12px; color: var(--muted); }
+.keys span { display: inline-flex; align-items: center; gap: 7px; }
+.dot-o1 { background: var(--s1); } .dot-o2 { background: var(--s2); }
+.key-ink { border-color: var(--navy); }
+.key-dash { width: 18px; border-top: 2px dashed var(--muted); }
+.key-ring { display: inline-block; flex: none; width: 12px; height: 12px; border: 2px solid var(--navy); border-radius: 50%; }
+.pick { display: inline-flex; align-items: center; gap: 10px; }
+.pick .seg span { min-width: 36px; text-align: center; }
+@media (max-width: 600px) {
+  .panels { grid-template-columns: minmax(0, 1fr); }
+  .stage { max-width: 380px; margin-inline: auto; }
+}
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="fig-body">
+    <div class="panels">
+      <section class="panel" aria-labelledby="h-euler">
+        <div class="panel-head">
+          <h3 id="h-euler">Euler step <span class="aim">&middot; aims at <em class="m">D<sub>s</sub></em></span></h3>
+        </div>
+        <div class="stage stage-flow" id="stage-euler">
+          <canvas aria-hidden="true"></canvas>
+          <svg role="img" aria-label="Samples after one Euler step. Every sample ends on the same blend between the two names."></svg>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="h-map">
+        <div class="panel-head">
+          <h3 id="h-map">Flow map <span class="aim">&middot; aims at <em class="m">&delta;<sub>s,t</sub></em></span></h3>
+        </div>
+        <div class="stage stage-flow" id="stage-map">
+          <canvas aria-hidden="true"></canvas>
+          <svg role="img" aria-label="Samples after one flow-map jump. They end on the two names, in the proportions of the data."></svg>
+        </div>
+      </section>
+    </div>
+    <div class="ctrl-keys">
+      <button class="btn btn-play" id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg></button>
+      <div class="keys" aria-hidden="true">
+      <span><i class="dot dot-o1"></i>New York</span>
+      <span><i class="dot dot-o2"></i>Los Angeles</span>
+      <span><i class="key key-dash"></i>full flow trajectory</span>
+      <span><i class="key-ring"></i>destination</span>
+      </div>
+    </div>
+    <p class="note" id="readout" hidden></p>
+  </div>
+</div>
+
+<script>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+const Fig = (() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const themeListeners = [];
+
+  // Follow the page that embeds the figure: its data-theme attribute when reachable, else the system setting.
+  function hostTheme() {
+    try {
+      if (window.parent === window) return null;
+      const value = window.parent.document.documentElement.getAttribute('data-theme');
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch { return null; }
+  }
+  function applyTheme() {
+    const theme = params.get('theme') || hostTheme() || (dark.matches ? 'dark' : 'light');
+    if (root.dataset.theme === theme) return;
+    root.dataset.theme = theme;
+    for (const fn of themeListeners) fn(theme);
+  }
+  applyTheme();
+  dark.addEventListener('change', applyTheme);
+  try {
+    new MutationObserver(applyTheme).observe(window.parent.document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  } catch { /* not embedded, or embedded across origins */ }
+
+  // Keep the embedding iframe exactly as tall as the figure.
+  function fit() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { if (window.frameElement) window.frameElement.style.height = height + 'px'; } catch { /* cross-origin */ }
+  }
+  new ResizeObserver(fit).observe(document.body);
+  window.addEventListener('load', fit);
+
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // Small seeded generator, so every reader sees the same samples.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const gauss = rand => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+  }
+  // Runs `start` the first time the figure scrolls into view (never, if the reader asked for less motion).
+  function onFirstView(element, start) {
+    if (reduced.matches || params.get('static') || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      seen.disconnect();
+      start();
+    }, {threshold: .5});
+    seen.observe(element);
+  }
+  return {params, reduced, css, clamp, rng, gauss, svg, fit, onFirstView, onTheme: fn => themeListeners.push(fn)};
+})();
+/* kit:end */
+
+// <core>
+// The two-token language of the earlier figure. Position 1 is the horizontal axis (Los = -1, New = +1), position 2
+// the vertical one (Angeles = -1, York = +1). The data is (+1, +1) "New York" with probability SHARE, else (-1, -1)
+// "Los Angeles". Noise is a standard Gaussian, and x_t = (1 - t) x_0 + t x_1.
+const SHARE = .6;
+const sigmoid = z => 1 / (1 + Math.exp(-z));
+// Posterior probability that the clean string is "New York", given the state (x, y) at time t.
+function posteriorNY(x, y, t, share) {
+  return sigmoid(2 * t * (x + y) / ((1 - t) * (1 - t)) + Math.log(share / (1 - share)));
+}
+// The optimal denoiser D_t(x) = (m, m), a point on the segment between the two names. This returns m.
+const denoise = (x, y, t, share) => 2 * posteriorNY(x, y, t, share) - 1;
+// A straight step from t to t2 that aims at the point (m, m). It covers (t2 - t) / (1 - t) of the way there.
+function aimStep(x, y, t, t2, m) {
+  const a = (1 - t2) / (1 - t), b = (t2 - t) / (1 - t);
+  return [a * x + b * m, a * y + b * m];
+}
+
+// Upper tail of the standard normal distribution, P(Z > z) (Numerical Recipes erfc, relative error below 1.2e-7).
+function tail(z) {
+  const x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + .5 * x);
+  const r = .5 * t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (.37409196 + t * (.09678418 + t * (-.18628806
+    + t * (.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-.82215223 + t * .17087277)))))))));
+  return z >= 0 ? r : 1 - r;
+}
+// Inverse of the standard normal distribution function (Acklam's rational approximation).
+function probit(p) {
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-.007784894002430293, -.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [.007784695709041462, .3224671290700398, 2.445134137142996, 3.754408661907416];
+  if (p < .02425) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  if (p > 1 - .02425) return -probit(1 - p);
+  const q = p - .5, r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+// At time t the sum u = x + y is a mixture of two Gaussians, centred at +2t ("New York") and -2t ("Los Angeles"),
+// each with standard deviation sqrt(2) (1 - t). `mass` measures how much of the mixture lies on one side of u,
+// from one of three reference points: the mass below u, the mass above u, or ('gap') the mass below u minus all
+// of "Los Angeles". Each is a sum of Gaussian tails that is free of cancellation where it is small, so the
+// smallest of the three pins down a quantile to full precision in both outer tails and between the two modes.
+function mass(u, t, share, from) {
+  const sd = Math.SQRT2 * (1 - t), ny = (u - 2 * t) / sd, la = (u + 2 * t) / sd;
+  if (from === 'below') return share * tail(-ny) + (1 - share) * tail(-la);
+  if (from === 'above') return share * tail(ny) + (1 - share) * tail(la);
+  return share * tail(-ny) - (1 - share) * tail(la);
+}
+// The exact flow map X_{s,t}: where the probability-flow ODE dx/dt = (D_t(x) - x) / (1 - t) takes the state (x, y)
+// between times s and t. The difference x - y only shrinks. The sum x + y follows a one-dimensional flow, which
+// keeps the order of the samples, so each quantile of the mixture at time s goes to the same quantile at time t.
+function flowMap(x, y, s, t, share) {
+  if (t <= s) return [x, y];
+  const u = x + y, v = (x - y) * (1 - t) / (1 - s);
+  let u2;
+  if (t >= 1) u2 = mass(u, s, share, 'gap') > 0 ? 2 : -2;          // above the "Los Angeles" share of the mass or not
+  else {
+    let from = 'below', target = Infinity;
+    for (const name of ['below', 'gap', 'above']) {
+      const value = mass(u, s, share, name);
+      if (Math.abs(value) < Math.abs(target)) { from = name; target = value; }
+    }
+    // 'below' and 'gap' grow with u, 'above' falls. The search covers 35 standard deviations on each side.
+    const rising = from !== 'above';
+    let lo = -2 * t - 50 * (1 - t), hi = 2 * t + 50 * (1 - t);
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2;
+      if ((mass(mid, t, share, from) < target) === rising) lo = mid; else hi = mid;
+    }
+    u2 = (lo + hi) / 2;
+  }
+  return [(u2 + v) / 2, (u2 - v) / 2];
+}
+// The two-time denoiser, written as the m of the point (m, m): where a straight step from s has to aim so that it
+// lands exactly on X_{s,t}. It is an average of the denoiser along the path from s to t, so it lies between the names.
+function twoTime(x, y, s, t, share) {
+  const [x2, y2] = flowMap(x, y, s, t, share);
+  return ((1 - s) * (x2 + y2) - (1 - t) * (x + y)) / (2 * (t - s));
+}
+
+// A sampler with `calls` equal steps from noise at t = 0: the states after each step and the m each step aimed at.
+function samplePath(x, y, calls, share, target) {
+  const states = [[x, y]], aims = [];
+  for (let k = 0; k < calls; k++) {
+    const m = target(x, y, k / calls, (k + 1) / calls, share);
+    aims.push(m);
+    [x, y] = aimStep(x, y, k / calls, (k + 1) / calls, m);
+    states.push([x, y]);
+  }
+  return {states, aims};
+}
+const eulerPath = (x, y, calls, share) => samplePath(x, y, calls, share, (x, y, t, t2, share) => denoise(x, y, t, share));
+const mapPath = (x, y, calls, share) => samplePath(x, y, calls, share, twoTime);
+
+// Exact results of `calls` Euler steps, over all noise. The last step lands on its own target, so the end state is
+// a point (m, m), and m depends on the noise only through x0 + y0, which is Gaussian with variance 2.
+//   blend: mean of (1 - |m|) / 2, the distance to the nearest name as a fraction of the distance between the names
+//   ny:    share of end states that are nearer to "New York" (m > 0); m grows with x0 + y0, so this is a tail mass
+function eulerStats(calls, share, grid = 4000) {
+  const end = u => eulerPath(u / 2, u / 2, calls, share).states[calls][0];
+  let blend = 0, onNY = 0, onLA = 0;
+  for (let i = 0; i < grid; i++) {
+    const m = end(Math.SQRT2 * probit((i + .5) / grid));
+    blend += (1 - Math.abs(m)) / 2 / grid;
+    if (m > .98) onNY += 1 / grid; else if (m < -.98) onLA += 1 / grid;      // ends on a name, not on a blend
+  }
+  let ny = 1;
+  if (end(-40) < 0) {
+    let lo = -40, hi = 40;
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2;
+      if (end(mid) > 0) hi = mid; else lo = mid;
+    }
+    ny = tail(hi / Math.SQRT2);
+  }
+  return {blend, ny, onNY, onLA};
+}
+// One-step masked diffusion draws each token from its own marginal: both names agree with this probability.
+const maskedValid = share => 1 - 2 * share * (1 - share);
+// </core>
+
+(() => {
+  const {svg, clamp} = Fig;
+  const KEYS = ['euler', 'map'];
+  const stages = {euler: document.getElementById('stage-euler'), map: document.getElementById('stage-map')};
+  const readout = document.getElementById('readout');
+  // The step is played with the play button only; these stand-ins replace the slider that used to scrub it.
+  const slider = {value: 1, max: 1, step: .01, addEventListener() {}};
+  const sliderOut = {textContent: ''};
+  const playButton = document.getElementById('play');
+  const callRadios = [...document.querySelectorAll('input[name="calls"]')];
+
+  const HALF = 2.3;                 // world half-width shown
+  const COUNT = 240;                // samples per panel
+  const CALLS = [1, 2, 4, 8];
+  const CORNERS = [[1, 1], [-1, -1], [1, -1], [-1, 1]];       // New York, Los Angeles, New Angeles, Los York
+  const NAMES = ['New York', 'Los Angeles', 'New Angeles', 'Los York'];
+  const state = {n: 1, k: 1, x: -1.4, y: .5, playing: false};
+  let size = 0, raf = 0, playStart = 0, colors = null, probe = null, described = 0, fixed = [];
+  const panels = {}, cache = {};
+
+  const px = x => (x + HALF) / (2 * HALF) * size;
+  const py = y => (1 - (y + HALF) / (2 * HALF)) * size;
+  const wx = p => p / size * 2 * HALF - HALF;
+  const wy = p => (1 - p / size) * 2 * HALF - HALF;
+  const pct = p => Math.round(p * 100) + '%';
+  const smooth = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+  const ease = f => smooth((f - .15) / .7);          // each call: a short pause, the move, a short pause
+  const duration = n => 1800 + 600 * n;              // ms for one playback
+  const count = n => (n === 1 ? 'one call' : n + ' calls');
+
+  // The same noise for both panels, stratified along x + y so that the dots split in the exact proportion.
+  // The jitter only spreads dots that share an exact position at the end, so that they can be counted.
+  const rand = Fig.rng(11);
+  const jitter = Array.from({length: COUNT}, () => [Fig.gauss(rand) * .1, Fig.gauss(rand) * .1]);
+  const order = Array.from({length: COUNT}, (_, i) => i).sort(() => rand() - .5);
+  const cross = Array.from({length: COUNT}, () => Fig.gauss(rand) * Math.SQRT2);       // x0 - y0
+  const starts = order.map((slot, i) => {
+    const s = Math.SQRT2 * probit((slot + .5) / COUNT), d = cross[i];
+    return [(s + d) / 2, (s - d) / 2];
+  });
+  // Where the exact flow takes each noise sample: 0 "New York", 1 "Los Angeles".
+  const fate = order.map(slot => ((slot + .5) / COUNT > 1 - SHARE ? 0 : 1));
+
+  function prepare(n) {
+    if (!cache[n]) {
+      cache[n] = {
+        euler: starts.map(([x, y]) => eulerPath(x, y, n, SHARE).states),
+        map: starts.map(([x, y]) => mapPath(x, y, n, SHARE).states),
+        stats: eulerStats(n, SHARE),
+      };
+    }
+    return cache[n];
+  }
+  function follow() {
+    const {x, y, n} = state;
+    probe = {
+      truth: Array.from({length: 61}, (_, i) => flowMap(x, y, 0, i / 60, SHARE)),
+      euler: eulerPath(x, y, n, SHARE),
+      map: mapPath(x, y, n, SHARE),
+    };
+  }
+  // Position after `p` calls on a path made of straight steps (p may be part-way through a call).
+  function at(states, p, n) {
+    if (p <= 0) return states[0];
+    const j = Math.min(n - 1, Math.ceil(p) - 1), f = ease(p - j), a = states[j], b = states[j + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  }
+
+  function readColors() {
+    colors = [Fig.css('--s1'), Fig.css('--s2')];
+  }
+
+  function build() {
+    size = stages.euler.clientWidth;
+    const ratio = window.devicePixelRatio || 1, small = size < 300;
+    for (const key of KEYS) {
+      const canvas = stages[key].querySelector('canvas'), overlay = stages[key].querySelector('svg');
+      canvas.width = canvas.height = Math.round(size * ratio);
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      overlay.setAttribute('viewBox', `0 0 ${size} ${size}`);
+      overlay.replaceChildren();
+      const nodes = {};
+      svg('line', {class: 'axis-line', x1: 0, x2: size, y1: py(0), y2: py(0)}, overlay);
+      svg('line', {class: 'axis-line', x1: px(0), x2: px(0), y1: 0, y2: size}, overlay);
+      svg('rect', {class: 'frame', x: px(-1), y: py(1), width: px(1) - px(-1), height: py(-1) - py(1)}, overlay);
+      // Axis ticks: each axis is one position, with one token at each end.
+      for (const [x, label] of [[-1, 'Los'], [1, 'New']]) svg('text', {class: 'tick-label', x: px(x), y: size - 7, 'text-anchor': 'middle'}, overlay).textContent = label;
+      for (const [y, label] of [[-1, 'Angeles'], [1, 'York']]) svg('text', {class: 'tick-label', x: 7, y: py(y) + 4}, overlay).textContent = label;
+      // Every target of a step lies on the segment between the two names.
+      svg('line', {class: 'hull', x1: px(-1), y1: py(-1), x2: px(1), y2: py(1)}, overlay);
+      // Boxes of the fixed labels, which the moving labels keep clear of: the axis labels here, the corners below.
+      fixed = [[px(-1) - 14, size - 19, px(-1) + 14, size - 3], [px(1) - 16, size - 19, px(1) + 16, size - 3], [px(0) - 32, size - 19, px(0) + 32, size - 3],
+        [5, py(1) - 8, 36, py(1) + 8], [5, py(-1) - 8, 54, py(-1) + 8], [5, py(0) - 18, small ? 30 : 82, py(0) - 2]];
+      // Corners: the four strings.
+      nodes.share = CORNERS.map(([x, y], k) => {
+        const X = px(x), Y = py(y);
+        if (k < 2) svg('circle', {class: 'corner-ok ' + (k ? 'c-la' : 'c-ny'), cx: X, cy: Y, r: 6}, overlay);
+        else svg('path', {class: 'corner-bad', d: `M${X - 5} ${Y - 5}l10 10M${X + 5} ${Y - 5}l-10 10`}, overlay);
+        const cx = clamp(X, 44, size - 44);
+        svg('text', {class: 'corner-name', x: cx, y: Y + (y > 0 ? -39 : 36), 'text-anchor': 'middle'}, overlay).textContent = NAMES[k];
+        fixed.push([X - 8, Y - 8, X + 8, Y + 8], [cx - 42, Y + (y > 0 ? -51 : 24), cx + 42, Y + (y > 0 ? -19 : 56)]);
+        return svg('text', {class: 'corner-share', x: cx, y: Y + (y > 0 ? -24 : 51), 'text-anchor': 'middle'}, overlay);
+      });
+      // The highlighted sample: its exact path, the path of this sampler, and where each call aimed.
+      nodes.truth = svg('path', {class: 'truth'}, overlay);
+      nodes.aimsPast = svg('path', {class: 'aim aim-past'}, overlay);
+      nodes.aim = svg('line', {class: 'aim'}, overlay);
+      nodes.trail = svg('path', {class: 'trail'}, overlay);
+      nodes.ringsPast = Array.from({length: 7}, () => [svg('circle', {class: 'ring-past-halo', r: 5.5}, overlay), svg('circle', {class: 'ring-past', r: 5.5}, overlay)]);
+      nodes.stops = Array.from({length: 7}, () => svg('circle', {class: 'stop', r: 3}, overlay));
+      nodes.halo = svg('circle', {class: 'ring-halo', r: 8.5}, overlay);
+      nodes.ring = svg('circle', {class: 'ring', r: 8.5}, overlay);
+      nodes.now = svg('circle', {class: 'now', r: 4.5}, overlay);
+      nodes.ringLabel = svg('text', {class: 'plabel'}, overlay);
+      nodes.handle = svg('circle', {class: 'handle', r: 7.5}, overlay);
+      nodes.handleLabel = svg('text', {class: 'plabel'}, overlay);
+      nodes.handleLabel.textContent = 'noise';
+      nodes.hit = svg('circle', {class: 'handle-hit', r: 20, tabindex: 0, role: 'slider', 'aria-label': 'The highlighted noise sample. Use the arrow keys to move it.', 'aria-valuemin': 0, 'aria-valuemax': 100}, overlay);
+      nodes.hit.addEventListener('keydown', nudge);
+      panels[key] = {ctx, nodes, small};
+    }
+    described = 0;
+    draw();
+  }
+
+  function dots(ctx, points) {
+    ctx.clearRect(0, 0, size, size);
+    ctx.globalAlpha = .78;
+    for (let k = 0; k < 2; k++) {
+      ctx.fillStyle = colors[k];
+      ctx.beginPath();
+      for (let i = 0; i < COUNT; i++) {
+        if (fate[i] !== k) continue;
+        const X = px(points[i][0]), Y = py(points[i][1]);
+        ctx.moveTo(X + 2.5, Y);
+        ctx.arc(X, Y, 2.5, 0, 2 * Math.PI);
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function draw() {
+    const {n, k: p} = state, data = prepare(n);
+    const settle = smooth((p - n + .5) / .35);
+    for (const key of KEYS) {
+      dots(panels[key].ctx, data[key].map((states, i) => {
+        const q = at(states, p, n);
+        return [q[0] + jitter[i][0] * settle, q[1] + jitter[i][1] * settle];
+      }));
+      drawProbe(key);
+    }
+    const made = p <= 0 ? 0 : Math.min(n, Math.ceil(p - 1e-9));
+    sliderOut.textContent = `${made} of ${n}`;
+    if (described === n) return;          // the labels and text below depend on the number of calls only
+    described = n;
+    const {blend, ny, onNY, onLA} = data.stats;
+    // The corners count samples that end on that name; a blend between the names counts for neither.
+    panels.euler.nodes.share.forEach((node, k) => { node.textContent = pct([onNY, onLA, 0, 0][k]); });
+    panels.map.nodes.share.forEach((node, k) => { node.textContent = pct([SHARE, 1 - SHARE, 0, 0][k]); });
+    const sharp = blend < .005;
+    const calls = n === 1 ? 'One call' : `${n} calls`;
+    readout.textContent = `${calls}. Euler: ${pct(ny)} New York${sharp ? '' : `, ${pct(blend)} off a name on average`}. Flow map: ${pct(SHARE)}, as in the data.`;
+  }
+
+  function drawProbe(key) {
+    const {nodes, small} = panels[key], {states, aims} = probe[key], {n, k: p} = state;
+    const j = p <= 0 ? -1 : Math.min(n - 1, Math.ceil(p) - 1);          // the call in progress or just completed
+    const here = at(states, p, n);
+    const P = q => `${px(q[0]).toFixed(1)} ${py(q[1]).toFixed(1)}`;
+    nodes.truth.setAttribute('d', 'M' + probe.truth.map(P).join('L'));
+    // The path so far, and for each earlier call the rest of the line to the point it aimed at.
+    let trail = 'M' + P(states[0]), past = '';
+    for (let i = 1; i <= j; i++) trail += 'L' + P(states[i]);
+    if (j >= 0) trail += 'L' + P(here);
+    for (let i = 0; i < j; i++) past += `M${P(states[i + 1])}L${P([aims[i], aims[i]])}`;
+    nodes.trail.setAttribute('d', trail);
+    nodes.aimsPast.setAttribute('d', past);
+    nodes.ringsPast.forEach((pair, i) => {
+      for (const node of pair) {
+        node.style.display = i < j ? '' : 'none';
+        if (i < j) { node.setAttribute('cx', px(aims[i])); node.setAttribute('cy', py(aims[i])); }
+      }
+    });
+    nodes.stops.forEach((node, i) => {
+      node.style.display = i < j ? '' : 'none';
+      if (i < j) { node.setAttribute('cx', px(states[i + 1][0])); node.setAttribute('cy', py(states[i + 1][1])); }
+    });
+    const X = px(state.x), Y = py(state.y);
+    for (const node of [nodes.handle, nodes.hit]) { node.setAttribute('cx', X); node.setAttribute('cy', Y); }
+    // The label of the noise sample goes behind it, away from where the first call aims.
+    const h = px(aims[0]) > X ? -1 : 1, v = py(aims[0]) > Y ? [-12, 19] : [19, -12];
+    const taken = [...fixed, place(nodes.handleLabel, X, Y, [[13 * h, v[0], h], [13 * h, v[1], h], [-13 * h, v[0], -h], [-13 * h, v[1], -h]], fixed)];
+    for (const node of [nodes.aim, nodes.halo, nodes.ring, nodes.now, nodes.ringLabel]) node.style.display = j >= 0 ? '' : 'none';
+    if (j >= 0) {
+      const AX = px(aims[j]), AY = py(aims[j]), HX = px(here[0]), HY = py(here[1]);
+      for (const [k, v] of [['x1', HX], ['y1', HY], ['x2', AX], ['y2', AY]]) nodes.aim.setAttribute(k, v);
+      for (const node of [nodes.halo, nodes.ring]) { node.setAttribute('cx', AX); node.setAttribute('cy', AY); }
+      nodes.now.setAttribute('cx', HX);
+      nodes.now.setAttribute('cy', HY);
+      // The label of the target goes on the far side of the diagonal from the noise sample when there is room.
+      nodes.ringLabel.textContent = state.n === 1 ? 'destination' : small ? `call ${j + 1}` : `aim of call ${j + 1}`;
+      const s = state.y - state.x < 0 ? -1 : 1;
+      place(nodes.ringLabel, AX, AY, [[12 * s, s < 0 ? -11 : 21, s], [17 * s, 4, s], [12 * s, s < 0 ? 21 : -11, s], [-12 * s, s < 0 ? 21 : -11, -s], [-17 * s, 4, -s], [-12 * s, s < 0 ? -11 : 21, -s]],
+        [...taken, [X - 9, Y - 9, X + 9, Y + 9]]);
+    }
+    const m = states[n][0], w = (1 + m) / 2;
+    nodes.hit.setAttribute('aria-valuenow', Math.round(w * 100));
+    nodes.hit.setAttribute('aria-valuetext', Math.abs(m) > .99
+      ? `ends on ${m > 0 ? 'New York' : 'Los Angeles'}`
+      : `ends as a blend, ${pct(w)} New York and ${pct(1 - w)} Los Angeles`);
+  }
+  // Puts a label at the first of the offered offsets [dx, dy, side] (side 1: text runs to the right of the point)
+  // where it stays inside the plane and clear of the boxes in `avoid`; failing that, at the first one that stays
+  // inside the plane. Returns the box it takes.
+  function place(node, x, y, options, avoid) {
+    const width = node.getComputedTextLength() || 6.6 * node.textContent.length;
+    const boxAt = ([dx, dy, side]) => [x + dx - (side < 0 ? width : 0), y + dy - 11, x + dx + (side < 0 ? 0 : width), y + dy + 4];
+    const inside = box => box[0] >= 2 && box[2] <= size - 2 && box[1] >= 2 && box[3] <= size - 2;
+    const clear = box => !avoid.some(other => box[0] < other[2] + 3 && other[0] < box[2] + 3 && box[1] < other[3] + 3 && other[1] < box[3] + 3);
+    const option = options.find(o => inside(boxAt(o)) && clear(boxAt(o))) || options.find(o => inside(boxAt(o))) || options[0];
+    node.setAttribute('x', x + option[0]);
+    node.setAttribute('y', y + option[1]);
+    node.setAttribute('text-anchor', option[2] < 0 ? 'end' : 'start');
+    return boxAt(option);
+  }
+
+  // Interaction.
+  function moveProbe(x, y) {
+    state.x = clamp(x, -HALF + .1, HALF - .1);
+    state.y = clamp(y, -HALF + .1, HALF - .1);
+    follow();
+    for (const key of KEYS) drawProbe(key);
+  }
+  for (const key of KEYS) {
+    const stage = stages[key];
+    const moveTo = event => {
+      const box = stage.getBoundingClientRect();
+      moveProbe(wx(event.clientX - box.left - stage.clientLeft), wy(event.clientY - box.top - stage.clientTop));
+    };
+    stage.addEventListener('click', moveTo);
+    stage.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch' && event.target !== panels[key].nodes.hit) return;
+      event.preventDefault();
+      stage.setPointerCapture(event.pointerId);
+      moveTo(event);
+      const stop = () => {
+        stage.removeEventListener('pointermove', moveTo);
+        stage.removeEventListener('pointerup', stop);
+        stage.removeEventListener('pointercancel', stop);
+      };
+      stage.addEventListener('pointermove', moveTo);
+      stage.addEventListener('pointerup', stop);
+      stage.addEventListener('pointercancel', stop);
+    });
+  }
+  function nudge(event) {
+    const move = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[event.key];
+    if (!move) return;
+    event.preventDefault();
+    moveProbe(state.x + move[0] * .08, state.y + move[1] * .08);
+  }
+  function setPlaying(playing) {
+    state.playing = playing;
+    playButton.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    playButton.firstElementChild.firstElementChild.setAttribute('d', playing ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M7 5v14l12-7z');
+    cancelAnimationFrame(raf);
+    if (!playing) return;
+    const {n} = state, total = duration(n);
+    if (state.k >= n) state.k = 0;
+    playStart = performance.now() - state.k / n * total;
+    const frame = now => {
+      state.k = clamp((now - playStart) / total, 0, 1) * n;
+      slider.value = state.k;
+      draw();
+      if (state.k >= n) setPlaying(false); else raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  }
+  function setCalls(n) {
+    state.n = n;
+    state.k = n;
+    slider.max = n;
+    slider.step = n / 100;
+    slider.value = n;
+    follow();
+  }
+  playButton.addEventListener('click', () => {
+    if (Fig.reduced.matches) { state.k = state.k >= state.n ? 0 : state.n; slider.value = state.k; draw(); return; }
+    setPlaying(!state.playing);
+  });
+  slider.addEventListener('input', () => {
+    if (state.playing) setPlaying(false);
+    state.k = +slider.value;
+    draw();
+  });
+  for (const radio of callRadios) {
+    radio.addEventListener('change', () => {
+      if (state.playing) setPlaying(false);
+      setCalls(+radio.value);
+      if (!Fig.reduced.matches && !Fig.params.get('static')) { state.k = 0; setPlaying(true); } else draw();
+    });
+  }
+
+  // Initial state, with optional overrides for stills.
+  const given = Fig.params;
+  if (given.get('x')) state.x = clamp(+given.get('x'), -HALF + .1, HALF - .1);
+  if (given.get('y')) state.y = clamp(+given.get('y'), -HALF + .1, HALF - .1);
+  setCalls(CALLS.includes(+given.get('n')) ? +given.get('n') : state.n);
+  if (given.get('k')) state.k = clamp(+given.get('k'), 0, state.n);
+  slider.value = state.k;
+  const radio = callRadios.find(radio => +radio.value === state.n);
+  if (radio) radio.checked = true;
+  readColors();
+  build();
+  Fig.onTheme(() => { readColors(); draw(); });
+  let lastWidth = stages.euler.clientWidth;
+  new ResizeObserver(() => {
+    if (stages.euler.clientWidth === lastWidth) return;
+    lastWidth = stages.euler.clientWidth;
+    build();
+  }).observe(stages.euler);
+  Fig.onFirstView(stages.euler, () => { state.k = 0; setPlaying(true); });
+  window.__fig = {state, draw, prepare, follow, path: () => probe};
+})();
+</script>
+</body>
+</html>

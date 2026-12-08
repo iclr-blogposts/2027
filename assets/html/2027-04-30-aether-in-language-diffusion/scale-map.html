@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scale of continuous language models: parameters against training tokens</title>
+<!--
+  Interactive figure: parameters against training tokens for continuous language models that were trained from
+  scratch or adapted from a pretrained model. The records are in the core block below.
+  Self-contained apart from its web fonts, so it can be embedded in an iframe anywhere.
+  URL parameters for stills: ?theme=light|dark  ?view=chart|table  ?focus=scratch|adapted  ?static=1
+-->
+<style>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+@import url('https://fonts.googleapis.com/css2?family=Volkhov:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap');
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --ink: #23222e; --ink-soft: #3a3950; --navy: #1d1b5e; --muted: #626074;
+  --hair: #e4e3ef; --rule: #c4c1f3; --tint: #f3f2ff; --tint-2: #eae9fe; --accent: #4f4bd6; --on-accent: #ffffff;
+  --s1: #6b67ee; --s2: #2f97c4; --s3: #2fa583; --s4: #b46bd6; --bad: #c4517b; --bad-tint: #fbeef3;
+  --g1: #6b67ee; --g2: #9793f8; --g3: #50b2d7; --g4: #60c7ab;
+  --sans: 'Source Serif 4', Georgia, 'Times New Roman', serif;   /* all figure text is serif (the name is kept so figure CSS needs no change) */
+  --display: 'Volkhov', Georgia, 'Times New Roman', serif;
+  --math: 'STIX Two Text', 'Times New Roman', Times, serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1938; --ink: #d6d5ee; --ink-soft: #c4c3e2; --navy: #c8c6ff; --muted: #9a98c4;
+  --hair: #2a2950; --rule: #3c3a6e; --tint: #24224d; --tint-2: #2c2a5c; --accent: #aeacff; --on-accent: #0f0e22;
+  --s1: #8f8af4; --s2: #50b2d7; --s3: #60c7ab; --s4: #d6a0ed; --bad: #e07a9e; --bad-tint: #3a1f33;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.fig { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.fig::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4)); }
+.fig-head { padding: 16px 20px 0; }
+.fig-title { margin: 0; font: 700 15.5px/1.35 var(--display); color: var(--navy); }
+.fig-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fig-body { padding: 12px 20px 18px; }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em; }
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--navy); font: 500 13px/1 var(--sans); cursor: pointer; }
+.btn:hover { background: var(--tint); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 11px; font: 500 12.5px/1.2 var(--sans); color: var(--navy); background: var(--surface); }
+.seg label + label span { border-left: 1px solid var(--rule); }
+.seg label:hover span { background: var(--tint); }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid #2c84ff; outline-offset: -3px; }
+.slider { display: flex; flex: 1 1 240px; align-items: center; gap: 10px; min-width: 200px; }
+.slider-label { flex: none; font: 500 12.5px/1.2 var(--sans); color: var(--navy); white-space: nowrap; }
+.slider input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--s1); cursor: ew-resize; }
+.slider output { flex: none; min-width: 4.2em; font: 500 12.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; width: 16px; height: 0; border-top: 2px solid var(--s1); }
+.key-2 { border-color: var(--s2); }
+.key-3 { border-color: var(--s3); }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s1); }
+.dot-2 { background: var(--s2); }
+.dot-3 { background: var(--s3); }
+.dot-bad { background: var(--bad); }
+.note { margin: 12px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note strong { font-weight: 600; color: var(--navy); }
+.tip { position: absolute; z-index: 3; pointer-events: none; min-width: 150px; padding: 7px 10px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 18px #1d1b5e24; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.tip b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+:focus-visible { outline: 3px solid #2c84ff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .fig-head { padding: 12px 14px 0; }
+  .fig-body { padding: 10px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* kit:end */
+
+[hidden] { display: none !important; }
+.chart { position: relative; margin-top: 8px; }
+.chart svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.grid { stroke: var(--hair); stroke-width: 1; }
+.axis { stroke: var(--rule); stroke-width: 1; }
+.tick { fill: var(--muted); font: 11px var(--sans); font-variant-numeric: tabular-nums; }
+.axis-title { fill: var(--muted); font: 11.5px var(--sans); }
+.ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; }
+.ref-label { fill: var(--ink-soft); font: 11.5px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.link { fill: none; stroke-width: 1.5; stroke-opacity: .5; stroke-linecap: round; }
+.c1 { stroke: var(--s1); } .c2 { stroke: var(--s2); }
+.back { fill: var(--surface); stroke: var(--surface); stroke-width: 4; stroke-linejoin: round; }
+.solid { stroke: none; }
+.solid.c1 { fill: var(--s1); } .solid.c2 { fill: var(--s2); }
+.open { fill: var(--surface); stroke-width: 2; stroke-linejoin: round; }
+.bound { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.label { fill: var(--ink); font: 500 12px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.label .aside { fill: var(--muted); font-weight: 400; }
+.ring { fill: none; stroke: var(--navy); stroke-width: 1.5; pointer-events: none; }
+.hit { fill: transparent; cursor: pointer; }
+.is-scratch, .is-adapted { transition: opacity .15s; }
+svg[data-focus="scratch"] .is-adapted, svg[data-focus="adapted"] .is-scratch { opacity: .2; }
+.tip { max-width: 250px; }
+.tip-more { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--hair); }
+.tip svg { flex: none; width: 13px; height: 13px; overflow: visible; }
+
+.keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 10px; border: 1px solid var(--rule); border-radius: 15px; background: var(--surface); color: var(--ink-soft); font: 500 12.5px/1 var(--sans); cursor: pointer; }
+.chip:hover { background: var(--tint); }
+.chip[aria-pressed="true"] { border-color: var(--accent); background: var(--tint-2); color: var(--navy); }
+.chip svg { flex: none; width: 14px; height: 14px; overflow: visible; }
+.ctrl-row .btn { margin-left: auto; }
+.legend { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.legend svg { flex: none; width: 16px; height: 14px; overflow: visible; }
+.n-solid { fill: var(--muted); }
+.n-open { fill: var(--surface); stroke: var(--muted); stroke-width: 2; }
+.n-line { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+.table-wrap { margin-top: 8px; overflow-x: auto; }
+.data { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.4; }
+.data caption { padding-bottom: 6px; font-size: 12px; line-height: 1.45; color: var(--muted); text-align: left; }
+.data th, .data td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--hair); text-align: left; vertical-align: top; }
+.data thead th { border-bottom-color: var(--rule); font: 500 12px/1.3 var(--sans); color: var(--muted); }
+.data tbody th { font-weight: 500; color: var(--navy); }
+.data td { color: var(--ink); font-variant-numeric: tabular-nums; }
+.data .group th { padding-top: 12px; font: 600 12.5px/1.4 var(--sans); color: var(--navy); }
+.data .group svg { width: 12px; height: 12px; margin-right: 7px; vertical-align: -1px; overflow: visible; }
+.data small { display: block; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.data tbody { transition: opacity .15s; }
+.data tbody.is-dim { opacity: .4; }
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="fig-head">
+    <h2 class="fig-title" id="fig-title">Scale of continuous language models</h2>
+    <p class="fig-hint">Hover a mark for details. Select a group to highlight it.</p>
+  </div>
+  <div class="fig-body">
+    <div class="chart" id="chart">
+      <svg id="svg" role="group" aria-labelledby="fig-title" aria-describedby="note"></svg>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+    <div class="table-wrap" id="table-wrap" hidden></div>
+    <div class="ctrl-row">
+      <div class="keys" id="keys" role="group" aria-label="Highlight one group"></div>
+      <button class="btn" id="toggle" type="button">Show as table</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <p class="note" id="note" aria-live="polite"></p>
+  </div>
+</div>
+
+<script>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+const Fig = (() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const themeListeners = [];
+
+  // Follow the page that embeds the figure: its data-theme attribute when reachable, else the system setting.
+  function hostTheme() {
+    try {
+      if (window.parent === window) return null;
+      const value = window.parent.document.documentElement.getAttribute('data-theme');
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch { return null; }
+  }
+  function applyTheme() {
+    const theme = params.get('theme') || hostTheme() || (dark.matches ? 'dark' : 'light');
+    if (root.dataset.theme === theme) return;
+    root.dataset.theme = theme;
+    for (const fn of themeListeners) fn(theme);
+  }
+  applyTheme();
+  dark.addEventListener('change', applyTheme);
+  try {
+    new MutationObserver(applyTheme).observe(window.parent.document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  } catch { /* not embedded, or embedded across origins */ }
+
+  // Keep the embedding iframe exactly as tall as the figure.
+  function fit() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { if (window.frameElement) window.frameElement.style.height = height + 'px'; } catch { /* cross-origin */ }
+  }
+  new ResizeObserver(fit).observe(document.body);
+  window.addEventListener('load', fit);
+
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // Small seeded generator, so every reader sees the same samples.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const gauss = rand => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+  }
+  // Runs `start` the first time the figure scrolls into view (never, if the reader asked for less motion).
+  function onFirstView(element, start) {
+    if (reduced.matches || params.get('static') || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      seen.disconnect();
+      start();
+    }, {threshold: .5});
+    seen.observe(element);
+  }
+  return {params, reduced, css, clamp, rng, gauss, svg, fit, onFirstView, onTheme: fn => themeListeners.push(fn)};
+})();
+/* kit:end */
+
+// <core>
+// Scale of continuous language models, one entry per model:
+//   sizes   parameter counts in billions (one mark per size)
+//   tokens  pretraining tokens for a model trained from scratch, continued-training tokens for an adapted model
+//   bound   'exact': as reported. 'about': estimated from the reported training setup or compute. 'under': an upper bound.
+//   from    the pretrained model that an adapted model starts from
+const MODELS = [
+  {name: 'Plaid', group: 'scratch', sizes: [1.3], tokens: 314e9, bound: 'exact'},
+  {name: 'RePlaid', group: 'scratch', sizes: [1.7], tokens: 524e9, bound: 'about'},
+  {name: 'Scaling CFM', group: 'scratch', sizes: [1.7], tokens: 2.1e12, bound: 'exact'},
+  {name: 'Cola DLM', group: 'scratch', sizes: [1.8], tokens: 185e9, bound: 'about'},
+  {name: 'PLM', group: 'scratch', sizes: [1.3, 3], tokens: 300e9, bound: 'exact'},
+  {name: 'FLUNG', group: 'scratch', sizes: [8], tokens: 1e12, bound: 'about'},
+  {name: 'SSD-2', group: 'adapted', sizes: [13], tokens: 38e9, bound: 'exact', from: 'OPT'},
+  {name: 'TESS 2', group: 'adapted', sizes: [7], tokens: 45e9, bound: 'exact', from: 'Mistral-7B'},
+  {name: 'Sigma', group: 'adapted', sizes: [3, 8], tokens: 300e9, bound: 'exact', from: 'Nemotron-Labs-Diffusion'},
+  {name: 'Lafa', group: 'adapted', sizes: [0.5, 7, 8], tokens: 30e9, bound: 'under', from: 'Qwen2.5/3'},
+  {name: 'DSL-LLaDA', group: 'adapted', sizes: [8], tokens: 66e6, bound: 'about', from: 'LLaDA'},
+  {name: 'LLaCO', group: 'adapted', sizes: [8], tokens: 1.7e9, bound: 'about', from: 'Nemotron-Labs-Diffusion-8B'},
+];
+const GROUPS = {scratch: 'Trained from scratch', adapted: 'Adapted from a pretrained model'};
+// One record per mark.
+const POINTS = MODELS.flatMap(model => model.sizes.map(params => ({...model, params})));
+
+// 314e9 -> "314B", 2.7e12 -> "2.7T", 66e6 -> "66M"
+function formatCount(n) {
+  for (const [unit, suffix] of [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']]) {
+    if (n >= unit) return +(n / unit).toPrecision(3) + suffix;
+  }
+  return String(n);
+}
+const formatParams = billions => billions + 'B';
+const tokenText = model => (model.bound === 'exact' ? '' : model.bound + ' ') + formatCount(model.tokens);
+const sourceText = model => (model.from ? model.from + (model.fromNote ? ` (${model.fromNote})` : '') : 'From scratch');
+
+// The pattern in the records: the extremes of each group, and how many adapted models saw fewer tokens than every
+// model trained from scratch.
+function summarize(models) {
+  const out = {};
+  for (const group of Object.keys(GROUPS)) {
+    const mine = models.filter(model => model.group === group);
+    const sizes = mine.flatMap(model => model.sizes.map(params => ({name: model.name, params, remark: model.remark || ''})))
+      .sort((a, b) => a.params - b.params);
+    const byTokens = mine.slice().sort((a, b) => a.tokens - b.tokens);
+    out[group] = {
+      models: mine.length,
+      points: sizes.length,
+      smallest: sizes[0],
+      largest: sizes[sizes.length - 1],
+      largestPlain: sizes.filter(size => !size.remark).pop(),      // the largest without a remark such as LCM's
+      fewest: byTokens[0],
+      most: byTokens[byTokens.length - 1],
+      sources: [...new Set(mine.map(model => model.from).filter(Boolean))],
+    };
+  }
+  const floor = out.scratch.fewest;
+  const below = models.filter(model => model.group === 'adapted' && model.tokens < floor.tokens).sort((a, b) => a.tokens - b.tokens);
+  out.gap = {below: below.length, of: out.adapted.models, atMost: below[below.length - 1], floor};
+  return out;
+}
+// </core>
+
+(() => {
+  const {svg} = Fig;
+  const $ = id => document.getElementById(id);
+  const chart = $('chart'), root = $('svg'), tip = $('tip'), tableWrap = $('table-wrap');
+  const keys = $('keys'), toggle = $('toggle'), legend = $('legend'), note = $('note');
+
+  const X0 = .3, X1 = 20, Y0 = 1e7, Y1 = 1e13;                 // parameters (billions) and tokens shown, both on log scales
+  const X_TICKS = [.5, 1, 2, 5, 10, 20], Y_TICKS = [1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13];
+  // Labels are placed in this order; the tight cluster near 1.5B parameters goes first.
+  const LABEL_ORDER = ['Scaling CFM', 'RePlaid', 'Cola DLM', 'Plaid', 'PLM', 'Sigma', 'FLUNG', 'TESS 2', 'Lafa', 'SSD-2', 'LLaCO', 'DSL-LLaDA'];
+  const ASIDE = {};                // a second, optional part of a label
+  const ALONG = {Lafa: .15};                                    // where a family label sits along its line (default: the middle)
+  const SPOTS = {'SSD-2': ['R', 'B', 'T', 'L']};                // preferred sides, where the default order is not the best
+  const DEFAULT_SPOTS = ['R', 'T', 'L', 'B', 'TR', 'TL', 'BR', 'BL'];
+  const COLOR = {scratch: 'c1', adapted: 'c2'};
+  const state = {view: 'chart', focus: ''};
+  const summary = summarize(MODELS);
+  let geo = null, marks = [], ring = null, unlabeled = [], stale = true, focused = null;
+
+  // Circles were trained from scratch, diamonds were adapted. Filled marks are reported counts; open marks are
+  // estimates, and an open mark with a tick under it is an upper bound.
+  const shapeOf = (group, size, attrs, parent) => (group === 'scratch'
+    ? svg('circle', {r: size, ...attrs}, parent)
+    : svg('path', {d: `M0 ${-size * 1.3}L${size * 1.3} 0L0 ${size * 1.3}L${-size * 1.3} 0Z`, ...attrs}, parent));
+  function drawMark(parent, group, bound, size) {
+    const g = svg('g', {}, parent);
+    shapeOf(group, size, {class: 'back'}, g);
+    shapeOf(group, size, {class: 'solid ' + COLOR[group]}, g);
+    return g;
+  }
+  function icon(group, bound) {
+    const node = svg('svg', {viewBox: '-8 -8 16 16', 'aria-hidden': 'true'});
+    drawMark(node, group, bound || 'exact', 5);
+    return node;
+  }
+
+  function layout() {
+    const W = Math.max(280, chart.clientWidth);
+    const narrow = W < 560;
+    const left = narrow ? 40 : 46, right = narrow ? 12 : 18, top = 26;
+    const plotH = narrow ? 320 : 360;
+    const bottom = top + plotH, H = bottom + 40;
+    const x = p => left + (W - left - right) * Math.log(p / X0) / Math.log(X1 / X0);
+    const y = t => top + plotH * (1 - Math.log(t / Y0) / Math.log(Y1 / Y0));
+    return {W, H, narrow, left, right, top, bottom, plotH, x, y, size: narrow ? 4.5 : 5};
+  }
+
+  // Label placement. A label tries a list of spots and takes the first that is free: inside the plot, off the dotted
+  // line, and clear of every mark, connecting line and label placed before it. A label that finds no spot is left
+  // out and named under the chart; its mark still answers to hover and focus.
+  const boxAt = (x, y, width, anchor) => {
+    const x0 = anchor === 'end' ? x - width : anchor === 'middle' ? x - width / 2 : x;
+    return {x0, x1: x0 + width, y0: y - 9.5, y1: y + 3};
+  };
+  const overlap = (a, b, pad) => a.x0 - pad < b.x1 && a.x1 + pad > b.x0 && a.y0 - pad < b.y1 && a.y1 + pad > b.y0;
+  function isFree(box, blocks, skip) {
+    const g = geo;
+    if (box.x0 < g.left + 3 || box.x1 > g.W - 2 || box.y0 < g.top + 2 || box.y1 > g.bottom - 3) return false;
+    return !blocks.some(block => !skip(block) && overlap(box, block, block.pad));
+  }
+  function tryAt(node, x, y, spots, width, blocks, skip) {
+    for (const [dx, dy, anchor] of spots) {
+      const box = boxAt(x + dx, y + dy, width, anchor);
+      if (!isFree(box, blocks, skip)) continue;
+      node.setAttribute('x', (x + dx).toFixed(1));
+      node.setAttribute('y', (y + dy).toFixed(1));
+      node.setAttribute('text-anchor', anchor);
+      return box;
+    }
+    return null;
+  }
+  // Spots around a mark of half-width e; d is extra room below it (the tick of an upper bound).
+  const spotsAround = (e, d) => ({
+    R: [e + 6, 4, 'start'], L: [-e - 6, 4, 'end'], T: [0, -e - 6, 'middle'], B: [0, e + 15 + d, 'middle'],
+    TR: [e - 1, -e - 3, 'start'], TL: [1 - e, -e - 3, 'end'], BR: [e - 1, e + 12 + d, 'start'], BL: [1 - e, e + 12 + d, 'end'],
+  });
+
+  function build() {
+    stale = false;
+    focused = null;
+    hideTip();
+    geo = layout();
+    const g = geo;
+    root.replaceChildren();
+    root.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`);
+    root.setAttribute('height', g.H);
+
+    for (const t of Y_TICKS) {
+      svg('line', {class: 'grid', x1: g.left, x2: g.W - g.right, y1: g.y(t), y2: g.y(t)}, root);
+      svg('text', {class: 'tick', x: g.left - 7, y: g.y(t) + 4, 'text-anchor': 'end'}, root).textContent = formatCount(t);
+    }
+    svg('line', {class: 'axis', x1: g.left, x2: g.W - g.right, y1: g.bottom, y2: g.bottom}, root);
+    for (const t of X_TICKS) {
+      svg('line', {class: 'axis', x1: g.x(t), x2: g.x(t), y1: g.bottom, y2: g.bottom + 5}, root);
+      svg('text', {class: 'tick', x: g.x(t), y: g.bottom + 18, 'text-anchor': 'middle'}, root).textContent = formatParams(t);
+    }
+    svg('text', {class: 'axis-title', x: 0, y: 12}, root).textContent = 'training tokens';
+    svg('text', {class: 'axis-title', x: (g.left + g.W - g.right) / 2, y: g.bottom + 35, 'text-anchor': 'middle'}, root).textContent = 'parameters';
+
+    // Positions. Marks that share a position are drawn side by side around it, each on the side of its own line.
+    marks = POINTS.map(point => ({...point, x: g.x(point.params), y: g.y(point.tokens), size: g.size, ext: g.size * (point.group === 'scratch' ? 1 : 1.3)}));
+    for (const mark of marks) mark.twins = marks.filter(other => other !== mark && Math.hypot(other.x - mark.x, other.y - mark.y) < 3);
+    const sideOf = mark => {
+      const others = marks.filter(other => other.name === mark.name && other !== mark);
+      return !others.length ? 0 : others.every(other => other.x > mark.x) ? 1 : others.every(other => other.x < mark.x) ? -1 : 0;
+    };
+    const placed = new Set();
+    for (const mark of marks) {
+      if (placed.has(mark) || !mark.twins.length) continue;
+      const cluster = [mark, ...mark.twins].map(item => ({item, side: sideOf(item)})).sort((a, b) => a.side - b.side).map(entry => entry.item);
+      const gap = 3, width = cluster.reduce((sum, item) => sum + 2 * item.ext, 0) + gap * (cluster.length - 1);
+      let edge = cluster.reduce((sum, item) => sum + item.x, 0) / cluster.length - width / 2;
+      for (const item of cluster) {
+        item.x = edge + item.ext;
+        edge += 2 * item.ext + gap;
+        placed.add(item);
+      }
+    }
+    const linkLayer = svg('g', {}, root), markLayer = svg('g', {}, root), labelLayer = svg('g', {}, root);
+    const blocks = [];
+
+    // Light lines join the sizes of one model.
+    for (const model of MODELS) {
+      if (model.sizes.length < 2) continue;
+      const line = marks.filter(mark => mark.name === model.name).sort((a, b) => a.x - b.x);
+      svg('path', {class: `link ${COLOR[model.group]} is-${model.group}`, d: 'M' + line.map(mark => `${mark.x.toFixed(1)} ${mark.y.toFixed(1)}`).join('L')}, linkLayer);
+      const ys = line.map(mark => mark.y);
+      blocks.push({x0: line[0].x, x1: line[line.length - 1].x, y0: Math.min(...ys) - 2, y1: Math.max(...ys) + 2, pad: 2, owner: model.name});
+    }
+    for (const group of ['adapted', 'scratch']) {
+      for (const mark of marks) {
+        if (mark.group !== group) continue;
+        const node = drawMark(markLayer, mark.group, mark.bound, mark.size);
+        node.setAttribute('class', 'is-' + mark.group);
+        node.setAttribute('transform', `translate(${mark.x.toFixed(1)} ${mark.y.toFixed(1)})`);
+        const e = mark.ext + 1;
+        blocks.push({x0: mark.x - e, x1: mark.x + e, y0: mark.y - e, y1: mark.y + e + (mark.bound === 'under' ? 10 : 0), pad: 2, owner: mark.name, mark});
+      }
+    }
+
+    // Direct labels, one per model.
+    unlabeled = [];
+    for (const name of [...LABEL_ORDER, ...MODELS.map(model => model.name).filter(name => !LABEL_ORDER.includes(name))]) {
+      const members = marks.filter(mark => mark.name === name).sort((a, b) => a.x - b.x);
+      const text = svg('text', {class: 'label is-' + members[0].group}, labelLayer);
+      let box = null;
+      for (const aside of ASIDE[name] ? [ASIDE[name], ''] : ['']) {
+        if (box) break;
+        text.replaceChildren(name);
+        if (aside) svg('tspan', {class: 'aside'}, text).textContent = aside;
+        const width = text.getComputedTextLength();
+        if (members.length > 1) {
+          // A family is named on its line when there is room, otherwise at one of its marks.
+          const [a, b] = members;
+          box = tryAt(text, a.x + (b.x - a.x) * (ALONG[name] || .5), a.y, [[0, -6, 'middle'], [0, 15, 'middle']], width, blocks, block => block.owner === name);
+        }
+        for (const mark of members) {
+          if (box) break;
+          const around = spotsAround(mark.ext, mark.bound === 'under' ? 10 : 0);
+          // Next to a mark that shares its position, a label stays on the outer side, where it cannot be read as the other's.
+          const taken = [...(mark.twins.some(other => other.x < mark.x) ? ['L', 'TL', 'BL'] : []), ...(mark.twins.some(other => other.x > mark.x) ? ['R', 'TR', 'BR'] : [])];
+          const spots = (SPOTS[name] || DEFAULT_SPOTS).filter(key => !taken.includes(key)).map(key => around[key]);
+          box = tryAt(text, mark.x, mark.y, spots, width, blocks, block => block.mark === mark);
+        }
+      }
+      if (box) blocks.push({...box, pad: 4, owner: name});
+      else { text.remove(); unlabeled.push(name); }
+    }
+
+    // Hover and focus targets, larger than the marks.
+    ring = svg('circle', {class: 'ring', r: 11, visibility: 'hidden'}, root);
+    for (const mark of marks.slice().sort((a, b) => a.x - b.x || a.y - b.y)) {
+      const hit = svg('circle', {class: 'hit', cx: mark.x.toFixed(1), cy: mark.y.toFixed(1), r: 13, tabindex: 0, role: 'img', 'aria-label': describe(mark)}, root);
+      hit.addEventListener('focus', () => { focused = mark; showTip(mark); });
+      hit.addEventListener('blur', () => { focused = null; hideTip(); });
+    }
+    renderLegend();
+  }
+
+  const tokenKind = mark => (mark.group === 'scratch' ? 'training tokens' : 'continued-training tokens');
+  const describe = mark => `${mark.name}, ${formatParams(mark.params)} parameters, ${tokenText(mark)} ${tokenKind(mark)}, `
+    + (mark.group === 'scratch' ? 'trained from scratch' : 'adapted from ' + sourceText(mark)) + (mark.remark ? ', ' + mark.remark : '');
+
+  // Tooltip: the mark under the pointer or with the focus, together with any mark that shares its position.
+  function showTip(mark) {
+    tip.replaceChildren();
+    [mark, ...mark.twins].forEach((item, i) => {
+      const block = document.createElement('div'), head = document.createElement('div'), name = document.createElement('b');
+      if (i) block.className = 'tip-more';
+      head.className = 'tip-row';
+      name.textContent = `${item.name} · ${formatParams(item.params)}`;
+      head.append(icon(item.group), name);
+      block.append(head, line(item.group === 'scratch' ? 'From scratch' : 'Adapted from ', item.group === 'scratch' ? '' : item.from));
+      block.append(line('Training tokens: ', tokenText(item)));
+      tip.append(block);
+    });
+    tip.hidden = false;
+    const shared = [mark, ...mark.twins];
+    const x0 = Math.min(...shared.map(item => item.x - item.ext)), x1 = Math.max(...shared.map(item => item.x + item.ext));
+    ring.setAttribute('cx', ((x0 + x1) / 2).toFixed(1));
+    ring.setAttribute('cy', mark.y.toFixed(1));
+    ring.setAttribute('r', ((x1 - x0) / 2 + 5).toFixed(1));
+    ring.setAttribute('visibility', 'visible');
+    const box = root.getBoundingClientRect(), scale = box.width / geo.W;
+    const left = mark.x * scale + 16, flip = left + tip.offsetWidth > box.width;
+    const above = mark.y * scale - tip.offsetHeight - 14;
+    tip.style.left = Math.max(0, flip ? mark.x * scale - tip.offsetWidth - 16 : left) + 'px';
+    tip.style.top = (above < 0 ? mark.y * scale + 16 : above) + 'px';
+  }
+  function line(text, value) {
+    const row = document.createElement('div');
+    row.append(text);
+    if (value) { const b = document.createElement('b'); b.textContent = value; row.append(b); }
+    return row;
+  }
+  function hideTip() {
+    tip.hidden = true;
+    if (ring) ring.setAttribute('visibility', 'hidden');
+  }
+  function underPointer(event) {
+    const box = root.getBoundingClientRect();
+    const px = (event.clientX - box.left) * geo.W / box.width, py = (event.clientY - box.top) * geo.H / box.height;
+    let best = null, least = 20;
+    for (const mark of marks) {
+      const d = Math.hypot(mark.x - px, mark.y - py);
+      if (d < least) { least = d; best = mark; }
+    }
+    if (best || focused) showTip(best || focused); else hideTip();
+  }
+  root.addEventListener('pointermove', underPointer);
+  root.addEventListener('pointerdown', underPointer);
+  root.addEventListener('pointerleave', () => { if (focused) showTip(focused); else hideTip(); });
+
+  // The same records as a table.
+  function buildTable() {
+    const table = document.createElement('table');
+    table.className = 'data';
+    table.createCaption().textContent = 'Tokens are pretraining tokens for models trained from scratch and continued-training tokens for adapted models. "About" marks an estimate from the reported training setup or compute, "under" an upper bound.';
+    const head = table.createTHead().insertRow();
+    for (const title of ['Model', 'Parameters', 'Tokens', 'Initialization']) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = title;
+      head.append(th);
+    }
+    for (const group of Object.keys(GROUPS)) {
+      const body = table.createTBody();
+      body.dataset.group = group;
+      const title = document.createElement('th');
+      title.colSpan = 4;
+      title.scope = 'rowgroup';
+      title.append(icon(group), GROUPS[group]);
+      const first = body.insertRow();
+      first.className = 'group';
+      first.append(title);
+      for (const model of MODELS.filter(item => item.group === group)) {
+        const row = body.insertRow(), name = document.createElement('th');
+        name.scope = 'row';
+        name.textContent = model.name;
+        if (model.remark) { const small = document.createElement('small'); small.textContent = model.remark; name.append(small); }
+        row.append(name);
+        for (const value of [model.sizes.map(formatParams).join(', '), tokenText(model), sourceText(model)]) row.insertCell().textContent = value;
+      }
+    }
+    tableWrap.append(table);
+  }
+
+  // Legend: two buttons that isolate a group, and a key to the kinds of mark.
+  for (const group of Object.keys(GROUPS)) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    chip.dataset.group = group;
+    chip.append(icon(group), {scratch: 'From scratch', adapted: 'Adapted'}[group]);
+    chip.addEventListener('click', () => setFocus(state.focus === group ? '' : group));
+    keys.append(chip);
+  }
+  function renderLegend() {
+    legend.replaceChildren();
+    legend.hidden = !unlabeled.length;
+    if (unlabeled.length) {
+      const item = document.createElement('span');
+      item.textContent = `Unlabeled: ${unlabeled.join(', ')}`;
+      legend.append(item);
+    }
+  }
+
+  // The note states the pattern in the records. Its numbers come from summarize().
+  function renderNote(target = note, focus = state.focus) {
+    const {scratch, adapted, gap} = summary;
+    const range = side => `${formatParams(side.smallest.params)} to ${formatParams(side.largest.params)} parameters, ${tokenText(side.fewest)} to ${tokenText(side.most)} tokens`;
+    target.replaceChildren();
+    if (focus === 'scratch') target.append(`${scratch.models} models trained from scratch: ${range(scratch)}.`);
+    else if (focus === 'adapted') target.append(`${adapted.models} adapted models: ${range(adapted)}, not counting the pretraining of the base model.`);
+    else {
+      target.append(`From scratch, models reach ${formatParams(scratch.largestPlain.params)}`,
+        scratch.largest.remark ? `, apart from ${scratch.largest.name}. ` : '. ',
+        `Adapted models reach ${formatParams(adapted.largest.params)}, and ${gap.below} of ${gap.of} train on at most ${formatCount(gap.atMost.tokens)} tokens.`);
+    }
+  }
+  // Room for the longest of the three notes, so that the figure keeps its height when the highlight changes.
+  function reserve() {
+    const copy = document.createElement('p');
+    copy.className = 'note';
+    copy.style.cssText = `position:absolute;visibility:hidden;margin:0;width:${note.offsetWidth}px`;
+    note.parentNode.append(copy);
+    let tallest = 0;
+    for (const focus of ['', ...Object.keys(GROUPS)]) {
+      renderNote(copy, focus);
+      tallest = Math.max(tallest, copy.offsetHeight);
+    }
+    copy.remove();
+    note.style.minHeight = tallest + 'px';
+  }
+
+  function setFocus(group) {
+    state.focus = group in GROUPS ? group : '';
+    if (state.focus) root.dataset.focus = state.focus; else delete root.dataset.focus;
+    for (const chip of keys.children) chip.setAttribute('aria-pressed', chip.dataset.group === state.focus);
+    for (const body of tableWrap.querySelectorAll('tbody')) body.classList.toggle('is-dim', Boolean(state.focus) && body.dataset.group !== state.focus);
+    renderNote();
+  }
+  function setView(view) {
+    state.view = view === 'table' ? 'table' : 'chart';
+    const table = state.view === 'table';
+    hideTip();
+    chart.hidden = table;
+    legend.hidden = table;
+    tableWrap.hidden = !table;
+    toggle.textContent = table ? 'Show as chart' : 'Show as table';
+    if (!table && stale) build();
+  }
+  toggle.addEventListener('click', () => setView(state.view === 'table' ? 'chart' : 'table'));
+
+  // Initial state, with optional overrides for stills. The chart is laid out again when the width of the figure changes.
+  const frame = note.parentNode;
+  let lastWidth = frame.clientWidth;
+  buildTable();
+  setView(Fig.params.get('view'));
+  setFocus(Fig.params.get('focus') || '');
+  reserve();
+  new ResizeObserver(() => {
+    if (frame.clientWidth === lastWidth) return;
+    lastWidth = frame.clientWidth;
+    stale = true;
+    if (!chart.hidden) build();
+    reserve();
+  }).observe(frame);
+  window.__fig = {state, setView, setFocus, summary, marks: () => marks, unlabeled: () => unlabeled};
+})();
+</script>
+</body>
+</html>

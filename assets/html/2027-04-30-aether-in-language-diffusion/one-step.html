@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One step versus many, from the same noise</title>
+<!--
+  Figure: samples from the same starting noise at different numbers of steps, for two flow maps trained with the
+  semigroup condition. Images: shortcut model on ImageNet 256x256 at 128, 4 and 1 steps, cropped from Figure 9 of
+  Frans et al., "One Step Diffusion via Shortcut Models" (ICLR 2025). Text: FMLM on OpenWebText at 1,024 steps and
+  1 step, the full samples of Figure 42 of Lee et al., "Flow map language models" (arXiv 2602.16813), quoted verbatim
+  (the end-of-text token is drawn as a small tag). The two text panes scroll together. Words of one sample that are not
+  in the longest common word sequence with the other are highlighted.
+  Self-contained apart from its web fonts and the images in onestep/. URL parameters: ?theme=light|dark
+-->
+<style>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+@import url('https://fonts.googleapis.com/css2?family=Volkhov:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap');
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --ink: #23222e; --ink-soft: #3a3950; --navy: #1d1b5e; --muted: #626074;
+  --hair: #e4e3ef; --rule: #c4c1f3; --tint: #f3f2ff; --tint-2: #eae9fe; --accent: #4f4bd6; --on-accent: #ffffff;
+  --s1: #6b67ee; --s2: #2f97c4; --s3: #2fa583; --s4: #b46bd6; --bad: #c4517b; --bad-tint: #fbeef3;
+  --g1: #6b67ee; --g2: #9793f8; --g3: #50b2d7; --g4: #60c7ab;
+  --sans: 'Source Serif 4', Georgia, 'Times New Roman', serif;   /* all figure text is serif (the name is kept so figure CSS needs no change) */
+  --display: 'Volkhov', Georgia, 'Times New Roman', serif;
+  --math: 'STIX Two Text', 'Times New Roman', Times, serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1938; --ink: #d6d5ee; --ink-soft: #c4c3e2; --navy: #c8c6ff; --muted: #9a98c4;
+  --hair: #2a2950; --rule: #3c3a6e; --tint: #24224d; --tint-2: #2c2a5c; --accent: #aeacff; --on-accent: #0f0e22;
+  --s1: #8f8af4; --s2: #50b2d7; --s3: #60c7ab; --s4: #d6a0ed; --bad: #e07a9e; --bad-tint: #3a1f33;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.fig { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.fig::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4)); }
+.fig-head { padding: 16px 20px 0; }
+.fig-title { margin: 0; font: 700 15.5px/1.35 var(--display); color: var(--navy); }
+.fig-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fig-body { padding: 12px 20px 18px; }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em; }
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--navy); font: 500 13px/1 var(--sans); cursor: pointer; }
+.btn:hover { background: var(--tint); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 11px; font: 500 12.5px/1.2 var(--sans); color: var(--navy); background: var(--surface); }
+.seg label + label span { border-left: 1px solid var(--rule); }
+.seg label:hover span { background: var(--tint); }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid #2c84ff; outline-offset: -3px; }
+.slider { display: flex; flex: 1 1 240px; align-items: center; gap: 10px; min-width: 200px; }
+.slider-label { flex: none; font: 500 12.5px/1.2 var(--sans); color: var(--navy); white-space: nowrap; }
+.slider input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--s1); cursor: ew-resize; }
+.slider output { flex: none; min-width: 4.2em; font: 500 12.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; width: 16px; height: 0; border-top: 2px solid var(--s1); }
+.key-2 { border-color: var(--s2); }
+.key-3 { border-color: var(--s3); }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s1); }
+.dot-2 { background: var(--s2); }
+.dot-3 { background: var(--s3); }
+.dot-bad { background: var(--bad); }
+.note { margin: 12px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note strong { font-weight: 600; color: var(--navy); }
+.tip { position: absolute; z-index: 3; pointer-events: none; min-width: 150px; padding: 7px 10px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 18px #1d1b5e24; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.tip b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+:focus-visible { outline: 3px solid #2c84ff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .fig-head { padding: 12px 14px 0; }
+  .fig-body { padding: 10px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* kit:end */
+
+.fig-body:first-child { padding-top: 18px; }
+@media (max-width: 520px) { .fig-body:first-child { padding-top: 14px; } }
+.panel + .panel { margin-top: 18px; }
+.panel h3 { margin: 0 0 8px; font: 600 12.5px/1.3 var(--sans); color: var(--navy); }
+.panel h3 span { font-weight: 400; color: var(--muted); }
+.grid { display: grid; grid-template-columns: auto repeat(8, minmax(0, 1fr)); gap: 4px; align-items: center; }
+@media (max-width: 640px) { .grid { grid-template-columns: auto repeat(4, minmax(0, 1fr)); } .grid .extra { display: none; } }
+.grid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 3px; }
+.row-label { padding-right: 6px; font: 500 11.5px/1.2 var(--sans); color: var(--ink-soft); text-align: right; white-space: nowrap; }
+.texts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 520px) { .texts { gap: 8px; } }
+.sample-head { margin-bottom: 4px; font: 500 11.5px/1.2 var(--sans); color: var(--ink-soft); }
+.pane { height: 300px; overflow-y: auto; overscroll-behavior: contain; padding: 8px 12px; border: 1px solid var(--hair); border-radius: 6px; font: 13px/1.55 var(--sans); color: var(--ink); }
+@media (max-width: 520px) { .pane { height: 260px; padding: 6px 8px; font-size: 12px; } }
+.pane p { margin: 0 0 8px; }
+.pane p:last-child { margin-bottom: 0; }
+.eot { padding: 0 3px; border-radius: 3px; background: var(--tint-2); font: 10.5px/1.4 var(--mono); color: var(--muted); }
+mark { padding: 0 1px; border-radius: 2px; background: color-mix(in srgb, var(--s2) 26%, transparent); color: inherit; }
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="fig-body">
+    <section class="panel" aria-label="Image flow map: the same eight noises sampled with 128, 4 and 1 steps">
+      <h3>Image flow map <span>&middot; shortcut model, ImageNet</span></h3>
+      <div class="grid" id="grid"></div>
+    </section>
+    <section class="panel" aria-label="Text flow map: the same noise sampled with 1,024 steps and with 1 step">
+      <h3>Text flow map <span>&middot; FMLM, OpenWebText</span></h3>
+      <div class="texts">
+        <div><div class="sample-head">1,024 steps</div><div class="pane" id="many" tabindex="0"></div></div>
+        <div><div class="sample-head">1 step</div><div class="pane" id="one" tabindex="0"></div></div>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+const Fig = (() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const themeListeners = [];
+
+  // Follow the page that embeds the figure: its data-theme attribute when reachable, else the system setting.
+  function hostTheme() {
+    try {
+      if (window.parent === window) return null;
+      const value = window.parent.document.documentElement.getAttribute('data-theme');
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch { return null; }
+  }
+  function applyTheme() {
+    const theme = params.get('theme') || hostTheme() || (dark.matches ? 'dark' : 'light');
+    if (root.dataset.theme === theme) return;
+    root.dataset.theme = theme;
+    for (const fn of themeListeners) fn(theme);
+  }
+  applyTheme();
+  dark.addEventListener('change', applyTheme);
+  try {
+    new MutationObserver(applyTheme).observe(window.parent.document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  } catch { /* not embedded, or embedded across origins */ }
+
+  // Keep the embedding iframe exactly as tall as the figure.
+  function fit() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { if (window.frameElement) window.frameElement.style.height = height + 'px'; } catch { /* cross-origin */ }
+  }
+  new ResizeObserver(fit).observe(document.body);
+  window.addEventListener('load', fit);
+
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // Small seeded generator, so every reader sees the same samples.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const gauss = rand => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+  }
+  // Runs `start` the first time the figure scrolls into view (never, if the reader asked for less motion).
+  function onFirstView(element, start) {
+    if (reduced.matches || params.get('static') || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      seen.disconnect();
+      start();
+    }, {threshold: .5});
+    seen.observe(element);
+  }
+  return {params, reduced, css, clamp, rng, gauss, svg, fit, onFirstView, onTheme: fn => themeListeners.push(fn)};
+})();
+/* kit:end */
+
+(() => {
+  // Images: one column per starting noise, one row per number of steps.
+  const NAMES = [['gorilla', 'gorilla'], ['teddy', 'teddy bear'], ['owl', 'owl'], ['camper', 'camper van'],
+    ['mastiff', 'mastiff'], ['quail', 'quail'], ['beetle', 'beetle'], ['piano', 'piano']];
+  const STEPS = [[128, '128 steps'], [4, '4 steps'], [1, '1 step']];
+  const grid = document.getElementById('grid');
+  for (const [steps, label] of STEPS) {
+    const cell = document.createElement('span');
+    cell.className = 'row-label';
+    cell.textContent = label;
+    grid.append(cell);
+    NAMES.forEach(([file, name], i) => {
+      const img = document.createElement('img');
+      img.src = `onestep/${file}-${steps}.jpg`;
+      img.alt = `${name}, ${label}`;
+      img.width = 94;
+      img.height = 93;
+      if (i >= 4) img.className = 'extra';
+      img.addEventListener('load', () => Fig.fit && Fig.fit());
+      grid.append(img);
+    });
+  }
+
+  // Text: the full samples, verbatim from the paper. \u241e stands for the end-of-text token.
+  const MANY = [
+    "␞, now falling in love with soccer and running in 20 games. He got as many of the game’s points together, seen out into the team every month of the season – and can be seen at time by each other.",
+    "Anyone who has made Steve felt knew by the rest of his life that he knew for the first time that they could feel that he was the perfect force on which to roll over. He though had the team, a level that was greater on them, than on his players as he’s all going to be each other. The home crowd at the Gabba. There were no pictures of the game, far from the next couple of generations.",
+    "A play on the choice to make the team earlier in the year, K.C. Smith, a new “home coach” for pasts thought to be found the U.S. would consider in its court decision to limit all the names to, without hesitation, “If it being played in the summer, seems great on who’s the team.”",
+    "The U.S. did manage to achieve that by the company of the original World Cup and after U.S. president Woodrow finally got on to the job leading up to him. But rumors and questions about Donovan’s eligibility persisted and persisted. (It was about high-lunine the issue that ultimately had the back of what he was calling No. 1, and the overall nature of the matter.",
+    "The story is one has to think about the decision.",
+    "The reason?",
+    "The long time, is his health instead of the past 30 years or to look older, has a year to pass. He will be released later in 2010, and the system was longer than that. It would be nice to have run a home club in the manner he seems to being as few as possible.",
+    "How does this out exactly?",
+    "I agree that with the job of us to hardly have ever had this system that is double- pasted on the person of the age we thought. The worst year of a season as long as the cut is very difficult to be made. Because of that day, it’s hard to add even a third bit to it.",
+    "(Here’s)",
+    "A little looking forward",
+    "Advertisement",
+    "In the middle of the way is being written down upon, usually in the form of doing a lot of reading. We offer you, through joining us, a chance to understand how this was originally handled.",
+    "It’s in extremis that, for the first article I was reading, it’s been to the old boy’s grave; now on the side of the road for it’s not even. Which was by accident the following sentence.",
+    "In it, the lines don’t over with a family leaving the child or a family wanting both to get large; it’s to the less obvious aspect of the thing that is his family “having more rights on my behalf than ever.”",
+    "So just about the fact that there’s been family, questions, like, he could take part, with the job of coach. John was simply in his prime (these days), so people have too long over the content to name it. It is long enough to have done wonders among them myself.",
+    "What was the difference?",
+    "What had been changed by the end of out-of-comp interviews. A fact being told a lot more than a hundred yr old ( more than two months old) was allowed in the past when running his club.",
+    "And by the same, John would have had such a home under his wife’s care. Like, taking her first year or so in college they went to the end of the season in order to start up instead of MLS 2.0.",
+    "But on top of that to a straight line that by “franchening” the home turf of the “H” down the line, a large-scale is in the back pocket. But by then Michael only said he didn’t play the game–he can have made an example with his wife’s place not.",
+    "In this way, there’s only a difference between the fans, particularly his family, who see a difference between the young and an older player. You could find their value through each other’s whole adult life. They’re also aware, actually, that they want to sign someone because then they can’t have to worry about losing out to strangers.",
+    "Regardless of which teams play a man down and somebody says “I’m not in the food and in America now,” this didn’t have to be until something can go wrong that isn’t what the team is interested in, but it’s certainly not that it␞"
+  ];
+  const ONE = [
+    "␞, now falling in love with football and running in playoff games. He got as many of the game’s points today, like the until would be ready for the the season – and can be seen at time by and beyond.",
+    "So read book with Buttons used by the black-clad life party he, for the first time that they2 into a play was the floor, on which to vote for the playoffs, and the logo, a level that everyone certainly has them, so on for the bookC’s what season will be paid for in a home field at the Gabba. There were for that, the list, again from the next car of weeks.",
+    "A off on the attempt to make the team invest in the company, K.C. 3, a new “new run to what’s needs to be found on. from Inc. would work in its history and to cover all the necessary facts, fact-checking in something that were being written in the press, test great on y’ before the team was in.",
+    "The really move from Inc. is to prove that by the company of the original World before and after U.S. president gave the fhairs to the job leading up to campaign. Butts and forget about the rest of you, ladies and two. (It was about high-lunine the issue that it had the back of what he was calling No. 1, and the zine of the race.",
+    "The story goes? - you... across the several.",
+    "The andts",
+    "The main reason, is the current events of the past 30 years the top look itself, is a year to outside. He will be many know has won, and the system was born and that. How f&E to have run a top city and gone through human seems to run would give away themselves.",
+    "How does this out matter?",
+    "Never mind that with the job of us, it have finally had this system that is emically pasted on the person of the power 7 thought. The worst year of a season as far as the D isies that to be a. The event that day, not least for low and none would even a third say to it.",
+    "(And, read on)",
+    "A little looking*",
+    "Advertisement",
+    "In terms of the p of is being: area 1, each in the form of of a lot of city. Part 3 become, through group us, a chance to run a potentialW L One. The ark’s inzis that companies for the first reason I was home, let alone the decision led to the loss of its greats design; now on the side of the road for its failure on earth was even. World was by half the followings having our way. So, airships don’t over with a family with the child or a family wanting both to get large; it family and out to the higher means... of the thing that is amounting toW more rights on points, than high.”",
+    "So just about the company–but not little most. family, World, like, one could information, starting with the job of Dr. Which was simply in fact when (OMB), so people have too long forgotten the design to name it. It is not enough to A&B among, right.",
+    "Flat the P",
+    "What 1. 5- the years of out-of-control events. A fact being from the far more than a hundred story 14 (and in?) months of 12 was spent in the past decade: yes, the woman himself says by the same, which would have not by a H under Uman’s B.S, as proposed by the White House in 2009.eitto the end of children, in order to save a fewss 2.0.",
+    "But something said of that to a bottom line that by corporations and their recent about, as the proof of how hard worked through the home of greed and error, a large-scale is in the backup. But by then Uteus just didn’t fit the L–he can have made an example this point of his;s to themselves.",
+    "They this be, if their, revolves around a truly andouchable, Foulg, who see a connection between the building and building program have. up not find their value throughumlord’s whole program life. “’an “as, a promise that were made to young 3rds in any level that is on are probably better sent out to focus on that high and of which short use such as bread and aunts. “I all agree everyone should keep every food item in America now, at least this person something hav said, and Onor can keep all the folks who she longed the house and belief in Calvieve’s hav that only␞"
+  ];
+  // Words in the longest common subsequence of the two samples are left plain; the rest are marked.
+  const norm = word => word.toLowerCase().replace(/[^a-z0-9']/g, '');
+  function shared(a, b) {
+    const n = a.length, m = b.length, len = Array.from({length: n + 1}, () => new Int16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+      len[i][j] = norm(a[i]) && norm(a[i]) === norm(b[j]) ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+    const keepA = new Set(), keepB = new Set();
+    for (let i = 0, j = 0; i < n && j < m;) {
+      if (norm(a[i]) && norm(a[i]) === norm(b[j])) { keepA.add(i++); keepB.add(j++); }
+      else if (len[i + 1][j] >= len[i][j + 1]) i++; else j++;
+    }
+    return [keepA, keepB];
+  }
+  // A word may carry the end-of-text token at either end; the token is drawn as a small tag.
+  function word(text, marked) {
+    const parts = text.split('\u241e'), out = [];
+    parts.forEach((part, k) => {
+      if (k) { const tag = document.createElement('span'); tag.className = 'eot'; tag.textContent = '<|endoftext|>'; out.push(tag); }
+      if (!part) return;
+      if (marked && norm(part)) { const mark = document.createElement('mark'); mark.textContent = part; out.push(mark); }
+      else out.push(part);
+    });
+    return out;
+  }
+  function render(el, words, keep) {
+    let p = null, para = -1;
+    words.forEach((w, i) => {
+      if (w.para !== para) { para = w.para; p = document.createElement('p'); el.append(p); }
+      else p.append(' ');
+      p.append(...word(w.text, !keep.has(i)));
+    });
+  }
+  const split = paras => paras.flatMap((text, para) => text.split(/\s+/).map(text => ({text, para})));
+  const many = split(MANY), one = split(ONE);
+  const [keepMany, keepOne] = shared(many.map(w => w.text), one.map(w => w.text));
+  const paneMany = document.getElementById('many'), paneOne = document.getElementById('one');
+  render(paneMany, many, keepMany);
+  render(paneOne, one, keepOne);
+
+  // The two panes scroll together, at the same fraction of their length.
+  let syncing = null;
+  function follow(from, to) {
+    if (syncing && syncing !== from) return;
+    syncing = from;
+    const range = from.scrollHeight - from.clientHeight, other = to.scrollHeight - to.clientHeight;
+    to.scrollTop = range > 0 ? from.scrollTop / range * other : 0;
+    requestAnimationFrame(() => { syncing = null; });
+  }
+  paneMany.addEventListener('scroll', () => follow(paneMany, paneOne), {passive: true});
+  paneOne.addEventListener('scroll', () => follow(paneOne, paneMany), {passive: true});
+})();
+</script>
+</body>
+</html>

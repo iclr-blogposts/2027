@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guidance: a reward on whole phrases, followed through its gradient</title>
+<!--
+  Interactive figure: four two-word phrases, equally likely, and a reward on the two positive ones ("very good" and
+  "not bad"). The reward depends on the pair of words and on neither word alone. A continuous flow adds the gradient
+  of a classifier to its velocity and ends on positive phrases with probability e^beta / (1 + e^beta). A sampler that
+  reweights each word separately sees two 50/50 marginals and stays at 50%.
+  Self-contained apart from its web fonts, so it can be embedded with an <iframe> anywhere.
+  URL parameters for stills: ?theme=light|dark  ?beta=<0..4> (reward weight, steps of 0.25)  ?t=<0..1>  ?static=1
+-->
+<style>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+@import url('https://fonts.googleapis.com/css2?family=Volkhov:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap');
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --ink: #23222e; --ink-soft: #3a3950; --navy: #1d1b5e; --muted: #626074;
+  --hair: #e4e3ef; --rule: #c4c1f3; --tint: #f3f2ff; --tint-2: #eae9fe; --accent: #4f4bd6; --on-accent: #ffffff;
+  --s1: #6b67ee; --s2: #2f97c4; --s3: #2fa583; --s4: #b46bd6; --bad: #c4517b; --bad-tint: #fbeef3;
+  --g1: #6b67ee; --g2: #9793f8; --g3: #50b2d7; --g4: #60c7ab;
+  --sans: 'Source Serif 4', Georgia, 'Times New Roman', serif;   /* all figure text is serif (the name is kept so figure CSS needs no change) */
+  --display: 'Volkhov', Georgia, 'Times New Roman', serif;
+  --math: 'STIX Two Text', 'Times New Roman', Times, serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1938; --ink: #d6d5ee; --ink-soft: #c4c3e2; --navy: #c8c6ff; --muted: #9a98c4;
+  --hair: #2a2950; --rule: #3c3a6e; --tint: #24224d; --tint-2: #2c2a5c; --accent: #aeacff; --on-accent: #0f0e22;
+  --s1: #8f8af4; --s2: #50b2d7; --s3: #60c7ab; --s4: #d6a0ed; --bad: #e07a9e; --bad-tint: #3a1f33;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.fig { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.fig::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4)); }
+.fig-head { padding: 16px 20px 0; }
+.fig-title { margin: 0; font: 700 15.5px/1.35 var(--display); color: var(--navy); }
+.fig-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fig-body { padding: 12px 20px 18px; }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em; }
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--navy); font: 500 13px/1 var(--sans); cursor: pointer; }
+.btn:hover { background: var(--tint); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 11px; font: 500 12.5px/1.2 var(--sans); color: var(--navy); background: var(--surface); }
+.seg label + label span { border-left: 1px solid var(--rule); }
+.seg label:hover span { background: var(--tint); }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid #2c84ff; outline-offset: -3px; }
+.slider { display: flex; flex: 1 1 240px; align-items: center; gap: 10px; min-width: 200px; }
+.slider-label { flex: none; font: 500 12.5px/1.2 var(--sans); color: var(--navy); white-space: nowrap; }
+.slider input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--s1); cursor: ew-resize; }
+.slider output { flex: none; min-width: 4.2em; font: 500 12.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; width: 16px; height: 0; border-top: 2px solid var(--s1); }
+.key-2 { border-color: var(--s2); }
+.key-3 { border-color: var(--s3); }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s1); }
+.dot-2 { background: var(--s2); }
+.dot-3 { background: var(--s3); }
+.dot-bad { background: var(--bad); }
+.note { margin: 12px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note strong { font-weight: 600; color: var(--navy); }
+.tip { position: absolute; z-index: 3; pointer-events: none; min-width: 150px; padding: 7px 10px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 18px #1d1b5e24; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.tip b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+:focus-visible { outline: 3px solid #2c84ff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .fig-head { padding: 12px 14px 0; }
+  .fig-body { padding: 10px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* kit:end */
+
+:root { --o1: var(--s1); --o2: var(--s2); }
+.panels { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 18px 22px; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; min-height: 34px; margin-bottom: 8px; }
+.panel-head h3 { margin: 0; font: 600 14px/1.3 var(--sans); color: var(--navy); }
+.panel-sub { font-size: 12.5px; color: var(--muted); }
+.stage { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--hair); border-radius: 6px; touch-action: pan-y; cursor: crosshair; }
+.stage canvas, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage svg { user-select: none; -webkit-user-select: none; }
+.frame { fill: none; stroke: var(--rule); stroke-width: 1; }
+.axis-line { stroke: var(--hair); stroke-width: 1; }
+.tick-label { fill: var(--muted); font: 11.5px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.axis-name { fill: var(--muted); font: 11px var(--sans); letter-spacing: .2px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.corner-pos { fill: var(--o1); stroke: var(--surface); stroke-width: 2; }
+.corner-check { fill: none; stroke: var(--surface); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.corner-neg { fill: var(--surface); stroke: var(--o2); stroke-width: 2.4; }
+.corner-name { fill: var(--navy); font: 600 12.5px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.corner-share { fill: var(--ink); font: 500 12px var(--sans); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.probe-ring { fill: none; stroke: var(--navy); stroke-width: 1.5; }
+.probe-line { stroke: var(--navy); stroke-width: 2; stroke-linecap: round; }
+.probe-head { fill: var(--navy); }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+.keys span { display: inline-flex; align-items: center; gap: 7px; }
+.keys svg { flex: none; width: 16px; height: 16px; overflow: visible; }
+.dot-o1 { background: var(--o1); } .dot-o2 { background: var(--o2); }
+.key-arrow line { stroke: var(--navy); stroke-width: 1.4; stroke-linecap: round; }
+.key-arrow path { fill: var(--navy); }
+
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; user-select: none; -webkit-user-select: none; }
+.grid { stroke: var(--hair); stroke-width: 1; }
+.axis { stroke: var(--rule); stroke-width: 1; }
+.tick { fill: var(--muted); font: 11px var(--sans); font-variant-numeric: tabular-nums; }
+.axis-title { fill: var(--muted); font: 11.5px var(--sans); }
+.axis-title .m { font: italic 13.5px var(--math); }
+.curve { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.c1 { stroke: var(--s1); } .c2 { stroke: var(--s2); }
+.ball { stroke: var(--surface); stroke-width: 2; }
+.b1 { fill: var(--s1); } .b2 { fill: var(--s2); }
+.cursor { stroke: var(--muted); stroke-width: 1; }
+.hit { fill: transparent; cursor: ew-resize; touch-action: pan-y; }
+.series { fill: var(--ink-soft); font: 500 11.5px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.value { fill: var(--ink); font: 600 12px var(--sans); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+@media (max-width: 600px) {
+  .panels { grid-template-columns: minmax(0, 1fr); }
+  .stage { max-width: 380px; margin-inline: auto; }
+}
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="fig-head">
+    <h2 class="fig-title" id="fig-title">A reward that only the pair can satisfy</h2>
+    <p class="fig-hint">Raise the reward weight, press play, and point at the plane to read the guidance.</p>
+  </div>
+  <div class="fig-body">
+    <div class="panels">
+      <section class="panel" aria-labelledby="h-flow">
+        <div class="panel-head">
+          <h3 id="h-flow">Guided flow</h3>
+        </div>
+        <div class="stage" id="stage">
+          <canvas aria-hidden="true"></canvas>
+          <svg role="img" aria-label="Samples flow from noise to the four phrases. Guidance bends them toward the two positive phrases, very good and not bad."></svg>
+          <div class="tip" id="tip" hidden></div>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="h-chart">
+        <div class="panel-head">
+          <h3 id="h-chart">Share of positive phrases</h3>
+        </div>
+        <div class="chart" id="chart">
+          <svg id="chart-svg" role="img" aria-label="Share of positive phrases against the reward weight. The guided flow rises from 50% toward 100%. Reweighting each word separately stays at 50%."></svg>
+        </div>
+      </section>
+    </div>
+    <div class="keys" aria-hidden="true">
+      <span><svg viewBox="-8 -8 16 16"><circle class="corner-pos" r="7"/><path class="corner-check" d="M-3.2 .3l2.3 2.4l4.2-4.9"/></svg>positive phrase</span>
+      <span><svg viewBox="-8 -8 16 16"><circle class="corner-neg" r="5.6"/></svg>negative phrase</span>
+      <span><svg class="key-arrow" viewBox="0 0 16 16"><line x1="1.5" y1="11.5" x2="11" y2="5"/><path d="M14.5 2.6l-5.6 .9l2.6 3.8z"/></svg>guidance</span>
+    </div>
+    <div class="ctrl-row">
+      <button class="btn btn-play" id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg></button>
+      <label class="slider"><span class="slider-label">Time <em class="m">t</em></span><input type="range" id="t" min="0" max="1" step="0.005" value="1"><output id="t-out" for="t" aria-live="off"></output></label>
+      <label class="slider"><span class="slider-label">Reward weight <em class="m">&beta;</em></span><input type="range" id="beta" min="0" max="4" step="0.25" value="2" aria-describedby="readout"><output id="beta-out" for="beta"></output></label>
+    </div>
+    <p class="note" id="readout" aria-live="polite"></p>
+  </div>
+</div>
+
+<script>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+const Fig = (() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const themeListeners = [];
+
+  // Follow the page that embeds the figure: its data-theme attribute when reachable, else the system setting.
+  function hostTheme() {
+    try {
+      if (window.parent === window) return null;
+      const value = window.parent.document.documentElement.getAttribute('data-theme');
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch { return null; }
+  }
+  function applyTheme() {
+    const theme = params.get('theme') || hostTheme() || (dark.matches ? 'dark' : 'light');
+    if (root.dataset.theme === theme) return;
+    root.dataset.theme = theme;
+    for (const fn of themeListeners) fn(theme);
+  }
+  applyTheme();
+  dark.addEventListener('change', applyTheme);
+  try {
+    new MutationObserver(applyTheme).observe(window.parent.document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  } catch { /* not embedded, or embedded across origins */ }
+
+  // Keep the embedding iframe exactly as tall as the figure.
+  function fit() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { if (window.frameElement) window.frameElement.style.height = height + 'px'; } catch { /* cross-origin */ }
+  }
+  new ResizeObserver(fit).observe(document.body);
+  window.addEventListener('load', fit);
+
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // Small seeded generator, so every reader sees the same samples.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const gauss = rand => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+  }
+  // Runs `start` the first time the figure scrolls into view (never, if the reader asked for less motion).
+  function onFirstView(element, start) {
+    if (reduced.matches || params.get('static') || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      seen.disconnect();
+      start();
+    }, {threshold: .5});
+    seen.observe(element);
+  }
+  return {params, reduced, css, clamp, rng, gauss, svg, fit, onFirstView, onTheme: fn => themeListeners.push(fn)};
+})();
+/* kit:end */
+
+// <core>
+// Two positions. Position 1 is the horizontal axis (not = -1, very = +1), position 2 the vertical one
+// (bad = -1, good = +1). The base language gives the four phrases the same probability. The reward is 1 for the
+// two positive phrases and 0 for the others, so it depends on the pair of words: it is 1 when the two coordinates
+// have the same sign (the parity of the two tokens), and each word alone says nothing about it.
+// Noise is a standard Gaussian, and x_t = (1 - t) x_0 + t x_1.
+const PHRASES = [[1, 1], [-1, -1], [1, -1], [-1, 1]];          // very good, not bad, very bad, not good
+const REWARD = [1, 1, 0, 0];
+const sigmoid = z => 1 / (1 + Math.exp(-z));
+// The guided target: p_beta(phrase) is proportional to exp(beta * reward(phrase)).
+const phraseShares = beta => REWARD.map(r => (r ? sigmoid(beta) : 1 - sigmoid(beta)) / 2);
+const guidedPositive = beta => sigmoid(beta);          // = e^beta / (1 + e^beta)
+// A sampler that reweights each word on its own can only use the two marginals of p_beta:
+// [P(first word is "very"), P(second word is "good")]. Both stay at one half for every beta.
+function marginals(beta) {
+  const p = phraseShares(beta);
+  return [p[0] + p[2], p[0] + p[3]];
+}
+// Probability of each phrase, and of a positive one, when the two words are drawn separately from those marginals.
+function separateShares(beta) {
+  const [very, good] = marginals(beta);
+  return [very * good, (1 - very) * (1 - good), very * (1 - good), (1 - very) * good];
+}
+const separatePositive = beta => { const p = separateShares(beta); return p[0] + p[1]; };
+
+// Posterior over the four phrases, given the state (x, y) at time t, under the target with reward weight beta.
+function posterior(x, y, t, beta) {
+  const k = t / ((1 - t) * (1 - t)), a = k * (x + y), b = k * (x - y);
+  const l0 = beta + a, l1 = beta - a, l2 = b, l3 = -b, top = Math.max(l0, l1, l2, l3);
+  const w0 = Math.exp(l0 - top), w1 = Math.exp(l1 - top), w2 = Math.exp(l2 - top), w3 = Math.exp(l3 - top), z = w0 + w1 + w2 + w3;
+  return [w0 / z, w1 / z, w2 / z, w3 / z];
+}
+// The exact denoiser: the posterior mean of the clean phrase. With beta = 0 it is the base model.
+function denoise(x, y, t, beta) {
+  const p = posterior(x, y, t, beta);
+  return [p[0] - p[1] + p[2] - p[3], p[0] - p[1] - p[2] + p[3]];
+}
+// One Euler step of the flow dx/dt = (D(x) - x) / (1 - t), and a path from noise sampled at `frames` + 1 times.
+function step(x, y, t, t2, beta) {
+  const [mx, my] = denoise(x, y, t, beta), a = (1 - t2) / (1 - t), b = (t2 - t) / (1 - t);
+  return [a * x + b * mx, a * y + b * my];
+}
+function trajectory(x, y, beta, frames, sub) {
+  const points = [[x, y]], n = frames * sub;
+  for (let i = 0; i < n; i++) {
+    [x, y] = step(x, y, i / n, (i + 1) / n, beta);
+    if ((i + 1) % sub === 0) points.push([x, y]);
+  }
+  return points;
+}
+const nearest = (x, y) => (x > 0 ? (y > 0 ? 0 : 2) : (y > 0 ? 3 : 1));          // index of the nearest phrase
+
+// What a classifier reads off the noisy state: the probability that the base model ends on a positive phrase.
+// The two words are independent in the base model, which gives the product form.
+function classifier(x, y, t) {
+  const k = t / ((1 - t) * (1 - t));
+  return (1 + Math.tanh(k * x) * Math.tanh(k * y)) / 2;
+}
+// Guidance moves the denoiser by `shift`, and so the velocity by shift / (1 - t). That velocity term equals
+// ((1 - t) / t) times the gradient of log h, with h(x) = E[exp(beta * reward) | x_t = x] = 1 + (e^beta - 1) classifier.
+function shift(x, y, t, beta) {
+  const g = denoise(x, y, t, beta), b = denoise(x, y, t, 0);
+  return [g[0] - b[0], g[1] - b[1]];
+}
+const guidance = (x, y, t, beta) => shift(x, y, t, beta).map(v => v / (1 - t));
+const logH = (x, y, t, beta) => Math.log(1 + (Math.exp(beta) - 1) * classifier(x, y, t));
+
+// Half of the noise samples; the other half are their mirror images through the origin, which swaps the two
+// positive phrases and the two negative ones. They are Gaussian draws, chosen so that the number of dots that
+// end on a positive phrase is the exact share, to within one dot, at every reward weight on the slider.
+const HALF_NOISE = [
+  [1.166, -.702], [.889, 1.951], [1.42, -.673], [.576, -.396], [.483, -.865], [-.973, -.189], [.214, -2.418], [-1.081, -.309], [-.093, .588], [-2.07, .028],
+  [-.232, -1.008], [-.117, 1.331], [-1.642, -.676], [-.515, -1.013], [.974, .947], [-.243, -.102], [-.536, -.525], [-.935, -.125], [-2.109, .277], [.388, -1.623],
+  [-1.361, 1.319], [-1.077, .374], [.404, 1.62], [-.075, -.165], [.368, -.159], [.675, 1.533], [-.767, 2.624], [-1.031, -1.449], [-1.325, -.119], [-.705, -.882],
+  [-2.013, .706], [-.205, -1.367], [.697, .125], [.605, -.57], [.946, -.626], [-1.059, 1.061], [-1.337, .757], [.717, .935], [-1.819, 1.219], [.204, 1.969],
+  [.335, -.466], [.776, 1.594], [-.846, .057], [.846, -1.087], [-.046, 1.615], [-1.083, -.38], [-.924, 1.118], [-.826, -.538], [-.987, .462], [-1.491, .119],
+  [.948, -1.444], [-.183, -1.494], [-1.461, 2.051], [.052, -.988], [-1.182, -.424], [.295, -.435], [-.726, -2.055], [-.183, 1.211], [-.287, .046], [.417, .21],
+  [.224, -.84], [-.708, .036], [.576, .51], [-.155, -1.538], [.616, .712], [-.661, .557], [.725, -.298], [-.214, -1.138], [.247, .439], [.856, .254],
+  [-2.059, .292], [-.597, -.382], [2.549, -.346], [-.996, 1.873], [.179, 2.59], [-.508, .615], [-1.397, 1.807], [-.79, -1.37], [-1.35, -1.153], [-.302, -.942],
+  [-.504, 1.806], [.153, .806], [2.378, .985], [-.366, .257], [.348, -.233], [-1.928, -.337], [-1.099, .724], [-1.334, -.392], [-.241, .127], [.909, -1.055],
+  [2.236, -.78], [-.739, .122], [-.473, -.542], [-.199, -.304], [-.657, -.917], [-.257, .641], [.955, 1.618], [-.795, -2.252], [-.457, -1.326], [-.093, .145],
+  [-.272, -.101], [-.838, .273], [1.368, -.53], [.285, .825], [-.164, 1.102], [-.35, -.063], [2.083, .433], [.662, -.55], [-.681, -1.338], [-1.039, -.982],
+  [-.202, -.449], [.77, -.1], [.757, .345], [1.385, -.406], [.948, 2.144], [.406, -.923], [-1.513, .064], [-.746, -1.176], [-1.108, -1.016], [.325, .577],
+];
+const NOISE = HALF_NOISE.flatMap(([x, y]) => [[x, y], [-x, -y]]);
+// </core>
+
+(() => {
+  const {svg, clamp} = Fig;
+  const stage = document.getElementById('stage');
+  const canvas = stage.querySelector('canvas'), overlay = stage.querySelector('svg');
+  const tip = document.getElementById('tip');
+  const chart = document.getElementById('chart');
+  const chartRoot = document.getElementById('chart-svg');
+  const readout = document.getElementById('readout');
+  const slider = document.getElementById('t');
+  const sliderOut = document.getElementById('t-out');
+  const betaSlider = document.getElementById('beta');
+  const betaOut = document.getElementById('beta-out');
+  const playButton = document.getElementById('play');
+
+  const HALF = 2.3;                 // world half-width shown
+  const FRAMES = 120, SUB = 3;      // 360 steps per path
+  const DURATION = 5200;
+  const NAMES = ['very good', 'not bad', 'very bad', 'not good'];
+  const GRID = Array.from({length: 11}, (_, i) => -2 + .4 * i);          // where the guidance arrows sit
+  const FIELD = 56;                 // resolution of the classifier background
+  const state = {t: 1, beta: 2, playing: false};
+  let size = 0, ctx = null, raf = 0, playStart = 0, colors = null, flow = null, described = null, geo = null, labels = [];
+  let hover = null;                 // where the pointer rests on the plane, in pixels
+  const nodes = {}, plot = {};
+
+  const px = x => (x + HALF) / (2 * HALF) * size;
+  const py = y => (1 - (y + HALF) / (2 * HALF)) * size;
+  const wx = p => p / size * 2 * HALF - HALF;
+  const wy = p => (1 - p / size) * 2 * HALF - HALF;
+  const pct = p => Math.round(p * 100) + '%';
+  const smooth = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+
+  // The jitter only spreads dots that share an exact position at the end, so that they can be counted.
+  const rand = Fig.rng(23);
+  const jitter = NOISE.map(() => [Fig.gauss(rand) * .1, Fig.gauss(rand) * .1]);
+  const field = document.createElement('canvas');
+  field.width = field.height = FIELD;
+  const fieldCtx = field.getContext('2d'), fieldData = fieldCtx.createImageData(FIELD, FIELD);
+
+  function prepare() {
+    const paths = NOISE.map(([x, y]) => trajectory(x, y, state.beta, FRAMES, SUB));
+    flow = {paths, positive: paths.map(path => REWARD[nearest(...path[FRAMES])])};
+  }
+
+  function readColors() {
+    const rgb = name => {
+      fieldCtx.fillStyle = Fig.css(name);          // normalises any CSS colour to #rrggbb
+      const hex = fieldCtx.fillStyle;
+      return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+    };
+    colors = {dots: [Fig.css('--o2'), Fig.css('--o1')], arrow: Fig.css('--navy'), field: [rgb('--o2'), rgb('--o1')],
+      strength: document.documentElement.dataset.theme === 'dark' ? .2 : .17};
+  }
+
+  function build() {
+    size = stage.clientWidth;
+    const ratio = window.devicePixelRatio || 1, small = size < 300;
+    canvas.width = canvas.height = Math.round(size * ratio);
+    ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    overlay.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    overlay.replaceChildren();
+    svg('line', {class: 'axis-line', x1: 0, x2: size, y1: py(0), y2: py(0)}, overlay);
+    svg('line', {class: 'axis-line', x1: px(0), x2: px(0), y1: 0, y2: size}, overlay);
+    svg('rect', {class: 'frame', x: px(-1), y: py(1), width: px(1) - px(-1), height: py(-1) - py(1)}, overlay);
+    // Axis ticks: each axis is one position, with one word at each end.
+    for (const [x, label] of [[-1, 'not'], [1, 'very']]) svg('text', {class: 'tick-label', x: px(x), y: size - 7, 'text-anchor': 'middle'}, overlay).textContent = label;
+    for (const [y, label] of [[-1, 'bad'], [1, 'good']]) svg('text', {class: 'tick-label', x: 7, y: py(y) + 4}, overlay).textContent = label;
+    svg('text', {class: 'axis-name', x: px(0), y: size - 7, 'text-anchor': 'middle'}, overlay).textContent = small ? '1st' : 'first word';
+    svg('text', {class: 'axis-name', x: 7, y: py(0) - 6}, overlay).textContent = small ? '2nd' : 'second word';
+    // Boxes of the axis labels. No arrow is drawn under them.
+    labels = [[px(-1) - 14, size - 19, px(-1) + 14, size - 3], [px(1) - 16, size - 19, px(1) + 16, size - 3], [px(0) - 30, size - 19, px(0) + 30, size - 3],
+      [5, py(1) - 8, 36, py(1) + 8], [5, py(-1) - 8, 30, py(-1) + 8], [5, py(0) - 18, small ? 30 : 76, py(0) - 2]];
+    // Corners: the four phrases. Positive ones carry a check mark, negative ones are hollow.
+    nodes.share = PHRASES.map(([x, y], k) => {
+      const X = px(x), Y = py(y);
+      if (REWARD[k]) {
+        svg('circle', {class: 'corner-pos', cx: X, cy: Y, r: 7}, overlay);
+        svg('path', {class: 'corner-check', d: `M${X - 3.2} ${Y + .3}l2.3 2.4l4.2-4.9`}, overlay);
+      } else svg('circle', {class: 'corner-neg', cx: X, cy: Y, r: 5.6}, overlay);
+      const cx = clamp(X, 44, size - 44);
+      svg('text', {class: 'corner-name', x: cx, y: Y + (y > 0 ? -39 : 36), 'text-anchor': 'middle'}, overlay).textContent = NAMES[k];
+      return svg('text', {class: 'corner-share', x: cx, y: Y + (y > 0 ? -24 : 51), 'text-anchor': 'middle'}, overlay);
+    });
+    // The state under the pointer, with the direction of the guidance there.
+    nodes.probe = svg('g', {visibility: 'hidden'}, overlay);
+    nodes.probeLine = svg('line', {class: 'probe-line'}, nodes.probe);
+    nodes.probeHead = svg('path', {class: 'probe-head'}, nodes.probe);
+    nodes.probeRing = svg('circle', {class: 'probe-ring', r: 4.5}, nodes.probe);
+    described = null;
+    draw();
+  }
+
+  function buildChart() {
+    const W = Math.max(220, chart.clientWidth), H = 214;
+    const left = 40, right = 74, top = 22, bottom = 40;          // the right margin holds the names of the two lines
+    const x = beta => left + (W - left - right) * beta / 4;
+    const y = p => top + (H - top - bottom) * (1 - p);
+    geo = {W, H, x, y};
+    chartRoot.replaceChildren();
+    chartRoot.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    chartRoot.setAttribute('height', H);
+    for (const p of [0, .5, 1]) {
+      svg('line', {class: p === 0 ? 'axis' : 'grid', x1: left, x2: W - right, y1: y(p), y2: y(p)}, chartRoot);
+      svg('text', {class: 'tick', x: left - 7, y: y(p) + 4, 'text-anchor': 'end'}, chartRoot).textContent = pct(p);
+    }
+    for (let beta = 0; beta <= 4; beta++) {
+      svg('line', {class: 'axis', x1: x(beta), x2: x(beta), y1: y(0), y2: y(0) + 5}, chartRoot);
+      svg('text', {class: 'tick', x: x(beta), y: y(0) + 18, 'text-anchor': 'middle'}, chartRoot).textContent = beta;
+    }
+    const title = svg('text', {class: 'axis-title', x: (left + W - right) / 2, y: y(0) + 35, 'text-anchor': 'middle'}, chartRoot);
+    title.append('reward weight ');
+    svg('tspan', {class: 'm'}, title).textContent = 'β';
+    plot.cursor = svg('line', {class: 'cursor', y1: y(0), y2: y(1)}, chartRoot);
+    svg('path', {class: 'curve c2', d: `M${x(0)} ${y(.5)}L${x(4)} ${y(.5)}`}, chartRoot);
+    let d = '';
+    for (let i = 0; i <= 80; i++) d += (i ? 'L' : 'M') + x(i / 20).toFixed(1) + ' ' + y(guidedPositive(i / 20)).toFixed(1);
+    svg('path', {class: 'curve c1', d}, chartRoot);
+    // The names sit past the right end of the lines, where the marker never crosses them.
+    svg('text', {class: 'series', x: x(4) + 11, y: y(guidedPositive(4)) + 4}, chartRoot).textContent = 'guided flow';
+    const name = svg('text', {class: 'series', y: y(.5) - 3}, chartRoot);
+    svg('tspan', {x: x(4) + 11}, name).textContent = 'each word';
+    svg('tspan', {x: x(4) + 11, dy: 14}, name).textContent = 'separately';
+    plot.ball2 = svg('circle', {class: 'ball b2', r: 5}, chartRoot);
+    plot.ball1 = svg('circle', {class: 'ball b1', r: 5}, chartRoot);
+    plot.value2 = svg('text', {class: 'value'}, chartRoot);
+    plot.value1 = svg('text', {class: 'value'}, chartRoot);
+    // Dragging anywhere over the plot moves the marker. The slider below is the keyboard control.
+    svg('rect', {class: 'hit', x: left - 8, y: top - 14, width: W - left - right + 16, height: H - top - bottom + 36, 'aria-hidden': 'true'}, chartRoot)
+      .addEventListener('pointerdown', startDrag);
+    described = null;
+    draw();
+  }
+
+  function drawField(t) {
+    const k = t / ((1 - t) * (1 - t)), lean = [];
+    for (let i = 0; i < FIELD; i++) lean.push(Math.tanh(k * (-HALF + (i + .5) / FIELD * 2 * HALF)));
+    const data = fieldData.data;
+    for (let row = 0; row < FIELD; row++) {
+      for (let col = 0; col < FIELD; col++) {
+        const s = lean[col] * lean[FIELD - 1 - row], c = colors.field[s > 0 ? 1 : 0], o = 4 * (row * FIELD + col);          // s = 2 P(positive) - 1
+        data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2];
+        data[o + 3] = Math.round(255 * colors.strength * Math.abs(s));
+      }
+    }
+    fieldCtx.putImageData(fieldData, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(field, 0, 0, size, size);
+  }
+
+  // Arrows point along the guidance term. Their length is the shift of the denoiser (the term times 1 - t), which
+  // stays bounded, so lengths compare the strength across the plane at one time.
+  function drawArrows(t, beta) {
+    const cell = px(.4) - px(0);
+    ctx.strokeStyle = ctx.fillStyle = colors.arrow;
+    ctx.lineWidth = 1.3;
+    ctx.lineCap = 'round';
+    for (const gx of GRID) {
+      for (const gy of GRID) {
+        const [sx, sy] = shift(gx, gy, t, beta), length = Math.hypot(sx, sy), X = px(gx), Y = py(gy);
+        if (length < .03 || labels.some(box => X > box[0] - 7 && X < box[2] + 7 && Y > box[1] - 7 && Y < box[3] + 7)) continue;
+        const L = Math.min(length, 1) * cell * .82, ux = sx / length, uy = -sy / length, head = Math.min(4.6, L * .5);
+        const x1 = X - ux * L / 2, y1 = Y - uy * L / 2, x2 = x1 + ux * L, y2 = y1 + uy * L;
+        ctx.globalAlpha = .3 + .5 * Math.min(length, 1);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2 - ux * head * .6, y2 - uy * head * .6);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - ux * head - uy * head * .5, y2 - uy * head + ux * head * .5);
+        ctx.lineTo(x2 - ux * head + uy * head * .5, y2 - uy * head - ux * head * .5);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawDots(t) {
+    const f = t * FRAMES, f0 = Math.min(FRAMES - 1, Math.floor(f)), mix = f - f0, settle = smooth((t - .8) / .2);
+    ctx.globalAlpha = .8;
+    for (let k = 0; k < 2; k++) {
+      ctx.fillStyle = colors.dots[k];
+      ctx.beginPath();
+      for (let i = 0; i < NOISE.length; i++) {
+        if (flow.positive[i] !== k) continue;
+        const p = flow.paths[i][f0], q = flow.paths[i][f0 + 1];
+        const X = px(p[0] + (q[0] - p[0]) * mix + jitter[i][0] * settle), Y = py(p[1] + (q[1] - p[1]) * mix + jitter[i][1] * settle);
+        ctx.moveTo(X + 2.5, Y);
+        ctx.arc(X, Y, 2.5, 0, 2 * Math.PI);
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function draw() {
+    const {t, beta} = state, shown = Math.min(t, .999);          // the fields are singular at t = 1
+    ctx.clearRect(0, 0, size, size);
+    drawField(shown);
+    drawArrows(shown, beta);
+    drawDots(t);
+    sliderOut.textContent = t.toFixed(2);
+    if (hover) renderTip();
+    if (described === beta || !geo) return;          // the labels and text below do not depend on time
+    described = beta;
+    const guided = phraseShares(beta);
+    const p1 = guidedPositive(beta), p2 = separatePositive(beta);
+    nodes.share.forEach((node, k) => { node.textContent = pct(guided[k]); });
+    betaOut.textContent = beta.toFixed(2);
+    // Chart: the marker at this reward weight.
+    const X = geo.x(beta), side = beta < .5 ? 'start' : beta > 3.75 ? 'end' : 'middle', dx = beta < .5 ? 9 : beta > 3.75 ? 5 : 0;
+    plot.cursor.setAttribute('x1', X);
+    plot.cursor.setAttribute('x2', X);
+    for (const [ball, value, p, dy] of [[plot.ball1, plot.value1, p1, -11], [plot.ball2, plot.value2, p2, 20]]) {
+      ball.setAttribute('cx', X);
+      ball.setAttribute('cy', geo.y(p));
+      value.setAttribute('x', X + dx);
+      value.setAttribute('y', geo.y(p) + dy);
+      value.setAttribute('text-anchor', side);
+      value.textContent = pct(p);
+    }
+    setText(readout, ['β = ' + beta + ': the guided flow ends positive ', b(pct(p1)), ' of the time, each word separately ', b(pct(p2)), '.']);
+  }
+  function b(text) {
+    const node = document.createElement('strong');
+    node.textContent = text;
+    return node;
+  }
+  function setText(node, parts) {
+    node.replaceChildren();
+    node.append(...parts);
+  }
+
+  // Hover readout: what the classifier sees at that state, and which word the guidance moves there. It follows the
+  // time and the reward weight while the pointer rests on the plane.
+  function showTip(event) {
+    const box = stage.getBoundingClientRect();
+    const X = event.clientX - box.left - stage.clientLeft, Y = event.clientY - box.top - stage.clientTop;
+    if (X < 0 || Y < 0 || X > size || Y > size) return hideTip();
+    hover = [X, Y];
+    renderTip();
+  }
+  function renderTip() {
+    const [X, Y] = hover, x = wx(X), y = wy(Y), t = Math.min(state.t, .999);
+    const [sx, sy] = shift(x, y, t, state.beta), length = Math.hypot(sx, sy);
+    const first = sx > 0 ? 'very' : 'not', second = sy > 0 ? 'good' : 'bad';
+    const push = length < .02 ? 'almost none'
+      : Math.abs(sx) > 2 * Math.abs(sy) ? `first word → ${first}`
+        : Math.abs(sy) > 2 * Math.abs(sx) ? `second word → ${second}`
+          : `both words → ${first}, ${second}`;
+    const head = document.createElement('div'), row = document.createElement('div');
+    head.className = row.className = 'tip-row';
+    head.append('Classifier: ', b2(pct(classifier(x, y, t))), ' positive');
+    row.append('Guidance: ', b2(push));
+    tip.replaceChildren(head, row);
+    tip.hidden = false;
+    const left = X + 14, flip = left + tip.offsetWidth > size;
+    tip.style.left = Math.max(0, flip ? X - tip.offsetWidth - 14 : left) + 'px';
+    tip.style.top = clamp(Y - tip.offsetHeight / 2, 0, size - tip.offsetHeight) + 'px';
+    // An arrow at the pointer, in the direction of the guidance.
+    const L = length < .02 ? 0 : 12 + Math.min(length, 1) * 26, ux = length ? sx / length : 0, uy = length ? -sy / length : 0, x2 = X + ux * L, y2 = Y + uy * L;
+    nodes.probe.setAttribute('visibility', 'visible');
+    nodes.probeRing.setAttribute('cx', X);
+    nodes.probeRing.setAttribute('cy', Y);
+    for (const [k, v] of [['x1', X], ['y1', Y], ['x2', X + ux * Math.max(0, L - 5)], ['y2', Y + uy * Math.max(0, L - 5)]]) nodes.probeLine.setAttribute(k, v);
+    nodes.probeHead.setAttribute('d', L > 9 ? `M${x2} ${y2}L${x2 - ux * 8 - uy * 4} ${y2 - uy * 8 + ux * 4}L${x2 - ux * 8 + uy * 4} ${y2 - uy * 8 - ux * 4}Z` : '');
+  }
+  function b2(text) {
+    const node = document.createElement('b');
+    node.textContent = text;
+    return node;
+  }
+  function hideTip() {
+    hover = null;
+    tip.hidden = true;
+    if (nodes.probe) nodes.probe.setAttribute('visibility', 'hidden');
+  }
+  stage.addEventListener('pointermove', showTip);
+  stage.addEventListener('pointerdown', showTip);
+  stage.addEventListener('pointerleave', hideTip);
+  stage.addEventListener('pointercancel', hideTip);
+
+  function setPlaying(playing) {
+    state.playing = playing;
+    playButton.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    playButton.firstElementChild.firstElementChild.setAttribute('d', playing ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M7 5v14l12-7z');
+    cancelAnimationFrame(raf);
+    if (!playing) return;
+    if (state.t >= 1) state.t = 0;
+    playStart = performance.now() - state.t * DURATION;
+    const frame = now => {
+      state.t = clamp((now - playStart) / DURATION, 0, 1);
+      slider.value = state.t;
+      draw();
+      if (state.t >= 1) setPlaying(false); else raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  }
+  playButton.addEventListener('click', () => {
+    if (Fig.reduced.matches) { state.t = state.t >= 1 ? 0 : 1; slider.value = state.t; draw(); return; }
+    setPlaying(!state.playing);
+  });
+  slider.addEventListener('input', () => {
+    if (state.playing) setPlaying(false);
+    state.t = +slider.value;
+    draw();
+  });
+  function setBeta(beta, fromSlider) {
+    if (beta === state.beta) return;
+    state.beta = beta;
+    if (!fromSlider) betaSlider.value = beta;
+    prepare();
+    draw();
+  }
+  betaSlider.addEventListener('input', () => setBeta(+betaSlider.value, true));
+  // Dragging in the chart sets the reward weight, in the steps of the slider.
+  function betaFromPointer(event) {
+    const box = chartRoot.getBoundingClientRect(), X = (event.clientX - box.left) * geo.W / box.width;
+    return clamp(Math.round((X - geo.x(0)) / (geo.x(4) - geo.x(0)) * 16) / 4, 0, 4);
+  }
+  function startDrag(event) {
+    event.preventDefault();
+    const target = event.currentTarget;
+    target.setPointerCapture(event.pointerId);
+    const move = e => setBeta(betaFromPointer(e));
+    const stop = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', stop);
+      target.removeEventListener('pointercancel', stop);
+    };
+    move(event);
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', stop);
+    target.addEventListener('pointercancel', stop);
+  }
+
+  // Initial state, with optional overrides for stills.
+  const given = Fig.params;
+  if (given.get('t')) state.t = clamp(+given.get('t'), 0, 1);
+  if (given.get('beta')) state.beta = clamp(Math.round(+given.get('beta') * 4) / 4, 0, 4);
+  slider.value = state.t;
+  betaSlider.value = state.beta;
+  readColors();
+  prepare();
+  build();
+  buildChart();
+  Fig.onTheme(() => { readColors(); draw(); });
+  let lastWidth = stage.clientWidth, lastChart = chart.clientWidth;
+  new ResizeObserver(() => {
+    if (stage.clientWidth !== lastWidth) { lastWidth = stage.clientWidth; hideTip(); build(); }
+    if (chart.clientWidth !== lastChart) { lastChart = chart.clientWidth; buildChart(); }
+  }).observe(stage.closest('.panels'));
+  Fig.onFirstView(stage, () => { state.t = 0; setPlaying(true); });
+  window.__fig = {state, draw, prepare, flow: () => flow};
+})();
+</script>
+</body>
+</html>
