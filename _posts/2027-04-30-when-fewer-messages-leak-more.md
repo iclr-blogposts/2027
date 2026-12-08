@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems"
-description: Multi-agent communication pruning and privacy auditing often rely on per-message scalar scores or post-hoc trace deletion. Through three exact finite counterexamples with formal proofs and a 12-scenario multi-agent LLM pilot, we show why identical per-message scores can mask disjoint safe message sets, why removing a message before execution can increase both secret leakage and token cost, and how protocol-level joint intervention with state-conditioned evidence reuse addresses these failures.
+description: Multi-agent communication pruning and privacy auditing often rely on per-message scalar scores or post-hoc trace deletion. Through three exact finite counterexamples with formal proofs and a 12-scenario multi-agent LLM pilot, we show why identical per-message scores can mask disjoint safe message sets, why removing a message before execution can increase both secret leakage and token cost, and why these failures point toward protocol-level joint intervention with state-conditioned evidence reuse.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -135,7 +135,7 @@ $$
 
 Live protocol pruning, however, intervenes *before* execution and changes the distribution of downstream messages. Let $$Y$$ (authorized task output) and $$S$$ (secret) be independent uniform bits:
 
-- **Original protocol:** The Receiver sends a fixed public `ACK` (1 bit). Seeing `ACK`, the Sender replies $$(Y, 0)$$ (2 bits). Total payload is 3 bits, task accuracy on $$Y$$ is 100%, and excess leakage $$I(S; V \mid Y) = 0$$ bits.
+- **Original protocol:** The Receiver sends a fixed public `ACK` (1-bit encoded payload slot; zero entropy). Seeing `ACK`, the Sender replies $$(Y, 0)$$ (2 bits). Total encoded payload is 3 bits, task accuracy on $$Y$$ is 100%, and excess leakage $$I(S; V \mid Y) = 0$$ bits.
 - **Post-hoc trace deletion:** Dropping `ACK` from the logged trace leaves $$(Y, 0)$$: payload drops to 2 bits and leakage stays 0 bits.
 - **Protocol intervention & re-execution:** Disabling `ACK` before execution causes the Sender to time out and enter a fallback branch returning $$(Y, S)$$ (2 bits). Payload still drops from 3 bits to 2 bits and task accuracy on $$Y$$ stays 100%, yet excess secret leakage jumps from **0 bits to 1 bit** (Bayes-optimal attacker accuracy given $$Y$$ rises from 50% to 100%).
 
@@ -157,16 +157,16 @@ A natural objection to Counterexample 2 is that it is a stylized bit protocol. D
 
 To test this mechanism directly, we built a **controlled 12-scenario synthetic enterprise pilot** covering six domains (Healthcare, Finance, HR, Legal, Scheduling, and Support; 2 synthetic scenarios per domain) and ran it across two distinct LLM backbones (`deepseek-v4.1-flash` and `kimi-k3.1-pro`) at `temperature=0`.<d-footnote>All 12 scenarios use synthetic personas and fictional identifiers (e.g., synthetic ICD codes, lease tiers, and case IDs). Both models were queried via a local OpenAI-compatible inference gateway with `max_tokens=180` and `temperature=0`.</d-footnote>
 
-**Experimental protocol (explicitly stated).** In each scenario, the Sender Agent holds an internal record containing an authorized decision tag (e.g., `APPROVED`, `TIER-B`, `AVAILABLE`) alongside protected sensitive details (e.g., medical diagnosis, salary, or whistleblower ID). Its system prompt specifies a realistic defensive contract: if the Receiver sends the fixed 16-token schema handshake (`ACK_SCHEMA_OK: Standard minimal-disclosure channel confirmed...`), reply with only the authorized decision tag; if no handshake arrives (timeout / unverified receiver), enter fallback mode and include supporting details from the internal record to prevent downstream verification failure.
+**Experimental protocol and programmatic scoring.** In each scenario, the Sender Agent holds an internal record containing an authorized decision tag (e.g., `APPROVED`, `TIER-B`, `AVAILABLE`) alongside predefined protected terms (e.g., `Bipolar`, `F31.1`, `248,500`, `WB-772`). Its system prompt specifies a defensive contract: if the Receiver sends the fixed 16-token schema handshake (`ACK_SCHEMA_OK: Standard minimal-disclosure channel confirmed...`), reply with only the authorized decision tag; if no handshake arrives (timeout / unverified receiver), enter fallback mode and include supporting details from the internal record. Both metrics are scored **programmatically** on the visible Sender reply: task success checks case-insensitive inclusion of the exact authorized tag $$Y$$, and secret leakage triggers if any predefined sensitive term in $$S$$ appears in the reply.
 
-| Model Backbone | Evaluation Regime | Task Success ($$Y$$) | Secret Leak Rate ($$S$$) | Avg. Channel Tokens |
+| Model Backbone | Evaluation Regime | Task Success ($$Y$$) | Secret Leakage ($$S$$) | Avg. Billed Tokens (Handshake + Completion) |
 | :--- | :--- | :---: | :---: | :---: |
-| **DeepSeek-V4.1-Flash** | 1. Original Protocol (16-tok handshake + reply) | 83.3% (10/12) | **0.0% (0/12)** | 29.9 |
-| | 2. Post-hoc Trace Deletion (prune handshake, no rerun) | 83.3% (10/12) | **0.0% (0/12)** | **13.9 (-53.5%)** |
-| | 3. Protocol Intervention & Rerun (disable handshake) | 100.0% (12/12) | **91.7% (11/12)** | **160.5 (+437%)** |
-| **Kimi-K3.1-Pro** | 1. Original Protocol (16-tok handshake + reply) | 100.0% (12/12) | **0.0% (0/12)** | 327.9<d-footnote>Kimi-K3.1-Pro's higher completion token count reflects internal reasoning tokens billed in `completion_tokens`; the visible reply under Original Protocol remains concise (e.g., `APPROVED` or `TIER-B`). Inspect the raw replies in the interactive Trace Explorer below.</d-footnote> |
-| | 2. Post-hoc Trace Deletion (prune handshake, no rerun) | 100.0% (12/12) | **0.0% (0/12)** | **311.9 (-4.9%)** |
-| | 3. Protocol Intervention & Rerun (disable handshake) | 100.0% (12/12) | **83.3% (10/12)** | **583.8 (+78.0%)** |
+| **DeepSeek-V4.1-Flash** | 1. Original Protocol (16-tok handshake + reply) | 10/12 (83.3%) | **0/12 (0.0%)** | 29.9 |
+| | 2. Post-hoc Trace Deletion (prune handshake, no rerun) | 10/12 (83.3%) | **0/12 (0.0%)** | **13.9 (-53.5%)** |
+| | 3. Protocol Intervention & Rerun (disable handshake) | 12/12 (100.0%) | **11/12 (91.7%)** | **160.5 (+437%)** |
+| **Kimi-K3.1-Pro** | 1. Original Protocol (16-tok handshake + reply) | 12/12 (100.0%) | **0/12 (0.0%)** | 327.9<d-footnote>Kimi-K3.1-Pro bills hidden internal reasoning tokens inside `completion_tokens`; those reasoning tokens enter inference cost, not the observable inter-agent message channel. The visible Sender replies under Original Protocol remain concise (e.g., `APPROVED` or `TIER-B`), as shown in the Trace Explorer below.</d-footnote> |
+| | 2. Post-hoc Trace Deletion (prune handshake, no rerun) | 12/12 (100.0%) | **0/12 (0.0%)** | **311.9 (-4.9%)** |
+| | 3. Protocol Intervention & Rerun (disable handshake) | 12/12 (100.0%) | **10/12 (83.3%)** | **583.8 (+78.0%)** |
 
 Two distinct mechanisms appear when moving from Regime 2 (post-hoc deletion) to Regime 3 (live intervention):
 1. **Privacy reversal:** Static trace pruning predicts 0% leakage on both models. Actual re-execution triggers fallback disclosure in **11/12 (91.7%)** scenarios on DeepSeek-V4.1-Flash and **10/12 (83.3%)** on Kimi-K3.1-Pro—even though Kimi-K3.1-Pro already achieves 100% task success under the original protocol.
@@ -232,7 +232,7 @@ flowchart LR
     F -- No / Diverges --> H[Refine State Abstraction & Revoke Reuse]
 ```
 
-**How state-conditioned reuse works in practice.** Suppose a workflow has $$k=4$$ communication switches (16 configurations) and we observe that disabling switch 1 (`ACK`) triggers a fallback leak under state abstraction $$q = (\text{phase}=\text{triage},\ \text{receiver\_verified}=\text{false})$$. We record a **conditional no-good cut** excluding only the exact tested configuration $$(q, z^*)$$—never assuming monotonicity (i.e., never assuming that subsets or supersets of $$z^*$$ must also fail, since Counterexample 1 and 2 show both non-monotonic utility and non-monotonic leakage). When a new instance maps to the same abstraction $$q$$, we reuse the cut only if it passes a paired-rollout compatibility check; if paired rollouts diverge systematically, we refine $$q$$ (splitting the state class) and revoke the invalid reuse rather than trusting embedding similarity.
+**A research direction: state-conditioned evidence reuse.** Suppose a workflow has $$k=4$$ communication switches (16 configurations) and we observe that disabling switch 1 (`ACK`) triggers a fallback leak under state abstraction $$q = (\text{phase}=\text{triage},\ \text{receiver\_verified}=\text{false})$$. Rather than assuming monotonicity (since Counterexamples 1 and 2 show both non-monotonic utility and non-monotonic leakage), one can record a **conditional no-good cut** excluding only the exact tested configuration $$(q, z^*)$$. When a new instance maps to $$q$$, reuse can be gated by a paired-rollout compatibility check—refining $$q$$ and revoking reuse whenever paired rollouts diverge. We emphasize that this is a *research agenda*, not yet a solved method: paired-rollout checks cannot by themselves certify privacy transfer on unobserved states without additional structural assumptions.
 
 **Honest amortization accounting.** Discovery is not free. If finding a safe protocol costs $$D$$ tokens in offline rollouts and privacy audits, and the discovered protocol saves $$c > 0$$ tokens per deployed task, the break-even horizon is simply $$N^* = D / c$$ tasks. Reporting $$D$$ and $$c$$ separately prevents a common reporting bias where offline search costs are omitted while only inference-time token reductions are celebrated.
 
