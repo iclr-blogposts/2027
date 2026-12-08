@@ -1,6 +1,6 @@
 ---
 layout: distill
-related_posts: false
+related_posts: true
 title: "What Makes an Explanation Convincing: A Closer Look at 500 Interpretability Papers"
 description: "Interpretability research offers explanations of how models work; deciding how much to trust those explanations requires examining how the evidence was produced. Through a collection of 500 papers, we develop and apply a reusable auto-research workflow that checks measurement, evaluation independence, scope, and causal comparisons. The findings reveal how experimental choices shape what we can conclude about a model’s behavior."
 date: 2027-04-30
@@ -82,9 +82,29 @@ _styles: >
   d-article .reference-scope { margin-top: 48px; padding-top: 24px; border-top: 1px solid #dce6e8; }
   d-citation-list #references { scroll-margin-top: 120px; }
   d-article .native-figure[id] { scroll-margin-top: 120px; }
+  /* Prose uses the official text grid. Visuals may use the space to its right. */
+  d-article .blog-article-body { container-type: inline-size; }
   @media (min-width: 768px) {
-    body d-title > h1, body d-title > p, d-article .blog-article-body { grid-column: text-start / screen-end; width: min(850px, calc(85% - 27.2px)); max-width: none; justify-self: start; }
-    d-citation-list > ol#references-list { grid-column: text-start / screen-end; box-sizing: border-box; width: min(850px, calc(85% - 27.2px)); margin-left: 0; padding-left: 0; }
+    d-article .blog-article-body > .native-figure,
+    d-article .blog-article-body > .nf-matrix,
+    d-article .blog-article-body > .table-wrap,
+    d-article .appendix-section > details.appendix-detail,
+    d-article .appendix-section > details.case-detail {
+      width: min(850px, calc(50vw + 50cqw - 32px));
+      max-width: none;
+      margin-left: 0;
+      margin-right: 0;
+    }
+    d-article .appendix-content > p,
+    d-article .appendix-content > h3,
+    d-article .appendix-content > h4,
+    d-article .appendix-content > ul,
+    d-article .appendix-content > ol,
+    d-article .appendix-content > blockquote {
+      max-width: calc(100cqw - 50px);
+      margin-left: 0;
+      margin-right: 0;
+    }
   }
 ---
 <div class="blog-article-body" markdown="0">
