@@ -111,7 +111,7 @@ Below we present two key insights.
   <strong style="color: inherit;">Insight 1: </strong><br>
   Learning the right granularity for transition is critical. Too coarse granularity leads to sparse feedback while overly granular can lead to bias.
 </div>
-This involves learning not too fine vs not too coarse. When it is too fine it goes towards bias like the token level reward. When it is too coarse it has high variance. Learning the transition point can give the optimal bias variance tradeoff. 
+This involves learning not too fine vs not too coarse. When it is too fine it goes towards bias like the token level reward. When it is too coarse it is unbiased but has high variance. Learning the transition point can give the optimal bias variance tradeoff. 
 <div style="
   background: #e6f4ff;
   border-left: 4px solid #3793d1;
