@@ -41,7 +41,7 @@
               ]
             }
           }
-    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>Same Inputs, Different Rank</h1> <p>EVA splits a LoRA rank budget across layers using PCA on each layer's activations. We keep the inputs fixed and shuffle the targets. The rank a fine-tune needs grows up to fourfold, but EVA's split moves only modestly. Counting how many bits of the targets the base model cannot predict tracks the needed rank instead.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#two-datasets-same-inputs">Two datasets, same inputs</a> </div> <div> <a href="#a-skill-versus-a-list-of-facts">A skill versus a list of facts</a> </div> <div> <a href="#how-rank-gets-picked-today">How rank gets picked today</a> </div> <div> <a href="#the-experiment">The experiment</a> </div> <div> <a href="#what-eva-sees">What EVA sees</a> </div> <div> <a href="#what-training-needs">What training needs</a> </div> <div> <a href="#why-the-signal-misses-it">Why the signal misses it</a> </div> <div> <a href="#counting-bits-instead">Counting bits instead</a> </div> <div> <a href="#where-eva-may-help">Where EVA may help</a> </div> <div> <a href="#limits">Limits</a> </div> <div> <a href="#takeaway">Takeaway</a> </div> </nav> </d-contents> <h2 id="two-datasets-same-inputs">Two datasets, same inputs</h2> <p>Take 2,000 movie review sentences and build two fine-tuning datasets from them. In dataset A, the model sees a sentence and must repeat it.</p> <div class="l-body"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/sketch_example_a.html" frameborder="0" scrolling="no" style="aspect-ratio: 720 / 250; height: auto;" width="100%"></iframe> </div> <p>In dataset B, the inputs and the pile of targets stay the same, but the targets are handed out at random, so every input gets some <em>other</em> sentence.</p> <div class="l-body"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/sketch_example_b.html" frameborder="0" scrolling="no" style="aspect-ratio: 720 / 250; height: auto;" width="100%"></iframe> </div> <div class="l-body"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/sketch_pairs.html" frameborder="0" scrolling="no" style="aspect-ratio: 720 / 345; height: auto;" width="100%"></iframe> </div> <p>You train a LoRA adapter <d-cite key="hu2022lora"></d-cite> on each. The rank \(r\) is the width of the low-rank update, and the adapter’s size grows linearly with it. Do A and B need the same rank?</p> <div class="l-body"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/guess.html" frameborder="0" scrolling="no" height="170px" width="100%"></iframe> </div> <p>B needs more. EVA <d-cite key="paischer2025eva"></d-cite> splits a fixed rank budget across layers using statistics of each layer’s activations. We ask whether that signal tracks how much a fine-tune has to learn. It mostly does not. The needed rank grows up to fourfold, while EVA’s split moves only modestly. A count of the bits the base model cannot predict tracks the need instead.</p> <h2 id="a-skill-versus-a-list-of-facts">A skill versus a list of facts</h2> <p>Each example is a prompt, <code class="language-plaintext highlighter-rouge">Text: {sentence}\nRepeat:</code>, followed by the target. Dataset A asks for a skill. Copying is one rule for every sentence, and the base model already has it. We measure this with <em>surprise</em>: the negative log-probability, in bits, that the base model gives the target, summed over its tokens. Before any fine-tuning, the copy targets cost only about 9 bits per example. Summed over a dataset, we call this its <strong>bits to learn</strong>.</p> <p>Pretrained transformers have “induction heads”, attention circuits that find an earlier copy of the current text and continue it <d-cite key="olsson2022induction"></d-cite>. That may be why the adapter only needs to switch copying on after “Repeat:”. We did not test this mechanism, but rank 1 turns out to be enough (below).</p> <p>Dataset B asks for a list. No rule turns “an edgy thriller…” into “final verdict…”. Each pair is an arbitrary fact, and the base model is surprised by about 140 bits per example. The adapter has to store all 2,000 pairs.</p> <h2 id="how-rank-gets-picked-today">How rank gets picked today</h2> <p>The usual default is rank 8 or 16 in every layer. Several recent methods instead read a signal before training:</p> <ul> <li>the pretrained weights (PiSSA <d-cite key="meng2024pissa"></d-cite>, which uses them to initialize the adapter),</li> <li>each layer’s activations (EVA <d-cite key="paischer2025eva"></d-cite>, CorDA <d-cite key="yang2024corda"></d-cite>),</li> <li>the loss gradient at step zero (LoRA-GA <d-cite key="wang2024loraga"></d-cite> for initialization, GoRA <d-cite key="he2025gora"></d-cite> for rank).</li> </ul> <p>Others, like AdaLoRA <d-cite key="zhang2023adalora"></d-cite>, DyLoRA <d-cite key="valipour2023dylora"></d-cite> and SoRA <d-cite key="ding2023sora"></d-cite>, change ranks during training. They see the targets, so our argument does not apply to them.</p> <p>We focus on EVA (Explained Variance Adaptation, NeurIPS 2025) because it reads the activations directly and ships in Hugging Face’s PEFT library.</p> <p><strong>How EVA works.</strong> You give EVA a <em>budget</em>: a base rank, say 8, times the number of adapted matrices. Before training, EVA runs data through the model and collects the activations each matrix receives at the positions of the target tokens. These depend on the target words and, through attention, on the prompt before them. EVA runs PCA on them, which finds the directions along which the activations vary most. Every such direction, in every matrix, is scored by the share of variance it explains. The budget goes to the top-scoring directions overall, so some matrices get up to twice the base rank and others get less. We call the result EVA’s <em>split</em>. EVA also initializes each adapter from these directions.</p> <p>EVA does not set the total budget, but if its signal tracked the need, one could use it to set the budget too.</p> <p>We use our own re-implementation of EVA’s split (PCA at target positions, ranks capped at twice the base rank). In a pilot on the sentiment task with base rank 4 its split was 82% the same as PEFT’s EVA (a measure defined below). That pilot used a slightly different total budget, so the figure is only a rough check.</p> <h2 id="the-experiment">The experiment</h2> <p>Between A (0% shuffled) and B (100% shuffled), we also shuffle 25% or 50% of the targets. Here is 50% on four sentences: the first two keep their own target, the last two trade.</p> <table> <thead> <tr> <th>Input sentence</th> <th>Target</th> </tr> </thead> <tbody> <tr> <td>the film is strictly routine .</td> <td>the film is strictly routine .</td> </tr> <tr> <td>a slick , engrossing melodrama .</td> <td>a slick , engrossing melodrama .</td> </tr> <tr> <td>an edgy thriller that delivers a surprising punch .</td> <td><strong>final verdict : you ‘ve seen it all before .</strong></td> </tr> <tr> <td>final verdict : you ‘ve seen it all before .</td> <td><strong>an edgy thriller that delivers a surprising punch .</strong></td> </tr> </tbody> </table> <p>Two unrelated datasets would differ in words, length and style too. Shuffling changes only how many pairs must be memorized. This is the random-label trick Zhang et al. used to show that networks can memorize noise <d-cite key="zhang2017rethinking"></d-cite>. Here it controls how much a LoRA has to store.</p> <table> <thead> <tr> <th>Version</th> <th>Pairs to memorize</th> </tr> </thead> <tbody> <tr> <td>0% shuffled</td> <td>none (copying is a skill)</td> </tr> <tr> <td>25% / 50% / 100% shuffled</td> <td>500 / 1,000 / 2,000</td> </tr> <tr> <td>100% shuffled, 7,000 sentences</td> <td>7,000</td> </tr> <tr> <td>control: sentiment, true or shuffled labels</td> <td>one bit per sentence (the word “positive” or “negative”)</td> </tr> </tbody> </table> <p>The sentiment prompt is <code class="language-plaintext highlighter-rouge">Review: {sentence}\nSentiment:</code>. The loss covers only the target tokens.</p> <ul> <li> <strong>Model:</strong> Qwen2.5-0.5B, with LoRA on all seven projections (q, k, v, o, gate, up, down) of its 24 layers, 168 matrices in all.</li> <li> <strong>Data:</strong> 2,000 sentences from SST-2, a movie review dataset (7,000 for the big version).</li> <li> <strong>Training:</strong> 10 epochs. For each task and rank we try a few learning rates and keep the best.</li> </ul> <h2 id="what-eva-sees">What EVA sees</h2> <p>We ran EVA with base rank 8 on all 2,000 examples of each version. To compare two splits we use <strong>% the same</strong>: \(\sum_i \min(a_i, b_i) / \sum_i a_i\), where \(a_i\) and \(b_i\) are the ranks the two splits give matrix \(i\). 100% means identical. Drag the slider from 0% to 100% shuffled; the bars sum each layer’s seven matrices.</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/shuffle_slider.html" frameborder="0" scrolling="no" height="560px" width="100%"></iframe> </div> <p>From copying to fully shuffled, the bits to learn grow about 15 times (9 to 140 bits per example), and the needed rank grows from 1 to 4 (next section). EVA’s split stays 94% the same.</p> <p>For reference, other pairs of splits:</p> <table> <thead> <tr> <th>Two splits</th> <th>% the same</th> </tr> </thead> <tbody> <tr> <td>copy, 0% vs 100% shuffled</td> <td>94%</td> </tr> <tr> <td>sentiment, true vs shuffled labels</td> <td>98%</td> </tr> <tr> <td>same, on Qwen2.5-1.5B (copy / sentiment)</td> <td>94% / 97%</td> </tr> <tr> <td>EVA vs plain rank 8 everywhere</td> <td>84–88%</td> </tr> <tr> <td>copy vs sentiment (different target words)</td> <td>79%</td> </tr> </tbody> </table> <p>EVA’s split moves when the target <em>words</em> change (79%). To judge 94%, compare it with how far EVA’s split is from plain rank 8 everywhere (87% on the copy tasks). Plain rank 8 is about 13 points away from EVA’s copy split; shuffling moved the split about 6 points, roughly half as far. The activations themselves change little. The effective rank of the activations EVA reads (roughly, how many PCA directions carry the variance) rises on average from 197 to 256, about 1.3 times, while the bits to learn grow 15 times.</p> <p>Two caveats. We did not measure how much EVA’s split changes on a fresh sample of the same task, so part of the 6% difference may be noise. And q, k and v read the same activations, as do gate and up, so they get the same rank up to ties. That leaves 96 independent choices, not 168.</p> <h2 id="what-training-needs">What training needs</h2> <p>We define <strong>learned</strong> as \(1 - S_\text{after}/S_\text{before}\), where \(S\) is the total surprise on the training targets. It is measured on the training set, since the job is memorization. The chart shows it at each rank.</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/learned_vs_rank.html" frameborder="0" scrolling="no" height="520px" width="100%"></iframe> </div> <p>At rank 1, copying is already perfect. With 25% shuffled, rank 1 learns 98%; at 50%, 94%; at 100%, 85%. With 7,000 shuffled sentences, rank 1 learns only 60%.</p> <p>We call the <strong>needed rank</strong> the smallest rank, used in every matrix, in \(\{1, 2, 4, \dots, 64\}\) that reaches 95% of the best score any rank gets on that task. It climbs <strong>1, 1, 2, 4, 16</strong> across the copy versions. Because ranks are powers of two, “4” means somewhere above 2 and at most 4, so the growth from 0% to 100% is between two- and fourfold. The 100% point is close to the edge: rank 4 scores 0.952 against a cutoff of 0.949.</p> <p>In the sentiment control, at most one bit per example is little to store, so rank 1 handles true and shuffled labels alike. Here the need does not change, and EVA’s split rightly stays 98% the same. With true labels, held-out accuracy is 92–93% at every rank.</p> <h2 id="why-the-signal-misses-it">Why the signal misses it</h2> <p>What a fine-tune must learn depends on how inputs pair with targets. In our runs, the statistics EVA reads changed little when only the pairing changed. The pile of target words is the same, and the pairing reaches the activations at target positions only through attention to the prompt.</p> <p>Gradients do depend on the pairing, so they are the natural next try. We built a split from the step-zero gradient the same way EVA builds one from activations: sum each matrix’s weight gradient over the training set, take its singular values, and apply the same budget rule. This is not GoRA’s own rule, which scores importance differently. Between copying and fully shuffled copying, this split is also 94% the same.</p> <p>Our guess is that the sum cancels. In the copy task, every example asks for the same change, so the requests add up. In the shuffled task, each example asks for its own arbitrary link, so the requests point different ways and mostly cancel. What survives is what both tasks share, such as the shared prompt format. The sketch shows the idea. We did not test it directly here.</p> <div class="l-body"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/sketch_rope.html" frameborder="0" scrolling="no" style="aspect-ratio: 740 / 320; height: auto;" width="100%"></iframe> </div> <h2 id="counting-bits-instead">Counting bits instead</h2> <p>Bits to learn, the total surprise of the targets under the base model, cannot cancel, because each example’s surprise is non-negative. It takes one forward pass and no gradients. If the model already predicts a target, there is nothing to store; if the target is random, every bit has to come from the adapter.</p> <p>This idea is not ours. Engram <d-cite key="engram2026lorasize"></d-cite> already predicts LoRA size from bits under the base model, rank is known to bound how much an adapter can store <d-cite key="schulman2025lorawithoutregret"></d-cite><d-cite key="back2026loramemory"></d-cite>, and description-length probing measures tasks in bits <d-cite key="voita2020mdl"></d-cite>. It also fits two known results: fine-tuning needs few dimensions when the model already has the skill <d-cite key="aghajanyan2021intrinsic"></d-cite>, and LoRA struggles most when targets carry a lot of new information <d-cite key="biderman2024loralearnsless"></d-cite>. Our shuffle test adds a check that holds the inputs fixed.</p> <p>Plot the needed rank against bits to learn for the four shuffled versions:</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/rank_rule.html" frameborder="0" scrolling="no" height="500px" width="100%"></iframe> </div> <p>On a log-log plot the slope is 1.12, so the needed rank grows roughly in proportion to bits, at 62,000–84,000 bits per unit of rank. The plotted line uses all four points. A separate line fit on only the three 2,000-sentence versions predicts rank 17 for the 7,000-sentence version, which it never saw. Our grid gives 16, so the true value is between 8 and 16, and the line slightly over-predicts.</p> <p>This rests on four points, and the 25% point sits at the rank-1 floor. Bits here are about 140 per shuffled pair plus 9 per copied one, so we cannot tell bits apart from the number of pairs. The cutoff also matters: asking for 99% instead of 95% doubles the needed rank of every shuffled version.</p> <p>For scale, one unit of rank on this model is 549,888 parameters, so at the 95% point we spend about 0.13 bits per added parameter. Studies that push adapters to their limit on random data find 2 to 3.4 bits per parameter <d-cite key="tan2026loracapacity"></d-cite>, close to the ~3.6 measured for full models <d-cite key="morris2025memorize"></d-cite>. We are far below that ceiling because we stop after 10 epochs and ask for 95%, not for the most an adapter can hold. We have not tested whether the proportion carries over to other setups; the constant almost certainly will not.</p> <h2 id="where-eva-may-help">Where EVA may help</h2> <p>EVA’s split may still help decide where a fixed budget goes. We fixed the base rank at 4 on the 100% shuffled version and compared three splits.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-pca-cant-see-the-labels/allocation_r4-480.webp 480w,/2027/assets/img/2027-04-30-pca-cant-see-the-labels/allocation_r4-800.webp 800w,/2027/assets/img/2027-04-30-pca-cant-see-the-labels/allocation_r4-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-pca-cant-see-the-labels/allocation_r4.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> Same base rank, three ways to split it across layers. Bits per example left after training; lower is better. One seed, best of three learning rates. </div> <p>EVA’s split leaves 3.76 bits per example, against 4.96 for the gradient split and 6.76 for rank 4 everywhere. This comparison is not clean. EVA and the gradient split both initialize the adapter from their top directions, while uniform uses the default initialization, and the splits differ in parameter count (EVA 14% fewer than uniform, the gradient split 5% more). We cannot separate where the rank goes from how it starts. On the 25% version all three leave less than 0.1 bits per example, and EVA’s split is slightly worse than the other two.</p> <h2 id="limits">Limits</h2> <ul> <li> <strong>No noise floor for EVA.</strong> We did not compare EVA’s split against itself on a fresh sample.</li> <li> <strong>Our own EVA.</strong> The splits come from our re-implementation, checked against PEFT’s EVA only in one pilot.</li> <li> <strong>One model family, one dataset.</strong> Training used Qwen2.5-0.5B on SST-2. Qwen2.5-1.5B was used only for the EVA check, without training.</li> <li> <strong>Few seeds.</strong> The main sweep used 2 seeds, which agreed closely. The 50% and 7,000-sentence versions and the split comparison use 1 seed, and those two versions tried only 2 learning rates.</li> <li> <strong>Memorization tasks.</strong> Real fine-tunes mix skills and facts. Bits to learn counts both, and a skill may cost less rank than its bits suggest.</li> <li> <strong>Fixed schedule.</strong> All runs use 10 epochs. Longer training would likely change the constant.</li> </ul> <p>Code, all 228 training runs and the logs will be released after review. The study cost about $4 on one rented RTX 3090.</p> <h2 id="takeaway">Takeaway</h2> <p>To size a LoRA, measure the targets as well as the inputs. When we kept the inputs fixed and shuffled the targets, the needed rank grew up to fourfold, while EVA’s split and a split built from the summed gradient each stayed 94% the same. The bits the base model cannot yet predict, from one forward pass, tracked the needed rank. That rests on four points from one model, so it needs wider testing.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-pca-cant-see-the-labels.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-short-helps-long/">Why do short windows help at long contexts? A mechanistic perspective</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-watches-the-watcher/">Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-b-is-correct/">When B Is Correct</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>Same Inputs, Different Rank</h1> <p>EVA splits a LoRA rank budget across layers using PCA on each layer's activations. We keep the inputs fixed and shuffle the targets. The rank a fine-tune needs grows up to fourfold, but EVA's split moves only modestly. Counting how many bits of the targets the base model cannot predict tracks the needed rank instead.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#two-datasets-same-inputs">Two datasets, same inputs</a> </div> <div> <a href="#a-skill-versus-a-list-of-facts">A skill versus a list of facts</a> </div> <div> <a href="#how-rank-gets-picked-today">How rank gets picked today</a> </div> <div> <a href="#the-experiment">The experiment</a> </div> <div> <a href="#what-eva-sees">What EVA sees</a> </div> <div> <a href="#what-training-needs">What training needs</a> </div> <div> <a href="#why-the-signal-misses-it">Why the signal misses it</a> </div> <div> <a href="#counting-bits-instead">Counting bits instead</a> </div> <div> <a href="#where-eva-may-help">Where EVA may help</a> </div> <div> <a href="#limits">Limits</a> </div> <div> <a href="#takeaway">Takeaway</a> </div> </nav> </d-contents> <h2 id="two-datasets-same-inputs">Two datasets, same inputs</h2> <p>Take 2,000 movie review sentences and build two fine-tuning datasets from them. In dataset A, the model sees a sentence and must repeat it.</p> <div class="l-body"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/sketch_example_a.html" frameborder="0" scrolling="no" style="aspect-ratio: 720 / 250; height: auto;" width="100%"></iframe> </div> <p>In dataset B, the inputs and the pile of targets stay the same, but the targets are handed out at random, so every input gets some <em>other</em> sentence.</p> <div class="l-body"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/sketch_example_b.html" frameborder="0" scrolling="no" style="aspect-ratio: 720 / 250; height: auto;" width="100%"></iframe> </div> <div class="l-body"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/sketch_pairs.html" frameborder="0" scrolling="no" style="aspect-ratio: 720 / 345; height: auto;" width="100%"></iframe> </div> <p>You train a LoRA adapter <d-cite key="hu2022lora"></d-cite> on each. The rank \(r\) is the width of the low-rank update, and the adapter’s size grows linearly with it. Do A and B need the same rank?</p> <div class="l-body"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/guess.html" frameborder="0" scrolling="no" height="170px" width="100%"></iframe> </div> <p>B needs more. EVA <d-cite key="paischer2025eva"></d-cite> splits a fixed rank budget across layers using statistics of each layer’s activations. We ask whether that signal tracks how much a fine-tune has to learn. It mostly does not. The needed rank grows up to fourfold, while EVA’s split moves only modestly. A count of the bits the base model cannot predict tracks the need instead.</p> <h2 id="a-skill-versus-a-list-of-facts">A skill versus a list of facts</h2> <p>Each example is a prompt, <code class="language-plaintext highlighter-rouge">Text: {sentence}\nRepeat:</code>, followed by the target. Dataset A asks for a skill. Copying is one rule for every sentence, and the base model already has it. We measure this with <em>surprise</em>: the negative log-probability, in bits, that the base model gives the target, summed over its tokens. Before any fine-tuning, the copy targets cost only about 9 bits per example. Summed over a dataset, we call this its <strong>bits to learn</strong>.</p> <p>Pretrained transformers have “induction heads”, attention circuits that find an earlier copy of the current text and continue it <d-cite key="olsson2022induction"></d-cite>. That may be why the adapter only needs to switch copying on after “Repeat:”. We did not test this mechanism, but rank 1 turns out to be enough (below).</p> <p>Dataset B asks for a list. No rule turns “an edgy thriller…” into “final verdict…”. Each pair is an arbitrary fact, and the base model is surprised by about 140 bits per example. The adapter has to store all 2,000 pairs.</p> <h2 id="how-rank-gets-picked-today">How rank gets picked today</h2> <p>The usual default is rank 8 or 16 in every layer. Several recent methods instead read a signal before training:</p> <ul> <li>the pretrained weights (PiSSA <d-cite key="meng2024pissa"></d-cite>, which uses them to initialize the adapter),</li> <li>each layer’s activations (EVA <d-cite key="paischer2025eva"></d-cite>, CorDA <d-cite key="yang2024corda"></d-cite>),</li> <li>the loss gradient at step zero (LoRA-GA <d-cite key="wang2024loraga"></d-cite> for initialization, GoRA <d-cite key="he2025gora"></d-cite> for rank).</li> </ul> <p>Others, like AdaLoRA <d-cite key="zhang2023adalora"></d-cite>, DyLoRA <d-cite key="valipour2023dylora"></d-cite> and SoRA <d-cite key="ding2023sora"></d-cite>, change ranks during training. They see the targets, so our argument does not apply to them.</p> <p>We focus on EVA (Explained Variance Adaptation, NeurIPS 2025) because it reads the activations directly and ships in Hugging Face’s PEFT library.</p> <p><strong>How EVA works.</strong> You give EVA a <em>budget</em>: a base rank, say 8, times the number of adapted matrices. Before training, EVA runs data through the model and collects the activations each matrix receives at the positions of the target tokens. These depend on the target words and, through attention, on the prompt before them. EVA runs PCA on them, which finds the directions along which the activations vary most. Every such direction, in every matrix, is scored by the share of variance it explains. The budget goes to the top-scoring directions overall, so some matrices get up to twice the base rank and others get less. We call the result EVA’s <em>split</em>. EVA also initializes each adapter from these directions.</p> <p>EVA does not set the total budget, but if its signal tracked the need, one could use it to set the budget too.</p> <p>We use our own re-implementation of EVA’s split (PCA at target positions, ranks capped at twice the base rank). In a pilot on the sentiment task with base rank 4 its split was 82% the same as PEFT’s EVA (a measure defined below). That pilot used a slightly different total budget, so the figure is only a rough check.</p> <h2 id="the-experiment">The experiment</h2> <p>Between A (0% shuffled) and B (100% shuffled), we also shuffle 25% or 50% of the targets. Here is 50% on four sentences: the first two keep their own target, the last two trade.</p> <table> <thead> <tr> <th>Input sentence</th> <th>Target</th> </tr> </thead> <tbody> <tr> <td>the film is strictly routine .</td> <td>the film is strictly routine .</td> </tr> <tr> <td>a slick , engrossing melodrama .</td> <td>a slick , engrossing melodrama .</td> </tr> <tr> <td>an edgy thriller that delivers a surprising punch .</td> <td><strong>final verdict : you ‘ve seen it all before .</strong></td> </tr> <tr> <td>final verdict : you ‘ve seen it all before .</td> <td><strong>an edgy thriller that delivers a surprising punch .</strong></td> </tr> </tbody> </table> <p>Two unrelated datasets would differ in words, length and style too. Shuffling changes only how many pairs must be memorized. This is the random-label trick Zhang et al. used to show that networks can memorize noise <d-cite key="zhang2017rethinking"></d-cite>. Here it controls how much a LoRA has to store.</p> <table> <thead> <tr> <th>Version</th> <th>Pairs to memorize</th> </tr> </thead> <tbody> <tr> <td>0% shuffled</td> <td>none (copying is a skill)</td> </tr> <tr> <td>25% / 50% / 100% shuffled</td> <td>500 / 1,000 / 2,000</td> </tr> <tr> <td>100% shuffled, 7,000 sentences</td> <td>7,000</td> </tr> <tr> <td>control: sentiment, true or shuffled labels</td> <td>one bit per sentence (the word “positive” or “negative”)</td> </tr> </tbody> </table> <p>The sentiment prompt is <code class="language-plaintext highlighter-rouge">Review: {sentence}\nSentiment:</code>. The loss covers only the target tokens.</p> <ul> <li> <strong>Model:</strong> Qwen2.5-0.5B, with LoRA on all seven projections (q, k, v, o, gate, up, down) of its 24 layers, 168 matrices in all.</li> <li> <strong>Data:</strong> 2,000 sentences from SST-2, a movie review dataset (7,000 for the big version).</li> <li> <strong>Training:</strong> 10 epochs. For each task and rank we try a few learning rates and keep the best.</li> </ul> <h2 id="what-eva-sees">What EVA sees</h2> <p>We ran EVA with base rank 8 on all 2,000 examples of each version. To compare two splits we use <strong>% the same</strong>: \(\sum_i \min(a_i, b_i) / \sum_i a_i\), where \(a_i\) and \(b_i\) are the ranks the two splits give matrix \(i\). 100% means identical. Drag the slider from 0% to 100% shuffled; the bars sum each layer’s seven matrices.</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/shuffle_slider.html" frameborder="0" scrolling="no" height="560px" width="100%"></iframe> </div> <p>From copying to fully shuffled, the bits to learn grow about 15 times (9 to 140 bits per example), and the needed rank grows from 1 to 4 (next section). EVA’s split stays 94% the same.</p> <p>For reference, other pairs of splits:</p> <table> <thead> <tr> <th>Two splits</th> <th>% the same</th> </tr> </thead> <tbody> <tr> <td>copy, 0% vs 100% shuffled</td> <td>94%</td> </tr> <tr> <td>sentiment, true vs shuffled labels</td> <td>98%</td> </tr> <tr> <td>same, on Qwen2.5-1.5B (copy / sentiment)</td> <td>94% / 97%</td> </tr> <tr> <td>EVA vs plain rank 8 everywhere</td> <td>84–88%</td> </tr> <tr> <td>copy vs sentiment (different target words)</td> <td>79%</td> </tr> </tbody> </table> <p>EVA’s split moves when the target <em>words</em> change (79%). To judge 94%, compare it with how far EVA’s split is from plain rank 8 everywhere (87% on the copy tasks). Plain rank 8 is about 13 points away from EVA’s copy split; shuffling moved the split about 6 points, roughly half as far. The activations themselves change little. The effective rank of the activations EVA reads (roughly, how many PCA directions carry the variance) rises on average from 197 to 256, about 1.3 times, while the bits to learn grow 15 times.</p> <p>Two caveats. We did not measure how much EVA’s split changes on a fresh sample of the same task, so part of the 6% difference may be noise. And q, k and v read the same activations, as do gate and up, so they get the same rank up to ties. That leaves 96 independent choices, not 168.</p> <h2 id="what-training-needs">What training needs</h2> <p>We define <strong>learned</strong> as \(1 - S_\text{after}/S_\text{before}\), where \(S\) is the total surprise on the training targets. It is measured on the training set, since the job is memorization. The chart shows it at each rank.</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/learned_vs_rank.html" frameborder="0" scrolling="no" height="520px" width="100%"></iframe> </div> <p>At rank 1, copying is already perfect. With 25% shuffled, rank 1 learns 98%; at 50%, 94%; at 100%, 85%. With 7,000 shuffled sentences, rank 1 learns only 60%.</p> <p>We call the <strong>needed rank</strong> the smallest rank, used in every matrix, in \(\{1, 2, 4, \dots, 64\}\) that reaches 95% of the best score any rank gets on that task. It climbs <strong>1, 1, 2, 4, 16</strong> across the copy versions. Because ranks are powers of two, “4” means somewhere above 2 and at most 4, so the growth from 0% to 100% is between two- and fourfold. The 100% point is close to the edge: rank 4 scores 0.952 against a cutoff of 0.949.</p> <p>In the sentiment control, at most one bit per example is little to store, so rank 1 handles true and shuffled labels alike. Here the need does not change, and EVA’s split rightly stays 98% the same. With true labels, held-out accuracy is 92–93% at every rank.</p> <h2 id="why-the-signal-misses-it">Why the signal misses it</h2> <p>What a fine-tune must learn depends on how inputs pair with targets. In our runs, the statistics EVA reads changed little when only the pairing changed. The pile of target words is the same, and the pairing reaches the activations at target positions only through attention to the prompt.</p> <p>Gradients do depend on the pairing, so they are the natural next try. We built a split from the step-zero gradient the same way EVA builds one from activations: sum each matrix’s weight gradient over the training set, take its singular values, and apply the same budget rule. This is not GoRA’s own rule, which scores importance differently. Between copying and fully shuffled copying, this split is also 94% the same.</p> <p>Our guess is that the sum cancels. In the copy task, every example asks for the same change, so the requests add up. In the shuffled task, each example asks for its own arbitrary link, so the requests point different ways and mostly cancel. What survives is what both tasks share, such as the shared prompt format. The sketch shows the idea. We did not test it directly here.</p> <div class="l-body"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/sketch_rope.html" frameborder="0" scrolling="no" style="aspect-ratio: 740 / 320; height: auto;" width="100%"></iframe> </div> <h2 id="counting-bits-instead">Counting bits instead</h2> <p>Bits to learn, the total surprise of the targets under the base model, cannot cancel, because each example’s surprise is non-negative. It takes one forward pass and no gradients. If the model already predicts a target, there is nothing to store; if the target is random, every bit has to come from the adapter.</p> <p>This idea is not ours. Engram <d-cite key="engram2026lorasize"></d-cite> already predicts LoRA size from bits under the base model, rank is known to bound how much an adapter can store <d-cite key="schulman2025lorawithoutregret"></d-cite><d-cite key="back2026loramemory"></d-cite>, and description-length probing measures tasks in bits <d-cite key="voita2020mdl"></d-cite>. It also fits two known results: fine-tuning needs few dimensions when the model already has the skill <d-cite key="aghajanyan2021intrinsic"></d-cite>, and LoRA struggles most when targets carry a lot of new information <d-cite key="biderman2024loralearnsless"></d-cite>. Our shuffle test adds a check that holds the inputs fixed.</p> <p>Plot the needed rank against bits to learn for the four shuffled versions:</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-pca-cant-see-the-labels/rank_rule.html" frameborder="0" scrolling="no" height="500px" width="100%"></iframe> </div> <p>On a log-log plot the slope is 1.12, so the needed rank grows roughly in proportion to bits, at 62,000–84,000 bits per unit of rank. The plotted line uses all four points. A separate line fit on only the three 2,000-sentence versions predicts rank 17 for the 7,000-sentence version, which it never saw. Our grid gives 16, so the true value is between 8 and 16, and the line slightly over-predicts.</p> <p>This rests on four points, and the 25% point sits at the rank-1 floor. Bits here are about 140 per shuffled pair plus 9 per copied one, so we cannot tell bits apart from the number of pairs. The cutoff also matters: asking for 99% instead of 95% doubles the needed rank of every shuffled version.</p> <p>For scale, one unit of rank on this model is 549,888 parameters, so at the 95% point we spend about 0.13 bits per added parameter. Studies that push adapters to their limit on random data find 2 to 3.4 bits per parameter <d-cite key="tan2026loracapacity"></d-cite>, close to the ~3.6 measured for full models <d-cite key="morris2025memorize"></d-cite>. We are far below that ceiling because we stop after 10 epochs and ask for 95%, not for the most an adapter can hold. We have not tested whether the proportion carries over to other setups; the constant almost certainly will not.</p> <h2 id="where-eva-may-help">Where EVA may help</h2> <p>EVA’s split may still help decide where a fixed budget goes. We fixed the base rank at 4 on the 100% shuffled version and compared three splits.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-pca-cant-see-the-labels/allocation_r4-480.webp 480w,/2027/assets/img/2027-04-30-pca-cant-see-the-labels/allocation_r4-800.webp 800w,/2027/assets/img/2027-04-30-pca-cant-see-the-labels/allocation_r4-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-pca-cant-see-the-labels/allocation_r4.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> Same base rank, three ways to split it across layers. Bits per example left after training; lower is better. One seed, best of three learning rates. </div> <p>EVA’s split leaves 3.76 bits per example, against 4.96 for the gradient split and 6.76 for rank 4 everywhere. This comparison is not clean. EVA and the gradient split both initialize the adapter from their top directions, while uniform uses the default initialization, and the splits differ in parameter count (EVA 14% fewer than uniform, the gradient split 5% more). We cannot separate where the rank goes from how it starts. On the 25% version all three leave less than 0.1 bits per example, and EVA’s split is slightly worse than the other two.</p> <h2 id="limits">Limits</h2> <ul> <li> <strong>No noise floor for EVA.</strong> We did not compare EVA’s split against itself on a fresh sample.</li> <li> <strong>Our own EVA.</strong> The splits come from our re-implementation, checked against PEFT’s EVA only in one pilot.</li> <li> <strong>One model family, one dataset.</strong> Training used Qwen2.5-0.5B on SST-2. Qwen2.5-1.5B was used only for the EVA check, without training.</li> <li> <strong>Few seeds.</strong> The main sweep used 2 seeds, which agreed closely. The 50% and 7,000-sentence versions and the split comparison use 1 seed, and those two versions tried only 2 learning rates.</li> <li> <strong>Memorization tasks.</strong> Real fine-tunes mix skills and facts. Bits to learn counts both, and a skill may cost less rank than its bits suggest.</li> <li> <strong>Fixed schedule.</strong> All runs use 10 epochs. Longer training would likely change the constant.</li> </ul> <p>Code, all 228 training runs and the logs will be released after review. The study cost about $4 on one rented RTX 3090.</p> <h2 id="takeaway">Takeaway</h2> <p>To size a LoRA, measure the targets as well as the inputs. When we kept the inputs fixed and shuffled the targets, the needed rank grew up to fourfold, while EVA’s split and a split built from the summed gradient each stayed 94% the same. The bits the base model cannot yet predict, from one forward pass, tracked the needed rank. That rests on four points from one model, so it needs wider testing.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-pca-cant-see-the-labels.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-short-helps-long/">Why do short windows help at long contexts? A mechanistic perspective</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
   window.alFolio = {
     compatBootstrap: false
   };
@@ -173,17 +173,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/why-dont-jepas-collapse/";
           
         },
-      },{id: "post-who-watches-the-watcher-lessons-learned-from-evaluating-agent-monitors-and-auditors",
-        
-          title: "Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors",
-        
-        description: "Agentic runs require monitoring systems as a precursor to intervention. We evaluate online monitors, offline auditors and cascades of both across multiple agent benchmarks, and show that the baseline, the label view and the operating point change what a single number means. Before trusting a monitor to watch agents, practitioners should check it against a simple but strong baseline, on trustworthy labels with a validated alert threshold; our lessons show how critical these considerations are.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/who-watches-the-watcher/";
-          
-        },
       },{id: "post-who-39-s-wrong-when-the-model-disagrees-evaluating-llm-label-sets",
         
           title: "Who's wrong when the model disagrees? Evaluating LLM label sets",
@@ -228,17 +217,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/when-fewer-messages-leak-more/";
           
         },
-      },{id: "post-when-b-is-correct",
-        
-          title: "When B Is Correct",
-        
-        description: "On 72 multiple-choice questions, simply reversing the order of two answer lines changed whether activation steering helped either of two small language models. With the correct letters held fixed and 144 responses per layout, steering gave Qwen 11 more correct answers when A appeared first and 19 fewer when B appeared first. SmolLM2 showed the same reversal, yet all 16 of its changed answers went to the first printed line, compared with 13 of 34 for Qwen.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/when-b-is-correct/";
-          
-        },
       },{id: "post-when-an-llm-hesitates-should-you-intervene",
         
           title: "When an LLM Hesitates, Should You Intervene?",
@@ -259,17 +237,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/";
-          
-        },
-      },{id: "post-what-kronecker-preconditioners-cannot-see",
-        
-          title: "What Kronecker Preconditioners Cannot See",
-        
-        description: "Kronecker-factored gradient preconditioners trade storage and computation for a restricted model of second moments. We examine how factor fitting and Kronecker structure contribute distinct errors, and when coordinate-wise scaling can address the structural limitation.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/what-kronecker-preconditioners-cannot-see/";
           
         },
       },{id: "post-what-is-agent-memory-a-memory-of-reading-reasoningbank-through-a-classic-study-of-diagrams",
@@ -360,28 +327,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/variational-bed-flows-diffusion/";
           
         },
-      },{id: "post-the-fundamental-role-of-schur-convexity-in-uncertainty-estimation",
-        
-          title: "The Fundamental Role of Schur Convexity in Uncertainty Estimation",
-        
-        description: "We discuss how Schur convexity is a fundamental property of many confidences scores used for selective prediction in deep learning. We provide an intuitive introduction centred around the idea that confidence should decrease after a “Robin Hood” transfer that decreases inequality between softmax probabilities. We then discuss the quiet prevalence of Schur convexity in the confidence score literature, as well as the limits of the extent to which it characterises confidence score behaviour.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/uncertainty-schur-convexity/";
-          
-        },
-      },{id: "post-two-roads-to-no-refusal-neuron-vs-refusal-direction",
-        
-          title: "Two Roads to No: Refusal Neuron vs Refusal Direction",
-        
-        description: "Two recent papers explain refusal in LLMs in two ways: as a single direction in the hidden state, and as a single neuron. We ask how the two are connected, on three models. They turn out to be two different handles on refusal: nearly interchangeable on Llama, the neuron stronger on Qwen, and the neuron weak on Gemma.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/two-roads-to-no/";
-          
-        },
       },{id: "post-two-fragments-or-silence",
         
           title: "Two Fragments, or Silence",
@@ -446,17 +391,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/traffic-accident/";
-          
-        },
-      },{id: "post-toward-observability-in-physical-ai-offline-diagnostics-for-imitation-learning-policies-in-robotics",
-        
-          title: "Toward Observability in Physical AI: Offline Diagnostics for Imitation-Learning Policies in Robotics",
-        
-        description: "When an imitation-learning policy fails on a robot, the failure looks the same whatever its cause. We turn the terms of the objective behind the Action Chunking Transformer into ten metrics that are computed from recorded demonstrations and saved policies, without a robot, each with a reference value and a place in a fixed order of checks. On two datasets from a low-cost arm they expose a policy that had been trained for 2 steps instead of 20,000, policies that take 98 to 100% of their output from the cameras and almost none from the joint readings, and a measure of the demonstrations alone that anticipates the error after training.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/toward-observability-in-physical-ai/";
           
         },
       },{id: "post-why-adding-a-thermal-camera-makes-vlms-worse",
@@ -690,17 +624,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/scaling-laws-for-marketing-ai/";
           
         },
-      },{id: "post-what-a-scaling-curve-leaves-out-inside-a-harness",
-        
-          title: "What a Scaling Curve Leaves Out Inside a Harness",
-        
-        description: "Language models today rarely run alone; they operate inside agent harnesses with verifiers, retries, feedback loops, and context compaction. Combining three recent studies with paired reanalyses of public evaluation records, we show that decisions guided by model-only scaling curves can become suboptimal once a harness is in the loop, and that repeated failure under one protocol does not establish incapability. Moving toward compute-optimal scaling laws for harnesses first requires explicit protocol discipline and a clearer separation between model capacity and elicitation.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/scaling-curve-leaves-out/";
-          
-        },
       },{id: "post-a-path-towards-scalable-ai-control",
         
           title: "A Path Towards Scalable AI Control",
@@ -723,28 +646,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/same-predictions-opposite-treatment-effects/";
           
         },
-      },{id: "post-same-collision-different-prediction-a-lesson-in-jepa-masking",
-        
-          title: "Same Collision, Different Prediction: A Lesson in JEPA Masking",
-        
-        description: "We use a collision simulation to ask which cues a predictor learns when part of an object's history is hidden. Flipping a lamp while holding the collision fixed changed the predicted motion more after masked training, even when the lamp was an imperfect cue. The experiment illustrates how masking and the training data together shape what a predictor relies on.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/same-collision-different-prediction/";
-          
-        },
-      },{id: "post-getting-sac-to-work-on-a-massively-parallel-simulator-an-rl-journey-with-off-policy-algorithms",
-        
-          title: "Getting SAC to Work on a Massively Parallel Simulator: An RL Journey With...",
-        
-        description: "This post details how to get the Soft Actor-Critic (SAC) and other off-policy reinforcement learning algorithms to work on massively parallel simulators (e.g., Isaac Sim with thousands of robots simulated in parallel) for locomotion tasks. In addition to tuning SAC for speed, the post also explores why SAC fails where PPO succeeds, highlighting a common problem in task design that many codebases share.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/sac-massive-sim/";
-          
-        },
       },{id: "post-run-the-zero-control-first",
         
           title: "Run the Zero Control First",
@@ -754,17 +655,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/run-the-zero-control-first/";
-          
-        },
-      },{id: "post-beyond-correctness-can-rubrics-expand-the-reasoning-frontier",
-        
-          title: "Beyond Correctness: Can Rubrics Expand the Reasoning Frontier?",
-        
-        description: "Rubrics offer fine-grained feedback beyond final-answer correctness, making them a promising source of rewards for reinforcement learning. But can rubric-based rewards expand the reasoning frontier of a base model? In this blog post, we explore this question across four mathematical reasoning benchmarks, examining the effects of rubric generators, judges, and reward design. Through comparisons with supervised and on-policy distillation, we further investigate where the gains from rubric-based learning come from.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/rubrics-and-rl/";
           
         },
       },{id: "post-what-should-a-reasoning-model-ignore",
@@ -833,39 +723,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/reproducing-interpretability/";
           
         },
-      },{id: "post-reproducible-is-not-verified-lessons-from-pyod-39-s-pca-detector",
-        
-          title: "Reproducible Is Not Verified: Lessons from PyOD's PCA Detector",
-        
-        description: "Reproducibility in scientific practice typically means that published code produces the same numbers when fed the same input, not that it implements the method it cites. We illustrate this gap with PyOD’s PCA detector. Its documentation references Shyu et al., but the anomaly score depends on the arbitrary sign of the eigenvectors and largely ignores the correlation structure. Because of this sign dependence, even ADBench’s published PCA numbers turn out to be reproducible only with a scikit-learn version the benchmark never pinned. Although the deviation has been public since 2019, the detector has nonetheless remained a common baseline, reported under a method it does not implement. Inspired by how security vulnerabilities are tracked, we sketch correctness advisories that link known deviations to the results they affect.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/reproducible-is-not-verified/";
-          
-        },
-      },{id: "post-how-many-tasks-make-an-ai-evaluation-decision-repeatable",
-        
-          title: "How Many Tasks Make an AI Evaluation Decision Repeatable?",
-        
-        description: "On SWE-bench Verified, 43 tasks make scores dependable (Φ ≥ 0.90), but with the pass mark at the median score it takes 66 before two random task sets give the same pass/fail verdict 90% of the time on average. Across seven benchmarks, again at the median, the count for 90% agreement runs from about a fifth fewer than the Φ count to almost ten times it, so decide which target you need before choosing how many tasks to run.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/repeatable-evaluation-decisions/";
-          
-        },
-      },{id: "post-why-llms-can-t-let-go",
-        
-          title: "Why LLMs Can’t Let Go",
-        
-        description: "Large Language Models now have access to more context than ever before. A natural concern in this setting has been their ability to retrieve information from that context. We shed light on other problems that arise with larger context windows, not because the model cannot locate the relevant context, but because it cannot ignore the irrelevant context. Through this blog, we aim to motivate the community to think beyond scaling the context window and retrieving the right context, toward the model's ability to ignore what it does not need.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/remembering-everything/";
-          
-        },
       },{id: "post-what-changes-the-reliability-exponent",
         
           title: "What Changes the Reliability Exponent",
@@ -932,17 +789,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/price-of-patience/";
           
         },
-      },{id: "post-preserving-the-tail-how-probabilistic-optimization-alignment-and-architectural-balancing-erode-epistemic-exceptions",
-        
-          title: "Preserving the Tail: How Probabilistic Optimization, Alignment, and Architectural Balancing Erode Epistemic Exceptions...",
-        
-        description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms—maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment—through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/preserving-the-tail/";
-          
-        },
       },{id: "post-policy-ratio-clipping-in-llm-rlvr-from-ppo-grpo-and-dapo-to-verl",
         
           title: "Policy Ratio Clipping in LLM RLVR: From PPO, GRPO, and DAPO to veRL...",
@@ -996,17 +842,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/one-step-objective/";
-          
-        },
-      },{id: "post-one-recipe-for-the-geometries-of-flow-matching-from-densities-to-amplitudes",
-        
-          title: "One recipe for the geometries of flow matching: from densities to amplitudes",
-        
-        description: "Flow matching assumes your data lives in Euclidean space, but when each data point is a distribution, the straight line and the L2 norm need replacing, and Wasserstein, the linear mixture and Fisher-Rao are the usual choices. We show that all three come from one recipe with three ingredients, a state, a rule for how it may change and a price for each change. Made with complex amplitudes as the state, the same recipe gives a fourth geometry, Fubini-Study; samples cannot see its phase, and a signed amplitude lets a network represent zeros of a density that survive small errors.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/one-recipe-for-flow-matching-geometries/";
           
         },
       },{id: "post-on-the-threats-and-prospects-of-ai-agent-swarms",
@@ -1064,17 +899,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/multi-step-algorithmic-reasoning/";
           
         },
-      },{id: "post-does-a-verlet-like-orbit-transformer-respect-the-mirror",
-        
-          title: "Does a Verlet-Like Orbit Transformer Respect the Mirror?",
-        
-        description: "Small transformers trained only on counter-clockwise planetary orbits have been described as close to Verlet, a textbook integration rule. Reflecting held-out orbits about their major axes leaves the physics intact, yet all five noise-free baseline models, trained on counter-clockwise orbits only, fail the mirror test while their rotation-equivariance error stays small. Adding mirrored orbits at the same training budget narrows the gap in steps, and for the recipe with input noise the outcome at 50% mirrored data is undetermined by the criterion set in advance.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/mirror-test/";
-          
-        },
       },{id: "post-memory-and-creativity",
         
           title: "Memory and Creativity",
@@ -1106,17 +930,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/mathematical-intuitions-behind-long-context-attention/";
-          
-        },
-      },{id: "post-mamba-as-a-hierarchy-of-input-driven-linear-systems",
-        
-          title: "Mamba as a Hierarchy of Input-Driven Linear Systems",
-        
-        description: "Mamba's building block is a data-driven linear dynamical system. This post presents an interactive guide to these basic units through small hand-set demonstrations. We start with a single real and complex pole, continue through latches, a gyroscope–compass filter, path integration and a rhythm grammar and end up with the full Mamba-3 block.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/mamba-input-driven/";
           
         },
       },{id: "post-when-a-lossless-table-split-changes-a-prediction",
@@ -1163,17 +976,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/loop-reasoning-attractors/";
           
         },
-      },{id: "post-scaling-small-llms-to-128k-reasoning-with-a-critic",
-        
-          title: "Scaling Small LLMs to 128K Reasoning with a Critic",
-        
-        description: "A practical recipe for scaling small LLMs to 128K long-CoT RL by pairing a learned critic with GRPO-style grouped rollouts and calibrated training data. We detail the design choices, ablations, and diagnostics that keep critic-based RL improving past the GRPO plateau and transfer the same recipe across domains.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/long-cot-with-a-critic/";
-          
-        },
       },{id: "post-when-can-we-trust-the-local-learning-coefficient",
         
           title: "When Can We Trust the Local Learning Coefficient?",
@@ -1205,17 +1007,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/learning-what-to-predict/";
-          
-        },
-      },{id: "post-learning-local-universes-neural-cellular-automata-as-decentralized-world-models",
-        
-          title: "Learning Local Universes: Neural Cellular Automata as decentralized world models",
-        
-        description: "Can a world model simulate complex environments using decentralized, repeated, and mostly local rules? We investigate Neural Cellular Automata (NCA) as a foundation for world modeling (W-NCA), achieving lightweight and generalizable simulations across diverse environments. To do that, W-NCA uses only 40k–140k parameters, making it runnable directly in the browser.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/learning-local-universes/";
           
         },
       },{id: "post-why-the-laws-of-physics-matter-to-kolmogorov-complexity",
@@ -1317,17 +1108,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/importance-ratios-as-q-values/";
           
         },
-      },{id: "post-when-an-llm-gets-it-wrong-what-actually-went-wrong-revisiting-the-imperfective-paradox-in-large-language-models",
-        
-          title: "When an LLM Gets It Wrong, What Actually Went Wrong? Revisiting the Imperfective...",
-        
-        description: "An ACL 2026 Best Paper reports a Teleological Bias toward inferring event completion and a Calibration Crisis, where prompting reduces completion errors but disrupts valid entailments. We identify three recurring benchmark validity concerns and show that characteristic NLI errors often occur without corresponding culmination errors, undermining their reliability as evidence of Teleological Bias. We further examine how prompting shifts answers without reliably improving semantic judgments, show that aspectual classification remains a persistent bottleneck, and also reassess the representational evidence.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/imperfective-paradox/";
-          
-        },
       },{id: "post-is-it-recursive-what-self-improvement-papers-test-and-what-they-skip",
         
           title: "Is It Recursive? What Self-Improvement Papers Test, and What They Skip",
@@ -1392,17 +1172,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/gpt2-global-workspace/";
-          
-        },
-      },{id: "post-designing-agents-for-language-based-economic-games-lessons-from-the-glee-competition",
-        
-          title: "Designing Agents for Language-based Economic Games: Lessons from the GLEE Competition",
-        
-        description: "How can we build an autonomous agent that operates in a strategic environment and communicates with humans and other agents in natural language? To study this question, we organized the GLEE competition. Participants could play bargaining, negotiation, and persuasion games themselves or build their own agents and refine them between games. During the 29 days of the competition, 542 agents and 315 human players played a total of 8.6 million games. We analyze 35 papers submitted by participants to understand how teams built their agents.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/glee-competition-lessons/";
           
         },
       },{id: "post-why-genomics-can-39-t-do-lean-style-rlvr-and-needs-multi-fidelity-active-verification-instead",
@@ -1515,17 +1284,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/eos-paradox-unmasking/";
           
         },
-      },{id: "post-ema-a-quiet-hyperparameter-that-moves-diffusion-leaderboards",
-        
-          title: "EMA: A Quiet Hyperparameter That Moves Diffusion Leaderboards",
-        
-        description: "Diffusion transformers are increasingly compared by convergence speed: who can reach a target FID in the fewest training epochs. But before changing the model architecture, loss, or input space, one quiet hyperparameter can already move the number: EMA decay.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/ema-in-diffusion-training/";
-          
-        },
       },{id: "post-interpretability-explainability-and-the-role-of-training",
         
           title: "Interpretability, Explainability, and the Role of Training",
@@ -1535,17 +1293,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/eft/";
-          
-        },
-      },{id: "post-the-linear-algebra-of-long-context-what-recurrent-sequence-models-remember-forget-and-overwrite",
-        
-          title: "The Linear Algebra of Long Context: What Recurrent Sequence Models Remember, Forget, and...",
-        
-        description: "This post examines scalar forgetting, directional memory updates, and simplified linear test-time training through a common matrix-state framework. Controlled associative-recall experiments illustrate why an exact local overwrite does not guarantee better aggregate retrieval.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/duality-of-sequence-models/";
           
         },
       },{id: "post-architecture-or-pretraining-separating-the-gains-of-eeg-foundation-models",
@@ -1559,17 +1306,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/does-eeg-pretraining-help/";
           
         },
-      },{id: "post-don-39-t-overthink-your-distributed-training",
-        
-          title: "Don't Overthink Your Distributed Training",
-        
-        description: "Communication is often described as the bottleneck of distributed training, and many methods aim to reduce it. We measure how large it actually is. With PyTorch's DDP on up to 32 GPUs, communication takes at most 6.5% of training time across transformer and CNN architectures. For models that fit on one GPU, on a well-connected cluster, plain DDP is hard to beat.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/distributed-training/";
-          
-        },
       },{id: "post-sample-blog-post",
         
           title: "Sample Blog Post",
@@ -1581,17 +1317,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/distill-example/";
           
         },
-      },{id: "post-from-strongly-adaptive-regret-to-discounted-regret",
-        
-          title: "From Strongly Adaptive Regret to Discounted Regret",
-        
-        description: "Discounted regret against a fixed comparator equals a convex combination of regrets over suffixes of the horizon. This post derives the identity, uses it to transfer strongly adaptive regret bounds to all nonincreasing discount sequences at once, and collects the resulting uniform bounds for convex, strongly convex, and exp-concave losses.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/discounted-regret-suffix-mixture/";
-          
-        },
       },{id: "post-what-do-we-actually-mean-by-frequency-bias-in-neural-forecasting",
         
           title: "What Do We Actually Mean by Frequency Bias in Neural Forecasting?",
@@ -1601,17 +1326,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/disambiguating-freq-bias-in-tsfm/";
-          
-        },
-      },{id: "post-what-makes-a-good-toy-example-for-diffusion-models",
-        
-          title: "What Makes a Good Toy Example for Diffusion Models?",
-        
-        description: "Toys help us see diffusion algorithms at the level of distributions—but the moment we design a toy, we may also (without noticing) choose a side by baking in preferences. Using guidance in diffusion models, we examine how class separation and within-class branching shape what we conclude from a toy.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/diffusion-toy-design/";
           
         },
       },{id: "post-delegating-work-without-surrendering-understanding",
@@ -1667,17 +1381,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/controllers-as-teachers/";
-          
-        },
-      },{id: "post-consequence-persistence-admission-control-for-open-agent-meshes",
-        
-          title: "Consequence Persistence: Admission Control for Open Agent Meshes",
-        
-        description: "Open agent meshes can fail while every request stays valid. A consequence persistence layer checks a signed header before the payload, keeps a subjective viability score by identity and task, and makes viability fall much faster than it recovers. The price of a fresh identity, false isolation of long tasks, and the receiver's cost of holding a delay are left open.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/consequence-persistence/";
           
         },
       },{id: "post-can-a-coding-agent-judge-its-own-patch",
@@ -1757,17 +1460,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/can-llms-beat-a-ludo-bot/";
           
         },
-      },{id: "post-the-calculus-of-inference-time-scaling-unifying-process-verification-group-relative-policy-optimization-grpo-and-search-based-reasoning",
-        
-          title: "The Calculus of Inference-Time Scaling: Unifying Process Verification, Group Relative Policy Optimization (GRPO),...",
-        
-        description: "An investigation of training signals, verification reliability, and budgeted inference in reasoning systems. Interactive exhibits examine group-relative gradients, process aggregation, synthetic search, and verifier selection risk.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/calculus-of-inference-time-scaling/";
-          
-        },
       },{id: "post-when-safety-benchmarks-reward-a-broken-model",
         
           title: "When Safety Benchmarks Reward a Broken Model",
@@ -1788,17 +1480,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/blogposts-about-blogposts/";
-          
-        },
-      },{id: "post-beyond-surface-alignment-belief-as-the-gateway-to-deep-alignment-in-llms",
-        
-          title: "Beyond Surface Alignment: Belief as the Gateway to Deep Alignment in LLMs",
-        
-        description: "Surface alignment changes what a model says, but whether the internal beliefs of a model are aligned with the real world still lacks effective, unified means of observation and intervention. On this basis, we argue that alignment research needs to attend more closely to the belief layer.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/beyond-surface-alignment/";
           
         },
       },{id: "post-how-deep-is-the-belief-a-probe-score-that-cannot-see-history",
@@ -1878,17 +1559,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/amortized-solvers-to-world-substrates/";
           
         },
-      },{id: "post-aligning-vdms-and-mdms-through-maths-and-code",
-        
-          title: "Aligning VDMs and MDMs through Maths and Code",
-        
-        description: "Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/aligning-vdm-and-mdm/";
-          
-        },
       },{id: "post-ai-science-vs-human-science",
         
           title: "AI Science vs. Human Science",
@@ -1909,17 +1579,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/ai-safety-should-include-what-happens-outside-the-chat/";
-          
-        },
-      },{id: "post-do-ai-generated-reviews-miss-obvious-red-flags",
-        
-          title: "Do AI-generated reviews miss obvious red flags?",
-        
-        description: "An introduction to AI as a reviewer. We conduct review experiments using the latest models on 200 ICLR 2027 submissions, and compare the results to both human reviews and AI-detection scores. We include a breakdown of paper features preferred by AI against those preferred by humans, and conclude with review experiments using a well-written but absurd paper.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/ai-reviewers/";
           
         },
       },{id: "post-is-holm-correction-the-new-delve-tracing-ai-influence-on-research-design-in-iclr-submissions",
@@ -2008,28 +1667,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/activation-plateaus/";
-          
-        },
-      },{id: "post-show-me-the-incentive-and-i-ll-show-you-the-outcome-accuracy-is-not-automation-readiness",
-        
-          title: "Show Me the Incentive and I’ll Show You the Outcome: Accuracy Is Not...",
-        
-        description: "Accuracy tells us how often an LLM is right, but automating a task without a human depends on whether the model knows when it is wrong and on what a mistake costs. We introduce automation readiness, adapted from net benefit in clinical decision science, and find that across 28 open-weight models released over three years, accuracy rose steadily while models did not get better at flagging their own wrong answers. We argue this follows from how models are rewarded, since post-training and benchmarks score whether an answer is right, not whether a model knows when it is wrong.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/accuracy-is-not-automation-readiness/";
-          
-        },
-      },{id: "post-a-two-lane-road-to-flow-matching",
-        
-          title: "A Two-Lane Road to Flow Matching",
-        
-        description: "Imagine you're taking part in a somewhat bizarre competition. You're standing next to a two-lane road, and your goal is to guess the average speed of cars. Two judges score your guess. The first is fond of gadgets. He uses one to measure the average speed of all cars, then scores your guess against that number. The second prefers to keep things simple. He scores the same guess against some individual cars in turn, then averages those scores. Both judges use squared error. Will they rank the contestants in the same order? It turns out that the answer to this bizarre puzzle, together with many additional interactive visualisations, will help us learn how flow matching works: how we can use a velocity field to carry us from noise to beautiful images and beyond. Along the way, we see how empirical flow matching builds a target by averaging velocities and why conditional flow matching can train on one sampled velocity at a time.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/a-two-lane-road-to-flow-matching/";
           
         },
       },{id: "post-a-filesystem-with-history-is-a-world-model",
