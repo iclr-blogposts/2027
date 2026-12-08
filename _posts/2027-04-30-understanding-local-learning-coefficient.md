@@ -16,7 +16,7 @@ bibliography: 2027-04-30-understanding-local-learning-coefficient.bib
 toc:
   - name: Motivation
   - name: Introducing the Estimator
-  - name: Experiments - realization about critical points
+  - name: Experiments
     subsections:
       - name: Checking against a regular model
       - name: Counting effective parameters
