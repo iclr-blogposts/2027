@@ -27,55 +27,52 @@ toc:
   - name: Open Questions and Scope
 
 _styles: >
-  d-article h2 {
-    margin-top: 2.4rem;
-    padding-bottom: 0.4rem;
-    border-bottom: 1px solid #e2e8f0;
-    letter-spacing: -0.015em;
+  :root {
+    --ink: #17212b; --muted: #5f6c78; --hairline: #dfe6ea;
+    --accent: #0f766e; --accent-soft: #eef7f5;
+    --serif: "Source Serif 4", "Iowan Old Style", Charter, "Palatino Linotype", Georgia, serif;
+    --sans: Inter, "Avenir Next", "Segoe UI", system-ui, sans-serif;
   }
+  d-article, d-front-matter { display: block; color: var(--ink); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  d-article, .d-abstract { font: 1.0625rem/1.72 var(--serif); font-kerning: normal; }
+  .d-title, d-article h1, d-article h2 { font-family: var(--serif); letter-spacing: -0.025em; line-height: 1.15; }
+  d-article h2 { margin: 2.5em 0 0.7em; padding-bottom: 0.35em; border-bottom: 1px solid var(--hairline); font-size: 1.75rem; }
+  d-article h3, d-article h4 { margin: 2em 0 0.5em; font-family: var(--sans); letter-spacing: -0.01em; }
+  d-article p { margin: 0 0 1.15em; }
+  d-article li + li { margin-top: 0.35em; }
+  d-article a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+  d-article a:hover { color: #0a5c56; text-decoration-thickness: 2px; }
   d-article blockquote {
-    background: #f8fafc;
-    border-left: 4px solid #2563eb;
-    border-radius: 0 10px 10px 0;
-    padding: 1rem 1.25rem;
-    margin: 1.5rem 0;
-    color: #1e293b;
-    font-style: normal;
+    margin: 2rem 0; padding: 1.2rem 1.4rem 1.25rem; font-style: normal;
+    border: 1px solid #d5e7e3; border-left: 4px solid var(--accent);
+    border-radius: 0 14px 14px 0; background: linear-gradient(135deg, var(--accent-soft), #fff 72%);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 16px 32px -26px rgba(23, 33, 43, 0.45);
   }
+  d-article blockquote > :first-child { margin-top: 0; }
+  d-article blockquote > :last-child { margin-bottom: 0; }
   d-article table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 1.4rem 0;
-    font-size: 0.92rem;
-    border-top: 2px solid #0f172a;
-    border-bottom: 2px solid #0f172a;
+    width: 100%; margin: 2rem 0; border-collapse: collapse; border-spacing: 0;
+    border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink);
+    font: 0.92rem/1.45 var(--sans); font-variant-numeric: tabular-nums lining-nums;
   }
-  d-article table th {
-    background: #f1f5f9;
-    color: #0f172a;
-    font-weight: 700;
-    padding: 0.65rem 0.75rem;
-    border-bottom: 1px solid #cbd5e1;
+  d-article th, d-article td { padding: 0.7rem 0.8rem; text-align: inherit; vertical-align: top; border-bottom: 1px solid var(--hairline); }
+  d-article thead th { background: #f8fafc; border-bottom: 1px solid var(--ink); font-weight: 700; }
+  d-article tbody tr:hover > * { background: rgba(15, 118, 110, 0.045); }
+  d-article figcaption, d-article .caption {
+    margin: 0.75rem auto 2rem auto; max-width: 840px; color: var(--muted);
+    font: 0.87rem/1.55 var(--sans); text-align: left;
   }
-  d-article table td {
-    padding: 0.6rem 0.75rem;
-    border-bottom: 1px solid #e2e8f0;
-    vertical-align: top;
+  .l-page iframe {
+    display: block; box-sizing: border-box; width: 100%; margin: 1.5rem auto 0.5rem auto;
+    border: 1px solid var(--hairline); border-radius: 14px; background: #fff;
+    box-shadow: 0 1px 2px rgba(23, 33, 43, 0.06), 0 18px 40px -26px rgba(23, 33, 43, 0.35);
   }
-  d-article table tbody tr:hover {
-    background: #f8fafc;
-  }
-  d-article .l-page iframe {
-    border-radius: 12px;
-    background: #ffffff;
-  }
-  d-article .caption {
-    color: #475569;
-    font-size: 0.88rem;
-    line-height: 1.55;
-    max-width: 820px;
-    margin: 0.6rem auto 1.8rem auto;
-    text-align: left;
+  d-article code { font-size: 0.86em; padding: 0.14em 0.38em; border-radius: 0.35em; background: #f1f4f5; }
+  @media (max-width: 720px) {
+    d-article, .d-abstract { font-size: 1rem; line-height: 1.65; }
+    d-article h2 { font-size: 1.45rem; }
+    d-article table { display: block; overflow-x: auto; }
+    .l-page iframe { border-radius: 10px; }
   }
 ---
 
