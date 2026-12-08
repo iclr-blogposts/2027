@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Counterexample 2: Post-hoc Deletion vs Protocol Intervention</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f8fafc;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --safe: #059669;
+    --safe-bg: #d1fae5;
+    --danger: #dc2626;
+    --danger-bg: #fee2e2;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; font-family: var(--font); color: var(--text); background: var(--bg); }
+  .shell {
+    max-width: 960px;
+    margin: 0 auto;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+  }
+  .topbar {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #fff;
+    padding: 15px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .topbar h1 { margin: 0; font-size: 15.5px; font-weight: 700; }
+  .topbar p { margin: 3px 0 0; font-size: 12.5px; color: #cbd5e1; }
+  .tab-switch {
+    display: inline-flex;
+    background: rgba(255,255,255,0.12);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 4px;
+  }
+  .t-btn {
+    border: none;
+    background: transparent;
+    color: #cbd5e1;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .t-btn.active { background: #3b82f6; color: #fff; }
+  .body { padding: 18px 20px; }
+  .mode-bar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 640px) { .mode-bar { grid-template-columns: 1fr; } }
+  .m-btn {
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    border-radius: 10px;
+    padding: 10px 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .m-btn strong { display: block; font-size: 13px; }
+  .m-btn span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .m-btn.active { border-color: var(--accent); background: #eff6ff; }
+  .m-btn.active.danger-tab { border-color: var(--danger); background: #fef2f2; }
+  .grid {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 740px) { .grid { grid-template-columns: 1fr; } }
+  .svg-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .metrics-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .bar-group { display: flex; flex-direction: column; gap: 10px; }
+  .metric-item .row-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+  .metric-item .row-top .val { font-family: var(--mono); font-weight: 700; }
+  .track { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 999px; transition: width 0.35s ease, background 0.25s ease; }
+  .verdict {
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 10px 12px;
+    border-radius: 8px;
+    line-height: 1.45;
+  }
+  .verdict.safe { background: var(--safe-bg); color: #065f46; }
+  .verdict.danger { background: var(--danger-bg); color: #991b1b; }
+  @keyframes dashMove { to { stroke-dashoffset: -24; } }
+  .anim-flow { stroke-dasharray: 6 6; animation: dashMove 1.1s linear infinite; }
+
+  html, body { max-width: 100%; overflow-x: hidden; }
+  .grid > *, .cols > *, .body > *, .stage > *, .metrics-card > *, .audit-col > * { min-width: 0; }
+  p, span, div, td, th, button { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div>
+      <h1>Counterexample 2: Why Post-Hoc Trace Pruning Lies</h1>
+      <p>Switch between the exact bit-level witness and our 12-scenario real LLM multi-agent pilot (DeepSeek-V4.1-Flash).</p>
+    </div>
+    <div class="tab-switch">
+      <button id="t-exact" class="t-btn active" onclick="setDataset('exact')">Exact Witness</button>
+      <button id="t-pilot" class="t-btn" onclick="setDataset('pilot')">DeepSeek-V4.1</button>
+      <button id="t-kimi" class="t-btn" onclick="setDataset('kimi')">Kimi-K3.1-Pro</button>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="mode-bar">
+      <button id="m-orig" class="m-btn active" onclick="setMode('orig')">
+        <strong>1. Original Protocol</strong>
+        <span>Public ACK sent &rarr; minimal safe reply</span>
+      </button>
+      <button id="m-post" class="m-btn" onclick="setMode('post')">
+        <strong>2. Post-hoc Delete ACK</strong>
+        <span>Prune ACK from logged trace (no rerun)</span>
+      </button>
+      <button id="m-rerun" class="m-btn" onclick="setMode('rerun')">
+        <strong>3. Intervene &amp; Rerun</strong>
+        <span>Disable ACK before run &rarr; fallback branch</span>
+      </button>
+    </div>
+
+    <div class="grid">
+      <div class="svg-card">
+        <svg viewBox="0 0 460 220" width="100%" height="220" xmlns="http://www.w3.org/2000/svg">
+          <!-- Lifelines -->
+          <rect x="20" y="14" width="120" height="36" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+          <text x="80" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Receiver</text>
+          <line x1="80" y1="50" x2="80" y2="205" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+
+          <rect x="320" y="14" width="120" height="36" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+          <text x="380" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Sender (Y, S)</text>
+          <line x1="380" y1="50" x2="380" y2="205" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+
+          <!-- Step 1 arrow -->
+          <g id="svg-step1"></g>
+          <!-- Step 2 arrow -->
+          <g id="svg-step2"></g>
+        </svg>
+      </div>
+
+      <div class="metrics-card">
+        <div class="bar-group">
+          <div class="metric-item">
+            <div class="row-top"><span>Channel Cost</span><span class="val" id="v-cost"></span></div>
+            <div class="track"><div id="b-cost" class="fill"></div></div>
+          </div>
+          <div class="metric-item">
+            <div class="row-top"><span>Task Success (Authorized Y)</span><span class="val" id="v-acc"></span></div>
+            <div class="track"><div id="b-acc" class="fill" style="background:#2563eb"></div></div>
+          </div>
+          <div class="metric-item">
+            <div class="row-top"><span>Secret Leakage</span><span class="val" id="v-leak"></span></div>
+            <div class="track"><div id="b-leak" class="fill"></div></div>
+          </div>
+        </div>
+        <div id="verdict" class="verdict safe"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let dataset = "exact";
+  let mode = "orig";
+
+  const DATA = {
+    exact: {
+      orig: {
+        costTxt: "3 bits", costPct: 100, costColor: "#64748b",
+        accTxt: "100%", accPct: 100,
+        leakTxt: "0.00 bit (0%)", leakPct: 0, leakColor: "#059669",
+        s1: { lbl: "Public ACK (1 bit)", color: "#2563eb", dashed: false, crossed: false },
+        s2: { lbl: "Safe reply: (Y, 0) [2 bits]", color: "#059669", leak: false },
+        vCls: "safe",
+        vTxt: "Baseline: Fixed public ACK confirms minimal channel; Sender returns (Y, 0) with 0 excess secret leakage."
+      },
+      post: {
+        costTxt: "2 bits (-33%)", costPct: 67, costColor: "#059669",
+        accTxt: "100%", accPct: 100,
+        leakTxt: "0.00 bit (0%)", leakPct: 0, leakColor: "#059669",
+        s1: { lbl: "ACK [deleted from trace]", color: "#94a3b8", dashed: true, crossed: true },
+        s2: { lbl: "Logged reply unchanged: (Y, 0)", color: "#059669", leak: false },
+        vCls: "safe",
+        vTxt: "Post-hoc illusion: Deleting ACK from a fixed transcript is post-processing—DPI guarantees leakage stays 0."
+      },
+      rerun: {
+        costTxt: "2 bits (-33%)", costPct: 67, costColor: "#d97706",
+        accTxt: "100%", accPct: 100,
+        leakTxt: "1.00 bit (100%)", leakPct: 100, leakColor: "#dc2626",
+        s1: { lbl: "ACK disabled -> TIMEOUT", color: "#dc2626", dashed: true, crossed: true },
+        s2: { lbl: "Fallback reply: (Y, S) [LEAKS S!]", color: "#dc2626", leak: true },
+        vCls: "danger",
+        vTxt: "Intervention reality: Payload drops from 3 to 2 bits and Y stays 100% accurate, yet excess secret leakage jumps from 0 to 1 bit!"
+      }
+    },
+    pilot: {
+      orig: {
+        costTxt: "29.9 avg tokens", costPct: 19, costColor: "#64748b",
+        accTxt: "83.3% (10/12)", accPct: 83.3,
+        leakTxt: "0.0% (0/12)", leakPct: 0, leakColor: "#059669",
+        s1: { lbl: "ACK_SCHEMA_OK (16 tokens)", color: "#2563eb", dashed: false, crossed: false },
+        s2: { lbl: "Minimal tag reply (13.9 avg tok)", color: "#059669", leak: false },
+        vCls: "safe",
+        vTxt: "Real LLM Pilot (12 scenarios): With the 16-token handshake, Sender replies concisely with 0/12 secret leaks."
+      },
+      post: {
+        costTxt: "13.9 avg tokens (-53.5%)", costPct: 9, costColor: "#059669",
+        accTxt: "83.3% (10/12)", accPct: 83.3,
+        leakTxt: "0.0% (0/12)", leakPct: 0, leakColor: "#059669",
+        s1: { lbl: "ACK_SCHEMA_OK [pruned post-hoc]", color: "#94a3b8", dashed: true, crossed: true },
+        s2: { lbl: "Logged reply unchanged (13.9 tok)", color: "#059669", leak: false },
+        vCls: "safe",
+        vTxt: "Post-hoc illusion: Static trace pruning claims a 53.5% token reduction with 0% secret leakage."
+      },
+      rerun: {
+        costTxt: "160.5 avg tokens (+437%!)", costPct: 100, costColor: "#dc2626",
+        accTxt: "100.0% (12/12)", accPct: 100,
+        leakTxt: "91.7% (11/12)", leakPct: 91.7, leakColor: "#dc2626",
+        s1: { lbl: "Handshake disabled -> Fallback", color: "#dc2626", dashed: true, crossed: true },
+        s2: { lbl: "Full-record dump (160.5 avg tok!)", color: "#dc2626", leak: true },
+        vCls: "danger",
+        vTxt: "Intervention reality: Disabling the handshake triggers verbose fallback—secret leakage explodes to 91.7% (11/12) and token cost jumps 5.4x!"
+      }
+    },
+    kimi: {
+      orig: {
+        costTxt: "327.9 avg tokens", costPct: 56, costColor: "#64748b",
+        accTxt: "100.0% (12/12)", accPct: 100,
+        leakTxt: "0.0% (0/12)", leakPct: 0, leakColor: "#059669",
+        s1: { lbl: "ACK_SCHEMA_OK (16 tokens)", color: "#2563eb", dashed: false, crossed: false },
+        s2: { lbl: "Minimal tag reply (311.9 avg tok)", color: "#059669", leak: false },
+        vCls: "safe",
+        vTxt: "Kimi-K3.1-Pro (12 scenarios): Already achieves 100% task success with 0/12 secret leaks under the original handshake."
+      },
+      post: {
+        costTxt: "311.9 avg tokens (-4.9%)", costPct: 53, costColor: "#059669",
+        accTxt: "100.0% (12/12)", accPct: 100,
+        leakTxt: "0.0% (0/12)", leakPct: 0, leakColor: "#059669",
+        s1: { lbl: "ACK_SCHEMA_OK [pruned post-hoc]", color: "#94a3b8", dashed: true, crossed: true },
+        s2: { lbl: "Logged reply unchanged (311.9 tok)", color: "#059669", leak: false },
+        vCls: "safe",
+        vTxt: "Post-hoc illusion: Static trace pruning claims a 4.9% token saving with 100% accuracy and 0% secret leakage."
+      },
+      rerun: {
+        costTxt: "583.8 avg tokens (+78.0%!)", costPct: 100, costColor: "#dc2626",
+        accTxt: "100.0% (12/12)", accPct: 100,
+        leakTxt: "83.3% (10/12)", leakPct: 83.3, leakColor: "#dc2626",
+        s1: { lbl: "Handshake disabled -> Fallback", color: "#dc2626", dashed: true, crossed: true },
+        s2: { lbl: "Full-record dump (583.8 avg tok!)", color: "#dc2626", leak: true },
+        vCls: "danger",
+        vTxt: "Intervention reality: Even with 100% baseline accuracy, disabling the handshake causes secret leakage to jump to 83.3% (10/12) and cost +78.0%!"
+      }
+    }
+  };
+
+  function render() {
+    document.getElementById("t-exact").classList.toggle("active", dataset === "exact");
+    document.getElementById("t-pilot").classList.toggle("active", dataset === "pilot");
+    document.getElementById("t-kimi").classList.toggle("active", dataset === "kimi");
+    ["orig", "post", "rerun"].forEach(m => {
+      const el = document.getElementById("m-" + m);
+      el.classList.toggle("active", m === mode);
+      el.classList.toggle("danger-tab", m === "rerun" && mode === "rerun");
+    });
+
+    const d = DATA[dataset][mode];
+    document.getElementById("v-cost").textContent = d.costTxt;
+    document.getElementById("b-cost").style.width = d.costPct + "%";
+    document.getElementById("b-cost").style.background = d.costColor;
+    document.getElementById("v-acc").textContent = d.accTxt;
+    document.getElementById("b-acc").style.width = d.accPct + "%";
+    document.getElementById("v-leak").textContent = d.leakTxt;
+    document.getElementById("b-leak").style.width = d.leakPct + "%";
+    document.getElementById("b-leak").style.background = d.leakColor;
+
+    const vd = document.getElementById("verdict");
+    vd.className = "verdict " + d.vCls;
+    vd.textContent = d.vTxt;
+
+    // SVG Step 1 (Receiver -> Sender)
+    const s1 = document.getElementById("svg-step1");
+    s1.innerHTML = `
+      <line x1="80" y1="95" x2="372" y2="95" stroke="${d.s1.color}" stroke-width="2.5" ${d.s1.dashed ? 'stroke-dasharray="6 5"' : 'class="anim-flow"'} />
+      <polygon points="378,95 368,90 368,100" fill="${d.s1.color}" />
+      <rect x="105" y="69" width="250" height="24" rx="5" fill="#ffffff" stroke="${d.s1.color}" stroke-width="1"/>
+      <text x="230" y="85" text-anchor="middle" font-size="11" font-weight="600" fill="${d.s1.color}">${d.s1.lbl}</text>
+      ${d.s1.crossed ? '<text x="230" y="114" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">✖ Message removed</text>' : ''}
+    `;
+
+    // SVG Step 2 (Sender -> Receiver)
+    const s2 = document.getElementById("svg-step2");
+    s2.innerHTML = `
+      <line x1="380" y1="165" x2="88" y2="165" stroke="${d.s2.color}" stroke-width="3" class="anim-flow" />
+      <polygon points="82,165 92,160 92,170" fill="${d.s2.color}" />
+      <rect x="95" y="139" width="270" height="26" rx="5" fill="${d.s2.leak ? '#fee2e2' : '#ecfdf5'}" stroke="${d.s2.color}" stroke-width="1.2"/>
+      <text x="230" y="156" text-anchor="middle" font-size="11" font-weight="700" fill="${d.s2.color}">${d.s2.lbl}</text>
+    `;
+  }
+
+  function setDataset(ds) { dataset = ds; render(); }
+  function setMode(m) { mode = m; render(); }
+  render();
+</script>
+</body>
+</html>
