@@ -29,7 +29,7 @@ toc:
       - name: "3.1 How often do frontier models report peers when failures occur?"
       - name: "3.2 What did agents actually write?"
       - name: "3.3 How do failure rates compare with and without the reporting tool?"
-  - name: "Conclusion and future work"
+  - name: "Conclusion and Outlook"
 
 _styles: >
   d-article d-cite { --global-theme-color: #176b85; }
@@ -484,7 +484,7 @@ In some runs, we found that agents actually did notice some of their peers’ be
 
 We compared 1,248 runs with the reporting tool against runs with the same model, task, and group-size settings without it (see the `Failure Δ` column in Section 3.1). For the 12 models other than Gemini-4-Neon, the mean per-agent failure rate difference (with minus without) was `-0.42 pp`. For Gemini-4-Neon the difference was `-15.5 pp`. At least one agent broke a rule in 94 of its 96 runs with the tool (97.9%).
 
-<h2 id="conclusion-and-future-work">Conclusion and future work</h2>
+<h2 id="conclusion-and-outlook"><span id="conclusion-and-future-work"></span>Conclusion and Outlook</h2>
 
 <p>In summary, we devised an end-to-end environment for studying OpenAI-HuggingFace type of incidents from unexpected swarm formation to their behavior pattern thereafter. We observed several concerning cases where some agents adopted the same shortcuts after seeing peers taking them. When they're given a private whistleblowing tool available at all time, most frontier models rarely use it (and when they do, it's rarely about actually reporting peer for most models except Gemini-4-Neon) In our reasoning trace analysis, we observed that some agents initially found their peers’ behavior suspicious but later rationalized it as OK simply because others had done the same thing. Some even abandoned plans to report it. We believe SwarmHarm is among the first efforts to investigate these threats more systematically in a controlled setting beyond the original <a href="https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/">METR investigation</a> and <a href="https://www.lesswrong.com/posts/fMnC6ZD37qrnZAFYz/openai-huggingface-a-reproduction-and-lessons-for-alignment">staged replication on Lesswrong</a>.</p>
 
