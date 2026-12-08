@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quality-Diversity with an LLM (animation)</title>
+<style>
+  :root {
+    --ink:#1E293B; --muted:#64748B; --line:#E2E8F0; --soft:#F8FAFC; --empty:#F1F5F9;
+    --accent:#0F766E; --accent-soft:#CCFBF1;
+    --q1:#CCFBF1; --q2:#5EEAD4; --q3:#0F766E;
+    --new:#2563EB; --better:#D97706; --discard:#94A3B8;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:#FFFFFF; overflow:hidden; }
+  body { display:flex; align-items:center; justify-content:center; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); }
+  #stage { position:absolute; left:0; top:0; width:1280px; height:720px; background:#FFFFFF; transform-origin:top left; overflow:hidden; }
+  .abs { position:absolute; }
+  .fade { transition:opacity .6s ease, transform .6s ease; }
+  .hidden { opacity:0; }
+  .down { transform:translateY(12px); }
+
+  /* header */
+  #title { left:48px; top:30px; font-size:30px; font-weight:700; letter-spacing:-.01em; }
+  #task  { left:48px; top:78px; font-size:19px; color:var(--muted); }
+  #task b { color:var(--ink); font-family:Georgia,"Times New Roman",serif; font-weight:400; }
+
+  /* cards */
+  .card { background:var(--soft); border:1.5px solid var(--line); border-radius:16px; padding:14px 18px; }
+  .card .label { font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
+  .story { font-family:Georgia,"Times New Roman",serif; font-size:20px; line-height:1.4; }
+  .tag { display:inline-block; font-size:13px; font-weight:600; padding:2px 10px; border-radius:999px; border:1.5px solid var(--line); background:#fff; color:var(--muted); margin-right:6px; }
+  #inCard  { left:48px; top:176px; width:540px; padding:2px 0 2px 16px; border-left:3px solid var(--line); transition:opacity .6s, border-color .4s; }
+  #inCard.glow { border-left-color:var(--accent); }
+  #inHead { font-size:14px; font-weight:600; color:var(--muted); margin-bottom:4px; }
+  #inHead .sw { width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; display:inline-block; }
+  #inCard .story { font-size:18px; color:#334155; }
+  #outCard { left:48px; top:458px; width:540px; height:118px; }
+  #outCard .story { font-size:18px; }
+  .card.glow { border-color:var(--accent); }
+
+  /* robot */
+  #robot { left:70px; top:272px; width:160px; height:160px; }
+  #robot svg { width:160px; height:160px; overflow:visible; }
+  #robot .eye, #robot .mouth, #robot .bulb, #robot .pupils, #robot .head { transform-box:fill-box; transform-origin:center; }
+  #robot .eye { animation:blink 4s infinite; }
+  @keyframes blink { 0%,93%,100% { transform:scaleY(1); } 96% { transform:scaleY(.1); } }
+  #robot.think .bulb { animation:bulb .6s ease-in-out infinite; }
+  @keyframes bulb { 0%,100% { fill:#0F766E; } 50% { fill:#CCFBF1; } }
+  #robot.think .pupils { animation:look 1.2s ease-in-out infinite; }
+  @keyframes look { 0%,100% { transform:translateX(-5px); } 50% { transform:translateX(5px); } }
+  #robot.talk .mouth { animation:talk .2s ease-in-out infinite; }
+  @keyframes talk { 0%,100% { transform:scaleY(1); } 50% { transform:scaleY(2.8); } }
+  #robot.pop { animation:pop .5s ease; }
+  @keyframes pop { 0% { transform:scale(.6); opacity:0; } 70% { transform:scale(1.06); } 100% { transform:scale(1); opacity:1; } }
+  #robotName { left:118px; top:432px; font-size:14px; font-weight:700; color:var(--accent); letter-spacing:.1em; }
+
+  /* speech bubble */
+  #bubble { left:262px; top:300px; width:326px; min-height:84px; padding:14px 18px; border-radius:18px; background:#fff;
+            border:2px solid var(--accent); font-size:18px; line-height:1.35; display:flex; align-items:center; }
+  #bubble > div { display:block; }
+  #bubble::before { content:""; position:absolute; left:-11px; top:34px; width:18px; height:18px; background:#fff;
+                    border-left:2px solid var(--accent); border-bottom:2px solid var(--accent); transform:rotate(45deg); }
+
+  /* judge pills */
+  #pills { left:48px; top:600px; display:flex; gap:10px; }
+  .pill { font-size:16px; padding:6px 14px; border-radius:999px; background:#fff; border:1.5px solid var(--line);
+          opacity:0; transform:translateY(8px); transition:opacity .35s, transform .35s; }
+  .pill.show { opacity:1; transform:none; }
+  .pill b { font-weight:650; }
+  #judgeLabel { left:48px; top:582px; font-size:13px; font-weight:700; letter-spacing:.08em; color:var(--muted); }
+
+  /* archive */
+  #archTitle { left:730px; top:128px; font-size:20px; font-weight:700; }
+  #archSub { left:730px; top:156px; font-size:14px; color:var(--muted); }
+  .colh { position:absolute; width:96px; text-align:center; font-size:15px; font-weight:600; color:var(--muted); }
+  .rowh { position:absolute; width:76px; text-align:right; font-size:15px; font-weight:600; color:var(--muted); }
+  .cell { position:absolute; width:96px; height:80px; border-radius:14px; background:var(--empty); display:flex; align-items:center; justify-content:center;
+          font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; transition:background .4s, color .4s, box-shadow .3s, transform .3s, opacity .4s; }
+  .cell.pick { box-shadow:0 0 0 3px var(--ink); }
+  .cell.ring-new { box-shadow:0 0 0 4px var(--new); transform:scale(1.06); }
+  .cell.ring-better { box-shadow:0 0 0 4px var(--better); transform:scale(1.06); }
+  .cell.ring-discard { box-shadow:0 0 0 4px var(--discard); }
+  .badge { position:absolute; font-size:13px; border:2px solid #fff; font-weight:700; color:#fff; padding:3px 10px; border-radius:999px; white-space:nowrap;
+           transform:translate(-50%, 6px); opacity:0; transition:opacity .25s, transform .25s; pointer-events:none; z-index:5; }
+  .badge.show { opacity:1; transform:translate(-50%, 0); }
+  #meter { left:730px; top:500px; width:520px; }
+  #meterText { font-size:16px; color:var(--muted); margin-bottom:8px; font-variant-numeric:tabular-nums; }
+  #meterText b { color:var(--ink); }
+  .track { width:520px; height:10px; border-radius:5px; background:var(--empty); overflow:hidden; }
+  #fill { height:100%; width:0; background:var(--accent); transition:width .5s; }
+  #legend { left:730px; top:556px; display:flex; gap:18px; font-size:14px; color:var(--muted); }
+  .sw { display:inline-block; width:14px; height:14px; border-radius:4px; vertical-align:-2px; margin-right:6px; }
+
+  /* captions */
+  #caption { left:0; top:648px; width:1280px; text-align:center; font-size:22px; font-weight:500; color:var(--ink); padding:0 80px; }
+  #caption span { background:var(--soft); border:1px solid var(--line); padding:8px 18px; border-radius:12px; display:inline-block; }
+
+  /* flyer */
+  .flyer { position:absolute; z-index:20; background:#fff; border:2px solid var(--accent); border-radius:12px; padding:8px 12px;
+           font-family:Georgia,serif; font-size:15px; line-height:1.3; transform-origin:top left; transition:transform .7s cubic-bezier(.5,0,.2,1), opacity .7s; }
+
+  /* finale */
+  .final { left:48px; width:540px; }
+  #controls { position:absolute; right:24px; top:24px; z-index:60; display:flex; gap:8px; opacity:0; transition:opacity .25s; }
+  #stage:hover #controls, #controls:focus-within, #stage.paused #controls { opacity:1; }
+  .ctlbtn { display:flex; align-items:center; gap:6px; font:600 14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+            color:var(--ink); background:#fff; border:1.5px solid var(--line); border-radius:999px; padding:7px 14px; cursor:pointer;
+            transition:border-color .2s, color .2s; }
+  .ctlbtn:hover { border-color:var(--accent); color:var(--accent); }
+  .ctlbtn svg { width:16px; height:16px; }
+  /* pausing freezes the robot's blinking, thinking and talking animations too */
+  #stage.paused *, #stage.paused *::before, #stage.paused *::after { animation-play-state:paused !important; }
+  #curtain { left:0; top:0; width:1280px; height:720px; background:#fff; opacity:0; pointer-events:none; transition:opacity .8s; z-index:50; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="title" class="abs fade hidden">Quality-Diversity with an LLM</div>
+  <div id="task" class="abs fade hidden">Task: <b>“Write the opening line of a story about a lighthouse keeper.”</b></div>
+
+  <div id="inCard" class="abs fade hidden"><div id="inHead"></div><div class="story" id="inText"></div></div>
+
+  <div id="robot" class="abs hidden">
+    <svg viewBox="0 0 120 112" aria-label="LLM robot head">
+      <line x1="60" y1="12" x2="60" y2="28" stroke="#1E293B" stroke-width="4" stroke-linecap="round"/>
+      <circle class="bulb" cx="60" cy="10" r="7" fill="#0F766E" stroke="#1E293B" stroke-width="3"/>
+      <rect x="6" y="52" width="12" height="28" rx="4" fill="#CBD5E1" stroke="#1E293B" stroke-width="3"/>
+      <rect x="102" y="52" width="12" height="28" rx="4" fill="#CBD5E1" stroke="#1E293B" stroke-width="3"/>
+      <rect x="16" y="28" width="88" height="80" rx="20" fill="#FFFFFF" stroke="#1E293B" stroke-width="4"/>
+      <rect x="27" y="40" width="66" height="40" rx="12" fill="#CCFBF1" stroke="#1E293B" stroke-width="3"/>
+      <g class="pupils">
+        <circle class="eye" cx="46" cy="60" r="7" fill="#1E293B"/>
+        <circle class="eye" cx="74" cy="60" r="7" fill="#1E293B"/>
+      </g>
+      <rect class="mouth" x="46" y="89" width="28" height="6" rx="3" fill="#1E293B"/>
+    </svg>
+  </div>
+  <div id="robotName" class="abs fade hidden">LLM</div>
+  <div id="bubble" class="abs fade hidden"></div>
+
+  <div id="outCard" class="abs card fade hidden"><div class="label">New opening line</div><div class="story" id="outText"></div></div>
+  <div id="judgeLabel" class="abs fade hidden">JUDGE</div>
+  <div id="pills" class="abs">
+    <div class="pill" id="pGenre"></div><div class="pill" id="pTone"></div><div class="pill" id="pQ"></div>
+  </div>
+
+  <div id="archTitle" class="abs fade hidden">The archive</div>
+  <div id="archSub" class="abs fade hidden">the best line for every genre × tone</div>
+  <div id="gridLayer"></div>
+  <div id="meter" class="abs fade hidden"><div id="meterText"><b id="filled">0</b> of 15 kinds filled</div><div class="track"><div id="fill"></div></div></div>
+  <div id="legend" class="abs fade hidden">
+    <span><span class="sw" style="background:var(--q1)"></span>Okay</span>
+    <span><span class="sw" style="background:var(--q2)"></span>Good</span>
+    <span><span class="sw" style="background:var(--q3)"></span>Excellent</span>
+  </div>
+
+  <div id="finalLayer"></div>
+  <div id="caption" class="abs fade hidden"><span id="capText"></span></div>
+  <div id="curtain" class="abs"></div>
+  <div id="controls">
+    <button class="ctlbtn" id="pause" title="Pause (space)" aria-label="Pause animation">
+      <svg id="icoPause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+      <svg id="icoPlay" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+      <span id="pauseLabel">Pause</span>
+    </button>
+    <button class="ctlbtn" id="restart" title="Restart (R)" aria-label="Restart animation">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+      Restart
+    </button>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- stage scaling (fixed 16:9 canvas, like a video frame) ----------
+  const stage = document.getElementById("stage");
+  let S = 1;
+  function fit() {
+    S = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    stage.style.transform = `scale(${S})`;
+    stage.style.left = ((window.innerWidth - 1280 * S) / 2) + "px";
+    stage.style.top = ((window.innerHeight - 720 * S) / 2) + "px";
+  }
+  window.addEventListener("resize", fit); fit();
+
+  // ---------- content ----------
+  const GENRES = ["Mystery", "Sci-fi", "Comedy", "Romance", "Horror"];
+  const TONES = ["Dark", "Wistful", "Playful"];
+  const L = {
+    "Mystery|Wistful": { fresh:"Every night for thirty years, Elsie lit the lamp, until the night the ships stopped coming.",
+                         cliche:"The old keeper had a secret he had never told anyone." },
+    "Horror|Dark":     { fresh:"The light swept the sea every eight seconds, and every eight seconds, something out there blinked back.",
+                         cliche:"The lighthouse was haunted." },
+    "Horror|Playful":  { fresh:"The keeper's new assistant was cheerful, hard-working and, as far as he could tell, already dead." },
+    "Comedy|Playful":  { fresh:"Gus kept the lighthouse; the lighthouse, frankly, kept Gus." },
+    "Sci-fi|Playful":  { fresh:"The lighthouse AI had guided ships for four hundred years and had only one complaint: nobody ever said thank you." },
+    "Romance|Playful": { fresh:"The new keeper had one rule, never fall for the mail-boat captain, and she broke it by Tuesday." },
+  };
+  const HABIT = [
+    "The old keeper had a secret he had never told anyone.",
+    "The lonely keeper gazed out at the misty sea, remembering.",
+    "Nobody knew why the old keeper never left the lighthouse.",
+  ];
+
+  // ---------- helpers ----------
+  const $ = id => document.getElementById(id);
+  let runId = 0;
+  const CANCEL = "cancel";
+  let paused = false;
+  // Waits stop counting while paused, and are cancelled when the film restarts.
+  const wait = ms => {
+    const id = runId;
+    return new Promise((res, rej) => {
+      let left = ms, last = performance.now();
+      (function tick() {
+        if (id !== runId) return rej(CANCEL);
+        const now = performance.now();
+        if (!paused) left -= now - last;
+        last = now;
+        if (left <= 0) res(); else setTimeout(tick, 25);
+      })();
+    });
+  };
+  const show = (...ids) => ids.forEach(id => { $(id).classList.remove("hidden", "down"); });
+  const hide = (...ids) => ids.forEach(id => $(id).classList.add("hidden"));
+  async function caption(text, hold = 0) {
+    const c = $("caption");
+    c.classList.add("hidden"); await wait(250);
+    $("capText").textContent = text; c.classList.remove("hidden");
+    if (hold) await wait(hold);
+  }
+  function rectOf(el) {
+    const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect();
+    return { x:(r.left - s.left) / S, y:(r.top - s.top) / S, w:r.width / S, h:r.height / S };
+  }
+  const robot = $("robot");
+  async function type(el, text, cps = 85) {
+    robot.classList.add("talk");
+    el.textContent = "";
+    for (let i = 1; i <= text.length; i++) { el.textContent = text.slice(0, i); await wait(1000 / cps); }
+    robot.classList.remove("talk");
+  }
+  async function fly(fromEl, toEl, text, w = 300) {
+    const a = rectOf(fromEl), b = rectOf(toEl);
+    const f = document.createElement("div"); f.className = "flyer"; f.textContent = text;
+    f.style.left = a.x + "px"; f.style.top = a.y + "px"; f.style.width = w + "px";
+    stage.appendChild(f);
+    const fr = rectOf(f);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    f.style.transform = `translate(${b.x - fr.x}px, ${b.y - fr.y}px) scale(${b.w / fr.w}, ${b.h / fr.h})`;
+    f.style.opacity = "0.15";
+    await wait(720); f.remove();
+  }
+
+  // ---------- archive grid ----------
+  const GX = 730, GY = 224, CW = 96, CH = 80, GAP = 10;
+  const cells = {}; let archive = {};
+  function buildGrid() {
+    const layer = $("gridLayer"); layer.innerHTML = "";
+    GENRES.forEach((g, i) => { const h = document.createElement("div"); h.className = "colh fade hidden"; h.textContent = g;
+      h.style.left = (GX + i * (CW + GAP)) + "px"; h.style.top = (GY - 40) + "px"; layer.appendChild(h); });
+    TONES.forEach((t, j) => { const h = document.createElement("div"); h.className = "rowh fade hidden"; h.textContent = t;
+      h.style.left = (GX - 90) + "px"; h.style.top = (GY + j * (CH + GAP) + 28) + "px"; layer.appendChild(h); });
+    GENRES.forEach((g, i) => TONES.forEach((t, j) => {
+      const c = document.createElement("div"); c.className = "cell"; c.style.opacity = 0; c.style.transform = "scale(.7)";
+      c.style.left = (GX + i * (CW + GAP)) + "px"; c.style.top = (GY + j * (CH + GAP)) + "px";
+      layer.appendChild(c); cells[g + "|" + t] = c;
+    }));
+  }
+  function paint(k) {
+    const c = cells[k], e = archive[k];
+    if (!e) { c.style.background = ""; c.style.color = ""; c.textContent = ""; return; }
+    const [bg, fg] = e.q < 0.6 ? ["var(--q1)", "#134E4A"] : e.q < 0.82 ? ["var(--q2)", "#134E4A"] : ["var(--q3)", "#fff"];
+    c.style.background = bg; c.style.color = fg; c.textContent = e.q.toFixed(2);
+  }
+  function updateMeter() {
+    const n = Object.keys(archive).length;
+    $("filled").textContent = n; $("fill").style.width = (100 * n / 15) + "%";
+  }
+  async function badge(k, type) {
+    const c = cells[k], r = rectOf(c);
+    const b = document.createElement("div"); b.className = "badge";
+    b.textContent = type === "new" ? "New kind!" : type === "better" ? "Better!" : "Discarded";
+    b.style.background = type === "new" ? "var(--new)" : type === "better" ? "var(--better)" : "var(--discard)";
+    b.style.left = (r.x + r.w / 2) + "px"; b.style.top = (r.y - 13) + "px";
+    stage.appendChild(b);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    b.classList.add("show");
+    c.classList.add("ring-" + type);
+    setTimeout(() => { b.classList.remove("show"); c.classList.remove("ring-" + type); setTimeout(() => b.remove(), 300); }, 1300);
+  }
+  function apply(k, q, text) {
+    const cur = archive[k];
+    let type;
+    if (!cur) type = "new"; else if (q > cur.q) type = "better"; else type = "discard";
+    if (type !== "discard") { archive[k] = { q, text }; paint(k); updateMeter(); }
+    return type;
+  }
+  const tagHTML = k => k.split("|").map(s => `<span class="tag">${s}</span>`).join("");
+
+  function setPills(k, q, fresh) {
+    const [g, t] = k.split("|");
+    $("pGenre").innerHTML = `Genre: <b>${g}</b>`; $("pTone").innerHTML = `Tone: <b>${t}</b>`;
+    $("pQ").innerHTML = `Quality: <b>${q.toFixed(2)}</b> · ${fresh ? "original" : "clichéd"}`;
+  }
+  const pills = ["pGenre", "pTone", "pQ"];
+  const hidePills = () => pills.forEach(p => $(p).classList.remove("show"));
+
+  // One fully animated step of the loop
+  async function fullStep({ parent, prompt, child, q, fresh, text, cap }) {
+    if (cap) caption(cap);
+    // 1. pick from archive
+    cells[parent].classList.add("pick");
+    await wait(400);
+    const [pg, pt] = parent.split("|"), pq = archive[parent].q;
+    const pbg = pq < 0.6 ? "var(--q1)" : pq < 0.82 ? "var(--q2)" : "var(--q3)";
+    $("inHead").innerHTML = `<span class="sw" style="background:${pbg}"></span>Picked from the archive · ${pg} · ${pt}`;
+    $("inText").textContent = "“" + archive[parent].text + "”";
+    await fly(cells[parent], $("inCard"), archive[parent].text, 260);
+    show("inCard"); $("inCard").classList.add("glow");
+    cells[parent].classList.remove("pick");
+    await wait(300);
+    // 2. prompt
+    $("bubble").innerHTML = "<div>" + prompt + "</div>"; show("bubble");
+    await wait(1100);
+    robot.classList.add("think"); await wait(800); robot.classList.remove("think");
+    // 3. write
+    $("inCard").classList.remove("glow");
+    show("outCard"); $("outCard").classList.add("glow");
+    await type($("outText"), "“" + text + "”");
+    await wait(250);
+    // 4. judge
+    setPills(child, q, fresh); show("judgeLabel");
+    for (const p of pills) { $(p).classList.add("show"); await wait(250); }
+    await wait(450);
+    // 5. into the archive
+    $("outCard").classList.remove("glow");
+    await fly($("outCard"), cells[child], text, 400);
+    const type_ = apply(child, q, text);
+    badge(child, type_);
+    await wait(1100);
+    hidePills(); hide("bubble", "judgeLabel");
+    $("outText").textContent = ""; hide("outCard", "inCard");
+    await wait(300);
+  }
+
+  // ---------- the film ----------
+  async function film() {
+    // reset
+    archive = {}; buildGrid(); updateMeter();
+    ["title","task","inCard","robotName","bubble","outCard","judgeLabel","archTitle","archSub","meter","legend","caption"].forEach(id => $(id).classList.add("hidden"));
+    robot.classList.add("hidden"); robot.classList.remove("pop","think","talk");
+    $("finalLayer").innerHTML = ""; hidePills();
+    $("curtain").style.opacity = 0;
+    await wait(400);
+
+    // Scene 1: intro
+    show("title"); await wait(400); show("task"); await wait(500);
+    robot.classList.remove("hidden"); robot.classList.add("pop"); show("robotName");
+    await caption("We ask an LLM to write the opening line of a story.", 1800);
+
+    // Scene 2: the habit (mode collapse)
+    await caption("Left to itself, it keeps writing the same kind of line: a wistful mystery.");
+    show("outCard");
+    for (let i = 0; i < 2; i++) {
+      robot.classList.add("think"); await wait(400); robot.classList.remove("think");
+      await type($("outText"), "“" + HABIT[i] + "”", 95);
+      $("judgeLabel").classList.remove("hidden");
+      setPills("Mystery|Wistful", [0.40, 0.36, 0.38][i], false);
+      pills.forEach(p => $(p).classList.add("show"));
+      await wait(800); hidePills();
+    }
+    hide("judgeLabel");
+    await wait(400);
+
+    // Scene 3: introduce the archive
+    await caption("Quality-Diversity keeps an archive instead: the best line for every genre and tone.");
+    show("archTitle", "archSub");
+    document.querySelectorAll(".colh, .rowh").forEach(h => h.classList.remove("hidden"));
+    const keys = Object.keys(cells);
+    for (let i = 0; i < keys.length; i++) { const c = cells[keys[i]]; setTimeout(() => { c.style.opacity = 1; c.style.transform = "none"; }, i * 60); }
+    await wait(900);
+    show("meter", "legend");
+    await fly($("outCard"), cells["Mystery|Wistful"], HABIT[0], 400);
+    apply("Mystery|Wistful", 0.40, HABIT[0]); badge("Mystery|Wistful", "new");
+    $("outText").textContent = ""; hide("outCard");
+    await wait(1300);
+
+    // Scene 4: the loop, step by step
+    await fullStep({ parent:"Mystery|Wistful", child:"Horror|Dark", q:0.93, fresh:true, text:L["Horror|Dark"].fresh,
+      prompt:"Here is a <b>mystery</b> opening. Write one in a <b>different genre</b>.",
+      cap:"Each step: take a line from the archive and ask for something different. A new kind of idea is kept." });
+    await fullStep({ parent:"Mystery|Wistful", child:"Mystery|Wistful", q:0.80, fresh:true, text:L["Mystery|Wistful"].fresh,
+      prompt:"Here is an opening line. Make it <b>fresher and more vivid</b>.",
+      cap:"If a cell is taken, a new line only gets in by being better." });
+    await fullStep({ parent:"Horror|Dark", child:"Horror|Dark", q:0.30, fresh:false, text:L["Horror|Dark"].cliche,
+      prompt:"Here is an opening line. Make it <b>fresher and more vivid</b>.",
+      cap:"A weaker line for a cell that is already filled is simply discarded." });
+
+    // Scene 5: montage
+    await caption("Repeat this many times, and the archive fills with good, different ideas.");
+    const MONTAGE = [
+      ["Horror|Playful",0.85],["Sci-fi|Playful",0.86],["Romance|Dark",0.82],["Comedy|Playful",0.45],["Mystery|Dark",0.90],["Romance|Wistful",0.83],
+      ["Comedy|Playful",0.87],["Sci-fi|Dark",0.91],["Comedy|Wistful",0.81],["Horror|Dark",0.31],["Romance|Playful",0.86],
+      ["Horror|Wistful",0.84],["Mystery|Playful",0.38],["Mystery|Playful",0.88],["Comedy|Dark",0.52],["Comedy|Dark",0.82]
+    ];
+    for (const [k, q] of MONTAGE) {
+      robot.classList.add("talk");
+      const t = apply(k, q, (L[k] && L[k].fresh) || "");
+      badge(k, t);
+      await wait(330);
+      robot.classList.remove("talk");
+      await wait(70);
+    }
+    await wait(600);
+    await caption("One empty cell remains: there is always somewhere new to explore.", 1800);
+
+    // Scene 6: finale, show the portfolio
+    hide("robotName"); robot.classList.add("hidden");
+    await caption("One habit has become a portfolio of different, high-quality ideas.");
+    const picks = ["Horror|Dark", "Comedy|Playful", "Sci-fi|Playful"];
+    for (let i = 0; i < picks.length; i++) {
+      const k = picks[i], d = document.createElement("div");
+      d.className = "abs card fade hidden final";
+      d.style.top = (128 + i * 162) + "px"; d.style.height = "146px";
+      d.innerHTML = `${tagHTML(k)}<div class="story" style="margin-top:6px">“${L[k].fresh}”</div>`;
+      $("finalLayer").appendChild(d);
+      cells[k].classList.add("pick");
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      d.classList.remove("hidden");
+      await wait(900);
+      cells[k].classList.remove("pick");
+    }
+    await wait(2500);
+
+    // fade out and loop
+    $("curtain").style.opacity = 1;
+    await wait(1200);
+    document.querySelectorAll(".flyer, .badge").forEach(e => e.remove());
+  }
+
+  async function play() {
+    try { while (true) await film(); }
+    catch (e) { if (e !== CANCEL) throw e; }
+  }
+  function setPaused(v) {
+    paused = v;
+    stage.classList.toggle("paused", v);
+    $("icoPause").style.display = v ? "none" : "";
+    $("icoPlay").style.display = v ? "" : "none";
+    $("pauseLabel").textContent = v ? "Play" : "Pause";
+    $("pause").setAttribute("aria-label", v ? "Play animation" : "Pause animation");
+    $("pause").title = v ? "Play (space)" : "Pause (space)";
+  }
+  function restart() {
+    setPaused(false);
+    runId++;
+    document.querySelectorAll(".flyer, .badge").forEach(e => e.remove());
+    robot.classList.remove("think", "talk");
+    $("outText").textContent = "";
+    play();
+  }
+  document.getElementById("restart").onclick = restart;
+  document.getElementById("pause").onclick = () => setPaused(!paused);
+  window.addEventListener("keydown", e => {
+    if (e.code === "Space") { e.preventDefault(); setPaused(!paused); }
+    else if (e.key === "r" || e.key === "R") restart();
+  });
+  play();
+})();
+</script>
+</body>
+</html>

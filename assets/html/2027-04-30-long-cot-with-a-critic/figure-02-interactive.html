@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AIME 2025 accuracy of the GRPO baseline</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --page-bg: #ffffff;
+        --paper: #ffffff;
+        --ink: #181a1f;
+        --muted: #6c737f;
+        --grid: #eceef2;
+        --border: #e4e7ec;
+        --soft: #f6f7f9;
+        --blue: #c25638;
+        --orange: #64778c;
+        --teal: #c25638;
+        --magenta: #64778c;
+        --green: #b38d59;
+        --lightblue: #8a99aa;
+        --gray: #6f6a63;
+        --red: #c25638;
+        --tier-mid: #353330;
+        --tier-4-fill: #e6ebf0;
+        --tier-5-fill: #f5efe6;
+        --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --page-bg: #1c1c1d;
+        --paper: #22252a;
+        --ink: #eceff4;
+        --muted: #98a0ad;
+        --grid: #2f333b;
+        --border: #3a3f48;
+        --soft: #2a2e35;
+        --blue: #e47d60;
+        --orange: #8ea6bf;
+        --teal: #e47d60;
+        --magenta: #8ea6bf;
+        --green: #d6b27e;
+        --lightblue: #9db2c7;
+        --gray: #a49e95;
+        --red: #e47d60;
+        --tier-mid: #8e877e;
+        --tier-4-fill: rgba(142, 166, 191, 0.22);
+        --tier-5-fill: rgba(214, 178, 126, 0.18);
+        --shadow: 0 8px 26px rgba(0, 0, 0, 0.48);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+      }
+      .panels {
+        display: grid;
+        grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
+        gap: 18px;
+        padding: 2px;
+      }
+      .panel {
+        min-width: 0;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 15px 14px 8px;
+        background: var(--paper);
+        transition:
+          opacity 420ms ease,
+          transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      }
+      .motion-ready .panel[data-state="pending"] {
+        opacity: 0;
+        transform: translateY(12px);
+        pointer-events: none;
+      }
+      .panel[data-state="visible"] {
+        opacity: 1;
+        transform: none;
+      }
+      .panel.instant,
+      .panel.instant .trend {
+        transition: none !important;
+      }
+      h2 {
+        font-size: 15px;
+        line-height: 1.4;
+        font-weight: 600;
+        margin: 0 0 8px;
+      }
+      .legend {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 3px 9px;
+        margin: 0 0 9px;
+      }
+      .shared-legend {
+        margin: 0 0 10px 4px;
+      }
+      .series-button {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        padding: 5px 6px;
+        min-height: 34px;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        color: var(--ink);
+        background: transparent;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 12px;
+        line-height: 1.3;
+        font-weight: 500;
+      }
+      .series-button:hover {
+        background: var(--soft);
+      }
+      .series-button[aria-pressed="false"] {
+        opacity: 0.4;
+      }
+      .swatch {
+        display: block;
+        width: 19px;
+        border-top: 2.5px solid var(--series);
+        flex-shrink: 0;
+      }
+      .swatch.dashed {
+        border-top-style: dashed;
+      }
+      .swatch.open {
+        width: 9px;
+        height: 9px;
+        border: 2px solid var(--series);
+        border-radius: 50%;
+        background: var(--paper);
+      }
+      button:focus-visible,
+      svg:focus-visible {
+        outline: 2px solid var(--teal);
+        outline-offset: 3px;
+      }
+      .panel-readout {
+        display: block;
+        min-height: 19px;
+        color: var(--muted);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        margin-top: -4px;
+      }
+      .panel-readout span + span::before {
+        content: " · ";
+        color: var(--muted);
+      }
+      .plot {
+        position: relative;
+      }
+      svg {
+        width: 100%;
+        display: block;
+        border-radius: 3px;
+        touch-action: pan-y;
+      }
+      svg text {
+        font-family: inherit;
+        fill: var(--muted);
+        font-size: 11.5px;
+      }
+      .grid-line {
+        stroke: var(--grid);
+        stroke-width: 1;
+      }
+      .axis-line {
+        stroke: var(--border);
+        stroke-width: 1;
+      }
+      .trend {
+        fill: none;
+        stroke: var(--series);
+        stroke-width: 2.4;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .panel[data-state="visible"] .drawn-line {
+        stroke-dashoffset: 0;
+        transition: stroke-dashoffset 750ms cubic-bezier(0.25, 0.65, 0.2, 1) 80ms;
+      }
+      .cursor-line {
+        stroke: var(--muted);
+        stroke-width: 1;
+        stroke-dasharray: 3 4;
+        opacity: 0.6;
+      }
+      .cursor-dot {
+        stroke: var(--paper);
+        stroke-width: 2.5;
+      }
+      .landmark {
+        fill: var(--series);
+        font-weight: 600;
+        paint-order: stroke;
+        stroke: var(--paper);
+        stroke-width: 4;
+        stroke-linejoin: round;
+      }
+      .tooltip {
+        position: absolute;
+        z-index: 3;
+        pointer-events: none;
+        width: max-content;
+        max-width: calc(100% - 8px);
+        padding: 9px 11px;
+        border: 1px solid var(--border);
+        background: var(--paper);
+        border-radius: 7px;
+        box-shadow: var(--shadow);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tip-heading {
+        color: var(--muted);
+        font-size: 11px;
+        margin-bottom: 5px;
+      }
+      .tip-row {
+        display: grid;
+        grid-template-columns: 6px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 7px;
+        margin: 4px 0;
+      }
+      .tip-dot {
+        height: 6px;
+        width: 6px;
+        background: var(--series);
+        border-radius: 50%;
+      }
+      .tip-label {
+        font-size: 11px;
+      }
+      .tip-value {
+        font-size: 13px;
+        font-weight: 650;
+        white-space: nowrap;
+      }
+      .tip-step {
+        color: var(--muted);
+        display: block;
+        font-size: 10px;
+      }
+      .tip-note {
+        margin-top: 5px;
+        color: var(--muted);
+        font-size: 11px;
+        max-width: 28ch;
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 12px;
+        margin: 10px 4px 2px;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 620px) {
+        .panels {
+          grid-template-columns: 1fr;
+          gap: 14px;
+        }
+        .panel {
+          padding: 12px 9px 7px;
+        }
+        h2 {
+          font-size: 14px;
+        }
+        .hint {
+          font-size: 11px;
+        }
+        .legend {
+          gap: 2px 5px;
+        }
+        .series-button {
+          min-height: 36px;
+        }
+      }
+      @media (max-width: 850px) {
+        .panels.three {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .motion-ready .panel[data-state="pending"],
+        .panel {
+          opacity: 1;
+          transform: none;
+          transition: none;
+          pointer-events: auto;
+        }
+        .panel .drawn-line {
+          stroke-dashoffset: 0 !important;
+          transition: none !important;
+        }
+      }
+      @media print {
+        .motion-ready .panel[data-state="pending"],
+        .panel {
+          opacity: 1;
+          transform: none;
+          transition: none;
+        }
+        .panel .drawn-line {
+          stroke-dashoffset: 0 !important;
+          transition: none !important;
+        }
+        .tooltip,
+        .hint {
+          display: none;
+        }
+      }
+    
+      /* === Editorial Terracotta Aesthetic Polish === */
+      body {
+        background: var(--page-bg);
+        font-variant-numeric: tabular-nums;
+        -webkit-font-smoothing: antialiased;
+      }
+      .panel,
+      .chart-shell {
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.045);
+      }
+      :root[data-theme="dark"] .panel,
+      :root[data-theme="dark"] .chart-shell {
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      }
+      h2 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+        color: var(--ink);
+      }
+      .series-button {
+        border-radius: 6px;
+        transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+      }
+      .series-button:hover {
+        background: var(--soft);
+        border-color: var(--border);
+      }
+      input[type="range"] {
+        accent-color: var(--recipe, var(--teal, var(--blue, #c25638)));
+      }
+      .axis-line {
+        stroke: var(--border);
+        stroke-width: 1.15;
+      }
+      .grid-line {
+        stroke: var(--grid);
+        stroke-width: 1;
+      }
+      .tooltip {
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: var(--shadow);
+        font-variant-numeric: tabular-nums;
+      }
+      .gain-band {
+        fill: var(--recipe, #c25638);
+        opacity: 0.10;
+        pointer-events: none;
+      }
+      :root[data-theme="dark"] .gain-band {
+        opacity: 0.14;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="shared-legend" class="legend shared-legend" aria-label="Visible series" hidden></div>
+    <section class="panels" aria-label="AIME 2025 accuracy of the GRPO baseline"></section>
+    <p id="chart-help" class="sr-only">Hover or tap to inspect. Use arrow keys to move between points.</p>
+    <p id="accessible-readout" class="sr-only" role="status" aria-live="polite"></p>
+    <noscript
+      ><style>
+        .panels,
+        .hint {
+          display: none;
+        }</style
+      ><img
+        src="../../img/2027-04-30-long-cot-with-a-critic/figure-02.png"
+        alt="AIME 2025 accuracy of the GRPO baseline"
+        style="width: 100%; height: auto"
+    /></noscript>
+    <script id="chart-data" type="application/json">
+      {
+        "figure": 2,
+        "title": "AIME 2025 accuracy of the GRPO baseline",
+        "columns": 1,
+        "sources": [{ "label": "Archived training-figure source", "sha256": "889c3e0ad931f7310c839eb2d57b082d7f3ee11af3d951b656328c1d91c33890" }],
+        "panels": [
+          {
+            "id": "baseline",
+            "title": "",
+            "series": [
+              {
+                "id": "baseline",
+                "group": "baseline",
+                "label": "Critic-free baseline",
+                "color": "orange",
+                "source": "baseline.acc",
+                "raw": [
+                  [4, 0.60833],
+                  [9, 0.66667],
+                  [14, 0.59167],
+                  [19, 0.625],
+                  [24, 0.575],
+                  [29, 0.60833],
+                  [34, 0.60833],
+                  [39, 0.65],
+                  [44, 0.56667],
+                  [49, 0.65833],
+                  [54, 0.58333],
+                  [59, 0.675],
+                  [64, 0.63333],
+                  [69, 0.61667],
+                  [74, 0.65833],
+                  [79, 0.625],
+                  [84, 0.625],
+                  [89, 0.63333],
+                  [94, 0.7],
+                  [99, 0.65],
+                  [104, 0.71667],
+                  [109, 0.74167],
+                  [114, 0.70833],
+                  [119, 0.7],
+                  [124, 0.71667],
+                  [129, 0.725],
+                  [134, 0.725],
+                  [139, 0.71667],
+                  [144, 0.775],
+                  [149, 0.74167],
+                  [154, 0.75833],
+                  [159, 0.73333],
+                  [164, 0.73333],
+                  [169, 0.75],
+                  [174, 0.70833],
+                  [179, 0.75833],
+                  [184, 0.70833],
+                  [189, 0.74167],
+                  [194, 0.7],
+                  [199, 0.74167],
+                  [204, 0.73333],
+                  [209, 0.74167],
+                  [214, 0.7],
+                  [219, 0.70833],
+                  [224, 0.725],
+                  [229, 0.70833],
+                  [234, 0.675],
+                  [239, 0.69167],
+                  [244, 0.71667],
+                  [249, 0.725],
+                  [254, 0.73333],
+                  [259, 0.71667],
+                  [264, 0.675],
+                  [269, 0.73333],
+                  [274, 0.78333],
+                  [279, 0.70833],
+                  [284, 0.71667],
+                  [289, 0.725],
+                  [294, 0.73333],
+                  [299, 0.75833],
+                  [304, 0.71667],
+                  [309, 0.74167],
+                  [314, 0.69167],
+                  [319, 0.70833],
+                  [324, 0.75833],
+                  [329, 0.725],
+                  [334, 0.7],
+                  [339, 0.725],
+                  [344, 0.74167],
+                  [349, 0.71667],
+                  [354, 0.75833],
+                  [359, 0.75833],
+                  [364, 0.76667],
+                  [369, 0.73333],
+                  [374, 0.74167],
+                  [379, 0.71667],
+                  [384, 0.725],
+                  [389, 0.75833]
+                ],
+                "points": [
+                  [0, 0.6180559722222222],
+                  [4, 0.6194447777777777],
+                  [9, 0.6120373148148147],
+                  [14, 0.6115076984126985],
+                  [19, 0.6107135714285715],
+                  [24, 0.6148807142857143],
+                  [29, 0.6059521428571429],
+                  [34, 0.6130942857142857],
+                  [39, 0.6071414285714285],
+                  [44, 0.6214271428571428],
+                  [49, 0.6249985714285715],
+                  [54, 0.62619],
+                  [59, 0.6273800000000002],
+                  [64, 0.6357128571428571],
+                  [69, 0.6309514285714286],
+                  [74, 0.6380942857142857],
+                  [79, 0.6416657142857142],
+                  [84, 0.6440471428571428],
+                  [89, 0.658332857142857],
+                  [94, 0.6702385714285715],
+                  [99, 0.6821428571428572],
+                  [104, 0.692857142857143],
+                  [109, 0.7047628571428571],
+                  [114, 0.7083342857142857],
+                  [119, 0.7190485714285714],
+                  [124, 0.7190485714285714],
+                  [129, 0.7238100000000001],
+                  [134, 0.7285728571428571],
+                  [139, 0.7369057142857143],
+                  [144, 0.7392857142857144],
+                  [149, 0.7404757142857142],
+                  [154, 0.7440471428571429],
+                  [159, 0.7428557142857143],
+                  [164, 0.7404742857142858],
+                  [169, 0.7357114285714286],
+                  [174, 0.7333314285714286],
+                  [179, 0.7285700000000002],
+                  [184, 0.7297614285714287],
+                  [189, 0.7273800000000001],
+                  [194, 0.7321428571428573],
+                  [199, 0.7238100000000002],
+                  [204, 0.7238100000000001],
+                  [209, 0.7214285714285714],
+                  [214, 0.7226185714285714],
+                  [219, 0.7130942857142857],
+                  [224, 0.7071428571428572],
+                  [229, 0.7035714285714285],
+                  [234, 0.7071428571428571],
+                  [239, 0.7107142857142856],
+                  [244, 0.7095242857142857],
+                  [249, 0.7047628571428571],
+                  [254, 0.7130957142857144],
+                  [259, 0.7261900000000001],
+                  [264, 0.7249985714285715],
+                  [269, 0.7238085714285714],
+                  [274, 0.7226185714285714],
+                  [279, 0.7249985714285714],
+                  [284, 0.7369028571428572],
+                  [289, 0.7345228571428571],
+                  [294, 0.7285714285714285],
+                  [299, 0.7261914285714285],
+                  [304, 0.725],
+                  [309, 0.7297614285714287],
+                  [314, 0.7285714285714285],
+                  [319, 0.7202385714285714],
+                  [324, 0.7214285714285714],
+                  [329, 0.7214285714285714],
+                  [334, 0.725],
+                  [339, 0.7321428571428571],
+                  [344, 0.7321428571428571],
+                  [349, 0.7380957142857143],
+                  [354, 0.742857142857143],
+                  [359, 0.7452385714285714],
+                  [364, 0.7416671428571427],
+                  [369, 0.7428571428571428],
+                  [374, 0.7428571428571429],
+                  [379, 0.7402783333333334],
+                  [384, 0.7350000000000001],
+                  [389, 0.7354175000000001]
+                ],
+                "highlight": { "range": [0, 200], "dy": 24 }
+              }
+            ],
+            "y": { "domain": [0.56, 0.85], "ticks": [0.6, 0.65, 0.7, 0.75, 0.8, 0.85], "label": "AIME 2025 accuracy", "format": "percent" },
+            "x": { "domain": [0, 404], "ticks": [0, 100, 200, 300, 400], "label": "Training step", "format": "decimal" },
+            "smoothed": true,
+            "regions": [{ "start": 154, "end": 390, "color": "orange" }]
+          }
+        ]
+      }
+    </script>
+    <script>
+      (() => {
+        "use strict";
+        const config = JSON.parse(document.getElementById("chart-data").textContent);
+        const grid = document.querySelector(".panels");
+        const sharedLegend = document.getElementById("shared-legend");
+        const accessible = document.getElementById("accessible-readout");
+        const motion = matchMedia("(prefers-reduced-motion: reduce)");
+        const ns = "http://www.w3.org/2000/svg",
+          models = [],
+          timers = new Map(),
+          hidden = new Set();
+        const state = { active: null, x: null };
+        let host = window,
+          ownerFrame = null,
+          nextRevealAt = 0,
+          visibilityFrame = 0;
+        try {
+          if (window.frameElement && window.parent.document) {
+            host = window.parent;
+            ownerFrame = window.frameElement;
+          }
+        } catch (_) {}
+        grid.style.setProperty("--columns", config.columns || 1);
+        if (config.columns === 3) grid.classList.add("three");
+        const node = (tag, attrs, parent) => {
+          const n = document.createElementNS(ns, tag);
+          Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+          parent.appendChild(n);
+          return n;
+        };
+        const text = (label, x, y, attrs, parent) => {
+          const n = node("text", { x, y, ...attrs }, parent);
+          n.textContent = label;
+          return n;
+        };
+        const group = (s) => s.group || s.id;
+        const color = (s) => `var(--${s.color || "teal"})`;
+        const nearest = (pts, x) => pts.reduce((b, p) => (Math.abs(p[0] - x) < Math.abs(b[0] - x) ? p : b));
+        const format = (v, type = "decimal") =>
+          type === "precise"
+            ? v.toFixed(4)
+            : type === "percent"
+              ? (v * 100).toFixed(2) + "%"
+              : type === "tokens"
+                ? Math.round(v).toLocaleString("en-US") + " tokens"
+                : type === "integer"
+                  ? Math.round(v).toLocaleString("en-US")
+                  : type === "count"
+                    ? Math.round(v).toLocaleString("en-US") + " questions"
+                    : type === "ratio"
+                      ? v.toFixed(3)
+                      : v.toFixed(2);
+        const tick = (v, type) =>
+          type === "percent" ? Math.round(v * 100) + "%" : type === "tokens" || type === "count" ? (v === 0 ? "0" : v / 1000 + "k") : String(v);
+        function syncTheme() {
+          let theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          try {
+            if (host !== window) theme = host.document.documentElement.getAttribute("data-theme") || theme;
+          } catch (_) {}
+          document.documentElement.dataset.theme = theme;
+        }
+        function resizeFrame() {
+          try {
+            if (ownerFrame) ownerFrame.style.height = Math.ceil(document.body.getBoundingClientRect().height + 2) + "px";
+          } catch (_) {}
+          scheduleVisibility();
+        }
+        function reveal(m, instant = false) {
+          if (m.revealed) return;
+          if (timers.has(m)) {
+            clearTimeout(timers.get(m));
+            timers.delete(m);
+          }
+          m.revealed = true;
+          if (instant) m.panel.classList.add("instant");
+          m.panel.dataset.state = "visible";
+        }
+        function visibility() {
+          visibilityFrame = 0;
+          if (motion.matches) {
+            models.forEach((m) => reveal(m, true));
+            return;
+          }
+          const offset = ownerFrame ? ownerFrame.getBoundingClientRect().top : 0,
+            bottom = host.innerHeight - 24,
+            now = performance.now();
+          for (const m of models) {
+            if (m.revealed || timers.has(m)) continue;
+            const r = m.panel.getBoundingClientRect(),
+              visible = Math.min(offset + r.bottom, bottom) - Math.max(offset + r.top, 0);
+            if (visible < Math.min(r.height * 0.18, 60)) continue;
+            const delay = Math.max(0, nextRevealAt - now);
+            nextRevealAt = Math.max(now, nextRevealAt) + 180;
+            timers.set(
+              m,
+              setTimeout(() => reveal(m), delay)
+            );
+          }
+        }
+        function scheduleVisibility() {
+          if (!visibilityFrame) visibilityFrame = requestAnimationFrame(visibility);
+        }
+        function clear() {
+          state.active = null;
+          state.x = null;
+          accessible.textContent = "";
+          models.forEach((m) => {
+            m.cursor?.replaceChildren();
+            m.readout.replaceChildren();
+            m.tip.hidden = true;
+          });
+        }
+        function dataAt(m, x) {
+          const rows = [];
+          for (const s of m.data.series) {
+            if (hidden.has(group(s))) continue;
+            const pts = s.points;
+            const lo = pts[0][0],
+              hi = pts.at(-1)[0];
+            if (x < lo - 1e-6 || x > hi + 1e-6) continue;
+            const p = nearest(pts, x);
+            rows.push({ s, p });
+          }
+          return rows;
+        }
+        function ensureGeometry(m) {
+          const width = Math.max(200, m.plot.getBoundingClientRect().width);
+          if (!m.geometry || Math.abs(width - m.geometry.width) > 0.5) {
+            m.lastWidth = width;
+            draw(m);
+          }
+        }
+        function inspect(active, x, announce = false) {
+          models.forEach(ensureGeometry);
+          const available = active.data.series.filter((s) => !hidden.has(group(s))).flatMap((s) => s.points);
+          if (!available.length) return clear();
+          x = nearest(available, x)[0];
+          state.active = active;
+          state.x = x;
+          const spoken = [];
+          for (const m of models) {
+            if (m !== active && config.synchronize === false) {
+              m.cursor.replaceChildren();
+              m.readout.replaceChildren();
+              m.tip.hidden = true;
+              continue;
+            }
+            const rows = dataAt(m, x),
+              g = m.geometry;
+            m.cursor.replaceChildren();
+            m.readout.replaceChildren();
+            if (!rows.length) {
+              m.tip.hidden = true;
+              continue;
+            }
+            node("line", { x1: g.sx(x), x2: g.sx(x), y1: g.top, y2: g.bottom, class: "cursor-line" }, m.cursor);
+            for (const { s, p } of rows) {
+              node(
+                "circle",
+                { cx: g.sx(p[0]), cy: (s.axis === "right" ? g.syRight : g.sy)(p[1]), r: 4.8, fill: color(s), class: "cursor-dot" },
+                m.cursor
+              );
+              const label = format(p[1], s.format || m.data.y.format);
+              const output = document.createElement("span");
+              output.style.color = color(s);
+              output.textContent = label + (m.data.x.labels ? "" : ` · step ${p[0]}`);
+              m.readout.append(output);
+              spoken.push(`${m.data.title || config.title}, ${s.label}, ${m.data.x.labels?.[p[0]] || "step " + p[0]}, ${label}`);
+            }
+            m.tip.hidden = m !== active;
+            if (m !== active) continue;
+            m.tip.replaceChildren();
+            const heading = document.createElement("div");
+            heading.className = "tip-heading";
+            const common = rows.every((r) => r.p[0] === rows[0].p[0]);
+            heading.textContent = m.data.x.tooltipLabels?.[x] || m.data.x.labels?.[x] || `Step ${x}`;
+            if (m.data.smoothed) heading.textContent += " · trend";
+            m.tip.append(heading);
+            const shown = new Set();
+            for (const { s, p } of rows) {
+              if (shown.has(group(s))) continue;
+              shown.add(group(s));
+              const row = document.createElement("div");
+              row.className = "tip-row";
+              row.style.setProperty("--series", color(s));
+              const dot = document.createElement("span");
+              dot.className = "tip-dot";
+              const label = document.createElement("span");
+              label.className = "tip-label";
+              label.textContent = s.label;
+              if (!m.data.x.labels) {
+                const step = document.createElement("span");
+                step.className = "tip-step";
+                step.textContent = `step ${p[0]}`;
+                label.append(step);
+              }
+              const value = document.createElement("span");
+              value.className = "tip-value";
+              value.textContent = format(p[1], s.format || m.data.y.format);
+              row.append(dot, label, value);
+              m.tip.append(row);
+            }
+            if (m.data.band && !hidden.has(m.data.band.group)) {
+              const bounds = nearest(m.data.band.points, x);
+              const note = document.createElement("div");
+              note.className = "tip-note";
+              note.textContent = `${m.data.band.label}: ${bounds[1].toFixed(4)}–${bounds[2].toFixed(4)}`;
+              m.tip.append(note);
+            }
+            if (m.data.type === "bar") {
+              const info = m.data.categories[x];
+              const note = document.createElement("div");
+              note.className = "tip-note";
+              note.textContent = `${(info.share * 100).toFixed(1)}% · ${info.description}`;
+              m.tip.append(note);
+            }
+            const tw = m.tip.offsetWidth,
+              px = g.sx(x) > g.width * 0.57 ? g.sx(x) - tw - 12 : g.sx(x) + 12;
+            m.tip.style.left = Math.max(4, Math.min(g.width - tw - 4, px)) + "px";
+            m.tip.style.top = "12px";
+          }
+          if (announce) accessible.textContent = spoken.join(". ");
+        }
+        function legend(container, series) {
+          const seen = new Set();
+          for (const s of series) {
+            const key = group(s);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const b = document.createElement("button");
+            b.className = "series-button";
+            b.type = "button";
+            b.dataset.group = key;
+            b.setAttribute("aria-pressed", "true");
+            const sw = document.createElement("span");
+            sw.className = "swatch" + (s.dash ? " dashed" : "") + (s.open ? " open" : "");
+            sw.style.setProperty("--series", color(s));
+            sw.setAttribute("aria-hidden", "true");
+            b.append(sw, document.createTextNode(s.label + (s.axis === "right" ? " (right)" : "")));
+            b.addEventListener("click", () => {
+              if (hidden.has(key)) hidden.delete(key);
+              else hidden.add(key);
+              clear();
+              models.forEach(draw);
+              updateButtons();
+            });
+            container.append(b);
+          }
+        }
+        function updateButtons() {
+          document.querySelectorAll("button[data-group]").forEach((b) => b.setAttribute("aria-pressed", String(!hidden.has(b.dataset.group))));
+        }
+        function draw(m) {
+          const p = m.data,
+            svg = m.svg,
+            width = Math.max(200, m.plot.getBoundingClientRect().width),
+            height = p.height || ((config.columns || 1) > 1 ? 270 : 340);
+          const left = p.y.format === "count" ? 48 : 44,
+            right = width - (p.right ? 45 : 14),
+            top = 28,
+            bottom = height - (p.type === "bar" ? 70 : 47),
+            [x0, x1] = p.x.domain;
+          const sx = (x) => left + ((x - x0) / (x1 - x0)) * (right - left),
+            sy = (y) => bottom - ((y - p.y.domain[0]) / (p.y.domain[1] - p.y.domain[0])) * (bottom - top),
+            syRight = (y) => bottom - ((y - (p.right?.domain[0] || 0)) / ((p.right?.domain[1] || 1) - (p.right?.domain[0] || 0))) * (bottom - top);
+          m.geometry = { width, height, left, right, top, bottom, sx, sy, syRight };
+          svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+          svg.setAttribute("height", height);
+          svg.replaceChildren();
+          const desc = node("desc", {}, svg);
+          desc.textContent = p.title || config.title;
+          if (p.y.label) text(p.y.label, left, 13, { "font-size": width < 430 ? "10px" : "11.5px" }, svg);
+          if (p.right?.label) text(p.right.label, right, 13, { "text-anchor": "end", "font-size": width < 430 ? "10px" : "11.5px" }, svg);
+          for (const band of p.regions || [])
+            node(
+              "rect",
+              {
+                x: sx(band.start),
+                y: top,
+                width: sx(band.end) - sx(band.start),
+                height: bottom - top,
+                fill: `var(--${band.color || "gray"})`,
+                opacity: 0.07,
+              },
+              svg
+            );
+          p.y.ticks.forEach((y) => {
+            node("line", { x1: left, x2: right, y1: sy(y), y2: sy(y), class: "grid-line" }, svg);
+            node("line", { x1: left - 4, x2: left, y1: sy(y), y2: sy(y), class: "axis-line" }, svg);
+            text(tick(y, p.y.format), left - 8, sy(y) + 4, { "text-anchor": "end" }, svg);
+          });
+          if (p.right) p.right.ticks.forEach((y) => text(tick(y, p.right.format), right + 7, syRight(y) + 4, {}, svg));
+          node("line", { x1: left, x2: left, y1: top, y2: bottom, class: "axis-line" }, svg);
+          if (p.right) node("line", { x1: right, x2: right, y1: top, y2: bottom, class: "axis-line" }, svg);
+          node("line", { x1: left, x2: right, y1: bottom, y2: bottom, class: "axis-line" }, svg);
+          p.x.ticks.forEach((x) =>
+            text(p.x.labels?.[x] || String(x), sx(x), bottom + 22, { "text-anchor": "middle", "font-size": width < 430 ? "10px" : "11.5px" }, svg)
+          );
+          if (p.type === "bar")
+            p.categories.forEach((c, i) =>
+              text(c.short, sx(i), bottom + 41, { "text-anchor": "middle", "font-size": width < 450 ? "10px" : "11px" }, svg)
+            );
+          text(p.x.label || "Training step", (left + right) / 2, height - 4, { "text-anchor": "middle" }, svg);
+          const defs = node("defs", {}, svg),
+            clip = node("clipPath", { id: `clip-${p.id}` }, defs);
+          node("rect", { x: left - 4, y: top - 5, width: right - left + 8, height: bottom - top + 10 }, clip);
+          if (p.type === "bar") {
+            const pattern = node("pattern", { id: `hatch-${p.id}`, patternUnits: "userSpaceOnUse", width: 7, height: 7 }, defs);
+            node("path", { d: "M-1,1 L1,-1 M0,7 L7,0 M6,8 L8,6", stroke: "var(--teal)", "stroke-width": 1, opacity: 0.55 }, pattern);
+          }
+          if (p.band && !hidden.has(p.band.group)) {
+            const pts = p.band.points,
+              path =
+                pts.map((v, i) => `${i ? "L" : "M"}${sx(v[0])},${sy(v[2])}`).join(" ") +
+                pts
+                  .slice()
+                  .reverse()
+                  .map((v) => `L${sx(v[0])},${sy(v[1])}`)
+                  .join(" ") +
+                " Z";
+            node("path", { d: path, fill: `var(--${p.band.color})`, opacity: 0.12, "clip-path": `url(#clip-${p.id})` }, svg);
+          }
+          (p.vlines || []).forEach((v) => {
+            node("line", { x1: sx(v.x), x2: sx(v.x), y1: top, y2: bottom, stroke: "var(--gray)", "stroke-dasharray": "4 4", opacity: 0.7 }, svg);
+            if (v.label) text(v.label, sx(v.x) + 5, top + 12, {}, svg);
+          });
+          for (const s of p.series) {
+            const syi = s.axis === "right" ? syRight : sy,
+              groupNode = node(
+                "g",
+                { "data-series": s.id, visibility: hidden.has(group(s)) ? "hidden" : "visible", style: `--series:${color(s)}` },
+                svg
+              ),
+              marks = node("g", { "clip-path": `url(#clip-${p.id})` }, groupNode);
+            if (p.type === "bar") {
+              const bw = ((right - left) / (x1 - x0)) * 0.58;
+              s.points.forEach(([x, y]) => {
+                node(
+                  "rect",
+                  {
+                    x: sx(x) - bw / 2,
+                    y: sy(y),
+                    width: bw,
+                    height: bottom - sy(y),
+                    fill: p.categories[x].hatched ? `url(#hatch-${p.id})` : color(s),
+                    stroke: color(s),
+                    "stroke-width": p.categories[x].hatched ? 1.5 : 0,
+                    opacity: 0.87,
+                    "data-category": x,
+                  },
+                  marks
+                );
+                text(Math.round(y).toLocaleString("en-US"), sx(x), sy(y) - 9, { "text-anchor": "middle", class: "landmark" }, groupNode);
+              });
+              continue;
+            }
+            for (const [x, y] of s.raw || [])
+              node("circle", { cx: sx(x), cy: syi(y), r: 2.2, fill: color(s), opacity: 0.19, "data-evaluation-step": x }, marks);
+            const path = s.points.map(([x, y], i) => `${i ? "L" : "M"}${sx(x).toFixed(3)},${syi(y).toFixed(3)}`).join(" ");
+            const line = node(
+              "path",
+              { d: path, class: "trend" + (!s.dash ? " drawn-line" : ""), ...(s.dash ? { "stroke-dasharray": "5 4" } : {}) },
+              marks
+            );
+            if (!s.dash && !m.revealed && !motion.matches) {
+              const length = line.getTotalLength();
+              line.setAttribute("stroke-dasharray", length);
+              line.setAttribute("stroke-dashoffset", length);
+            }
+            if (s.markers)
+              s.points.forEach(([x, y]) =>
+                node(
+                  "circle",
+                  {
+                    cx: sx(x),
+                    cy: syi(y),
+                    r: 3.7,
+                    fill: s.open ? "var(--paper)" : color(s),
+                    stroke: color(s),
+                    "stroke-width": 1.6,
+                    "data-point-x": x,
+                  },
+                  marks
+                )
+              );
+            if (s.highlight) {
+              const range = s.highlight.range || [-Infinity, Infinity],
+                pts = s.points.filter((p) => p[0] >= range[0] && p[0] <= range[1]);
+              if (pts.length) {
+                const peak = pts.reduce((a, b) => (b[1] > a[1] ? b : a)),
+                  anchor = s.highlight.anchor || (peak[0] > (x0 + x1) / 2 ? "end" : "start"),
+                  dx = anchor === "end" ? -7 : 7;
+                node("circle", { cx: sx(peak[0]), cy: syi(peak[1]), r: 4.7, fill: color(s), stroke: "var(--paper)", "stroke-width": 2 }, groupNode);
+                text(
+                  `${Math.round(peak[1] * 100)}% · step ${peak[0]}`,
+                  sx(peak[0]) + dx,
+                  syi(peak[1]) + (s.highlight.dy || -12),
+                  { "text-anchor": anchor, class: "landmark" },
+                  groupNode
+                );
+              }
+            }
+          }
+          for (const label of p.labels || []) {
+            const s = p.series.find((s) => s.id === label.series);
+            if (!s || hidden.has(group(s))) continue;
+            const parent = node("g", { style: `--series:${color(s)}` }, svg);
+            text(
+              label.text,
+              sx(label.x) + (label.dx || 0),
+              (s.axis === "right" ? syRight : sy)(label.y) + label.dy,
+              { "text-anchor": label.anchor || "middle", class: "landmark" },
+              parent
+            );
+          }
+          if (p.series.every((s) => hidden.has(group(s))))
+            text("Select a series above.", (left + right) / 2, (top + bottom) / 2, { "text-anchor": "middle" }, svg);
+          m.cursor = node("g", { "aria-hidden": "true" }, svg);
+          resizeFrame();
+        }
+        for (const p of config.panels) {
+          const panel = document.createElement("section");
+          panel.className = "panel";
+          panel.dataset.panel = p.id;
+          panel.dataset.state = "pending";
+          if (p.title) {
+            const h = document.createElement("h2");
+            h.textContent = p.title;
+            h.id = `title-${p.id}`;
+            panel.setAttribute("aria-labelledby", h.id);
+            panel.append(h);
+          }
+          if (p.legend && !config.sharedLegend) {
+            const l = document.createElement("div");
+            l.className = "legend";
+            l.setAttribute("aria-label", "Visible series");
+            legend(l, p.series);
+            panel.append(l);
+          }
+          const readout = document.createElement("output");
+          readout.className = "panel-readout";
+          readout.setAttribute("aria-hidden", "true");
+          panel.append(readout);
+          const plot = document.createElement("div");
+          plot.className = "plot";
+          const svg = node(
+            "svg",
+            {
+              tabindex: 0,
+              role: "group",
+              "aria-label": `${p.title || config.title}; use arrow keys to inspect points`,
+              "aria-describedby": "chart-help",
+            },
+            plot
+          );
+          const tip = document.createElement("div");
+          tip.className = "tooltip";
+          tip.hidden = true;
+          plot.append(tip);
+          panel.append(plot);
+          grid.append(panel);
+          const m = { data: p, panel, readout, plot, svg, tip, revealed: false, lastWidth: 0, geometry: null, cursor: null };
+          models.push(m);
+          draw(m);
+          const pointer = (e) => {
+            ensureGeometry(m);
+            const r = svg.getBoundingClientRect(),
+              x = e.clientX - r.left,
+              y = e.clientY - r.top,
+              g = m.geometry;
+            if (x < g.left || x > g.right || y < g.top || y > g.bottom) return clear();
+            inspect(m, p.x.domain[0] + ((x - g.left) / (g.right - g.left)) * (p.x.domain[1] - p.x.domain[0]), e.pointerType === "touch");
+          };
+          svg.addEventListener("pointermove", (e) => {
+            if (e.pointerType !== "touch" || e.buttons) pointer(e);
+          });
+          svg.addEventListener("pointerdown", pointer);
+          svg.addEventListener("pointerleave", (e) => {
+            if (e.pointerType !== "touch") clear();
+          });
+          svg.addEventListener("blur", clear);
+          svg.addEventListener("focus", () => reveal(m, true));
+          svg.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") {
+              clear();
+              return;
+            }
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+            e.preventDefault();
+            const options = [...new Set(p.series.filter((s) => !hidden.has(group(s))).flatMap((s) => s.points.map((p) => p[0])))].sort(
+              (a, b) => a - b
+            );
+            if (!options.length) return;
+            let i =
+              state.x === null
+                ? -1
+                : options.indexOf(
+                    nearest(
+                      options.map((x) => [x, 0]),
+                      state.x
+                    )[0]
+                  );
+            if (e.key === "Home") i = 0;
+            else if (e.key === "End") i = options.length - 1;
+            else i = Math.max(0, Math.min(options.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)));
+            inspect(m, options[i], true);
+          });
+          new ResizeObserver(() => {
+            const w = plot.getBoundingClientRect().width;
+            if (Math.abs(w - m.lastWidth) > 0.5) {
+              m.lastWidth = w;
+              draw(m);
+              if (state.active && state.x !== null) inspect(state.active, state.x);
+            }
+          }).observe(plot);
+        }
+        if (config.sharedLegend) {
+          sharedLegend.hidden = false;
+          legend(
+            sharedLegend,
+            config.panels.flatMap((p) => p.series)
+          );
+        }
+        syncTheme();
+        document.documentElement.classList.add("motion-ready");
+        try {
+          if (host !== window)
+            new MutationObserver(syncTheme).observe(host.document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+        } catch (_) {}
+        matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncTheme);
+        motion.addEventListener("change", () => {
+          if (motion.matches) models.forEach((m) => reveal(m, true));
+          else scheduleVisibility();
+        });
+        host.addEventListener("scroll", scheduleVisibility, { passive: true });
+        host.addEventListener("resize", scheduleVisibility, { passive: true });
+        window.addEventListener("pageshow", () => {
+          host.addEventListener("scroll", scheduleVisibility, { passive: true });
+          host.addEventListener("resize", scheduleVisibility, { passive: true });
+          scheduleVisibility();
+        });
+        window.addEventListener("pagehide", () => {
+          host.removeEventListener("scroll", scheduleVisibility);
+          host.removeEventListener("resize", scheduleVisibility);
+          timers.forEach((t) => clearTimeout(t));
+          timers.clear();
+          if (visibilityFrame) cancelAnimationFrame(visibilityFrame);
+          visibilityFrame = 0;
+          nextRevealAt = 0;
+        });
+        new ResizeObserver(resizeFrame).observe(document.body);
+        resizeFrame();
+        scheduleVisibility();
+      })();
+    </script>
+  </body>
+</html>

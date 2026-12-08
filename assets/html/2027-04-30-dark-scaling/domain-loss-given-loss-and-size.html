@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="data-run" content="2026-11-30 18:03 UTC, 186 models">
+<title>Loss on three other corpora against pre-training loss and model size: the fit with both, and the variance the model size adds</title>
+<style>
+/* Shared style of the interactive figures. Colours are roles; the dark values are chosen for the dark
+   surface of the blog theme and checked with the palette validator (see webfig_common.py). */
+:root {
+  color-scheme: light;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.14);
+  --muted: #cfcfcf;
+  --wash: rgba(11, 11, 11, 0.05);
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --s4: #f2a600;
+  --seq-a: #84b9f3;
+  --seq-b: #1b64be;
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1c1c1d;
+  --ink: #e8e8e8;
+  --ink-2: #9c9c9c;
+  --grid: #303030;
+  --axis: #4a4a4a;
+  --border: rgba(255, 255, 255, 0.16);
+  --muted: #4d4d4d;
+  --wash: rgba(255, 255, 255, 0.07);
+  --s1: #338ced;
+  --s2: #e76624;
+  --s3: #00a888;
+  --s4: #d28e05;
+  --seq-a: #1757ac;
+  --seq-b: #84b9f3;
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+html, body { margin: 0; }
+html.framed body { overflow: hidden; }
+body {
+  background: var(--surface);
+  color: var(--ink);
+  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+.viz { position: relative; display: flex; flex-direction: column; box-sizing: border-box; padding: 2px 2px 3px; gap: 6px; }
+.viz *, .viz *::before, .viz *::after { box-sizing: border-box; }
+.controls, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.legend { gap: 4px 12px; color: var(--ink-2); font-size: 12px; }
+/* the menu at the right end of its row, flush with the right edge of the plot area (the figure sets the padding) */
+.controls.right { justify-content: flex-end; }
+.controls.right .field select { max-width: 19em; }      /* at every width: the box holds its longest entry in full */
+.spacer { flex: 1 1 0; }
+.field { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12px; }
+.field select, .btn {
+  font: inherit; font-size: 12.5px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; min-height: 26px; cursor: pointer;
+}
+.field select { max-width: 19em; }   /* wide enough for "all pre-trained models (89)" (the author's wording, Nov 30) */
+.btn:hover, .field select:hover { background: var(--wash); }
+.btn[aria-pressed="true"], .btn[aria-checked="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.seg { display: inline-flex; }
+.seg .btn { border-radius: 0; margin-left: -1px; }
+.seg .btn:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg .btn:last-child { border-radius: 0 6px 6px 0; }
+.key { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+button.key { font: inherit; color: var(--ink); background: none; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; cursor: pointer; }
+button.key:hover { background: var(--wash); }
+button.key[aria-pressed="false"] { color: var(--ink-2); text-decoration: line-through; }
+button.key[aria-pressed="false"] svg { opacity: 0.3; }
+.key svg { flex: none; overflow: visible; }
+.key.wrap { white-space: normal; }
+:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+.plot { position: relative; flex: none; height: 400px; }
+.plot > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+.plot:focus { outline: none; }
+.plot:focus-visible { outline: 2px solid var(--s1); outline-offset: -2px; }
+svg text { font: 12px system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: var(--ink-2); }
+svg text.tick { font-variant-numeric: tabular-nums; }
+svg text.title { fill: var(--ink-2); }
+svg text.name { fill: var(--ink); }
+svg text.value { fill: var(--ink); font-variant-numeric: tabular-nums; }
+svg text.dlabel { fill: var(--ink); font-size: 11.5px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+svg text.note { font-size: 11px; }
+svg text.cnote { fill: var(--ink-2); font-size: 11.5px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+svg text.clabel { fill: var(--ink); font-size: 11.5px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+svg text.clabel.muted { fill: var(--ink-2); }
+.grid { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+.axis { stroke: var(--axis); stroke-width: 1; shape-rendering: crispEdges; }
+.frame { fill: none; stroke: var(--axis); stroke-width: 1; shape-rendering: crispEdges; }
+.ref { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 2 4; }
+.fit { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 4; fill: none; }
+.link { stroke: var(--ink-2); stroke-width: 1; fill: none; }
+.refline { stroke: var(--ink-2); stroke-width: 1.5; fill: none; }
+.refline.dashed { stroke-dasharray: 5 4; stroke-width: 1.25; }
+.refline.dotted { stroke-dasharray: 1.5 3.5; stroke-width: 1.5; stroke-linecap: round; }
+.famline { fill: none; stroke-width: 1.25; stroke-linejoin: round; }
+.leader { stroke: var(--ink-2); stroke-width: 1; }
+.leaderdot { fill: var(--ink-2); }
+.ring { stroke: var(--surface); stroke-width: 1.25; }
+.c1 { fill: var(--s1); } .c2 { fill: var(--s2); } .c3 { fill: var(--s3); } .c4 { fill: var(--s4); }
+.l1 { stroke: var(--s1); } .l2 { stroke: var(--s2); } .l3 { stroke: var(--s3); } .l4 { stroke: var(--s4); }
+.ca { fill: var(--seq-a); } .cb { fill: var(--seq-b); }
+.mutedfill { fill: var(--muted); }
+/* open markers (pre-trained models): the surface inside, the outline in the series colour */
+.ring.o1 { fill: var(--surface); stroke: var(--s1); stroke-width: 1.75; }
+.ring.o2 { fill: var(--surface); stroke: var(--s2); stroke-width: 1.75; }
+.ring.omuted { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+/* context of a figure: faint counterparts and the lines of increase */
+.ctx { fill: none; stroke: var(--s1); stroke-width: 1.25; opacity: 0.32; }
+.ctx.own { opacity: 0.6; }
+.ctx.strong { opacity: 0.9; stroke-width: 1.5; }
+.ctx.grey { stroke: var(--muted); opacity: 0.4; }
+/* histograms beside a scatter: bars in the series colour, the median as a line */
+.bar { fill: var(--s1); }
+.medline { stroke: var(--ink-2); stroke-width: 1.5; }
+svg text.count { font-size: 10px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ghostline { fill: none; stroke: var(--s1); stroke-width: 1.5; opacity: 0.32; }
+.rise { stroke: var(--s1); stroke-width: 1.25; opacity: 0.42; }
+.rise.strong { opacity: 1; stroke-width: 1.5; }
+.rise.grey { stroke: var(--muted); opacity: 0.6; }
+.hl { fill: none; stroke: var(--ink); stroke-width: 1.75; pointer-events: none; }
+.path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+/* the hover of a plot: dotted lines through the hovered marker, and its values as tags on the axes */
+.cross { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 0.1 3.9; stroke-linecap: round; pointer-events: none; }
+.axtagbox { fill: var(--ink); pointer-events: none; }
+svg text.axtag { fill: var(--surface); font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.tip {
+  position: absolute; z-index: 5; max-width: min(300px, 86%); pointer-events: none;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: var(--shadow); padding: 7px 9px; font-size: 12px;
+}
+.tip .t { font-weight: 600; margin-bottom: 3px; overflow-wrap: anywhere; }
+.tip .r { display: flex; justify-content: space-between; gap: 14px; color: var(--ink-2); }
+.tip .r b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.tip .r.lead b { font-size: 13.5px; }
+.tip .one { color: var(--ink-2); }
+.tip .one b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tablewrap { flex: none; max-height: 430px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.tablewrap table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.tablewrap th, .tablewrap td { padding: 4px 9px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+.tablewrap th { position: sticky; top: 0; background: var(--surface); color: var(--ink-2); font-weight: 600; box-shadow: 0 1px 0 var(--axis); }
+.tablewrap td.num, .tablewrap th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.tablewrap caption { caption-side: top; text-align: left; padding: 6px 9px; color: var(--ink-2); }
+.tag { display: inline-block; font-size: 10.5px; color: var(--ink-2); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+.foot { color: var(--ink-2); font-size: 11px; }
+[hidden] { display: none !important; }
+@media (max-width: 480px) {
+  body { font-size: 12.5px; }
+  .field select { max-width: 18em; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<script>
+/* Theme of the figure. An iframe does not inherit the theme of the page around it, so the figure looks it up:
+   1. "?theme=dark|light" in the figure's own address (for looking at a figure alone);
+   2. the data-theme attribute the blog sets on its <html> element (same site, so the frame may read it);
+   3. the blog's stored choice (localStorage "theme"), when the figure is opened outside the post;
+   4. the setting of the reader's system.
+   It follows later changes of 2, 3 and 4 without a reload. Runs in <head>, before anything is drawn. */
+(function (w) {
+  'use strict';
+  var root = document.documentElement;
+  function ok(t) { return t === 'dark' || t === 'light' ? t : null; }
+  function fromQuery() { var m = /[?&]theme=(dark|light)\b/.exec(w.location.search); return m ? m[1] : null; }
+  function fromParent() {
+    try {
+      if (w.parent && w.parent !== w) return ok(w.parent.document.documentElement.getAttribute('data-theme'));
+    } catch (e) { /* another site embeds the figure: not readable */ }
+    return null;
+  }
+  function fromStore() { try { return ok(w.localStorage.getItem('theme')); } catch (e) { return null; } }
+  function fromSystem() { return w.matchMedia && w.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+  function apply() {
+    var t = fromQuery() || fromParent() || fromStore() || fromSystem();
+    if (root.getAttribute('data-theme') !== t) root.setAttribute('data-theme', t);
+  }
+  apply();
+  try {
+    if (w.parent && w.parent !== w && w.MutationObserver) {
+      new MutationObserver(apply).observe(w.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    }
+  } catch (e) { /* not readable: the other sources still apply */ }
+  w.addEventListener('storage', apply);
+  if (w.matchMedia) {
+    var mq = w.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', apply); else if (mq.addListener) mq.addListener(apply);
+  }
+})(window);
+</script>
+</head>
+<body>
+<div class="viz" id="viz"><noscript>This figure needs JavaScript.</noscript></div>
+<script type="application/json" id="fig-data">{"labels":{"family":"Highlight","allFamilies":"all models","panels":["(a)","(b)","(c)"],"xAxis":"Pre-training loss: byte-wise cross-entropy (bit)","task":{"paloma_code_universal":"Paloma-code loss","paloma_s2orc_universal":"Paloma-S2ORC loss","paloma_reddit_universal":"Paloma-Reddit loss"},"metric":{"acc,none":"accuracy","acc_norm,none":"normalized accuracy","exact_match,strict-match":"exact match","pass@1,create_test":"pass@1","exact_match,none":"exact match","prompt_level_strict_acc,none":"prompt-level strict accuracy"},"chance":"chance","ev":"Explained variance","fits":{"base":"fit to pre-trained","all":"fit to all models"},"percent":"%","familyRow":"Family","kindRow":"Kind","kinds":["pre-trained","post-trained"],"loss":"Pre-training loss","aria":"Three scatter plots, one per corpus, of the loss of 186 models on that corpus against their pre-training loss, colored by model size, each with the fit to loss and model size drawn at six model sizes and the explained variance of the loss alone and of loss and size together. Arrow keys step through the models and give their values.","size":"Parameters","sizeAxis":"Model size: parameter count","evBase":["by pre-training loss, ",{"tex":"P(\\tilde L \\mid L)","vb":[0.0,-991.0,3724.6,1241.0],"svg":"<g stroke=\"currentColor\" fill=\"currentColor\" stroke-width=\"0\" transform=\"scale(1,-1)\"><g data-mml-node=\"math\"><g data-mml-node=\"mi\"><path data-c=\"1D443\" d=\"M287 628Q287 635 230 637Q206 637 199 638T192 648Q192 649 194 659Q200 679 203 681T397 683Q587 682 600 680Q664 669 707 631T751 530Q751 453 685 389Q616 321 507 303Q500 302 402 301H307L277 182Q247 66 247 59Q247 55 248 54T255 50T272 48T305 46H336Q342 37 342 35Q342 19 335 5Q330 0 319 0Q316 0 282 1T182 2Q120 2 87 2T51 1Q33 1 33 11Q33 13 36 25Q40 41 44 43T67 46Q94 46 127 49Q141 52 146 61Q149 65 218 339T287 628ZM645 554Q645 567 643 575T634 597T609 619T560 635Q553 636 480 637Q463 637 445 637T416 636T404 636Q391 635 386 627Q384 621 367 550T332 412T314 344Q314 342 395 342H407H430Q542 342 590 392Q617 419 631 471T645 554Z\"><\/path><\/g><g data-mml-node=\"mo\" transform=\"translate(751,0)\"><path data-c=\"28\" d=\"M94 250Q94 319 104 381T127 488T164 576T202 643T244 695T277 729T302 750H315H319Q333 750 333 741Q333 738 316 720T275 667T226 581T184 443T167 250T184 58T225 -81T274 -167T316 -220T333 -241Q333 -250 318 -250H315H302L274 -226Q180 -141 137 -14T94 250Z\"><\/path><\/g><g data-mml-node=\"TeXAtom\" data-mjx-texclass=\"ORD\" transform=\"translate(1140,0)\"><g data-mml-node=\"mover\"><g data-mml-node=\"mi\"><path data-c=\"1D43F\" d=\"M228 637Q194 637 192 641Q191 643 191 649Q191 673 202 682Q204 683 217 683Q271 680 344 680Q485 680 506 683H518Q524 677 524 674T522 656Q517 641 513 637H475Q406 636 394 628Q387 624 380 600T313 336Q297 271 279 198T252 88L243 52Q243 48 252 48T311 46H328Q360 46 379 47T428 54T478 72T522 106T564 161Q580 191 594 228T611 270Q616 273 628 273H641Q647 264 647 262T627 203T583 83T557 9Q555 4 553 3T537 0T494 -1Q483 -1 418 -1T294 0H116Q32 0 32 10Q32 17 34 24Q39 43 44 45Q48 46 59 46H65Q92 46 125 49Q139 52 144 61Q147 65 216 339T285 628Q285 635 228 637Z\"><\/path><\/g><g data-mml-node=\"mo\" transform=\"translate(368.3,573) translate(-250 0)\"><path data-c=\"7E\" d=\"M179 251Q164 251 151 245T131 234T111 215L97 227L83 238Q83 239 95 253T121 283T142 304Q165 318 187 318T253 300T320 282Q335 282 348 288T368 299T388 318L402 306L416 295Q375 236 344 222Q330 215 313 215Q292 215 248 233T179 251Z\"><\/path><\/g><\/g><\/g><g data-mml-node=\"mo\" transform=\"translate(2098.8,0)\"><path data-c=\"2223\" d=\"M139 -249H137Q125 -249 119 -235V251L120 737Q130 750 139 750Q152 750 159 735V-235Q151 -249 141 -249H139Z\"><\/path><\/g><g data-mml-node=\"mi\" transform=\"translate(2654.6,0)\"><path data-c=\"1D43F\" d=\"M228 637Q194 637 192 641Q191 643 191 649Q191 673 202 682Q204 683 217 683Q271 680 344 680Q485 680 506 683H518Q524 677 524 674T522 656Q517 641 513 637H475Q406 636 394 628Q387 624 380 600T313 336Q297 271 279 198T252 88L243 52Q243 48 252 48T311 46H328Q360 46 379 47T428 54T478 72T522 106T564 161Q580 191 594 228T611 270Q616 273 628 273H641Q647 264 647 262T627 203T583 83T557 9Q555 4 553 3T537 0T494 -1Q483 -1 418 -1T294 0H116Q32 0 32 10Q32 17 34 24Q39 43 44 45Q48 46 59 46H65Q92 46 125 49Q139 52 144 61Q147 65 216 339T285 628Q285 635 228 637Z\"><\/path><\/g><g data-mml-node=\"mo\" transform=\"translate(3335.6,0)\"><path data-c=\"29\" d=\"M60 749L64 750Q69 750 74 750H86L114 726Q208 641 251 514T294 250Q294 182 284 119T261 12T224 -76T186 -143T145 -194T113 -227T90 -246Q87 -249 86 -250H74Q66 -250 63 -250T58 -247T55 -238Q56 -237 66 -225Q221 -64 221 250T66 725Q56 737 55 738Q55 746 60 749Z\"><\/path><\/g><\/g><\/g>"}],"evExtra":["added by model size, ",{"tex":"P(\\tilde L \\mid L, N)","vb":[0.0,-991.0,5057.2,1241.0],"svg":"<g stroke=\"currentColor\" fill=\"currentColor\" stroke-width=\"0\" transform=\"scale(1,-1)\"><g data-mml-node=\"math\"><g data-mml-node=\"mi\"><path data-c=\"1D443\" d=\"M287 628Q287 635 230 637Q206 637 199 638T192 648Q192 649 194 659Q200 679 203 681T397 683Q587 682 600 680Q664 669 707 631T751 530Q751 453 685 389Q616 321 507 303Q500 302 402 301H307L277 182Q247 66 247 59Q247 55 248 54T255 50T272 48T305 46H336Q342 37 342 35Q342 19 335 5Q330 0 319 0Q316 0 282 1T182 2Q120 2 87 2T51 1Q33 1 33 11Q33 13 36 25Q40 41 44 43T67 46Q94 46 127 49Q141 52 146 61Q149 65 218 339T287 628ZM645 554Q645 567 643 575T634 597T609 619T560 635Q553 636 480 637Q463 637 445 637T416 636T404 636Q391 635 386 627Q384 621 367 550T332 412T314 344Q314 342 395 342H407H430Q542 342 590 392Q617 419 631 471T645 554Z\"><\/path><\/g><g data-mml-node=\"mo\" transform=\"translate(751,0)\"><path data-c=\"28\" d=\"M94 250Q94 319 104 381T127 488T164 576T202 643T244 695T277 729T302 750H315H319Q333 750 333 741Q333 738 316 720T275 667T226 581T184 443T167 250T184 58T225 -81T274 -167T316 -220T333 -241Q333 -250 318 -250H315H302L274 -226Q180 -141 137 -14T94 250Z\"><\/path><\/g><g data-mml-node=\"TeXAtom\" data-mjx-texclass=\"ORD\" transform=\"translate(1140,0)\"><g data-mml-node=\"mover\"><g data-mml-node=\"mi\"><path data-c=\"1D43F\" d=\"M228 637Q194 637 192 641Q191 643 191 649Q191 673 202 682Q204 683 217 683Q271 680 344 680Q485 680 506 683H518Q524 677 524 674T522 656Q517 641 513 637H475Q406 636 394 628Q387 624 380 600T313 336Q297 271 279 198T252 88L243 52Q243 48 252 48T311 46H328Q360 46 379 47T428 54T478 72T522 106T564 161Q580 191 594 228T611 270Q616 273 628 273H641Q647 264 647 262T627 203T583 83T557 9Q555 4 553 3T537 0T494 -1Q483 -1 418 -1T294 0H116Q32 0 32 10Q32 17 34 24Q39 43 44 45Q48 46 59 46H65Q92 46 125 49Q139 52 144 61Q147 65 216 339T285 628Q285 635 228 637Z\"><\/path><\/g><g data-mml-node=\"mo\" transform=\"translate(368.3,573) translate(-250 0)\"><path data-c=\"7E\" d=\"M179 251Q164 251 151 245T131 234T111 215L97 227L83 238Q83 239 95 253T121 283T142 304Q165 318 187 318T253 300T320 282Q335 282 348 288T368 299T388 318L402 306L416 295Q375 236 344 222Q330 215 313 215Q292 215 248 233T179 251Z\"><\/path><\/g><\/g><\/g><g data-mml-node=\"mo\" transform=\"translate(2098.8,0)\"><path data-c=\"2223\" d=\"M139 -249H137Q125 -249 119 -235V251L120 737Q130 750 139 750Q152 750 159 735V-235Q151 -249 141 -249H139Z\"><\/path><\/g><g data-mml-node=\"mi\" transform=\"translate(2654.6,0)\"><path data-c=\"1D43F\" d=\"M228 637Q194 637 192 641Q191 643 191 649Q191 673 202 682Q204 683 217 683Q271 680 344 680Q485 680 506 683H518Q524 677 524 674T522 656Q517 641 513 637H475Q406 636 394 628Q387 624 380 600T313 336Q297 271 279 198T252 88L243 52Q243 48 252 48T311 46H328Q360 46 379 47T428 54T478 72T522 106T564 161Q580 191 594 228T611 270Q616 273 628 273H641Q647 264 647 262T627 203T583 83T557 9Q555 4 553 3T537 0T494 -1Q483 -1 418 -1T294 0H116Q32 0 32 10Q32 17 34 24Q39 43 44 45Q48 46 59 46H65Q92 46 125 49Q139 52 144 61Q147 65 216 339T285 628Q285 635 228 637Z\"><\/path><\/g><g data-mml-node=\"mo\" transform=\"translate(3335.6,0)\"><path data-c=\"2C\" d=\"M78 35T78 60T94 103T137 121Q165 121 187 96T210 8Q210 -27 201 -60T180 -117T154 -158T130 -185T117 -194Q113 -194 104 -185T95 -172Q95 -168 106 -156T131 -126T157 -76T173 -3V9L172 8Q170 7 167 6T161 3T152 1T140 0Q113 0 96 17Z\"><\/path><\/g><g data-mml-node=\"mi\" transform=\"translate(3780.2,0)\"><path data-c=\"1D441\" d=\"M234 637Q231 637 226 637Q201 637 196 638T191 649Q191 676 202 682Q204 683 299 683Q376 683 387 683T401 677Q612 181 616 168L670 381Q723 592 723 606Q723 633 659 637Q635 637 635 648Q635 650 637 660Q641 676 643 679T653 683Q656 683 684 682T767 680Q817 680 843 681T873 682Q888 682 888 672Q888 650 880 642Q878 637 858 637Q787 633 769 597L620 7Q618 0 599 0Q585 0 582 2Q579 5 453 305L326 604L261 344Q196 88 196 79Q201 46 268 46H278Q284 41 284 38T282 19Q278 6 272 0H259Q228 2 151 2Q123 2 100 2T63 2T46 1Q31 1 31 10Q31 14 34 26T39 40Q41 46 62 46Q130 49 150 85Q154 91 221 362L289 634Q287 635 234 637Z\"><\/path><\/g><g data-mml-node=\"mo\" transform=\"translate(4668.2,0)\"><path data-c=\"29\" d=\"M60 749L64 750Q69 750 74 750H86L114 726Q208 641 251 514T294 250Q294 182 284 119T261 12T224 -76T186 -143T145 -194T113 -227T90 -246Q87 -249 86 -250H74Q66 -250 63 -250T58 -247T55 -238Q56 -237 66 -225Q221 -64 221 250T66 725Q56 737 55 738Q55 746 60 749Z\"><\/path><\/g><\/g><\/g>"}],"metricText":"byte-wise cross-entropy (bit)"},"menu":true,"columns":2,"panelHeight":{"1":210,"2":200,"3":168},"square":true,"link":"identity","yScale":{"log":true,"domain":[0.26,3.8]},"set":"loss+size","families":["Apertus","EuroLLM","EuroMoE","Falcon-H1","Falcon-H1-Tiny","Falcon-H1-Tiny-Multilingual","Gemma-1","Gemma-2","Gemma-3","Gemma-4","Gemma-4-MoE","Granite-4.0","Granite-4.1","LFM2.5","LFM2.5-MoE","Llama-3.1","Llama-3.2","MiniCPM5","Ministral-3","Mistral","Mistral-Nemo","Mistral-Small","Mistral-Small-3.1","Nemotron-3-Nano","Nemotron-3.5-Lightning","OLMo-2","OLMo-3","OLMo-Hybrid","Qwen2.5","Qwen3","Qwen3-MoE","Qwen3.5","Qwen3.5-MoE","SmolLM2","SmolLM3"],"xDomain":[0.6540878640234012,2.2020924987353405],"xTicks":[0.7,1,1.5,2],"yTicks":[0.3,0.5,1,2,3],"sizeDomain":[7.95,10.55],"sizeTicks":[{"v":8.0,"text":"100M"},{"v":8.5,"text":"300M"},{"v":9.0,"text":"1B"},{"v":9.5,"text":"3B"},{"v":10.0,"text":"10B"},{"v":10.5,"text":"30B"}],"curves":[{"n":8.0,"lo":0.9641446601941747,"hi":1.3359419300000002,"models":6},{"n":8.5,"lo":0.8838242718446602,"hi":2.20209262,"models":18},{"n":9.0,"lo":0.7770553398058253,"hi":1.33320934,"models":32},{"n":9.5,"lo":0.7155116504854369,"hi":1.58811065,"models":38},{"n":10.0,"lo":0.6681291262135922,"hi":1.34896319,"models":55},{"n":10.5,"lo":0.6540873786407767,"hi":1.19690223,"models":37}],"ramp":{"light":["#440154","#46085c","#471063","#481769","#481f70","#482576","#472c7a","#46327e","#443983","#423f85","#404588","#3e4c8a","#3b518b","#39568c","#365c8d","#33628d","#31678e","#2f6c8e","#2c718e","#2a768e","#297b8e","#27808e","#25858e","#238a8d","#218f8d","#1f948c","#1f998a","#1f9e89","#1fa287","#22a884","#26ad81","#2cb17e","#32b67a"],"dark":["#355f8d","#32658e","#306a8e","#2e6f8e","#2c738e","#29798e","#277e8e","#26828e","#23888e","#228d8d","#20928c","#1f968b","#1e9c89","#1fa188","#21a585","#25ab82","#29af7f","#2fb47c","#37b878","#40bd72","#4ac16d","#54c568","#5ec962","#6ccd5a","#77d153","#84d44b","#93d741","#a0da39","#addc30","#bade28","#cae11f","#d8e219","#e5e419"]},"tasks":[{"id":"paloma_reddit_universal","name":"Paloma-Reddit loss","metric":"byte-wise cross-entropy (bit)","chance":null,"c":0.0,"ev0":0.9775776534064994,"ev1":0.9785621669908942,"intercept":0.23772756677017148,"coef":{"loss":1.0053259687814462,"size":-0.010532145350146658},"fit0":{"intercept":0.11683920610789456,"coef_loss":1.0278361310057926}},{"id":"paloma_s2orc_universal","name":"Paloma-S2ORC loss","metric":"byte-wise cross-entropy (bit)","chance":null,"c":0.0,"ev0":0.934480717313015,"ev1":0.9409475698937044,"intercept":0.22489523286318414,"coef":{"loss":0.8536426914992808,"size":-0.024307437913841105},"fit0":{"intercept":-0.05410645422076832,"coef_loss":0.9055945353552113}},{"id":"paloma_code_universal","name":"Paloma-code loss","metric":"byte-wise cross-entropy (bit)","chance":null,"c":0.0,"ev0":0.6896929908302448,"ev1":0.6931577322784728,"intercept":-0.210511764085428,"coef":{"loss":1.0975918142372834,"size":-0.02639316972756108},"fit0":{"intercept":-0.5134535594150617,"coef_loss":1.1540014546695456}}],"models":[{"id":"Qwen/Qwen3-0.6B-Base","f":29,"g":0,"x":0.9228,"n":8.775277411236551,"y":[1.075249,0.731818,0.437054]},{"id":"Qwen/Qwen3-1.7B-Base","f":29,"g":0,"x":0.842985,"n":9.23567101753159,"y":[0.992981,0.670267,0.386776]},{"id":"Qwen/Qwen3-14B-Base","f":29,"g":0,"x":0.739228,"n":10.169330265971197,"y":[0.882303,0.584144,0.314491]},{"id":"Qwen/Qwen3-4B-Base","f":29,"g":0,"x":0.797238,"n":9.604492608200253,"y":[0.943072,0.627364,0.351247]},{"id":"Qwen/Qwen3-8B-Base","f":29,"g":0,"x":0.762997,"n":9.913322459883851,"y":[0.90762,0.603883,0.331263]},{"id":"Qwen/Qwen3-0.6B","f":29,"g":1,"x":1.064456,"n":8.775277411236551,"y":[1.218863,0.894001,0.530116]},{"id":"Qwen/Qwen3-1.7B","f":29,"g":1,"x":0.976047,"n":9.23567101753159,"y":[1.132008,0.815125,0.493731]},{"id":"Qwen/Qwen3-14B","f":29,"g":1,"x":0.82278,"n":10.169330265971197,"y":[0.969613,0.662116,0.365133]},{"id":"Qwen/Qwen3-4B","f":29,"g":1,"x":0.941683,"n":9.604492608200253,"y":[1.09421,0.747848,0.435849]},{"id":"Qwen/Qwen3-8B","f":29,"g":1,"x":0.854696,"n":9.913322459883851,"y":[1.00629,0.683946,0.396281]},{"id":"Qwen/Qwen3.5-0.8B-Base","f":31,"g":0,"x":0.934879,"n":8.87644453857555,"y":[1.089245,0.736523,0.467379]},{"id":"Qwen/Qwen3.5-2B-Base","f":31,"g":0,"x":0.864709,"n":9.274579158129523,"y":[1.01375,0.68162,0.418608]},{"id":"Qwen/Qwen3.5-4B-Base","f":31,"g":0,"x":0.806318,"n":9.623843511424957,"y":[0.948418,0.630717,0.371085]},{"id":"Qwen/Qwen3.5-9B-Base","f":31,"g":0,"x":0.769667,"n":9.952007505779328,"y":[0.909216,0.604673,0.345356]},{"id":"Qwen/Qwen3.5-0.8B","f":31,"g":1,"x":0.990822,"n":8.87644453857555,"y":[1.162292,0.779659,0.50207]},{"id":"Qwen/Qwen3.5-2B","f":31,"g":1,"x":0.902068,"n":9.274579158129523,"y":[1.085618,0.71093,0.44685]},{"id":"Qwen/Qwen3.5-4B","f":31,"g":1,"x":0.834576,"n":9.623843511424957,"y":[1.005054,0.647575,0.430712]},{"id":"Qwen/Qwen3.5-9B","f":31,"g":1,"x":0.791038,"n":9.952007505779328,"y":[0.956324,0.616557,0.372867]},{"id":"mistralai/Ministral-3-14B-Base-2512","f":18,"g":0,"x":0.737131,"n":10.130527794943971,"y":[0.872921,0.586263,0.327839]},{"id":"mistralai/Ministral-3-3B-Base-2512","f":18,"g":0,"x":0.792216,"n":9.535168287590096,"y":[0.938109,0.637356,0.373559]},{"id":"mistralai/Ministral-3-8B-Base-2512","f":18,"g":0,"x":0.752907,"n":9.92888487102462,"y":[0.893346,0.603973,0.343598]},{"id":"mistralai/Ministral-3-14B-Instruct-2512-BF16","f":18,"g":1,"x":0.74843,"n":10.130529112035044,"y":[0.888472,0.597651,0.350739]},{"id":"mistralai/Ministral-3-14B-Reasoning-2512","f":18,"g":1,"x":0.76697,"n":10.130527794943971,"y":[0.904887,0.608309,0.36815]},{"id":"mistralai/Ministral-3-3B-Instruct-2512-BF16","f":18,"g":1,"x":0.816368,"n":9.535168287590096,"y":[0.967237,0.654952,0.407467]},{"id":"mistralai/Ministral-3-3B-Reasoning-2512","f":18,"g":1,"x":0.864457,"n":9.535168287590096,"y":[1.000637,0.680653,0.437764]},{"id":"mistralai/Ministral-3-8B-Instruct-2512-BF16","f":18,"g":1,"x":0.76813,"n":9.92888487102462,"y":[0.910138,0.617047,0.3673]},{"id":"mistralai/Ministral-3-8B-Reasoning-2512","f":18,"g":1,"x":0.793597,"n":9.92888487102462,"y":[0.932056,0.631377,0.392779]},{"id":"google/gemma-3-12b-pt","f":8,"g":0,"x":0.711702,"n":10.070630105518932,"y":[0.853872,0.605053,0.335255]},{"id":"google/gemma-3-1b-pt","f":8,"g":0,"x":0.844558,"n":8.99995046675829,"y":[0.994158,0.777526,0.52001]},{"id":"google/gemma-3-270m","f":8,"g":0,"x":0.960837,"n":8.428293859280046,"y":[1.116429,0.881894,0.650146]},{"id":"google/gemma-3-27b-pt","f":8,"g":0,"x":0.690201,"n":10.431514073265529,"y":[0.835572,0.58546,0.317512]},{"id":"google/gemma-3-4b-pt","f":8,"g":0,"x":0.760711,"n":9.588861181402027,"y":[0.904369,0.653398,0.377049]},{"id":"google/gemma-3-12b-it","f":8,"g":1,"x":0.810717,"n":10.070630105518932,"y":[0.945975,0.694064,0.426213]},{"id":"google/gemma-3-1b-it","f":8,"g":1,"x":1.053458,"n":8.99995046675829,"y":[1.181923,0.958214,0.720961]},{"id":"google/gemma-3-270m-it","f":8,"g":1,"x":1.243426,"n":8.428293859280046,"y":[1.334313,1.117715,0.939321]},{"id":"google/gemma-3-27b-it","f":8,"g":1,"x":0.790743,"n":10.431514073265529,"y":[0.935405,0.673608,0.40075]},{"id":"google/gemma-3-4b-it","f":8,"g":1,"x":0.911488,"n":9.588861181402027,"y":[1.030603,0.788395,0.529705]},{"id":"google/gemma-2-27b","f":7,"g":0,"x":0.68788,"n":10.43500183816167,"y":[0.827538,0.586573,0.315597]},{"id":"google/gemma-2-2b","f":7,"g":0,"x":0.795134,"n":9.417362381394005,"y":[0.931181,0.69343,0.421616]},{"id":"google/gemma-2-9b","f":7,"g":0,"x":0.748673,"n":9.965752147740625,"y":[0.882104,0.627765,0.365264]},{"id":"google/gemma-2-27b-it","f":7,"g":1,"x":0.760022,"n":10.43500183816167,"y":[0.905584,0.643795,0.35754]},{"id":"google/gemma-2-2b-it","f":7,"g":1,"x":0.867715,"n":9.417362381394005,"y":[0.981734,0.777627,0.474409]},{"id":"google/gemma-2-9b-it","f":7,"g":1,"x":0.808228,"n":9.965752147740625,"y":[0.943934,0.69789,0.405696]},{"id":"google/gemma-2b","f":6,"g":0,"x":0.804411,"n":9.399010945645207,"y":[0.949869,0.763431,1.146883]},{"id":"google/gemma-7b","f":6,"g":0,"x":0.740955,"n":9.931339918599082,"y":[0.871637,0.63902,0.374996]},{"id":"google/gemma-1.1-2b-it","f":6,"g":1,"x":1.175113,"n":9.399010945645207,"y":[1.360428,1.106927,1.637476]},{"id":"google/gemma-1.1-7b-it","f":6,"g":1,"x":1.112496,"n":9.931339918599082,"y":[1.229593,0.97761,0.671345]},{"id":"google/gemma-4-12B","f":9,"g":0,"x":0.73419,"n":10.075815129217597,"y":[0.860668,0.631373,0.373018]},{"id":"google/gemma-4-31B","f":9,"g":0,"x":0.67371,"n":10.487100819122185,"y":[0.812575,0.572301,0.295363]},{"id":"google/gemma-4-E2B","f":9,"g":0,"x":0.779452,"n":9.665445333381623,"y":[0.923498,0.683639,0.390258]},{"id":"google/gemma-4-E4B","f":9,"g":0,"x":0.739241,"n":9.872913072909286,"y":[0.880031,0.639168,0.342972]},{"id":"google/gemma-4-12B-it","f":9,"g":1,"x":0.91409,"n":10.075815129217597,"y":[1.022323,0.768814,0.52319]},{"id":"google/gemma-4-31B-it","f":9,"g":1,"x":0.993382,"n":10.487100819122185,"y":[1.122592,0.811926,0.544086]},{"id":"google/gemma-4-E2B-it","f":9,"g":1,"x":1.541855,"n":9.665445333381623,"y":[1.722177,1.25932,0.910097]},{"id":"google/gemma-4-E4B-it","f":9,"g":1,"x":1.262997,"n":9.872913072909286,"y":[1.436159,1.089352,0.647361]},{"id":"meta-llama/Llama-3.2-1B","f":16,"g":0,"x":0.800367,"n":9.091953251409473,"y":[0.973965,0.712261,0.434251]},{"id":"meta-llama/Llama-3.2-3B","f":16,"g":0,"x":0.736977,"n":9.506876908468895,"y":[0.912603,0.655585,0.38262]},{"id":"meta-llama/Llama-3.2-1B-Instruct","f":16,"g":1,"x":0.93837,"n":9.091953251409473,"y":[1.086102,0.800807,0.51206]},{"id":"meta-llama/Llama-3.2-3B-Instruct","f":16,"g":1,"x":0.867846,"n":9.506876908468895,"y":[1.042316,0.727443,0.44414]},{"id":"swiss-ai/Apertus-8B-2509","f":0,"g":0,"x":0.751171,"n":9.905975936381267,"y":[0.892099,0.675901,0.358394]},{"id":"swiss-ai/Apertus-v1.1-0.5B","f":0,"g":0,"x":0.930101,"n":8.641820368885035,"y":[1.064317,0.84362,0.49133]},{"id":"swiss-ai/Apertus-v1.1-1.5B","f":0,"g":0,"x":0.856565,"n":9.178982441802638,"y":[0.991623,0.771022,0.432496]},{"id":"swiss-ai/Apertus-v1.1-4B","f":0,"g":0,"x":0.800401,"n":9.582672535768689,"y":[0.934909,0.714783,0.387998]},{"id":"swiss-ai/Apertus-8B-Instruct-2509","f":0,"g":1,"x":0.801084,"n":9.905975936381267,"y":[0.943427,0.706578,0.385971]},{"id":"swiss-ai/Apertus-v1.1-0.5B-Instruct","f":0,"g":1,"x":1.050351,"n":8.641820368885035,"y":[1.176546,0.937603,0.569119]},{"id":"swiss-ai/Apertus-v1.1-1.5B-Instruct","f":0,"g":1,"x":0.943581,"n":9.178982441802638,"y":[1.082303,0.848946,0.483218]},{"id":"swiss-ai/Apertus-v1.1-4B-Instruct","f":0,"g":1,"x":0.866936,"n":9.582672535768689,"y":[1.006513,0.77274,0.422303]},{"id":"utter-project/EuroLLM-1.7B","f":1,"g":0,"x":0.8813,"n":9.219283305348199,"y":[1.051035,0.75095,0.528118]},{"id":"utter-project/EuroLLM-22B-2512","f":1,"g":0,"x":0.743626,"n":10.354825170901824,"y":[0.891607,0.623124,0.384041]},{"id":"utter-project/EuroLLM-9B-2512","f":1,"g":0,"x":0.777498,"n":9.96153117200988,"y":[0.937485,0.651004,0.411432]},{"id":"utter-project/EuroLLM-1.7B-Instruct","f":1,"g":1,"x":0.896464,"n":9.219283305348199,"y":[1.064639,0.76605,0.540059]},{"id":"utter-project/EuroLLM-22B-Instruct-2512","f":1,"g":1,"x":0.773861,"n":10.354825170901824,"y":[0.921404,0.648651,0.420303]},{"id":"utter-project/EuroLLM-9B-Instruct-2512","f":1,"g":1,"x":0.814303,"n":9.96153117200988,"y":[0.975407,0.682256,0.438423]},{"id":"utter-project/EuroMoE-2.6B-A0.6B-2512","f":2,"g":0,"x":0.851072,"n":9.416894803644313,"y":[1.005273,0.726767,0.497046]},{"id":"utter-project/EuroMoE-2.6B-A0.6B-Instruct-2512","f":2,"g":1,"x":0.93793,"n":9.416894803644313,"y":[1.088721,0.818604,0.589688]},{"id":"tiiuae/Falcon-H1-0.5B-Base","f":3,"g":0,"x":0.92281,"n":8.71718027569034,"y":[1.079087,0.794873,0.737694]},{"id":"tiiuae/Falcon-H1-1.5B-Base","f":3,"g":0,"x":0.846441,"n":9.191691121311708,"y":[0.999101,0.700843,0.463549]},{"id":"tiiuae/Falcon-H1-1.5B-Deep-Base","f":3,"g":0,"x":0.840311,"n":9.191694700989183,"y":[0.987694,0.688929,0.45117]},{"id":"tiiuae/Falcon-H1-34B-Base","f":3,"g":0,"x":0.698366,"n":10.526888470518598,"y":[0.835489,0.569011,0.330046]},{"id":"tiiuae/Falcon-H1-3B-Base","f":3,"g":0,"x":0.799099,"n":9.498226066885287,"y":[0.950297,0.649111,0.414798]},{"id":"tiiuae/Falcon-H1-7B-Base","f":3,"g":0,"x":0.749513,"n":9.87999272822323,"y":[0.886536,0.606884,0.367567]},{"id":"tiiuae/Falcon-H1-0.5B-Instruct","f":3,"g":1,"x":1.106319,"n":8.71718027569034,"y":[1.332033,0.937885,0.719228]},{"id":"tiiuae/Falcon-H1-1.5B-Deep-Instruct","f":3,"g":1,"x":1.080762,"n":9.19169541602734,"y":[1.232625,0.917582,0.654355]},{"id":"tiiuae/Falcon-H1-1.5B-Instruct","f":3,"g":1,"x":1.294378,"n":9.191692265381624,"y":[1.454024,1.102315,0.794309]},{"id":"tiiuae/Falcon-H1-34B-Instruct","f":3,"g":1,"x":0.785621,"n":10.526888470518598,"y":[0.917127,0.639942,0.382866]},{"id":"tiiuae/Falcon-H1-3B-Instruct","f":3,"g":1,"x":1.046009,"n":9.498226772922923,"y":[1.182816,0.855752,0.59655]},{"id":"tiiuae/Falcon-H1-7B-Instruct","f":3,"g":1,"x":0.948652,"n":9.879993079980121,"y":[1.084668,0.766688,0.463557]},{"id":"tiiuae/Falcon-H1R-7B","f":3,"g":1,"x":0.986357,"n":9.87999272822323,"y":[1.13208,0.803791,0.489013]},{"id":"tiiuae/Falcon-H1-Tiny-90M-Base","f":4,"g":0,"x":1.064484,"n":7.959666479029628,"y":[1.241288,0.992458,1.331775]},{"id":"tiiuae/Falcon-H1-Tiny-90M-Instruct","f":4,"g":1,"x":1.297031,"n":7.959666479029628,"y":[1.506917,1.212722,1.342943]},{"id":"tiiuae/Falcon-H1-Tiny-Multilingual-100M-Base","f":5,"g":0,"x":1.129845,"n":8.033054802369968,"y":[1.329413,1.026159,1.317279]},{"id":"tiiuae/Falcon-H1-Tiny-Multilingual-100M-Instruct","f":5,"g":1,"x":1.152735,"n":8.033054802369968,"y":[1.296605,0.953467,0.694667]},{"id":"google/gemma-4-26B-A4B","f":10,"g":0,"x":0.692267,"n":10.40197132757206,"y":[0.83735,0.593826,0.303316]},{"id":"google/gemma-4-26B-A4B-it","f":10,"g":1,"x":0.926279,"n":10.40197132757206,"y":[1.033713,0.775601,0.523288]},{"id":"ibm-granite/granite-4.0-1b-base","f":11,"g":0,"x":0.822366,"n":9.212653659693984,"y":[0.949014,0.699378,0.415287]},{"id":"ibm-granite/granite-4.0-350m-base","f":11,"g":0,"x":0.924465,"n":8.547011132910363,"y":[1.054886,0.798784,0.497975]},{"id":"ibm-granite/granite-4.0-h-1b-base","f":11,"g":0,"x":0.827228,"n":9.164810220851145,"y":[0.9558,0.713212,0.427212]},{"id":"ibm-granite/granite-4.0-h-350m-base","f":11,"g":0,"x":0.925594,"n":8.531903071760595,"y":[1.059308,0.808358,0.50479]},{"id":"ibm-granite/granite-4.0-h-micro-base","f":11,"g":0,"x":0.781862,"n":9.503980709436851,"y":[0.909391,0.67215,0.389377]},{"id":"ibm-granite/granite-4.0-h-small-base","f":11,"g":0,"x":0.715365,"n":10.507954830791892,"y":[0.85148,0.589206,0.30865]},{"id":"ibm-granite/granite-4.0-h-tiny-base","f":11,"g":0,"x":0.783834,"n":9.841299218742256,"y":[0.91503,0.662026,0.377282]},{"id":"ibm-granite/granite-4.0-micro-base","f":11,"g":0,"x":0.786105,"n":9.53184107999797,"y":[0.9117,0.657108,0.379541]},{"id":"ibm-granite/granite-4.0-1b","f":11,"g":1,"x":0.88894,"n":9.212653659693984,"y":[1.019524,0.756548,0.463162]},{"id":"ibm-granite/granite-4.0-350m","f":11,"g":1,"x":0.990051,"n":8.547011132910363,"y":[1.124491,0.84654,0.532221]},{"id":"ibm-granite/granite-4.0-h-1b","f":11,"g":1,"x":0.858646,"n":9.164810220851145,"y":[0.987897,0.735155,0.447868]},{"id":"ibm-granite/granite-4.0-h-350m","f":11,"g":1,"x":1.002493,"n":8.531903071760595,"y":[1.144845,0.857479,0.550803]},{"id":"ibm-granite/granite-4.0-h-micro","f":11,"g":1,"x":0.815503,"n":9.503980709436851,"y":[0.946268,0.703276,0.42193]},{"id":"ibm-granite/granite-4.0-h-small","f":11,"g":1,"x":0.729955,"n":10.507954830791892,"y":[0.8655,0.599913,0.321462]},{"id":"ibm-granite/granite-4.0-h-tiny","f":11,"g":1,"x":0.799731,"n":9.841299218742256,"y":[0.934553,0.677983,0.392838]},{"id":"ibm-granite/granite-4.0-micro","f":11,"g":1,"x":0.839081,"n":9.53184107999797,"y":[0.965413,0.70705,0.423298]},{"id":"ibm-granite/granite-4.1-30b-base","f":12,"g":0,"x":0.716049,"n":10.4603825226782,"y":[0.84536,0.592373,0.319715]},{"id":"ibm-granite/granite-4.1-8b-base","f":12,"g":0,"x":0.750791,"n":9.923272582037134,"y":[0.878521,0.621999,0.346991]},{"id":"ibm-granite/granite-4.1-30b","f":12,"g":1,"x":0.760404,"n":10.4603825226782,"y":[0.886002,0.628067,0.361598]},{"id":"ibm-granite/granite-4.1-3b","f":12,"g":1,"x":0.816065,"n":9.53184107999797,"y":[0.940033,0.686554,0.4099]},{"id":"ibm-granite/granite-4.1-8b","f":12,"g":1,"x":0.788579,"n":9.923272582037134,"y":[0.914024,0.655328,0.380419]},{"id":"LiquidAI/LFM2.5-1.2B-Base","f":13,"g":0,"x":0.906952,"n":9.068312274265288,"y":[1.078503,0.796687,0.590106]},{"id":"LiquidAI/LFM2.5-2.6B-Base","f":13,"g":0,"x":0.916279,"n":9.430912924292905,"y":[0.989437,0.690288,0.488412]},{"id":"LiquidAI/LFM2.5-230M-Base","f":13,"g":0,"x":1.057589,"n":8.36114810797209,"y":[1.246253,0.928798,0.705831]},{"id":"LiquidAI/LFM2.5-350M-Base","f":13,"g":0,"x":1.002878,"n":8.549596598428597,"y":[1.179427,0.887271,0.66402]},{"id":"LiquidAI/LFM2.5-1.2B-Instruct","f":13,"g":1,"x":0.980699,"n":9.068312274265288,"y":[1.166224,0.935622,0.697577]},{"id":"LiquidAI/LFM2.5-2.6B","f":13,"g":1,"x":1.283909,"n":9.430912924292905,"y":[1.369119,0.867143,0.648584]},{"id":"LiquidAI/LFM2.5-230M","f":13,"g":1,"x":1.230638,"n":8.36114810797209,"y":[1.336152,1.01777,0.826926]},{"id":"LiquidAI/LFM2.5-350M","f":13,"g":1,"x":2.137954,"n":8.549596598428597,"y":[2.403706,2.01298,2.481623]},{"id":"LiquidAI/LFM2.5-24B-A2B-Base","f":14,"g":0,"x":0.808878,"n":10.379696755585204,"y":[0.951151,0.649941,0.442134]},{"id":"LiquidAI/LFM2.5-8B-A1B-Base","f":14,"g":0,"x":0.823223,"n":9.927773470586569,"y":[0.969931,0.708406,0.517433]},{"id":"LiquidAI/LFM2.5-24B-A2B","f":14,"g":1,"x":1.162041,"n":10.379696755585204,"y":[1.109174,0.808929,0.571056]},{"id":"LiquidAI/LFM2.5-8B-A1B","f":14,"g":1,"x":1.309673,"n":9.927773470586569,"y":[1.344615,1.059916,0.746198]},{"id":"meta-llama/Llama-3.1-8B","f":15,"g":0,"x":0.688173,"n":9.904729674384436,"y":[0.868695,0.608671,0.341092]},{"id":"meta-llama/Llama-3.1-8B-Instruct","f":15,"g":1,"x":0.750374,"n":9.904729674384436,"y":[0.927121,0.639964,0.364]},{"id":"openbmb/MiniCPM5-1B-Base","f":17,"g":0,"x":0.901596,"n":9.033678158224296,"y":[1.054237,0.752827,0.468658]},{"id":"openbmb/MiniCPM5-2B-Base","f":17,"g":0,"x":0.840855,"n":9.400841195481346,"y":[0.991237,0.697939,0.39921]},{"id":"openbmb/MiniCPM5-1B","f":17,"g":1,"x":1.05758,"n":9.033678158224296,"y":[1.207381,0.875611,0.56816]},{"id":"openbmb/MiniCPM5-2B","f":17,"g":1,"x":0.958828,"n":9.400841195481346,"y":[1.092084,0.739473,0.453517]},{"id":"mistralai/Mistral-7B-v0.3","f":19,"g":0,"x":0.724884,"n":9.860219595883853,"y":[0.860151,0.633958,0.37692]},{"id":"mistralai/Mistral-7B-Instruct-v0.3","f":19,"g":1,"x":0.748758,"n":9.860219595883853,"y":[0.876677,0.647698,0.395508]},{"id":"mistralai/Mistral-Nemo-Base-2407","f":20,"g":0,"x":0.701625,"n":10.088057461873847,"y":[0.844263,0.604801,0.341632]},{"id":"mistralai/Mistral-Nemo-Instruct-2407","f":20,"g":1,"x":0.725389,"n":10.088057461873847,"y":[0.861786,0.620961,0.360321]},{"id":"mistralai/Mistral-Small-24B-Base-2501","f":21,"g":0,"x":0.691587,"n":10.37240386098401,"y":[0.835821,0.577581,0.319583]},{"id":"mistralai/Mistral-Small-24B-Instruct-2501","f":21,"g":1,"x":0.705445,"n":10.37240386098401,"y":[0.853101,0.590672,0.340779]},{"id":"mistralai/Mistral-Small-3.1-24B-Base-2503","f":22,"g":0,"x":0.687132,"n":10.37240386098401,"y":[0.832896,0.575469,0.315852]},{"id":"mistralai/Mistral-Small-3.1-24B-Instruct-2503","f":22,"g":1,"x":0.697261,"n":10.37240386098401,"y":[0.844535,0.584539,0.326074]},{"id":"nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-Base-BF16","f":23,"g":0,"x":0.713983,"n":10.499383758687639,"y":[0.854284,0.6277,0.369676]},{"id":"nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16","f":23,"g":1,"x":0.825213,"n":10.499383758687639,"y":[0.952055,0.701504,0.443608]},{"id":"nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-Base-BF16","f":24,"g":0,"x":0.719011,"n":10.499383758687639,"y":[0.859652,0.631826,0.37182]},{"id":"nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16","f":24,"g":1,"x":0.801487,"n":10.499383758687639,"y":[0.925874,0.673057,0.418563]},{"id":"allenai/OLMo-2-0325-32B","f":25,"g":0,"x":0.703757,"n":10.5083179731879,"y":[0.826678,0.598589,0.384292]},{"id":"allenai/OLMo-2-0425-1B","f":25,"g":0,"x":0.839612,"n":9.171702102064305,"y":[0.955921,0.724272,0.528876]},{"id":"allenai/OLMo-2-1124-13B","f":25,"g":0,"x":0.731468,"n":10.137233758405726,"y":[0.850563,0.618871,0.41376]},{"id":"allenai/OLMo-2-1124-7B","f":25,"g":0,"x":0.755575,"n":9.863240594812885,"y":[0.87251,0.647354,0.43664]},{"id":"allenai/OLMo-2-0325-32B-Instruct","f":25,"g":1,"x":0.742977,"n":10.5083179731879,"y":[0.85724,0.625024,0.515776]},{"id":"allenai/OLMo-2-0425-1B-Instruct","f":25,"g":1,"x":0.962439,"n":9.171702102064305,"y":[1.082536,0.83542,0.673389]},{"id":"allenai/OLMo-2-1124-13B-Instruct","f":25,"g":1,"x":0.772527,"n":10.137233758405726,"y":[0.897316,0.659969,0.478612]},{"id":"allenai/OLMo-2-1124-7B-Instruct","f":25,"g":1,"x":0.869117,"n":9.863240594812885,"y":[0.994586,0.760673,0.563178]},{"id":"allenai/Olmo-3-1025-7B","f":26,"g":0,"x":0.783245,"n":9.863204521716991,"y":[0.90772,0.637679,0.431693]},{"id":"allenai/Olmo-3-1125-32B","f":26,"g":0,"x":0.723356,"n":10.508307763719735,"y":[0.848453,0.59255,0.382796]},{"id":"allenai/Olmo-3-7B-Instruct","f":26,"g":1,"x":0.930166,"n":9.863204521716991,"y":[1.060235,0.790391,0.565789]},{"id":"allenai/Olmo-3-7B-RL-Zero-General","f":26,"g":1,"x":0.784818,"n":9.863204521716991,"y":[0.909618,0.638656,0.433529]},{"id":"allenai/Olmo-3-7B-Think","f":26,"g":1,"x":0.898349,"n":9.863204521716991,"y":[1.026254,0.728559,0.535586]},{"id":"allenai/Olmo-3.1-32B-Instruct","f":26,"g":1,"x":0.807158,"n":10.508307763719735,"y":[0.929803,0.672331,0.463476]},{"id":"allenai/Olmo-3.1-32B-Think","f":26,"g":1,"x":0.810749,"n":10.508307763719735,"y":[0.925508,0.662831,0.454333]},{"id":"allenai/Olmo-Hybrid-7B","f":27,"g":0,"x":0.77074,"n":9.871039703779367,"y":[0.895882,0.628667,0.424816]},{"id":"allenai/Olmo-Hybrid-Instruct-DPO-7B","f":27,"g":1,"x":0.836861,"n":9.871039703779367,"y":[0.965058,0.689803,0.494206]},{"id":"Qwen/Qwen2.5-0.5B","f":28,"g":0,"x":0.933711,"n":8.693755755582796,"y":[1.087692,0.773041,0.46391]},{"id":"Qwen/Qwen2.5-1.5B","f":28,"g":0,"x":0.838614,"n":9.188566928333255,"y":[0.989941,0.691021,0.399463]},{"id":"Qwen/Qwen2.5-14B","f":28,"g":0,"x":0.723206,"n":10.169381485161155,"y":[0.870808,0.59146,0.320061]},{"id":"Qwen/Qwen2.5-32B","f":28,"g":0,"x":0.718232,"n":10.515395278274337,"y":[0.862877,0.575015,0.30614]},{"id":"Qwen/Qwen2.5-3B","f":28,"g":0,"x":0.800419,"n":9.489387293169841,"y":[0.948848,0.658296,0.373979]},{"id":"Qwen/Qwen2.5-7B","f":28,"g":0,"x":0.765533,"n":9.88170506682134,"y":[0.913222,0.623873,0.345384]},{"id":"Qwen/Qwen2.5-0.5B-Instruct","f":28,"g":1,"x":0.953837,"n":8.693755755582796,"y":[1.107323,0.790731,0.474074]},{"id":"Qwen/Qwen2.5-1.5B-Instruct","f":28,"g":1,"x":0.854575,"n":9.188566928333255,"y":[1.004678,0.705398,0.405871]},{"id":"Qwen/Qwen2.5-14B-Instruct","f":28,"g":1,"x":0.741301,"n":10.169381485161155,"y":[0.888274,0.59798,0.327757]},{"id":"Qwen/Qwen2.5-32B-Instruct","f":28,"g":1,"x":0.736289,"n":10.515395278274337,"y":[0.878775,0.579463,0.311752]},{"id":"Qwen/Qwen2.5-3B-Instruct","f":28,"g":1,"x":0.818077,"n":9.489387293169841,"y":[0.965418,0.674065,0.382314]},{"id":"Qwen/Qwen2.5-7B-Instruct","f":28,"g":1,"x":0.795349,"n":9.88170506682134,"y":[0.941628,0.63879,0.356981]},{"id":"Qwen/Qwen3-30B-A3B-Base","f":30,"g":0,"x":0.737471,"n":10.484756997939208,"y":[0.882012,0.581214,0.308965]},{"id":"Qwen/Qwen3-30B-A3B","f":30,"g":1,"x":0.830583,"n":10.484756997939208,"y":[0.976691,0.667956,0.364858]},{"id":"Qwen/Qwen3.5-35B-A3B-Base","f":32,"g":0,"x":0.738178,"n":10.53983621031362,"y":[0.879419,0.582859,0.318933]},{"id":"Qwen/Qwen3.5-35B-A3B","f":32,"g":1,"x":0.754668,"n":10.53983621031362,"y":[0.922103,0.591856,0.344102]},{"id":"HuggingFaceTB/SmolLM2-1.7B","f":33,"g":0,"x":0.811041,"n":9.233345534683046,"y":[0.934466,0.718126,0.442052]},{"id":"HuggingFaceTB/SmolLM2-135M","f":33,"g":0,"x":0.993069,"n":8.128770741795426,"y":[1.116791,0.893742,0.617156]},{"id":"HuggingFaceTB/SmolLM2-360M","f":33,"g":0,"x":0.910339,"n":8.558493913634223,"y":[1.034585,0.798017,0.523719]},{"id":"HuggingFaceTB/SmolLM2-1.7B-Instruct","f":33,"g":1,"x":0.839776,"n":9.233345534683046,"y":[0.96591,0.744894,0.466236]},{"id":"HuggingFaceTB/SmolLM2-135M-Instruct","f":33,"g":1,"x":1.026373,"n":8.128770741795426,"y":[1.154749,0.923882,0.647492]},{"id":"HuggingFaceTB/SmolLM2-360M-Instruct","f":33,"g":1,"x":0.941147,"n":8.558493913634223,"y":[1.070144,0.828146,0.553329]},{"id":"HuggingFaceTB/SmolLM3-3B-Base","f":34,"g":0,"x":0.784465,"n":9.4878590489479,"y":[0.908889,0.686219,0.411304]},{"id":"HuggingFaceTB/SmolLM3-3B","f":34,"g":1,"x":0.82218,"n":9.4878590489479,"y":[0.950877,0.715236,0.452426]}],"run":"2026-11-30 18:03 UTC, 186 models"}</script>
+<script>
+/* Shared helpers of the interactive figures: elements, scales, ticks, controls, tooltip, table.
+   No library is used; every name and number shown comes from the JSON block of the page and is written
+   with textContent, never as markup. */
+(function (w) {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg';
+
+  function setAttrs(e, a) {
+    if (!a) return e;
+    Object.keys(a).forEach(function (k) {
+      var v = a[k];
+      if (v === null || v === undefined || v === false) return;
+      if (k === 'text') e.textContent = v; else e.setAttribute(k, v === true ? '' : v);
+    });
+    return e;
+  }
+  function h(tag, a, parent) { var e = setAttrs(document.createElement(tag), a); if (parent) parent.appendChild(e); return e; }
+  function s(tag, a, parent) { var e = setAttrs(document.createElementNS(NS, tag), a); if (parent) parent.appendChild(e); return e; }
+  function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+  function data() { return JSON.parse(document.getElementById('fig-data').textContent); }
+  function fill(template, values) { return template.replace(/\{(\w+)\}/g, function (m, k) { return k in values ? values[k] : m; }); }
+
+  /* scales */
+  function linear(d0, d1, r0, r1) {
+    var k = (r1 - r0) / (d1 - d0);
+    var f = function (v) { return r0 + (v - d0) * k; };
+    f.domain = [d0, d1]; f.log = false;
+    return f;
+  }
+  function log(d0, d1, r0, r1) {
+    var a = Math.log(d0), k = (r1 - r0) / (Math.log(d1) - a);
+    var f = function (v) { return r0 + (Math.log(v) - a) * k; };
+    f.domain = [d0, d1]; f.log = true;
+    return f;
+  }
+  function trim(v) { return String(+v.toPrecision(6)); }
+  function linearTicks(d0, d1, want) {
+    var raw = (d1 - d0) / Math.max(1, want), p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), e = raw / p;
+    var step = p * (e >= 7.5 ? 10 : e >= 3.5 ? 5 : e >= 1.5 ? 2 : 1), out = [];
+    for (var i = Math.ceil(d0 / step - 1e-9); i * step <= d1 + step * 1e-9; i++) out.push(+(i * step).toPrecision(12));
+    return out;
+  }
+  /* ticks of a log axis: round values, the roundest first, as many as fit with minGap pixels between them */
+  function logTicks(scale, minGap) {
+    var d0 = scale.domain[0], d1 = scale.domain[1], tiers = [[1], [2, 5], [1.5, 3, 7], [1.2, 4, 6, 8, 9], [1.1, 1.3, 1.4, 1.6, 1.8, 2.5, 3.5]];
+    var kept = [], k0 = Math.floor(Math.log(d0) / Math.LN10), k1 = Math.ceil(Math.log(d1) / Math.LN10);
+    tiers.forEach(function (tier) {
+      for (var k = k0; k <= k1; k++) tier.forEach(function (m) {
+        var v = +(m * Math.pow(10, k)).toPrecision(12);
+        if (v < d0 * (1 - 1e-9) || v > d1 * (1 + 1e-9)) return;
+        var p = scale(v);
+        if (kept.every(function (t) { return Math.abs(scale(t) - p) >= minGap; })) kept.push(v);
+      });
+    });
+    return kept.sort(function (a, b) { return a - b; });
+  }
+
+  /* number formats. A value is rounded half up on its decimal value (0.7525 -> 75.3 %, 0.7835 -> 0.784), not on
+     its binary one, so a figure and a table made from the same file show the same digits. */
+  function fx(v, digits) {
+    var p = Math.pow(10, digits);
+    return ((v < 0 ? -1 : 1) * Math.round(Math.abs(v) * p + 1e-7) / p).toFixed(digits);
+  }
+  function fmtParams(log10n) {
+    var n = Math.pow(10, log10n);
+    if (n >= 1e9) return trim(+(n / 1e9).toPrecision(n >= 1e10 ? 3 : 2)) + 'B';
+    return String(Math.round(n / 1e6)) + 'M';
+  }
+  function fmtPct(share, digits) { return fx(share * 100, digits === undefined ? 1 : digits); }
+  function fmtTokens(n) {
+    if (n === null || n === undefined) return '';
+    if (n === 0) return '0';
+    if (n >= 1e12) return trim(+(n / 1e12).toPrecision(3)) + 'T';
+    if (n >= 1e9) return trim(+(n / 1e9).toPrecision(3)) + 'B';
+    return trim(+(n / 1e6).toPrecision(3)) + 'M';
+  }
+
+  /* controls */
+  var uid = 0;
+  function select(parent, label, groups, value, onChange) {
+    var id = 'c' + (++uid), wrap = h('span', { 'class': 'field' }, parent);
+    h('label', { 'for': id, text: label }, wrap);
+    var sel = h('select', { id: id }, wrap);
+    groups.forEach(function (g) {
+      var into = g.label ? h('optgroup', { label: g.label }, sel) : sel;
+      g.options.forEach(function (o) { h('option', { value: o.value, text: o.text }, into); });
+    });
+    sel.value = value;
+    sel.addEventListener('change', function () { onChange(sel.value); });
+    return sel;
+  }
+  function segmented(parent, label, options, value, onChange) {
+    var wrap = h('span', { 'class': 'field' }, parent);
+    if (label) h('span', { text: label }, wrap);
+    var seg = h('span', { 'class': 'seg', role: 'radiogroup', 'aria-label': label || null }, wrap), btns = [];
+    function mark(v) { btns.forEach(function (b) { b.setAttribute('aria-checked', b.value === v ? 'true' : 'false'); b.tabIndex = b.value === v ? 0 : -1; }); }
+    options.forEach(function (o, i) {
+      var b = h('button', { type: 'button', 'class': 'btn', role: 'radio', value: o.value, text: o.text }, seg);
+      b.addEventListener('click', function () { mark(o.value); onChange(o.value); });
+      b.addEventListener('keydown', function (ev) {
+        var d = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 0;
+        if (!d) return;
+        ev.preventDefault();
+        var n = btns[(i + d + btns.length) % btns.length]; n.focus(); n.click();
+      });
+      btns.push(b);
+    });
+    mark(value);
+    return seg;
+  }
+  function toggle(parent, label, on, onChange) {
+    var b = h('button', { type: 'button', 'class': 'btn', 'aria-pressed': on ? 'true' : 'false', text: label }, parent);
+    b.addEventListener('click', function () { var v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v ? 'true' : 'false'); onChange(v); });
+    return b;
+  }
+  /* legend entry; with onChange it is a button that shows or hides its series */
+  function key(parent, draw, label, onChange) {
+    var e = h(onChange ? 'button' : 'span', { 'class': 'key', type: onChange ? 'button' : null, 'aria-pressed': onChange ? 'true' : null }, parent);
+    var svg = s('svg', { width: 18, height: 12, viewBox: '0 0 18 12', 'aria-hidden': 'true' }, e);
+    draw(svg);
+    var t = h('span', { text: label }, e);
+    if (onChange) e.addEventListener('click', function () { onChange(e); });
+    e.labelNode = t;
+    return e;
+  }
+
+  /* tooltip: one box inside the figure, kept inside its edges */
+  function tooltip(root) {
+    var el = h('div', { 'class': 'tip', role: 'status' }, root);
+    el.hidden = true;
+    return {
+      show: function (title, rows, x, y) {
+        clear(el);
+        h('div', { 'class': 't', text: title }, el);
+        rows.forEach(function (r) {
+          if (!r) return;
+          if (r.line) {     /* one running line of text, its last part strong */
+            var one = h('div', { 'class': 'one' }, el);
+            h('span', { text: r.line + ' ' }, one);
+            h('b', { text: r.strong }, one);
+            return;
+          }
+          var row = h('div', { 'class': 'r' + (r.lead ? ' lead' : '') }, el);
+          h('span', { text: r.k }, row);
+          h('b', { text: r.v }, row);
+        });
+        el.hidden = false;
+        var W = root.clientWidth, H = root.clientHeight, tw = el.offsetWidth, th = el.offsetHeight;
+        var left = x + 14, top = y + 14;
+        if (left + tw > W - 2) left = x - 14 - tw;
+        if (left < 2) left = Math.max(2, Math.min(W - tw - 2, x - tw / 2));
+        if (top + th > H - 2) top = y - 14 - th;
+        if (top < 2) top = 2;
+        el.style.left = left + 'px'; el.style.top = top + 'px';
+      },
+      hide: function () { el.hidden = true; },
+      node: el
+    };
+  }
+
+  /* table view: columns [{label, num, get}] */
+  function table(wrap, caption, columns, rows) {
+    clear(wrap);
+    var t = h('table', null, wrap);
+    if (caption) h('caption', { text: caption }, t);
+    var tr = h('tr', null, h('thead', null, t));
+    columns.forEach(function (c) { h('th', { scope: 'col', 'class': c.num ? 'num' : null, text: c.label }, tr); });
+    var body = h('tbody', null, t);
+    rows.forEach(function (r) {
+      var row = h('tr', null, body);
+      columns.forEach(function (c) { h('td', { 'class': c.num ? 'num' : null, text: c.get(r) }, row); });
+    });
+    return t;
+  }
+
+  /* direct labels: each takes the first free place around its point (right, left, above, below) or is left out */
+  function placeLabels(layer, items, bounds, taken, order) {
+    var boxes = taken ? taken.slice() : [];
+    items.forEach(function (it) {
+      var t = s('text', { 'class': 'dlabel', text: it.text }, layer), wd = t.getComputedTextLength(), ht = 13, g = it.r + 4;
+      var all = [[it.x + g, it.y + 4, 'start'], [it.x - g, it.y + 4, 'end'], [it.x, it.y - g - 2, 'middle'], [it.x, it.y + g + 10, 'middle']];
+      var cands = (order || [0, 1, 2, 3]).map(function (k) { return all[k]; });
+      for (var i = 0; i < cands.length; i++) {
+        var c = cands[i], x0 = c[2] === 'start' ? c[0] : c[2] === 'end' ? c[0] - wd : c[0] - wd / 2;
+        var b = { x0: x0 - 2, x1: x0 + wd + 2, y0: c[1] - ht + 2, y1: c[1] + 3 };
+        if (b.x0 < bounds.x0 || b.x1 > bounds.x1 || b.y0 < bounds.y0 || b.y1 > bounds.y1) continue;
+        /* half a pixel of slack: a label may touch the box of its own point */
+        if (boxes.some(function (o) { return b.x0 < o.x1 - 0.5 && b.x1 > o.x0 + 0.5 && b.y0 < o.y1 - 0.5 && b.y1 > o.y0 + 0.5; })) continue;
+        setAttrs(t, { x: c[0], y: c[1], 'text-anchor': c[2] });
+        boxes.push(b);
+        return;
+      }
+      layer.removeChild(t);
+    });
+    return boxes;
+  }
+
+  /* The height of a figure follows its content: the figure sets the height of its plot from the width it gets,
+     and then makes the frame that shows it as high as the figure (possible because the frame is on the same site).
+     Where the frame cannot be reached, the height written in the embed code stays, and the page scrolls. */
+  var frame = null;
+  try { frame = w.frameElement; } catch (e) { frame = null; }
+  if (frame) document.documentElement.classList.add('framed');
+  function fitFrame() {
+    if (!frame) return;
+    var want = Math.ceil(document.getElementById('viz').getBoundingClientRect().height) + 2;
+    if (Math.abs(frame.getBoundingClientRect().height - want) > 1) frame.style.height = want + 'px';
+  }
+  function plotHeight(plot, px) {
+    var v = Math.round(px) + 'px';
+    if (plot.style.height !== v) plot.style.height = v;
+    return Math.round(px);
+  }
+
+  /* The box around the plot area: a thin frame on all four sides of the rectangle spanned by the two axes, in the axis
+     colour. Part of the convention of every figure with two axes (the author, Nov 30); it takes the place of a
+     separate axis line. */
+  function plotFrame(parent, x0, y1, x1, y0) {
+    var l = Math.round(x0), t = Math.round(y1);
+    return s('rect', { x: l + 0.5, y: t + 0.5, width: Math.round(x1) - l - 1, height: Math.round(y0) - t, 'class': 'frame' }, parent);
+  }
+
+  /* The hover of a plot with two axes (the author, Dec 2: "dotted lines ... going through the point horizontally and
+     vertically, and at the intercept of X/Y axes, show a tag with the value").
+     crossLines: two dotted lines through the hovered marker q = {x, y, r}, one across and one up and down, from edge to
+     edge of the plot area f = {x0, x1, y0 (bottom), y1 (top)}; they stop short of the ring around the marker.
+     axisTag: a small filled tag with a value on an axis. axis 'y': left of the plot, its right edge on the axis at x,
+     at the height y; axis 'x': under the plot, centred on x, its top edge just under y. A tag stays inside the drawing
+     (width). crossTags: the two tags of a marker in a plot whose two axes are labeled (null: no tag on that axis).
+     panel is written on every part as data-panel, where a figure has several plots. */
+  function one(v) { return (Math.round(v * 10) / 10).toString(); }
+  function crossLines(layer, f, q, panel) {
+    var gap = q.r + 6;
+    [[f.x0, q.x - gap], [q.x + gap, f.x1]].forEach(function (e) {
+      if (e[1] - e[0] > 1) s('line', { x1: one(e[0]), x2: one(e[1]), y1: one(q.y), y2: one(q.y), 'class': 'cross', 'data-dir': 'h', 'data-panel': panel }, layer);
+    });
+    [[f.y1, q.y - gap], [q.y + gap, f.y0]].forEach(function (e) {
+      if (e[1] - e[0] > 1) s('line', { x1: one(q.x), x2: one(q.x), y1: one(e[0]), y2: one(e[1]), 'class': 'cross', 'data-dir': 'v', 'data-panel': panel }, layer);
+    });
+  }
+  function axisTag(layer, text, x, y, axis, width, panel) {
+    var t = s('text', { 'class': 'axtag', 'data-axis': axis, 'data-panel': panel, 'text-anchor': 'middle', text: text }, layer);
+    var wd = Math.ceil(t.getComputedTextLength()) + 8, hgt = 16;
+    var left = axis === 'y' ? x - 1 - wd : x - wd / 2, top = axis === 'y' ? y - hgt / 2 : y + 2;
+    left = Math.max(1, Math.min(width - 1 - wd, left));
+    layer.insertBefore(s('rect', { x: one(left), y: one(top), width: wd, height: hgt, rx: 3, 'class': 'axtagbox', 'data-axis': axis, 'data-panel': panel }), t);
+    t.setAttribute('x', one(left + wd / 2)); t.setAttribute('y', one(top + 12));
+  }
+  function crossTags(layer, f, q, yText, xText, width, panel) {
+    if (yText !== null) axisTag(layer, yText, f.x0, Math.max(f.y1 + 6, Math.min(f.y0 - 6, q.y)), 'y', width, panel);
+    if (xText !== null) axisTag(layer, xText, q.x, f.y0, 'x', width, panel);
+  }
+
+  /* redraw when the size of the plot changes */
+  function onResize(node, fn) {
+    var raf = 0, run = function () { raf = 0; fn(); };
+    var ask = function () { if (!raf) raf = w.requestAnimationFrame(run); };
+    if (w.ResizeObserver) new ResizeObserver(ask).observe(node); else w.addEventListener('resize', ask);
+  }
+
+  w.FigCore = {
+    h: h, s: s, clear: clear, data: data, fill: fill, linear: linear, log: log, linearTicks: linearTicks, logTicks: logTicks, trim: trim,
+    fx: fx, fmtParams: fmtParams, fmtPct: fmtPct, fmtTokens: fmtTokens, select: select, segmented: segmented, toggle: toggle, key: key,
+    tooltip: tooltip, table: table, placeLabels: placeLabels, onResize: onResize, fitFrame: fitFrame, plotHeight: plotHeight, frame: plotFrame,
+    crossLines: crossLines, axisTag: axisTag, crossTags: crossTags
+  };
+})(window);
+</script>
+<script>
+/* Figure: the fit of a model of the task value given the pre-training loss AND the model size, one panel per task
+   (small multiples; the panels, their order and their sizes are those of the figure with the loss alone).
+   Every panel: the value of the task (0 to 1) of every model against its pre-training loss (logarithmic, the same
+   axis in all panels); a pre-trained model is an open circle, a post-trained one a filled circle, as in the other
+   figures of the post; the color is the model's size (parameter count, logarithmic, one scale for the figure).
+   The fit has two inputs, so it is drawn as curves at fixed model sizes, each in the color of its size and only over
+   the losses of the models of about that size. Under them, in neutral grey: the fit of the figure with the loss alone
+   (all models), over the whole loss axis. Top right, at the same place in every panel: the explained variance
+   as one bar in two parts on a track from 0 to 100 %: what the loss alone explains (neutral) and, on top of it,
+   what the model size adds (accent color); the number reads "a + b %", its second part in the accent color too.
+   The key stands in the cell the panels leave empty (below them in a narrow frame): the color bar of the model
+   size, drawn like an axis with its title below and the sizes of the curves marked, and the two parts of the bar.
+   One identity: hovering a marker in any panel rings that model in all panels and shows one popup with its
+   values; arrow keys step through the models in the order of their loss. The menu highlights a family (the other
+   models turn grey). Convention of the post's figures: only the menu above, a thin box around every plot, names
+   inside the figure, no table.
+   The same script draws the figure of the control study, whose targets are losses on other corpora: its data ask for
+   the mean without the sigmoid (link 'identity'), a logarithmic value axis (yScale) and square plots (square). */
+(function () {
+  'use strict';
+  var F = window.FigCore, D = F.data(), L = D.labels, h = F.h, s = F.s;
+  var root = document.getElementById('viz');
+  var M = D.models, T = D.tasks, famCount = D.families.map(function () { return 0; });
+  M.forEach(function (m) { famCount[m.f]++; });
+  var state = { family: -1, hover: -1, anchor: 0 };
+  var pts = [];
+  var order = M.map(function (m, i) { return i; }).sort(function (a, b) { return M[a].x - M[b].x || a - b; });
+
+  /* marks colored by a value carry two colors, one per theme (--cl, --cd); the theme picks without a redraw */
+  var css = document.createElement('style');
+  css.textContent =
+    '.ring.vopen{fill:var(--surface);stroke:var(--cl);stroke-width:1.75}' +
+    '.ring.vfilled{fill:var(--cl)}' +
+    '.vline{fill:none;stroke:var(--cl);stroke-width:1.75}' +
+    '.vtick{stroke:var(--cl);stroke-width:1.75}' +
+    '.vstop{stop-color:var(--cl)}' +
+    ':root[data-theme="dark"] .ring.vopen{stroke:var(--cd)}' +
+    ':root[data-theme="dark"] .ring.vfilled{fill:var(--cd)}' +
+    ':root[data-theme="dark"] .vline,:root[data-theme="dark"] .vtick{stroke:var(--cd)}' +
+    ':root[data-theme="dark"] .vstop{stop-color:var(--cd)}' +
+    '.evbase{fill:var(--ink-2)}.evextra{fill:var(--s2)}.evnumx{fill:var(--s2)}' +
+    '.fit0{fill:none;stroke:var(--ink-2);stroke-width:2}';
+  document.head.appendChild(css);
+
+  function n1(v) { return (Math.round(v * 10) / 10).toString(); }
+  function num(v) { return F.fmtPct(Math.abs(v)); }
+
+  /* the color of a size: between the neighbors of the theme's ramp */
+  function mix(list, u) {
+    var p = Math.max(0, Math.min(1, u)) * (list.length - 1), i = Math.min(list.length - 2, Math.floor(p)), f = p - i, out = '#';
+    for (var k = 1; k < 6; k += 2) {
+      var a = parseInt(list[i].substr(k, 2), 16), b = parseInt(list[i + 1].substr(k, 2), 16), v = Math.round(a + (b - a) * f).toString(16);
+      out += v.length < 2 ? '0' + v : v;
+    }
+    return out;
+  }
+  function unit(n) { return (n - D.sizeDomain[0]) / (D.sizeDomain[1] - D.sizeDomain[0]); }
+  function colors(n) { var u = unit(n); return '--cl:' + mix(D.ramp.light, u) + ';--cd:' + mix(D.ramp.dark, u); }
+
+  /* a label that may hold expressions typeset as in the post: a plain piece is text, an expression is drawn from the outlines that
+     come with the data (TeX rendered when the figure was built; no library here) */
+  var MATH_PX = 12.5;      /* px per em of an expression's outlines: its letters about as high as the 11 px text beside it */
+  function rich(parent, x, y, parts, cls, part) {
+    var g = s('g', { 'class': 'rich' }, parent), cx = x, k = MATH_PX / 1000;
+    (typeof parts === 'string' ? [parts] : parts).forEach(function (p) {
+      if (typeof p === 'string') {
+        var t = s('text', { x: n1(cx), y: y, 'class': cls, 'data-part': part, style: 'white-space:pre', text: p }, g);
+        cx += t.getComputedTextLength();
+      } else {
+        var m = s('svg', { x: n1(cx + 1), y: n1(y + p.vb[1] * k), width: n1(p.vb[2] * k), height: n1(p.vb[3] * k), viewBox: p.vb.join(' '),
+                           'class': 'tex', 'data-tex': p.tex, 'data-part': part, style: 'color:var(--ink-2);overflow:visible' }, g);
+        m.innerHTML = p.svg;
+        cx += p.vb[2] * k + 2;
+      }
+    });
+    return g;
+  }
+
+  /* the fitted mean of a task at a loss and a size */
+  function mu(t, loss, n) {
+    var feature = { 'loss': loss, 'size': n, 'loss*size': loss * n, 'loss^2': loss * loss, 'size^2': n * n }, eta = t.intercept;
+    Object.keys(t.coef).forEach(function (k) { eta += t.coef[k] * feature[k]; });
+    return D.link === 'identity' ? eta : t.c + (1 - t.c) / (1 + Math.exp(-eta));
+  }
+
+  /* the fitted mean of the figure with the loss alone */
+  function mu0(t, loss) {
+    var eta = t.fit0.intercept + t.fit0.coef_loss * loss;
+    return D.link === 'identity' ? eta : t.c + (1 - t.c) / (1 + Math.exp(-eta));
+  }
+
+  var controls = null;
+  if (D.menu) {       /* the menu: one row above the figure, at its right end */
+    controls = h('div', { 'class': 'controls right' }, root);
+    F.select(controls, L.family, [{ options: [{ value: '-1', text: L.allFamilies + ' (' + M.length + ')' }].concat(D.families.map(function (f, i) {
+      return { value: String(i), text: f + ' (' + famCount[i] + ')' }; })) }], '-1', function (v) { state.family = +v; state.hover = -1; update(); });
+  }
+  var plot = h('div', { 'class': 'plot', tabindex: 0, role: 'img' }, root);
+  var svg = s('svg', { 'aria-hidden': 'true' }, plot);
+  var tip = F.tooltip(root);
+  var gHover = null;
+  var frames = [], drawW = 0;      /* the plot area of every panel and the width of the drawing, for the hover (set by draw) */
+
+  function draw() {
+    var W = plot.clientWidth;
+    if (W < 60) return;
+    var narrow = W < 520, cols = narrow ? 1 : D.columns, ph = D.panelHeight[cols] || D.panelHeight[1], top = 4, right = 8, cgap = 6;
+    F.clear(svg);
+    pts = [];
+    frames = []; drawW = W;
+    var gMeasure = s('g', null, svg);
+    function measure(cls, text, style) { var t = s('text', { 'class': cls, style: style || null, text: text }, gMeasure), wd = t.getComputedTextLength(); gMeasure.removeChild(t); return wd; }
+    function wrap(text, limit, cls) {
+      var words = text.split(' '), lines = [], cur = '';
+      words.forEach(function (wd) {
+        var next = cur ? cur + ' ' + wd : wd;
+        if (cur && measure(cls || 'title', next) > limit) { lines.push(cur); cur = wd; } else cur = next;
+      });
+      lines.push(cur);
+      return lines;
+    }
+    /* the title of a vertical axis: the task, then its metric (broken where it is longer than the panel is high) */
+    var titles = T.map(function (t) { return [t.name].concat(wrap(t.metric, ph - 4)); });
+    var titleLines = Math.max.apply(null, titles.map(function (q) { return q.length; }));
+    var tickW = Math.ceil(Math.max.apply(null, D.yTicks.map(function (v) { return measure('tick', F.trim(v)); })));
+    var lr = 18 + (titleLines - 1) * 15 + 5 + tickW + 6;
+    var pw = Math.floor((W - right - cols * lr - (cols - 1) * cgap) / cols);
+    if (D.square) ph = pw;       /* square plots: as high as they are wide */
+    var rowH = ph + 32, r = pw < 220 ? 3 : 3.5;
+    var rows = Math.ceil(T.length / cols);
+    /* the explained variance: label, track and number, measured from the right edge of the plot; the same in every panel */
+    var NUM = 'font-size:11px;fill:var(--ink)', numW = 0;
+    function evText(t) { return num(t.ev0) + (t.ev1 >= t.ev0 ? ' + ' : ' − ') + num(t.ev1 - t.ev0) + ' ' + L.percent; }
+    T.forEach(function (t) { numW = Math.max(numW, measure('value', evText(t), NUM)); });
+    var tw = pw >= 240 ? 40 : 30;       /* a little shorter than in the figure with the loss alone: the number has two parts here */
+    var evW = measure('cnote', L.ev);
+    if (controls) controls.style.paddingRight = (W - ((cols - 1) * (lr + pw + cgap) + lr + pw)) + 'px';       /* the menu ends where the plots end */
+
+    var defs = s('defs', null, svg), grad = s('linearGradient', { id: 'sizeRamp', x1: 0, x2: 1, y1: 0, y2: 0 }, defs);
+    D.ramp.light.forEach(function (c, i) {
+      s('stop', { offset: n1(100 * i / (D.ramp.light.length - 1)) + '%', 'class': 'vstop', style: '--cl:' + c + ';--cd:' + D.ramp.dark[i] }, grad);
+    });
+
+    T.forEach(function (t, k) {
+      var col = k % cols, row = Math.floor(k / cols), left = col * (lr + pw + cgap);
+      var x0 = left + lr, x1 = x0 + pw, y1 = top + row * rowH, y0 = y1 + ph;
+      frames[k] = { x0: x0, x1: x1, y0: y0, y1: y1 };
+      var g = s('g', { 'data-panel': t.id }, svg), X = F.log(D.xDomain[0], D.xDomain[1], x0, x1),
+          Y = D.yScale && D.yScale.log ? F.log(D.yScale.domain[0], D.yScale.domain[1], y0, y1) : F.linear(0, 1, y0, y1);
+      D.yTicks.forEach(function (v) {
+        var y = Math.round(Y(v)) + 0.5;
+        if (y > y1 + 1 && y < y0) s('line', { x1: x0, x2: x1, y1: y, y2: y, 'class': 'grid' }, g);
+        s('text', { x: x0 - 6, y: y + 4, 'text-anchor': 'end', 'class': 'tick', 'data-axis': 'y', text: F.trim(v) }, g);
+      });
+      D.xTicks.forEach(function (v) {
+        var x = Math.round(X(v)) + 0.5;
+        s('line', { x1: x, x2: x, y1: y1, y2: y0, 'class': 'grid', 'data-x': F.trim(v) }, g);
+        s('text', { x: x, y: y0 + 15, 'text-anchor': 'middle', 'class': 'tick', 'data-axis': 'x', text: F.trim(v) }, g);
+      });
+      if (t.chance !== null) {      /* the chance level of the task: a dotted line with a small note at its right end */
+        var yc = Math.round(Y(t.chance)) + 0.5;
+        s('line', { x1: x0, x2: x1, y1: yc, y2: yc, 'class': 'ref chance' }, g);
+        s('text', { x: x1 - 5, y: yc + 12, 'text-anchor': 'end', 'class': 'note chance', text: L.chance }, g);
+      }
+      F.frame(g, x0, y1, x1, y0).setAttribute('data-panel', t.id);
+      var cy = (y0 + y1) / 2;
+      titles[k].forEach(function (text, j) {
+        var tx = left + 11 + j * 15;
+        s('text', { 'class': 'title ytitle', 'text-anchor': 'middle', x: tx, y: cy, transform: 'rotate(-90 ' + tx + ' ' + cy + ')', text: text }, g);
+      });
+      s('text', { 'class': 'plabel', x: x0 + 7, y: y1 + 16, style: 'font-weight:600;fill:var(--ink)', text: L.panels[k] }, g);
+
+      /* the models: the greyed ones first; filled circles under the open ones; each in the color of its size */
+      var gPts = s('g', null, g), here = M.map(function (m, i) {
+        return { i: i, panel: k, x: X(m.x), y: Y(m.y[k]), r: r, muted: state.family >= 0 && m.f !== state.family, g: m.g };
+      });
+      here.slice().sort(function (a, b) { return b.muted - a.muted || b.g - a.g; }).forEach(function (p) {
+        var cls = p.g === 0 ? (p.muted ? 'omuted' : 'vopen') : (p.muted ? 'mutedfill' : 'vfilled');
+        s('circle', { cx: n1(p.x), cy: n1(p.y), r: n1(p.g === 0 ? p.r - 0.5 : p.r), 'class': 'ring ' + cls, style: p.muted ? null : colors(M[p.i].n), 'data-i': p.i, 'data-panel': t.id }, gPts);
+      });
+      pts = pts.concat(here);
+
+      /* the fit: the fitted mean at fixed model sizes, each curve in the color of its size, over a thin halo in the color of the surface */
+      s('rect', { x: x0, y: y1, width: pw, height: ph }, s('clipPath', { id: 'clip-' + t.id }, defs));      /* a curve ends at the box of its plot */
+      var gFit = s('g', { 'clip-path': 'url(#clip-' + t.id + ')' }, g);
+      /* for comparison, under the curves of the sizes: the fit with the loss alone (all models), neutral grey like its part of the bar */
+      var d0 = '', q0, l0, st0 = 96;
+      for (q0 = 0; q0 <= st0; q0++) {
+        l0 = D.xDomain[0] * Math.pow(D.xDomain[1] / D.xDomain[0], q0 / st0);
+        d0 += (q0 ? 'L' : 'M') + n1(X(l0)) + ' ' + n1(Y(mu0(t, l0)));
+      }
+      /* every curve lies on a thin halo in the color of the surface; all halos are drawn first, so that none covers another curve */
+      var gHalo = s('g', null, gFit), gLine = s('g', null, gFit);
+      s('path', { d: d0, fill: 'none', stroke: 'var(--surface)', 'stroke-width': 4.5, opacity: 0.8 }, gHalo);
+      s('path', { d: d0, 'class': 'fit0 fit0line', 'data-panel': t.id }, gLine);
+      D.curves.forEach(function (c) {
+        var d = '', steps = 48, q, loss;
+        for (q = 0; q <= steps; q++) {
+          loss = c.lo * Math.pow(c.hi / c.lo, q / steps);
+          d += (q ? 'L' : 'M') + n1(X(loss)) + ' ' + n1(Y(mu(t, loss, c.n)));
+        }
+        s('path', { d: d, fill: 'none', stroke: 'var(--surface)', 'stroke-width': 4.5, opacity: 0.8 }, gHalo);
+        s('path', { d: d, 'class': 'vline fitline', style: colors(c.n), 'data-size': c.n, 'data-panel': t.id }, gLine);
+      });
+
+      /* the explained variance: one row in the top right corner, the same place in every panel: the label, then the bar
+         in two parts on its track (what the loss alone explains, then what the model size adds), then the number.
+         In a plot too narrow to hold the label clear of the panel's letter the label goes under the bar. */
+      var gEv = s('g', { 'class': 'ev' }, g), xr = x1 - 7, tx1 = xr - numW - 5, tx0 = tx1 - tw, yy = y1 + 13;
+      var beside = tx0 - 6 - evW >= x0 + 27;
+      var w0 = tw * Math.max(0, Math.min(1, Math.min(t.ev0, t.ev1))), wx = tw * Math.max(0, Math.min(1, t.ev1) - Math.max(0, t.ev0));
+      s('rect', { x: tx0, y: yy - 3.5, width: tw, height: 7, fill: 'var(--wash)', 'class': 'evtrack' }, gEv);
+      s('rect', { x: tx0, y: yy - 3.5, width: n1(w0), height: 7, 'class': 'evbase' }, gEv);
+      s('rect', { x: n1(tx0 + w0), y: yy - 3.5, width: n1(Math.max(0, wx)), height: 7, 'class': 'evextra' }, gEv);
+      var tn = s('text', { x: xr, y: yy + 4, 'text-anchor': 'end', 'class': 'value evnum', style: NUM }, gEv);     /* the added part in the accent color */
+      s('tspan', { text: num(t.ev0) + ' ' }, tn);
+      s('tspan', { 'class': 'evnumx', text: (t.ev1 >= t.ev0 ? '+ ' : '\u2212 ') + num(t.ev1 - t.ev0) }, tn);
+      s('tspan', { text: ' ' + L.percent }, tn);
+      s('text', { x: beside ? tx0 - 6 : xr, y: beside ? yy + 4 : yy + 18, 'text-anchor': 'end', 'class': 'cnote evtitle', text: L.ev }, gEv);
+    });
+
+    /* the key: in the cell the panels leave empty; below the panels (and the title of the loss axis) when there is none */
+    var yEnd = top + (rows - 1) * rowH + ph, xparts = measure('title', L.xAxis) > W - 8 ? L.xAxis.split(/:\s+/) : [L.xAxis];
+    if (xparts.length > 1) xparts[0] += ':';
+    xparts.forEach(function (text, j) {
+      s('text', { x: (lr + W - right) / 2, y: yEnd + 34 + j * 15, 'text-anchor': 'middle', 'class': 'title xtitle', text: text }, svg);
+    });
+    var bottom = yEnd + 40 + (xparts.length - 1) * 15;
+    var free = T.length % cols !== 0, kx0, kx1, ky;
+    if (free) {
+      kx0 = (T.length % cols) * (lr + pw + cgap) + lr; kx1 = kx0 + pw; ky = top + (rows - 1) * rowH + 20;
+    } else {
+      kx0 = lr; kx1 = lr + pw; ky = bottom + 12;
+    }
+    /* the color bar is drawn like an axis: the bar, its marks and their sizes, and its title centered below (the author, Dec 1 2026) */
+    var gKey = s('g', { 'class': 'key' }, svg), bw = Math.min(kx1 - kx0 - 16, 300), bx = kx0 + 8, by = ky;
+    s('text', { x: bx + bw / 2, y: by + 49, 'text-anchor': 'middle', 'class': 'title keytitle', text: L.sizeAxis }, gKey);
+    s('rect', { x: bx, y: by, width: bw, height: 12, fill: 'url(#sizeRamp)', 'class': 'sizebar' }, gKey);
+    D.sizeTicks.forEach(function (q) {
+      var x = Math.round(bx + bw * unit(q.v)) + 0.5, curve = D.curves.some(function (c) { return c.n === q.v; });
+      s('line', { x1: x, x2: x, y1: by + 12, y2: by + (curve ? 19 : 16), 'class': curve ? 'vtick sizetick' : 'grid sizetick', style: curve ? colors(q.v) : null, 'data-size': q.v }, gKey);
+      s('text', { x: x, y: by + 31, 'text-anchor': 'middle', 'class': 'tick sizelabel', text: q.text }, gKey);
+    });
+    /* no note on the curves (the author, Dec 1 2026: "Lose ..."): the marks of the bar carry the colors of the curves, and the grey
+       curve has the grey of the loss's part below */
+    var ly = by + 80;
+    s('text', { x: bx, y: ly, 'class': 'title keyev', text: L.ev }, gKey);
+    [['evbase', L.evBase], ['evextra', L.evExtra]].forEach(function (q) {
+      ly += 17;
+      s('rect', { x: bx, y: ly - 8, width: 18, height: 7, 'class': q[0] + ' keyswatch' }, gKey);
+      rich(gKey, bx + 24, ly, q[1], 'note keypart', q[0]);
+    });
+    if (!free) bottom = ly + 12;
+
+    var H = F.plotHeight(plot, bottom);
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    gHover = s('g', null, svg);
+    showHover();
+  }
+
+  function showHover() {
+    if (!gHover) return;
+    F.clear(gHover);
+    var mine = pts.filter(function (q) { return q.i === state.hover; });
+    if (!mine.length) { tip.hide(); return; }
+    var m = M[state.hover];
+    /* in every panel: dotted lines through the model, from edge to edge of the plot, and its value and its loss as tags on the axes */
+    mine.forEach(function (q) { F.crossLines(gHover, frames[q.panel], q, T[q.panel].id); });
+    mine.forEach(function (q) { s('circle', { cx: n1(q.x), cy: n1(q.y), r: q.r + 3.5, 'class': 'hl', 'data-panel': T[q.panel].id }, gHover); });
+    mine.forEach(function (q) { F.crossTags(gHover, frames[q.panel], q, F.fx(m.y[q.panel], 3), F.fx(m.x, 3), drawW, T[q.panel].id); });
+    var at = mine.filter(function (q) { return q.panel === state.anchor; })[0] || mine[0];
+    tip.show(m.id, [
+      { k: L.familyRow, v: D.families[m.f] },
+      { k: L.kindRow, v: L.kinds[m.g] },
+      { k: L.size, v: F.fmtParams(m.n) },
+      { k: L.loss, v: F.fx(m.x, 3) }
+    ].concat(T.map(function (t, k) { return { k: t.name, v: F.fx(m.y[k], 3), lead: k === state.anchor }; })), plot.offsetLeft + at.x, plot.offsetTop + at.y);
+  }
+  function setHover(i, panel) {
+    if (i === state.hover && (panel === undefined || panel === state.anchor)) return;
+    state.hover = i;
+    if (panel !== undefined) state.anchor = panel;
+    showHover();
+  }
+  function nearest(ev) {
+    var b = svg.getBoundingClientRect(), x = ev.clientX - b.left, y = ev.clientY - b.top, best = null, bd = 22 * 22;
+    pts.forEach(function (p) {
+      if (p.muted) return;
+      var dd = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+      if (dd < bd) { bd = dd; best = p; }
+    });
+    return best;
+  }
+  function point(ev) { var p = nearest(ev); if (p) setHover(p.i, p.panel); else setHover(-1); }
+  svg.addEventListener('pointermove', point);
+  svg.addEventListener('pointerdown', point);
+  svg.addEventListener('pointerleave', function () { setHover(-1); });
+  plot.addEventListener('keydown', function (ev) {
+    var step = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 0;
+    if (step) {       /* through the models in the order of their loss; with a family highlighted, through that family */
+      var list = order.filter(function (i) { return state.family < 0 || M[i].f === state.family; }), pos = list.indexOf(state.hover);
+      pos = pos < 0 ? (step > 0 ? 0 : list.length - 1) : (pos + step + list.length) % list.length;
+      setHover(list[pos]); ev.preventDefault();
+    } else if (ev.key === 'Escape') setHover(-1);
+  });
+  plot.addEventListener('blur', function () { setHover(-1); });
+
+  function update() {
+    plot.setAttribute('aria-label', L.aria);
+    tip.hide();
+    draw();
+    F.fitFrame();
+  }
+  update();
+  F.onResize(plot, function () { draw(); F.fitFrame(); });
+})();
+</script>
+</body>
+</html>

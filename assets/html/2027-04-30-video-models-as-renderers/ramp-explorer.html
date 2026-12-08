@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One ramp shot, three decision-makers</title>
+<style>
+  :root { --ink: #1f2933; --muted: #5f6b76; --rule: #e3e6ea; --accent: #2f6b5e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10px 6px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--ink); background: #fff; font-size: 14px; }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .row .lbl { font-size: 12px; color: var(--muted); font-weight: 600; margin-right: 2px; }
+  button { font: inherit; cursor: pointer; }
+  .sc { border: 1px solid #cfd5db; background: #fff; border-radius: 8px; padding: 6px 11px; font-size: 12.5px; text-align: left; line-height: 1.25; }
+  .sc b { display: block; font-size: 12.5px; }
+  .sc span { color: var(--muted); font-size: 11.5px; }
+  .sc.on { border-color: var(--c, #2f6b5e); box-shadow: inset 0 0 0 1px var(--c, #2f6b5e); background: #f6f8f7; }
+  .mode { border: 1px solid #cfd5db; background: #fff; border-radius: 999px; padding: 4px 11px; font-size: 12px; }
+  .mode.on { background: #1f2933; color: #fff; border-color: #1f2933; }
+  .mode:disabled { opacity: .4; cursor: default; }
+  .stage { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stage.wipe { grid-template-columns: 1fr; }
+  .vbox { position: relative; border-radius: 8px; overflow: hidden; background: #111; aspect-ratio: 16 / 9; }
+  .vbox video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pill { position: absolute; top: 8px; left: 8px; z-index: 3; background: rgba(20, 24, 28, .72); color: #fff; font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 999px; pointer-events: none; }
+  .pill.r { left: auto; right: 8px; }
+  .wipebox { display: none; cursor: ew-resize; touch-action: none; }
+  .stage.wipe .pair { display: none; }
+  .stage.wipe .wipebox { display: block; max-width: 540px; width: 100%; margin: 0 auto; }
+  .handle { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; z-index: 2; box-shadow: 0 0 0 1px rgba(0,0,0,.25); pointer-events: none; }
+  .handle::after { content: "\2194"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #1f2933; font-size: 14px; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .transport { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+  .transport button { border: 1px solid #cfd5db; background: #fff; border-radius: 6px; padding: 3px 10px; font-size: 12px; min-width: 64px; }
+  .scrub { position: relative; flex: 1; height: 22px; }
+  .scrub input { position: absolute; inset: 0; width: 100%; margin: 0; accent-color: #2f6b5e; }
+  .mk { position: absolute; top: -9px; transform: translateX(-50%); font-size: 10.5px; color: #b5473a; font-weight: 700; white-space: nowrap; pointer-events: none; }
+  .mk::after { content: ""; position: absolute; left: 50%; top: 13px; width: 1.5px; height: 14px; background: #b5473a; }
+  .time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 78px; text-align: right; }
+  .info { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; margin-top: 6px; }
+  .card { border: 1px solid var(--rule); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; line-height: 1.42; }
+  .card .k { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+  .foot { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row" id="scenes"></div>
+  <div class="row">
+    <span class="lbl">View:</span>
+    <button class="mode on" data-m="pair">Proxy and render</button>
+    <button class="mode" data-m="wipe">Wipe</button>
+    <button class="mode" data-m="cmp">Render vs. baseline</button>
+  </div>
+  <div class="stage" id="stage">
+    <div class="vbox pair"><span class="pill" id="pl"></span><video id="vl" muted playsinline preload="auto"></video></div>
+    <div class="vbox pair"><span class="pill" id="pr"></span><video id="vr" muted playsinline preload="auto"></video></div>
+    <div class="vbox wipebox" id="wb">
+      <span class="pill">3D proxy</span><span class="pill r">Rendered video</span>
+      <video id="wl" muted playsinline preload="auto"></video>
+      <video id="wr" muted playsinline preload="auto"></video>
+      <div class="handle" id="hd"></div>
+    </div>
+  </div>
+  <div class="transport">
+    <button id="pp">Pause</button>
+    <button id="sp">Speed 1×</button>
+    <div class="scrub"><input type="range" id="sc" min="0" max="5" step="0.01" value="0"><div id="mks"></div></div>
+    <span class="time" id="tm">0.00 / 5.00 s</span>
+  </div>
+  <div class="info">
+    <div class="card"><div class="k">Who decides</div><div id="iw"></div></div>
+    <div class="card"><div class="k">What changes upstream</div><div id="iu"></div></div>
+    <div class="card"><div class="k">What the renderer must do</div><div id="ir"></div></div>
+    <div class="card"><div class="k">What still has to be checked</div><div id="ic"></div></div>
+  </div>
+  <div class="foot">Each 5-second render was generated by a proxy-conditioned video model from the proxy beside it. Marked times are measured from the proxy frames.</div>
+</div>
+<script>
+const SC = {
+  base: {
+    c: "#4f6d8a", name: "Baseline shot", sub: "the first draft",
+    who: "Whoever built the proxy: a scene author placed the ramp, the balls, and the exit, and set the camera.",
+    up: "Nothing yet. The proxy fixes layout, trajectories, contact timing, and camera; the red ball hits the blue one at 2.0 s.",
+    rd: "Keep every structural fact and supply what the proxy leaves open: wood and plaster, sunlight through a window, shadows, and how the balls shine.",
+    ck: "Whether positions, contact, and camera in the render match the proxy, e.g. with a point tracker on both videos.",
+    mk: [[2.0, "impact 2.0 s"]]
+  },
+  director: {
+    c: "#c08f3a", name: "Director revision", sub: "impact about 0.6 s later",
+    who: "The director, reviewing a draft.",
+    up: "The red ball leaves the same release point about half a second later, and the blue ball sits slightly further right. Ramp and camera stay fixed; the impact moves from 2.0 s to about 2.7 s.",
+    rd: "Carry out both changes and nothing else. A prompt-only resample would also change the ramp, the camera, and the look.",
+    ck: "That the edit was carried out in full and stayed local. Compare with the baseline: the render follows the later impact, but its blue ball stays at the baseline position instead of moving right.",
+    mk: [[2.0, "baseline 2.0 s"], [2.67, "impact 2.7 s"]]
+  },
+  engine: {
+    c: "#b5473a", name: "Player intervention", sub: "blue ball removed",
+    who: "The game engine, which applies the player's action to its state.",
+    up: "The player removes the blue ball before the collision (about 0.8 s), so the red ball rolls through the exit.",
+    rd: "Render the scene without the ball and never restore it from visual memory, even if the camera looks away and back. In a live session the proxy would arrive chunk by chunk (tier 3b); this clip was rendered offline.",
+    ck: "That the rendered state follows the engine's state after the edit, not the frames the model has already seen.",
+    mk: [[0.79, "ball removed"]]
+  },
+  robot: {
+    c: "#2f6b5e", name: "Robot pickup", sub: "arm lifts the blue ball",
+    who: "The simulator for training data, and in the end the real table.",
+    up: "A simulated arm grasps and lifts the blue ball, and the red ball rolls underneath it to the exit.",
+    rd: "Turn the simulator rollout into realistic footage for training or preview, narrowing the gap between simulated and real video.",
+    ck: "A render shows the ball rising with the gripper whether or not a real grasp would hold. Success has to be observed on the real table, not read off the video.",
+    mk: []
+  }
+};
+const $ = id => document.getElementById(id);
+const vl = $("vl"), vr = $("vr"), wl = $("wl"), wr = $("wr");
+let cur = "base", mode = "pair", playing = true, rate = 1, wipe = 50, dragging = false;
+const src = (t, k) => `ramp/${t}_${k}.mp4`;
+
+const box = $("scenes");
+Object.entries(SC).forEach(([k, s]) => {
+  const b = document.createElement("button");
+  b.className = "sc"; b.dataset.k = k; b.style.setProperty("--c", s.c);
+  b.innerHTML = `<b>${s.name}</b><span>${s.sub}</span>`;
+  b.onclick = () => setScene(k);
+  box.appendChild(b);
+});
+document.querySelectorAll(".mode").forEach(b => b.onclick = () => { if (!b.disabled) setMode(b.dataset.m); });
+
+function master() { return mode === "wipe" ? wl : vl; }
+function slaves() { return mode === "wipe" ? [wr] : [vr]; }
+function load(v, s, poster) { if (v.getAttribute("src") !== s) { v.setAttribute("src", s); if (poster) v.poster = poster; v.load(); } }
+
+function apply(keepTime) {
+  const t = keepTime ? master().currentTime || 0 : 0;
+  const s = SC[cur];
+  document.querySelectorAll(".sc").forEach(b => b.classList.toggle("on", b.dataset.k === cur));
+  document.querySelectorAll(".mode").forEach(b => b.classList.toggle("on", b.dataset.m === mode));
+  document.querySelector('.mode[data-m="cmp"]').disabled = cur === "base";
+  $("stage").classList.toggle("wipe", mode === "wipe");
+  if (mode === "cmp") {
+    load(vl, src("render", "base"), `ramp/poster_base.jpg`); load(vr, src("render", cur), `ramp/poster_${cur}.jpg`);
+    $("pl").textContent = "Baseline render"; $("pr").textContent = "Render after the change";
+  } else if (mode === "pair") {
+    load(vl, src("proxy", cur)); load(vr, src("render", cur), `ramp/poster_${cur}.jpg`);
+    $("pl").textContent = "3D proxy (input)"; $("pr").textContent = "Rendered video (output)";
+  } else {
+    load(wl, src("proxy", cur)); load(wr, src("render", cur), `ramp/poster_${cur}.jpg`);
+  }
+  [vl, vr, wl, wr].forEach(v => { v.playbackRate = rate; });
+  const others = mode === "wipe" ? [vl, vr] : [wl, wr];
+  others.forEach(v => v.pause());
+  [master(), ...slaves()].forEach(v => { try { v.currentTime = t; } catch (e) {} });
+  $("iw").textContent = s.who; $("iu").textContent = s.up; $("ir").textContent = s.rd; $("ic").textContent = s.ck;
+  $("mks").innerHTML = s.mk.map(([x, l]) => `<span class="mk" style="left:${(x / 5 * 100).toFixed(2)}%">${l}</span>`).join("");
+  setWipe(wipe);
+  if (playing) playAll(); else pauseAll();
+}
+function setScene(k) { cur = k; if (k === "base" && mode === "cmp") mode = "pair"; apply(false); }
+function setMode(m) { mode = m; apply(true); }
+function playAll() { [master(), ...slaves()].forEach(v => { const p = v.play(); if (p && p.catch) p.catch(() => {}); }); }
+function pauseAll() { [vl, vr, wl, wr].forEach(v => v.pause()); }
+$("pp").onclick = () => { playing = !playing; $("pp").textContent = playing ? "Pause" : "Play"; playing ? playAll() : pauseAll(); };
+$("sp").onclick = () => { rate = rate === 1 ? 0.5 : rate === 0.5 ? 0.25 : 1; $("sp").textContent = "Speed " + rate + "×"; [vl, vr, wl, wr].forEach(v => v.playbackRate = rate); };
+$("sc").oninput = e => { const t = +e.target.value; [master(), ...slaves()].forEach(v => { try { v.currentTime = t; } catch (err) {} }); };
+
+// a newly loaded video starts where the master is
+[vr, wr].forEach(v => v.addEventListener("loadedmetadata", () => { try { v.currentTime = master().currentTime; } catch (e) {} }));
+// loop the master and keep the slave locked to it
+[vl, wl].forEach(v => v.addEventListener("ended", () => { if (v === master() && playing) { [master(), ...slaves()].forEach(x => { x.currentTime = 0; }); playAll(); } }));
+function tick() {
+  const m = master();
+  slaves().forEach(s => {
+    if (!s.seeking && s.readyState >= 1 && Math.abs(s.currentTime - m.currentTime) > 0.08) { try { s.currentTime = m.currentTime; } catch (e) {} }
+    if (playing && s.paused && !m.paused) { const p = s.play(); if (p && p.catch) p.catch(() => {}); }
+  });
+  const d = m.duration || 5;
+  if (document.activeElement !== $("sc")) $("sc").value = m.currentTime || 0;
+  $("tm").textContent = (m.currentTime || 0).toFixed(2) + " / " + d.toFixed(2) + " s";
+  requestAnimationFrame(tick);
+}
+
+function setWipe(p) {
+  wipe = Math.max(0, Math.min(100, p));
+  wr.style.clipPath = `inset(0 0 0 ${wipe}%)`;
+  $("hd").style.left = `calc(${wipe}% - 1px)`;
+}
+const wb = $("wb");
+const wpos = e => { const r = wb.getBoundingClientRect(); setWipe((e.clientX - r.left) / r.width * 100); };
+wb.addEventListener("pointerdown", e => { dragging = true; wb.setPointerCapture(e.pointerId); wpos(e); });
+wb.addEventListener("pointermove", e => { if (dragging) wpos(e); });
+wb.addEventListener("pointerup", () => { dragging = false; });
+
+apply(false);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

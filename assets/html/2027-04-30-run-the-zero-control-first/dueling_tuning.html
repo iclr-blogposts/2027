@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dueling Bandit Tuning Symmetry Explorer</title>
+<style>
+
+:root {
+  --bg: #ffffff;
+  --surface: #f7f8fa;
+  --ink: #1a202c;
+  --muted: #5a6577;
+  --line: #dde2ea;
+  --grid: #edf0f5;
+  --accent: #0f6cbd;
+  --c1: #0d7a84;
+  --c2: #c85a17;
+  --c3: #6b4cc2;
+  --c4: #2b7a3d;
+  --c5: #b82e2e;
+  --neutral: #6e7785;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+html.dark {
+  --bg: #1c1c1d;
+  --surface: #252629;
+  --ink: #e8eaed;
+  --muted: #9aa3b2;
+  --line: #3a3c42;
+  --grid: #2c2e33;
+  --accent: #58a6ff;
+  --c1: #3ec2cf;
+  --c2: #f08c4b;
+  --c3: #a88ef0;
+  --c4: #5ec276;
+  --c5: #f07171;
+  --neutral: #8e98a8;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: var(--surface);
+  padding: 3px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.tabs button, .pill {
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  padding: 5px 9px;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.tabs button[aria-selected="true"], .pill[aria-pressed="true"] {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+  font-weight: 600;
+}
+html.dark .tabs button[aria-selected="true"], html.dark .pill[aria-pressed="true"] {
+  background: #34363c;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.stat {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.stat .k {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stat .v {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+.chart-wrap {
+  position: relative;
+  width: 100%;
+}
+svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--muted);
+  align-items: center;
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.swatch {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.swatch.dash {
+  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px);
+  height: 2px;
+}
+
+.subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pills {
+  display: inline-flex;
+  gap: 3px;
+  background: var(--surface);
+  padding: 2px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="topbar">
+    <div class="tabs" role="tablist" aria-label="Evaluation regime">
+      <button type="button" role="tab" data-mode="paper" aria-selected="true">1. Paper vs Random Floor</button>
+      <button type="button" role="tab" data-mode="A" aria-selected="false">2. Default Constants (w=1)</button>
+      <button type="button" role="tab" data-mode="B" aria-selected="false">3. Only GINOP Tuned</button>
+      <button type="button" role="tab" data-mode="C" aria-selected="false">4. Equal Grid Tuning</button>
+    </div>
+    <div class="subbar" id="custom-controls">
+      <span>GINOP scale w:</span>
+      <div class="pills" id="ginop-w">
+        <button type="button" class="pill" data-w="0.1">0.1</button>
+        <button type="button" class="pill" data-w="0.25">0.25</button>
+        <button type="button" class="pill" data-w="0.5">0.5</button>
+        <button type="button" class="pill" data-w="1">1.0</button>
+        <button type="button" class="pill" data-w="2">2.0</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="chart-wrap">
+    <svg id="svg" viewBox="0 0 740 285" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cumulative regret over 2000 rounds across 100 paired instances"></svg>
+  </div>
+
+  <div class="legend" id="legend"></div>
+</div>
+<script>
+const DATA = {"rounds":[0,100,200,300,400,500,600,700,800,900,1000,1100,1200,1300,1400,1500,1600,1700,1800,1900,2000],"curves":{"Random":{"mean":[0.0,119.7,240.9,360.9,480.9,601.5,722.4,842.6,962.5,1082.8,1203.3,1323.9,1444.3,1565.4,1685.6,1805.4,1925.1,2045.7,2166.4,2286.7,2406.9],"sd":[0.0,20.4,40.6,61.2,81.2,101.5,122.3,142.4,162.1,182.5,202.5,222.4,242.1,263.0,283.2,303.2,323.2,344.4,365.0,384.6,404.8],"sem":[0.0,2.0,4.1,6.1,8.1,10.2,12.2,14.2,16.2,18.2,20.3,22.2,24.2,26.3,28.3,30.3,32.3,34.4,36.5,38.5,40.5]},"GINOP":{"mean":[0.0,102.7,180.6,244.1,298.8,347.4,390.8,431.4,469.4,506.0,540.1,572.8,603.9,633.7,662.8,691.1,718.9,745.9,771.6,796.8,821.0],"sd":[0.0,16.9,30.0,41.4,50.1,56.8,63.2,68.9,75.2,81.0,86.8,92.9,98.9,105.3,111.4,118.0,123.8,130.0,136.5,143.3,149.2],"sem":[0.0,1.7,3.0,4.1,5.0,5.7,6.3,6.9,7.5,8.1,8.7,9.3,9.9,10.5,11.1,11.8,12.4,13.0,13.6,14.3,14.9]},"GINOP@0.05":{"mean":[0.0,44.7,79.3,114.0,148.6,183.3,218.0,252.6,287.3,321.9,356.6,391.3,425.9,460.6,495.2,529.9,564.5,599.2,633.9,668.5,703.2],"sd":[0.0,34.9,75.1,115.4,155.6,195.9,236.1,276.4,316.7,356.9,397.2,437.5,477.8,518.0,558.3,598.6,638.8,679.1,719.4,759.7,799.9],"sem":[0.0,3.5,7.5,11.5,15.6,19.6,23.6,27.6,31.7,35.7,39.7,43.7,47.8,51.8,55.8,59.9,63.9,67.9,71.9,76.0,80.0]},"GINOP@0.1":{"mean":[0.0,42.0,59.9,76.9,93.6,110.2,126.7,143.0,159.3,175.6,191.9,208.2,224.5,240.8,257.1,273.4,289.8,306.1,322.4,338.7,355.0],"sd":[0.0,22.1,47.1,72.7,98.7,124.9,151.2,177.4,203.8,230.1,256.6,283.0,309.4,335.9,362.4,388.9,415.4,441.9,468.4,494.9,521.4],"sem":[0.0,2.2,4.7,7.3,9.9,12.5,15.1,17.7,20.4,23.0,25.7,28.3,30.9,33.6,36.2,38.9,41.5,44.2,46.8,49.5,52.1]},"GINOP@0.25":{"mean":[0.0,60.6,89.7,111.4,127.7,139.4,148.7,156.5,162.6,167.9,172.9,177.1,180.8,184.0,186.7,189.0,190.9,192.5,194.0,195.5,197.0],"sd":[0.0,14.2,22.1,29.3,36.5,42.3,46.1,49.7,53.1,55.7,58.8,61.8,64.4,66.5,68.3,69.4,70.2,70.9,71.8,72.7,73.8],"sem":[0.0,1.4,2.2,2.9,3.6,4.2,4.6,5.0,5.3,5.6,5.9,6.2,6.4,6.7,6.8,6.9,7.0,7.1,7.2,7.3,7.4]},"GINOP@0.5":{"mean":[0.0,82.3,129.4,165.6,196.2,224.2,248.3,270.1,291.4,310.5,328.9,346.7,363.4,378.5,392.5,405.2,417.9,430.6,442.4,453.3,464.2],"sd":[0.0,15.0,22.5,29.9,36.1,43.1,47.6,52.0,58.0,63.4,69.0,73.7,77.5,81.6,84.4,85.9,89.1,92.7,94.6,97.0,99.5],"sem":[0.0,1.5,2.3,3.0,3.6,4.3,4.8,5.2,5.8,6.3,6.9,7.4,7.8,8.2,8.4,8.6,8.9,9.3,9.5,9.7,9.9]},"GINOP@2":{"mean":[0.0,112.5,214.0,307.5,394.0,475.5,552.4,625.2,693.6,759.2,822.2,882.8,940.8,997.1,1051.1,1103.1,1153.7,1203.3,1251.1,1297.8,1343.4],"sd":[0.0,17.7,34.2,50.0,63.6,77.2,90.0,102.0,113.6,125.4,136.3,146.5,156.3,166.5,175.9,185.3,194.2,203.7,211.3,219.1,226.9],"sem":[0.0,1.8,3.4,5.0,6.4,7.7,9.0,10.2,11.4,12.5,13.6,14.6,15.6,16.6,17.6,18.5,19.4,20.4,21.1,21.9,22.7]},"MaxInP":{"mean":[0.0,120.9,229.7,316.2,384.5,441.6,490.8,533.3,570.5,603.2,632.5,659.2,683.1,705.2,726.3,745.4,763.2,779.9,795.3,809.6,822.7],"sd":[0.0,19.2,35.9,49.7,60.6,69.5,76.4,82.5,87.5,92.1,97.1,101.8,106.5,112.0,118.3,124.3,130.6,136.5,142.4,148.5,153.6],"sem":[0.0,1.9,3.6,5.0,6.1,7.0,7.6,8.2,8.8,9.2,9.7,10.2,10.6,11.2,11.8,12.4,13.1,13.6,14.2,14.8,15.4]},"MaxInP@0.1":{"mean":[0.0,48.0,84.1,120.1,156.2,192.3,228.3,264.4,300.4,336.5,372.5,408.6,444.6,480.7,516.8,552.8,588.9,624.9,661.0,697.0,733.1],"sd":[0.0,28.6,62.3,96.2,130.1,164.1,198.0,232.0,266.0,300.0,333.9,367.9,401.9,435.9,469.8,503.8,537.8,571.8,605.7,639.7,673.7],"sem":[0.0,2.9,6.2,9.6,13.0,16.4,19.8,23.2,26.6,30.0,33.4,36.8,40.2,43.6,47.0,50.4,53.8,57.2,60.6,64.0,67.4]},"MaxInP@0.25":{"mean":[0.0,61.4,74.9,81.5,86.5,91.1,95.5,99.8,104.1,108.4,112.6,116.9,121.1,125.3,129.6,133.9,138.1,142.4,146.7,150.9,155.2],"sd":[0.0,17.2,24.1,29.5,35.7,43.0,50.7,58.9,67.4,76.1,84.8,93.6,102.5,111.4,120.4,129.4,138.4,147.5,156.6,165.7,174.8],"sem":[0.0,1.7,2.4,2.9,3.6,4.3,5.1,5.9,6.7,7.6,8.5,9.4,10.2,11.1,12.0,12.9,13.8,14.8,15.7,16.6,17.5]},"MaxInP@0.5":{"mean":[0.0,101.2,154.6,186.0,205.9,219.9,230.6,238.7,245.0,250.4,255.1,259.1,262.8,266.2,269.5,272.6,275.5,278.3,280.8,283.1,285.2],"sd":[0.0,17.1,29.1,37.2,44.6,51.7,57.6,63.0,67.3,71.1,75.0,78.7,81.9,85.1,88.6,92.1,95.4,98.8,102.0,104.9,107.6],"sem":[0.0,1.7,2.9,3.7,4.5,5.2,5.8,6.3,6.7,7.1,7.5,7.9,8.2,8.5,8.9,9.2,9.5,9.9,10.2,10.5,10.8]},"CoLSTIM":{"mean":[0.0,120.1,240.2,359.9,383.6,404.0,422.5,439.9,455.9,470.1,482.8,495.5,507.5,519.6,530.3,540.8,551.0,560.3,568.9,578.1,587.0],"sd":[0.0,20.1,40.9,60.6,64.6,68.7,72.0,74.3,76.9,79.4,80.8,82.6,83.9,85.4,87.2,88.8,90.9,92.7,94.3,96.0,97.9],"sem":[0.0,2.0,4.1,6.1,6.5,6.9,7.2,7.4,7.7,7.9,8.1,8.3,8.4,8.5,8.7,8.9,9.1,9.3,9.4,9.6,9.8]},"CoLSTIM@0.1":{"mean":[0.0,120.5,241.4,361.8,369.3,375.6,381.2,386.8,392.3,397.8,403.4,409.0,414.4,419.9,425.3,430.8,436.2,441.7,447.2,452.6,458.1],"sd":[0.0,20.7,41.6,62.5,62.1,63.9,68.1,74.1,81.5,90.0,99.2,109.1,119.5,130.1,141.0,152.2,163.4,174.9,186.4,198.0,209.7],"sem":[0.0,2.1,4.2,6.3,6.2,6.4,6.8,7.4,8.1,9.0,9.9,10.9,11.9,13.0,14.1,15.2,16.3,17.5,18.6,19.8,21.0]},"CoLSTIM@0.25":{"mean":[0.0,120.4,240.4,361.3,371.4,378.0,383.5,388.4,393.0,397.2,401.4,405.5,409.4,413.3,416.9,420.3,423.7,426.9,430.1,433.3,436.4],"sd":[0.0,20.0,40.1,60.0,59.5,60.1,61.9,64.4,67.8,72.1,77.0,82.6,88.2,94.0,100.2,106.4,112.6,119.0,125.5,132.1,138.8],"sem":[0.0,2.0,4.0,6.0,6.0,6.0,6.2,6.4,6.8,7.2,7.7,8.3,8.8,9.4,10.0,10.6,11.3,11.9,12.6,13.2,13.9]},"CoLSTIM@0.5":{"mean":[0.0,119.9,240.4,360.5,374.9,384.8,392.4,399.3,405.4,411.0,416.0,419.9,423.5,426.7,429.9,432.6,435.3,437.7,440.0,442.1,444.0],"sd":[0.0,20.5,40.5,61.2,61.2,60.7,60.6,61.0,61.7,62.4,63.0,63.7,64.2,65.3,66.7,67.7,68.2,68.6,68.9,69.3,69.6],"sem":[0.0,2.1,4.0,6.1,6.1,6.1,6.1,6.1,6.2,6.2,6.3,6.4,6.4,6.5,6.7,6.8,6.8,6.9,6.9,6.9,7.0]},"FGTS.CDB":{"mean":[0.0,93.5,155.9,200.7,240.6,274.5,302.1,327.2,349.8,372.5,395.0,417.2,439.7,462.2,484.6,507.5,530.2,552.8,575.1,597.4,619.7],"sd":[0.0,20.1,30.3,41.8,53.4,69.3,82.4,95.7,109.2,124.6,138.4,153.1,169.3,187.2,205.8,225.1,244.5,264.3,284.4,304.7,325.4],"sem":[0.0,2.0,3.0,4.2,5.3,6.9,8.2,9.6,10.9,12.5,13.8,15.3,16.9,18.7,20.6,22.5,24.5,26.4,28.4,30.5,32.5]},"FGTS.CDB@1":{"mean":[0.0,75.4,112.5,138.2,158.6,174.9,188.2,199.9,210.1,219.5,228.2,236.6,244.9,253.2,261.4,269.8,278.1,286.4,294.7,303.0,311.3],"sd":[0.0,24.9,39.5,50.1,63.3,77.9,91.7,106.0,119.9,134.1,148.5,162.3,176.3,190.6,205.1,219.7,234.4,249.2,264.1,279.0,294.0],"sem":[0.0,2.5,3.9,5.0,6.3,7.8,9.2,10.6,12.0,13.4,14.8,16.2,17.6,19.1,20.5,22.0,23.4,24.9,26.4,27.9,29.4]},"FGTS.CDB@4":{"mean":[0.0,56.2,85.8,111.8,136.5,160.2,182.6,205.1,227.4,249.4,271.3,293.1,315.0,336.7,358.4,380.1,401.8,423.5,445.2,466.9,488.6],"sd":[0.0,32.5,58.7,86.6,114.7,142.6,170.4,198.2,225.9,253.6,281.4,309.3,337.4,365.5,393.7,421.9,450.2,478.6,506.9,535.3,563.7],"sem":[0.0,3.2,5.9,8.7,11.5,14.3,17.0,19.8,22.6,25.4,28.1,30.9,33.7,36.5,39.4,42.2,45.0,47.9,50.7,53.5,56.4]}},"summary":{"Random":{"mean":2406.9,"sd":404.8,"sem":40.5,"wins_vs_ginop025":0,"ginop025_wins":100,"wins_vs_ginop1":0,"ginop1_wins":100},"GINOP":{"mean":821.0,"sd":149.2,"sem":14.9,"wins_vs_ginop025":0,"ginop025_wins":100,"wins_vs_ginop1":0,"ginop1_wins":0},"GINOP@0.05":{"mean":703.2,"sd":799.9,"sem":80.0,"wins_vs_ginop025":42,"ginop025_wins":58,"wins_vs_ginop1":62,"ginop1_wins":38},"GINOP@0.1":{"mean":355.0,"sd":521.4,"sem":52.1,"wins_vs_ginop025":61,"ginop025_wins":39,"wins_vs_ginop1":84,"ginop1_wins":16},"GINOP@0.25":{"mean":197.0,"sd":73.8,"sem":7.4,"wins_vs_ginop025":0,"ginop025_wins":0,"wins_vs_ginop1":100,"ginop1_wins":0},"GINOP@0.5":{"mean":464.2,"sd":99.5,"sem":9.9,"wins_vs_ginop025":1,"ginop025_wins":99,"wins_vs_ginop1":100,"ginop1_wins":0},"GINOP@2":{"mean":1343.4,"sd":226.9,"sem":22.7,"wins_vs_ginop025":0,"ginop025_wins":100,"wins_vs_ginop1":0,"ginop1_wins":100},"MaxInP":{"mean":822.7,"sd":153.6,"sem":15.4,"wins_vs_ginop025":0,"ginop025_wins":100,"wins_vs_ginop1":39,"ginop1_wins":61},"MaxInP@0.1":{"mean":733.1,"sd":673.7,"sem":67.4,"wins_vs_ginop025":30,"ginop025_wins":70,"wins_vs_ginop1":59,"ginop1_wins":41},"MaxInP@0.25":{"mean":155.2,"sd":174.8,"sem":17.5,"wins_vs_ginop025":80,"ginop025_wins":20,"wins_vs_ginop1":99,"ginop1_wins":1},"MaxInP@0.5":{"mean":285.2,"sd":107.6,"sem":10.8,"wins_vs_ginop025":25,"ginop025_wins":75,"wins_vs_ginop1":99,"ginop1_wins":1},"CoLSTIM":{"mean":587.0,"sd":97.9,"sem":9.8,"wins_vs_ginop025":0,"ginop025_wins":100,"wins_vs_ginop1":99,"ginop1_wins":1},"CoLSTIM@0.1":{"mean":458.1,"sd":209.7,"sem":21.0,"wins_vs_ginop025":3,"ginop025_wins":97,"wins_vs_ginop1":92,"ginop1_wins":8},"CoLSTIM@0.25":{"mean":436.4,"sd":138.8,"sem":13.9,"wins_vs_ginop025":2,"ginop025_wins":98,"wins_vs_ginop1":94,"ginop1_wins":6},"CoLSTIM@0.5":{"mean":444.0,"sd":69.6,"sem":7.0,"wins_vs_ginop025":1,"ginop025_wins":99,"wins_vs_ginop1":100,"ginop1_wins":0},"FGTS.CDB":{"mean":619.7,"sd":325.4,"sem":32.5,"wins_vs_ginop025":2,"ginop025_wins":98,"wins_vs_ginop1":76,"ginop1_wins":24},"FGTS.CDB@1":{"mean":311.3,"sd":294.0,"sem":29.4,"wins_vs_ginop025":35,"ginop025_wins":65,"wins_vs_ginop1":93,"ginop1_wins":7},"FGTS.CDB@4":{"mean":488.6,"sd":563.7,"sem":56.4,"wins_vs_ginop025":47,"ginop025_wins":53,"wins_vs_ginop1":77,"ginop1_wins":23}},"paper_R2000":{"GINOP":405,"FGTS.CDB":1317,"CoLSTIM":2145,"MaxInP":2385}};
+let mode = "paper";
+let customGinopW = "0.25";
+
+const COLORS = {
+  GINOP: "var(--c1)",
+  MaxInP: "var(--c2)",
+  FGTS: "var(--c3)",
+  CoLSTIM: "var(--c4)",
+  Random: "var(--neutral)"
+};
+
+function keyForW(prefix, w) {
+  return w === "1" ? prefix : prefix + "@" + w;
+}
+
+function currentConfig() {
+  if (mode === "paper") {
+    return {
+      yMax: 2650,
+      ginopKey: "GINOP@0.25",
+      maxinpKey: "MaxInP",
+      fgtsKey: "FGTS.CDB",
+      colstimKey: "CoLSTIM",
+      showPaperDots: true,
+      showRandom: true,
+      verdict: "Paper MaxInP (2,385) = Random (2,407)"
+    };
+  }
+  if (mode === "A") {
+    return {
+      yMax: 1450,
+      ginopKey: keyForW("GINOP", customGinopW),
+      maxinpKey: "MaxInP",
+      fgtsKey: "FGTS.CDB",
+      colstimKey: "CoLSTIM",
+      showPaperDots: false,
+      showRandom: false,
+      verdict: customGinopW === "1" ? "At w=1, CoLSTIM beats GINOP 99/100" : "Custom GINOP w=" + customGinopW + " vs untuned"
+    };
+  }
+  if (mode === "B") {
+    return {
+      yMax: 1000,
+      ginopKey: keyForW("GINOP", customGinopW),
+      maxinpKey: "MaxInP",
+      fgtsKey: "FGTS.CDB",
+      colstimKey: "CoLSTIM",
+      showPaperDots: false,
+      showRandom: false,
+      verdict: "GINOP tuned alone wins 98-100/100"
+    };
+  }
+  return {
+    yMax: 1000,
+    ginopKey: keyForW("GINOP", customGinopW),
+    maxinpKey: "MaxInP@0.25",
+    maxinpLabel: "MaxInP (no warm-up)",
+    fgtsKey: "FGTS.CDB@1",
+    colstimKey: "CoLSTIM@0.25",
+    showPaperDots: false,
+    showRandom: false,
+    verdict: customGinopW === "0.25" ? "1.6× over FGTS.CDB; MaxInP tied" : "Equal baselines vs GINOP w=" + customGinopW
+  };
+}
+
+function render() {
+  const cfg = currentConfig();
+  document.querySelectorAll('[role="tab"]').forEach(b => b.setAttribute("aria-selected", b.dataset.mode === mode));
+  document.querySelectorAll('#ginop-w .pill').forEach(b => b.setAttribute("aria-pressed", b.dataset.w === customGinopW));
+  document.getElementById("custom-controls").style.display = mode === "paper" ? "none" : "flex";
+
+  const gSum = DATA.summary[cfg.ginopKey];
+  const mSum = DATA.summary[cfg.maxinpKey];
+  const fSum = DATA.summary[cfg.fgtsKey];
+  const cSum = DATA.summary[cfg.colstimKey];
+
+  const statsEl = document.getElementById("stats");
+  if (mode === "paper") {
+    statsEl.innerHTML = `
+      <div class="stat"><div class="k">Uniform Random (100 trials)</div><div class="v">2,407 ± 40.5</div></div>
+      <div class="stat"><div class="k">Paper Fig. 1a MaxInP</div><div class="v" style="color:var(--c2)">2,385 ± 10 px</div></div>
+      <div class="stat"><div class="k">Constrained MaxInP (w=1)</div><div class="v" style="color:var(--c2)">823 ± 15.4</div></div>
+      <div class="stat"><div class="k">Diagnostic</div><div class="v">Within 1 SEM of random</div></div>
+    `;
+  } else {
+    statsEl.innerHTML = `
+      <div class="stat"><div class="k">${cfg.ginopKey} (R_2000 ± SEM)</div><div class="v" style="color:var(--c1)">${gSum.mean.toFixed(0)} ± ${gSum.sem.toFixed(1)}</div></div>
+      <div class="stat"><div class="k">${cfg.maxinpLabel || cfg.maxinpKey}</div><div class="v" style="color:var(--c2)">${mSum.mean.toFixed(0)} ± ${mSum.sem.toFixed(1)}</div></div>
+      <div class="stat"><div class="k">${cfg.fgtsKey} / ${cfg.colstimKey}</div><div class="v">${fSum.mean.toFixed(0)} / ${cSum.mean.toFixed(0)}</div></div>
+      <div class="stat"><div class="k">Outcome (100 paired trials)</div><div class="v">${cfg.verdict}</div></div>
+    `;
+  }
+
+  const W = 740, H = 285;
+  const pad = { l: 54, r: 26, t: 14, b: 44 };
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  const x = r => pad.l + (r / 2000) * pw;
+  const y = v => pad.t + ph - Math.min(1, Math.max(0, v / cfg.yMax)) * ph;
+
+  let out = "";
+  const yTicks = cfg.yMax > 2000 ? [0, 500, 1000, 1500, 2000, 2500] : (cfg.yMax > 1100 ? [0, 300, 600, 900, 1200] : [0, 200, 400, 600, 800, 1000]);
+  yTicks.forEach(tv => {
+    const yy = y(tv);
+    out += `<line x1="${pad.l}" y1="${yy}" x2="${W - pad.r}" y2="${yy}" stroke="var(--grid)" stroke-width="1"/>`;
+    out += `<text x="${pad.l - 8}" y="${yy + 4}" text-anchor="end" fill="var(--muted)" font-family="var(--mono)" font-size="11">${tv}</text>`;
+  });
+  [0, 500, 1000, 1500, 2000].forEach(rv => {
+    const xx = x(rv);
+    out += `<line x1="${xx}" y1="${pad.t + ph}" x2="${xx}" y2="${pad.t + ph + 4}" stroke="var(--line)"/>`;
+    out += `<text x="${xx}" y="${pad.t + ph + 16}" text-anchor="middle" fill="var(--muted)" font-family="var(--mono)" font-size="11">${rv}</text>`;
+  });
+  out += `<text x="${pad.l + pw / 2}" y="${H - 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5">Round t</text>`;
+  out += `<text x="14" y="${pad.t + ph / 2}" text-anchor="middle" fill="var(--muted)" font-size="11" transform="rotate(-90 14 ${pad.t + ph / 2})">Cumulative regret R_t</text>`;
+
+  function drawCurve(key, color, dashed) {
+    const c = DATA.curves[key];
+    if (!c) return;
+    const rounds = DATA.rounds;
+    // ±1 SEM band
+    let upper = [], lower = [], pts = [];
+    for (let i = 0; i < rounds.length; i++) {
+      const xx = x(rounds[i]);
+      pts.push(`${xx.toFixed(1)},${y(c.mean[i]).toFixed(1)}`);
+      upper.push(`${xx.toFixed(1)},${y(c.mean[i] + c.sem[i]).toFixed(1)}`);
+      lower.unshift(`${xx.toFixed(1)},${y(Math.max(0, c.mean[i] - c.sem[i])).toFixed(1)}`);
+    }
+    out += `<polygon points="${upper.concat(lower).join(" ")}" fill="${color}" opacity="0.14"/>`;
+    out += `<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="2.3" ${dashed ? 'stroke-dasharray="5,4"' : ""}/>`;
+  }
+
+  if (cfg.showRandom) {
+    drawCurve("Random", COLORS.Random, true);
+  }
+  drawCurve(cfg.colstimKey, COLORS.CoLSTIM, false);
+  drawCurve(cfg.fgtsKey, COLORS.FGTS, false);
+  drawCurve(cfg.maxinpKey, COLORS.MaxInP, false);
+  drawCurve(cfg.ginopKey, COLORS.GINOP, false);
+
+  if (cfg.showPaperDots) {
+    const pDots = [
+      ["Paper MaxInP (2,385)", 2385, COLORS.MaxInP, -9],
+      ["Paper CoLSTIM (2,145)", 2145, COLORS.CoLSTIM, 15],
+      ["Paper FGTS.CDB (1,317)", 1317, COLORS.FGTS, -8],
+      ["Paper GINOP (405)", 405, COLORS.GINOP, 14]
+    ];
+    pDots.forEach(([lbl, val, col, dy]) => {
+      const xx = x(2000), yy = y(val);
+      out += `<circle cx="${xx}" cy="${yy}" r="5" fill="var(--bg)" stroke="${col}" stroke-width="2.5"/>`;
+      out += `<text x="${xx - 9}" y="${yy + dy}" text-anchor="end" fill="${col}" font-size="11" font-weight="600">${lbl}</text>`;
+    });
+  }
+
+  document.getElementById("svg").innerHTML = out;
+
+  const legItems = [];
+  legItems.push(`<span><i class="swatch" style="background:var(--c1)"></i>${cfg.ginopKey}</span>`);
+  legItems.push(`<span><i class="swatch" style="background:var(--c2)"></i>${cfg.maxinpKey}</span>`);
+  legItems.push(`<span><i class="swatch" style="background:var(--c3)"></i>${cfg.fgtsKey}</span>`);
+  legItems.push(`<span><i class="swatch" style="background:var(--c4)"></i>${cfg.colstimKey}</span>`);
+  if (cfg.showRandom) {
+    legItems.push(`<span style="color:var(--neutral)"><i class="swatch dash"></i>Uniform random pair</span>`);
+    legItems.push(`<span>○ Hollow markers at t=2000: values digitised from paper Fig. 1(a)</span>`);
+  } else {
+    legItems.push(`<span>Shaded bands: ±1 SEM across 100 shared instances</span>`);
+  }
+  document.getElementById("legend").innerHTML = legItems.join("");
+}
+
+document.querySelectorAll('[role="tab"]').forEach(btn => {
+  btn.addEventListener("click", () => {
+    mode = btn.dataset.mode;
+    if (mode === "A") customGinopW = "1";
+    if (mode === "B" || mode === "C") customGinopW = "0.25";
+    render();
+  });
+});
+document.querySelectorAll('#ginop-w .pill').forEach(btn => {
+  btn.addEventListener("click", () => {
+    customGinopW = btn.dataset.w;
+    render();
+  });
+});
+
+
+function syncTheme() {
+  let dark = false;
+  try {
+    const p = window.parent && window.parent.document && window.parent.document.documentElement;
+    if (p && p.dataset && p.dataset.theme) {
+      dark = p.dataset.theme === "dark";
+    } else {
+      dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    }
+  } catch (e) {
+    dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  document.documentElement.classList.toggle("dark", dark);
+}
+syncTheme();
+try {
+  const p = window.parent && window.parent.document && window.parent.document.documentElement;
+  if (p) {
+    new MutationObserver(() => { syncTheme(); render(); }).observe(p, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+} catch (e) {}
+if (window.matchMedia) {
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { syncTheme(); render(); });
+}
+
+render();
+</script>
+</body>
+</html>

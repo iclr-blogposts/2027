@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feed-Forward 3D View-Scaling &amp; Memory Explorer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #0f172a;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap {
+    padding: 14px 16px 12px;
+    max-width: 980px;
+    margin: 0 auto;
+  }
+  .header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #e2e8f0;
+    margin-bottom: 12px;
+  }
+  .title {
+    font-family: "Times New Roman", "TeX Gyre Termes", Georgia, serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+  }
+  .subtitle {
+    font-size: 12px;
+    color: #475569;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr 1fr;
+    gap: 10px 14px;
+    padding: 10px 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    margin-bottom: 12px;
+    align-items: end;
+  }
+  @media (max-width: 720px) {
+    .controls {
+      grid-template-columns: 1fr;
+    }
+  }
+  .ctrl-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  .ctrl-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #334155;
+  }
+  .ctrl-val {
+    font-family: "Times New Roman", Georgia, serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: #1e3a5f;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: #1e3a5f;
+    margin: 2px 0;
+    cursor: pointer;
+  }
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .preset-btn {
+    font-size: 10.5px;
+    padding: 2px 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .preset-btn:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+  }
+  .preset-btn.active {
+    background: #1e3a5f;
+    color: #ffffff;
+    border-color: #1e3a5f;
+  }
+  select {
+    width: 100%;
+    font-size: 12px;
+    padding: 5px 7px;
+    border: 1px solid #cbd5e1;
+    border-radius: 3px;
+    background: #ffffff;
+    color: #0f172a;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .charts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 10px;
+  }
+  @media (max-width: 680px) {
+    .charts {
+      grid-template-columns: 1fr;
+    }
+  }
+  .chart-panel {
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 8px 8px 4px;
+    background: #ffffff;
+    min-width: 0;
+  }
+  .panel-title {
+    font-family: "Times New Roman", Georgia, serif;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 4px 4px;
+  }
+  .chart-panel svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin: 3px 4px 4px;
+    font-size: 10.8px;
+    color: #334155;
+  }
+  .leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .leg-swatch {
+    width: 14px;
+    height: 2.5px;
+    display: inline-block;
+    border-radius: 1px;
+  }
+  .readout {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 10px;
+  }
+  @media (max-width: 680px) {
+    .readout {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .metric {
+    padding: 6px 8px;
+    border: 1px solid #e2e8f0;
+    border-radius: 3px;
+    background: #ffffff;
+  }
+  .metric-k {
+    font-size: 10.5px;
+    color: #64748b;
+    margin-bottom: 2px;
+  }
+  .metric-v {
+    font-family: "Times New Roman", Georgia, serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .metric-s {
+    font-size: 10.5px;
+    color: #475569;
+    margin-top: 1px;
+  }
+  .regime-note {
+    margin-top: 8px;
+    padding: 7px 10px;
+    border-left: 3px solid #1e3a5f;
+    background: #f8fafc;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #1e293b;
+  }
+  .regime-note.warn {
+    border-left-color: #c05621;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header-row">
+    <h1 class="title">Interactive Scaling Explorer: Primitive Count &amp; Global Attention Cost vs. View Count <em>N</em></h1>
+    <span class="subtitle">Calibrated to published RealEstate10K (12&ndash;36v) and ScanNet-50 (100&ndash;1,000f) benchmarks</span>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl-group">
+      <div class="ctrl-label">
+        <span>Input Views <em>N</em> (log scale)</span>
+        <span class="ctrl-val" id="n-display">N = 1,000 views</span>
+      </div>
+      <input type="range" id="n-slider" min="0" max="10000" value="7943" aria-label="Input view count N">
+      <div class="presets">
+        <button class="preset-btn" data-n="12">12v</button>
+        <button class="preset-btn" data-n="36">36v (PSNR inversion)</button>
+        <button class="preset-btn" data-n="100">100v</button>
+        <button class="preset-btn active" data-n="1000">1,000v (OOM cliff)</button>
+        <button class="preset-btn" data-n="5000">5,000v (Long drift)</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">
+        <span>Input Resolution (patch <em>p</em><sub>s</sub> = 14)</span>
+      </div>
+      <select id="res-select" aria-label="Image resolution">
+        <option value="256">256 &times; 256 (336 tok/v)</option>
+        <option value="518" selected>518 &times; 518, VGGT (1,369 tok/v)</option>
+        <option value="960">512 &times; 960, Wide (2,496 tok/v)</option>
+      </select>
+      <div class="ctrl-label" style="margin-top: 4px;">
+        <span>3DGS Head Focus</span>
+      </div>
+      <select id="gs-select" aria-label="3DGS primitive family">
+        <option value="anysplat">Pixel-Aligned (AnySplat)</option>
+        <option value="volsplat">Voxel-Aligned (VolSplat)</option>
+        <option value="zpressor">Anchor-Cap (ZPressor-6)</option>
+        <option value="globalsplat" selected>Global Tokens (GlobalSplat-16K)</option>
+      </select>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">
+        <span>Geometry Backbone Focus</span>
+      </div>
+      <select id="attn-select" aria-label="Geometry backbone architecture">
+        <option value="vggt">Dense Attention (VGGT, O(N&sup2;))</option>
+        <option value="fastvggt">Token-Merged (FastVGGT, 4.0&times;)</option>
+        <option value="zebra3d" selected>Linear + Sparse (Zebra3D, 5.6&times;)</option>
+        <option value="streaming">Streaming Cache (InfiniteVGGT)</option>
+      </select>
+      <div style="font-size: 11px; color: #64748b; line-height: 1.35; margin-top: 4px;">
+        Drag <em>N</em> or pick a preset to inspect where pixel-aligned 3DGS, dense self-attention, and 1D caches break.
+      </div>
+    </div>
+  </div>
+
+  <div class="charts">
+    <div class="chart-panel">
+      <div class="panel-title">(a) Emitted 3D Primitives #<em>G</em>(<em>N</em>)</div>
+      <div class="legend-row">
+        <span class="leg-item"><span class="leg-swatch" style="background:#c05621"></span>Pixel-Aligned (AnySplat)</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#64748b"></span>Voxel-Aligned (VolSplat)</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#2a7b88"></span>ZPressor-6 (393K)</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#1e3a5f"></span>GlobalSplat (16K)</span>
+      </div>
+      <svg id="svg-gs" viewBox="0 0 430 245" role="img" aria-label="Log-log plot of emitted 3D Gaussian primitives versus number of input views"></svg>
+    </div>
+
+    <div class="chart-panel">
+      <div class="panel-title">(b) Geometry Inference Time <em>T</em>(<em>N</em>)</div>
+      <div class="legend-row">
+        <span class="leg-item"><span class="leg-swatch" style="background:#c05621"></span>Dense VGGT (<em>O</em>(<em>N</em>&sup2;))</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#64748b"></span>FastVGGT (4.0&times;)</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#1e3a5f"></span>Zebra3D (5.6&times;)</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#2a7b88"></span>Streaming Cache (<em>O</em>(<em>N</em>))</span>
+      </div>
+      <svg id="svg-attn" viewBox="0 0 430 245" role="img" aria-label="Log-log plot of geometry transformer inference latency versus number of input views"></svg>
+    </div>
+  </div>
+
+  <div class="readout">
+    <div class="metric">
+      <div class="metric-k">Total Visual Tokens (<em>N</em> &middot; <em>N<sub>p</sub></em>)</div>
+      <div class="metric-v" id="m-tokens">1.37M</div>
+      <div class="metric-s" id="m-tokens-sub">1,369 patches / view</div>
+    </div>
+    <div class="metric">
+      <div class="metric-k" id="m-gs-label">GlobalSplat Primitives</div>
+      <div class="metric-v" id="m-gs">16.0K</div>
+      <div class="metric-s" id="m-gs-sub">2,300&times; fewer than pixel-aligned</div>
+    </div>
+    <div class="metric">
+      <div class="metric-k" id="m-attn-label">Zebra3D Runtime</div>
+      <div class="metric-v" id="m-attn">129.4 s</div>
+      <div class="metric-s" id="m-attn-sub">5.60&times; faster than dense VGGT</div>
+    </div>
+    <div class="metric">
+      <div class="metric-k">Dense VGGT Status (80 GB)</div>
+      <div class="metric-v" id="m-status">At OOM Cliff</div>
+      <div class="metric-s" id="m-status-sub">724.6 s @ 1,000f (ScanNet-50)</div>
+    </div>
+  </div>
+
+  <div class="regime-note" id="regime-note"></div>
+</div>
+
+<script>
+(function() {
+  const N_MIN = 2, N_MAX = 5000;
+  const LOG_MIN = Math.log10(N_MIN), LOG_MAX = Math.log10(N_MAX);
+
+  const RES_CFG = {
+    "256": { label: "256x256", np: 336, pxScale: 0.25, attnScale: 0.28 },
+    "518": { label: "518x518", np: 1369, pxScale: 1.00, attnScale: 1.00 },
+    "960": { label: "512x960", np: 2496, pxScale: 1.83, attnScale: 1.95 }
+  };
+
+  function sliderToN(v) {
+    const t = v / 10000;
+    return Math.max(N_MIN, Math.min(N_MAX, Math.round(Math.pow(10, LOG_MIN + t * (LOG_MAX - LOG_MIN)))));
+  }
+  function nToSlider(n) {
+    return Math.round(((Math.log10(n) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * 10000);
+  }
+
+  // Calibrated primitive counts (# Gaussians):
+  // At base RE10K resolution (~256-448): AnySplat = 3.31M at N=36 (~91.94K/view).
+  // Scale modestly with selected resolution.
+  function gsAnySplat(n, resKey) {
+    const s = resKey === "256" ? 0.72 : (resKey === "518" ? 1.0 : 1.45);
+    return 91940 * n * s;
+  }
+  function gsVolSplat(n, resKey) {
+    // Sparse 3D voxel-aligned: grows sublinearly with observed scene volume, decoupled from revisit frames
+    const s = resKey === "256" ? 0.85 : (resKey === "518" ? 1.0 : 1.15);
+    return 145000 * Math.pow(n, 0.34) * s;
+  }
+  function gsZPressor(n) {
+    return Math.min(393000, 65500 * n);
+  }
+  function gsGlobalSplat() {
+    return 16000;
+  }
+
+  // Calibrated latency models (seconds) anchored to FastVGGT Table 2 & Zebra3D Table 2 on ScanNet-50 (518x518):
+  // Dense VGGT: 724.6 s at N=1000, ~10.8 s at N=100, ~0.8 s at N=10
+  function tVGGT(n, resKey) {
+    const s = RES_CFG[resKey].attnScale;
+    return (0.048 * n + 0.0006766 * n * n) * s;
+  }
+  // FastVGGT: 180.7 s at N=1000 (~4.01x speedup at 1000f)
+  function tFastVGGT(n, resKey) {
+    const s = RES_CFG[resKey].attnScale;
+    return (0.045 * n + 0.0001357 * n * n) * s;
+  }
+  // Zebra3D: 129.4 s at N=1000 (5.60x speedup at 1000f, linear shallow + 94% sparse deep)
+  function tZebra3D(n, resKey) {
+    const s = RES_CFG[resKey].attnScale;
+    return (0.052 * n + 0.0000774 * n * n) * s;
+  }
+  // Streaming bounded cache (InfiniteVGGT / LingBot-Map ~20 FPS = 0.05 s/frame)
+  function tStreaming(n, resKey) {
+    const s = resKey === "256" ? 0.7 : (resKey === "518" ? 1.0 : 1.4);
+    return 0.050 * n * s;
+  }
+
+  function fmtNum(v) {
+    if (v >= 1e9) return (v / 1e9).toFixed(2) + "B";
+    if (v >= 1e6) return (v / 1e6).toFixed(2) + "M";
+    if (v >= 1e3) return (v / 1e3).toFixed(1) + "K";
+    return Math.round(v).toString();
+  }
+  function fmtSec(s) {
+    if (s < 1) return (s * 1000).toFixed(0) + " ms";
+    if (s < 60) return s.toFixed(1) + " s";
+    if (s < 3600) return s.toFixed(0) + " s (" + (s / 60).toFixed(1) + " min)";
+    return (s / 3600).toFixed(1) + " hr";
+  }
+
+  const PAD = { l: 52, r: 16, t: 14, b: 38 };
+  const W = 430, H = 245;
+  const PW = W - PAD.l - PAD.r;
+  const PH = H - PAD.t - PAD.b;
+
+  function xMap(n) {
+    return PAD.l + ((Math.log10(n) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * PW;
+  }
+  function yMap(v, yMinLog, yMaxLog) {
+    const lv = Math.max(yMinLog, Math.min(yMaxLog, Math.log10(Math.max(v, 1e-6))));
+    return PAD.t + PH - ((lv - yMinLog) / (yMaxLog - yMinLog)) * PH;
+  }
+
+  const SAMPLE_NS = [];
+  for (let i = 0; i <= 80; i++) {
+    SAMPLE_NS.push(Math.pow(10, LOG_MIN + (i / 80) * (LOG_MAX - LOG_MIN)));
+  }
+
+  function buildPath(fn, yMinLog, yMaxLog) {
+    return SAMPLE_NS.map((n, idx) => {
+      const x = xMap(n).toFixed(1);
+      const y = yMap(fn(n), yMinLog, yMaxLog).toFixed(1);
+      return (idx === 0 ? "M" : "L") + x + "," + y;
+    }).join(" ");
+  }
+
+  function renderChart(svgEl, opts) {
+    const { yMinLog, yMaxLog, yTicks, yLabel, curves, curN, activeKey, guides } = opts;
+    const xTicks = [2, 10, 36, 100, 1000, 5000];
+    let s = "";
+
+    // Gridlines (horizontal)
+    yTicks.forEach(tk => {
+      const y = yMap(tk.v, yMinLog, yMaxLog);
+      s += `<line x1="${PAD.l}" y1="${y.toFixed(1)}" x2="${W - PAD.r}" y2="${y.toFixed(1)}" stroke="#f1f5f9" stroke-width="1"/>`;
+      s += `<text x="${PAD.l - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-family="Times New Roman, Georgia, serif" font-size="10.5" fill="#475569">${tk.label}</text>`;
+    });
+
+    // Vertical regime guides
+    guides.forEach(g => {
+      const gx = xMap(g.n);
+      s += `<line x1="${gx.toFixed(1)}" y1="${PAD.t}" x2="${gx.toFixed(1)}" y2="${PAD.t + PH}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3,3"/>`;
+      s += `<text x="${(gx + (g.dx || 3)).toFixed(1)}" y="${(PAD.t + (g.dy || 11)).toFixed(1)}" text-anchor="${g.anchor || 'start'}" font-family="-apple-system, sans-serif" font-size="9.5" fill="#64748b">${g.label}</text>`;
+    });
+
+    // Axes (open L-frame, TriSplat style)
+    s += `<line x1="${PAD.l}" y1="${PAD.t}" x2="${PAD.l}" y2="${PAD.t + PH}" stroke="#334155" stroke-width="1"/>`;
+    s += `<line x1="${PAD.l}" y1="${PAD.t + PH}" x2="${W - PAD.r}" y2="${PAD.t + PH}" stroke="#334155" stroke-width="1"/>`;
+
+    // X ticks
+    xTicks.forEach(n => {
+      const x = xMap(n);
+      s += `<line x1="${x.toFixed(1)}" y1="${PAD.t + PH}" x2="${x.toFixed(1)}" y2="${PAD.t + PH + 4}" stroke="#334155" stroke-width="1"/>`;
+      const lbl = n >= 1000 ? (n / 1000) + "k" : String(n);
+      s += `<text x="${x.toFixed(1)}" y="${PAD.t + PH + 15}" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="10.5" fill="#475569">${lbl}</text>`;
+    });
+
+    // Axis titles
+    s += `<text x="${(PAD.l + PW / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="11.5" fill="#0f172a">Number of Input Views (N, log scale)</text>`;
+    s += `<text x="13" y="${(PAD.t + PH / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 13 ${(PAD.t + PH / 2).toFixed(1)})" font-family="Times New Roman, Georgia, serif" font-size="11.5" fill="#0f172a">${yLabel}</text>`;
+
+    // Curves
+    curves.forEach(c => {
+      const isFocus = c.key === activeKey;
+      const sw = isFocus ? 2.6 : 1.5;
+      const op = isFocus ? 1.0 : 0.62;
+      const dash = c.dash ? ` stroke-dasharray="${c.dash}"` : "";
+      s += `<path d="${buildPath(c.fn, yMinLog, yMaxLog)}" fill="none" stroke="${c.color}" stroke-width="${sw}" stroke-opacity="${op}"${dash}/>`;
+    });
+
+    // Current N cursor
+    const cx = xMap(curN);
+    s += `<line x1="${cx.toFixed(1)}" y1="${PAD.t}" x2="${cx.toFixed(1)}" y2="${PAD.t + PH}" stroke="#0f172a" stroke-width="1" stroke-opacity="0.45"/>`;
+
+    // Markers on curves at curN
+    curves.forEach(c => {
+      const val = c.fn(curN);
+      const cy = yMap(val, yMinLog, yMaxLog);
+      const isFocus = c.key === activeKey;
+      const r = isFocus ? 4.5 : 3.0;
+      s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" fill="#ffffff" stroke="${c.color}" stroke-width="${isFocus ? 2.2 : 1.5}"/>`;
+    });
+
+    svgEl.innerHTML = s;
+  }
+
+  const slider = document.getElementById("n-slider");
+  const resSel = document.getElementById("res-select");
+  const gsSel = document.getElementById("gs-select");
+  const attnSel = document.getElementById("attn-select");
+  const presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
+  let pinnedN = 1000;
+
+  function update() {
+    const N = pinnedN !== null ? pinnedN : sliderToN(Number(slider.value));
+    const resKey = resSel.value;
+    const gsKey = gsSel.value;
+    const attnKey = attnSel.value;
+    const cfg = RES_CFG[resKey];
+
+    document.getElementById("n-display").textContent = "N = " + N.toLocaleString() + " views";
+    presetBtns.forEach(b => {
+      b.classList.toggle("active", Math.abs(Number(b.dataset.n) - N) <= Math.max(1, Number(b.dataset.n) * 0.04));
+    });
+
+    const gsCurves = [
+      { key: "anysplat", name: "Pixel-Aligned (AnySplat)", color: "#c05621", fn: n => gsAnySplat(n, resKey) },
+      { key: "volsplat", name: "Voxel-Aligned (VolSplat)", color: "#64748b", fn: n => gsVolSplat(n, resKey) },
+      { key: "zpressor", name: "ZPressor-6", color: "#2a7b88", fn: n => gsZPressor(n), dash: "5,3" },
+      { key: "globalsplat", name: "GlobalSplat-16K", color: "#1e3a5f", fn: () => gsGlobalSplat() }
+    ];
+
+    const attnCurves = [
+      { key: "vggt", name: "Dense VGGT", color: "#c05621", fn: n => tVGGT(n, resKey) },
+      { key: "fastvggt", name: "FastVGGT", color: "#64748b", fn: n => tFastVGGT(n, resKey), dash: "5,3" },
+      { key: "zebra3d", name: "Zebra3D", color: "#1e3a5f", fn: n => tZebra3D(n, resKey) },
+      { key: "streaming", name: "Streaming Cache", color: "#2a7b88", fn: n => tStreaming(n, resKey) }
+    ];
+
+    renderChart(document.getElementById("svg-gs"), {
+      yMinLog: 4.0,
+      yMaxLog: 9.0,
+      yTicks: [
+        { v: 1e4, label: "10K" },
+        { v: 1e5, label: "100K" },
+        { v: 1e6, label: "1M" },
+        { v: 1e7, label: "10M" },
+        { v: 1e8, label: "100M" },
+        { v: 1e9, label: "1B" }
+      ],
+      yLabel: "Primitives #G(N)",
+      curves: gsCurves,
+      curN: N,
+      activeKey: gsKey,
+      guides: [
+        { n: 36, label: "36v PSNR drop", dx: 4, dy: 11 },
+        { n: 1000, label: "1k frames", dx: -4, dy: 11, anchor: "end" }
+      ]
+    });
+
+    renderChart(document.getElementById("svg-attn"), {
+      yMinLog: -1.0,
+      yMaxLog: 4.5,
+      yTicks: [
+        { v: 0.1, label: "0.1 s" },
+        { v: 1, label: "1 s" },
+        { v: 10, label: "10 s" },
+        { v: 100, label: "100 s" },
+        { v: 1000, label: "1k s" },
+        { v: 10000, label: "10k s" }
+      ],
+      yLabel: "Inference Latency (s)",
+      curves: attnCurves,
+      curN: N,
+      activeKey: attnKey,
+      guides: [
+        { n: 1000, label: "VGGT 80GB cliff", dx: -4, dy: 11, anchor: "end" },
+        { n: 2128, label: "Long3D", dx: 4, dy: PH - 7, anchor: "start" }
+      ]
+    });
+
+    // Update metrics
+    const totalTok = N * cfg.np;
+    document.getElementById("m-tokens").textContent = fmtNum(totalTok);
+    document.getElementById("m-tokens-sub").textContent = cfg.np.toLocaleString() + " patches/view (" + cfg.label + ")";
+
+    const gsObj = gsCurves.find(c => c.key === gsKey);
+    const gsVal = gsObj.fn(N);
+    const gsBase = gsAnySplat(N, resKey);
+    const ratio = gsBase / gsVal;
+    document.getElementById("m-gs-label").textContent = gsObj.name;
+    document.getElementById("m-gs").textContent = fmtNum(gsVal);
+    document.getElementById("m-gs-sub").textContent =
+      gsKey === "anysplat"
+        ? "Linear growth (~" + fmtNum(gsVal / N) + "/view)"
+        : (ratio >= 1.1 ? ratio.toFixed(ratio >= 10 ? 0 : 1) + "x fewer than pixel-aligned" : "Similar to pixel-aligned at small N");
+
+    const attnObj = attnCurves.find(c => c.key === attnKey);
+    const attnVal = attnObj.fn(N);
+    const vggtVal = tVGGT(N, resKey);
+    const speedup = vggtVal / attnVal;
+    document.getElementById("m-attn-label").textContent = attnObj.name + " Time";
+    document.getElementById("m-attn").textContent = fmtSec(attnVal);
+    document.getElementById("m-attn-sub").textContent =
+      attnKey === "vggt"
+        ? "Quadratic pairwise cost O(N^2)"
+        : speedup.toFixed(2) + "x faster than dense VGGT";
+
+    // Dense VGGT OOM threshold scales inversely with patch count (~1000 views @ 518x518 on 80GB)
+    const oomN = Math.round(1000 * (1369 / cfg.np));
+    const statusEl = document.getElementById("m-status");
+    const statusSub = document.getElementById("m-status-sub");
+    if (N > oomN * 1.05) {
+      statusEl.textContent = "Exceeds 80 GB";
+      statusEl.style.color = "#c05621";
+      statusSub.textContent = "Dense VGGT OOM past ~" + oomN.toLocaleString() + " views";
+    } else if (N >= oomN * 0.85) {
+      statusEl.textContent = "Near OOM Cliff";
+      statusEl.style.color = "#c05621";
+      statusSub.textContent = "Dense VGGT: " + fmtSec(vggtVal);
+    } else {
+      statusEl.textContent = "Fits 80 GB";
+      statusEl.style.color = "#1e3a5f";
+      statusSub.textContent = "Dense VGGT: " + fmtSec(vggtVal);
+    }
+
+    // Regime diagnostic
+    const noteEl = document.getElementById("regime-note");
+    if (N <= 16) {
+      noteEl.className = "regime-note";
+      noteEl.innerHTML = "<strong>Sparse-view sweet spot (N &le; 16):</strong> Dense self-attention finishes in sub-second to ~1 s latency, and pixel-aligned 3DGS stays under ~1.5M primitives. Most classic novel-view benchmarks only evaluate here, hiding long-horizon failures.";
+    } else if (N <= 80) {
+      noteEl.className = "regime-note warn";
+      noteEl.innerHTML = "<strong>Dense-view PSNR inversion regime (16 &lt; N &le; 80):</strong> On RealEstate10K, pixel-aligned DepthSplat climbs from 786K to 2.36M Gaussians between 12 and 36 views while its PSNR <em>drops</em> by 2.51 dB from overlapping depth-noisy splat shells. Pixel-decoupled heads (VolSplat, ZPressor, GlobalSplat) avoid this inversion.";
+    } else if (N <= 1200) {
+      noteEl.className = "regime-note warn";
+      noteEl.innerHTML = "<strong>Quadratic attention bottleneck (100 &le; N &le; 1,200):</strong> At 1,000 views (518&times;518), dense VGGT processes 1.37M tokens in 724.6 s and approaches the 80 GB VRAM limit, while StreamVGGT and &pi;&sup3; OOM. Token merging (FastVGGT, 4.0&times;) and shallow-linear + deep-sparse attention (Zebra3D, 5.60&times; at 94% sparsity) keep offline batches tractable.";
+    } else {
+      noteEl.className = "regime-note warn";
+      noteEl.innerHTML = "<strong>Long-horizon drift &amp; loop-closure regime (N &gt; 1,200):</strong> Offline dense attention is infeasible; streaming O(N) caches sustain ~20 FPS but accumulate scale and pose drift (CUT3R/TTT3R degrade 16&times;&ndash;29&times; on Long3D; LingBot-Map reaches 29.45 m ATE on VBR) unless paired with explicit Sim(3) scale-graph loop closure (VGGT-Long++, 3.59 m ATE).";
+    }
+  }
+
+  slider.addEventListener("input", () => {
+    pinnedN = null;
+    update();
+  });
+  resSel.addEventListener("change", update);
+  gsSel.addEventListener("change", update);
+  attnSel.addEventListener("change", update);
+  presetBtns.forEach(b => {
+    b.addEventListener("click", () => {
+      pinnedN = Number(b.dataset.n);
+      slider.value = nToSlider(pinnedN);
+      update();
+    });
+  });
+
+  update();
+})();
+</script>
+</body>
+</html>

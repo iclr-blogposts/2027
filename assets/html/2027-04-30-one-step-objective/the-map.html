@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The map — beyond one-step supervision</title>
+<style>
+:root{
+  --ink:#1f2430;--muted:#6b7280;--faint:#9aa3b0;--line:#e3e7ee;--card:#ffffff;--bg:#f7f8fa;
+  --ref:#6b7280;--model:#d94848;
+  --ds:#3b7dd8;--ds-d:#1e4f96;--pc:#7b68d9;--pc-d:#4b3ba8;--gr:#23988a;--gr-d:#11665c;
+  --im:#d08a1c;--im-d:#8a5a0b;--sr:#5e9b3c;--sr-d:#3b6a22;--si:#c8507e;--si-d:#8e2e57;
+}
+*{box-sizing:border-box}
+html,body{background:transparent}
+body{margin:0;color:var(--ink);font:15px/1.5 Roboto,"Helvetica Neue",system-ui,-apple-system,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:4px 8px 10px}
+/* two rows of three families, with the one-step map as a thin band in the middle: fits on one screen */
+.map{display:grid;gap:14px 18px;grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-areas:"ds sr si" "core core core" "im gr pc";}
+.card{background:color-mix(in srgb,var(--c) 6%,white);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:0 0 14px 14px;
+  padding:12px 14px 10px;cursor:pointer;transition:box-shadow .2s}
+.card:hover{box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 30%,transparent)}
+/* the selected card is outlined; the others stay as they are (no blur) */
+.card.on{box-shadow:0 0 0 2.5px var(--c)}
+.card h2{margin:0;font-size:16px;font-weight:600;color:var(--cd)}
+.card svg{width:100%;height:auto;max-height:150px;display:block;margin:4px 0 2px}
+/* labels under each card title, same as in the post's family sheets */
+.tags{margin:5px 0 0;display:flex;flex-wrap:wrap;gap:5px}
+.tag{font-size:11px;line-height:1;padding:3px 8px;border-radius:999px;border:1px solid #cfd6e0;color:#5b6b86;background:#fff;white-space:nowrap}
+.tag-in{color:var(--cd);border-color:color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 7%,white)}
+/* link from each card to its family sheet in the post */
+.go{display:inline-flex;align-items:center;gap:5px;margin-top:8px;font-size:12px;font-weight:600;color:var(--cd);text-decoration:none;
+  padding:3px 10px;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);border-radius:999px;background:color-mix(in srgb,var(--c) 6%,white)}
+.go:hover{background:color-mix(in srgb,var(--c) 14%,white)}
+.expl{margin:0;font-size:13px;line-height:1.45;color:var(--muted)}
+.core{grid-area:core;justify-self:center;background:var(--card);border:1px solid #c9d0da;border-radius:999px;
+  padding:6px 22px;text-align:center;font-weight:600;font-size:14px}
+.core .m{font-family:"STIX Two Text","Cambria Math",Georgia,serif;font-style:italic;font-weight:400}
+#ds{grid-area:ds;--c:var(--ds);--cd:var(--ds-d)}#pc{grid-area:pc;--c:var(--pc);--cd:var(--pc-d)}
+#gr{grid-area:gr;--c:var(--gr);--cd:var(--gr-d)}#im{grid-area:im;--c:var(--im);--cd:var(--im-d)}
+#sr{grid-area:sr;--c:var(--sr);--cd:var(--sr-d)}#si{grid-area:si;--c:var(--si);--cd:var(--si-d)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin:22px 0 0;font-size:13px;color:var(--muted);align-items:center}
+.legend i{display:inline-block;width:22px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
+#panel{margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px;min-height:64px;font-size:14px}
+#panel h3{margin:0 0 6px;font-size:15px}
+#panel .row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+#panel .ref{color:var(--muted);font-family:ui-monospace,Menlo,monospace;font-size:12px;white-space:nowrap}
+#panel a.ref{color:var(--ds-d);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--ds) 40%,transparent)}
+#panel a.ref:hover{border-bottom-color:var(--ds-d)}
+#panel .close{float:right;font:inherit;font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);
+  border-radius:8px;padding:1px 9px;cursor:pointer}
+.hint{color:var(--faint)}
+.half{display:inline-block;width:.75em;height:.75em;border-radius:50%;border:1.5px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%);vertical-align:-1px}
+svg text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12px}
+svg .m{font-family:"STIX Two Text","Cambria Math",Georgia,serif;font-style:italic;font-size:14px}
+svg .att{fill:#eef2f6;stroke:#a0aab8;stroke-dasharray:4 4}
+svg .lbl{fill:#8a94a3}
+
+.sec{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin:0 0 10px}
+.intro{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px 12px;margin-bottom:40px}
+.intro svg{width:100%;height:auto;display:block}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;font-size:13px;color:var(--muted);margin-top:6px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button,.btn{font:inherit;font-size:13px;background:#fff;border:0;padding:5px 12px;cursor:pointer;color:var(--ink)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:#fbecec;color:#a52a2a}
+.btn{border:1px solid var(--line);border-radius:8px}
+.ctrl input[type=range]{flex:1;min-width:160px;accent-color:#d94848}
+.cap{font-size:13px;color:var(--muted);margin:10px 0 0;max-width:820px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.chip{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:10px;margin-left:6px;white-space:nowrap}
+#panel .row.x{border-radius:8px;padding:6px 8px;margin:0 -8px}
+#panel .sub{font-size:12px;color:var(--faint);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.05em}
+@media (max-width:900px){.map{grid-template-columns:1fr;grid-template-areas:"core" "ds" "sr" "si" "im" "gr" "pc"}}
+/* embedded in the post: the post already has its own "The map" heading */
+.sec{display:none}
+/* dark theme of the post: cards stay light (their drawings are tuned for white),
+   only the text that sits directly on the page background changes */
+html[data-theme="dark"] .legend{color:#aab4c0}
+html[data-theme="dark"] .card,html[data-theme="dark"] .core,html[data-theme="dark"] #panel{border-color:#3a4552}
+
+/* real step-by-step schemas (final step) */
+.card svg.real{max-height:190px}
+svg.real .m{font:italic 22px "STIX Two Text","Cambria Math",Georgia,serif}
+svg.real .s{font-size:14px}
+svg.real .lbl{font-size:14px;fill:#6b7280}
+svg.real.faded .fade{opacity:.25}
+</style>
+</head>
+<body>
+<main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<marker id="a-ref" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#6b7280"/></marker>
+<marker id="a-mod" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#d94848"/></marker>
+<marker id="a-ds" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#3b7dd8"/></marker>
+<marker id="a-pc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#7b68d9"/></marker>
+<marker id="a-gr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#23988a"/></marker>
+<marker id="a-im" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#d08a1c"/></marker>
+<marker id="a-si" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#c8507e"/></marker>
+</defs></svg>
+
+
+<p class="sec">The map</p>
+<div class="map" id="map">
+
+<!-- Physics constrained -->
+<div class="card" id="pc" data-k="pc">
+<h2>Physics constrained</h2>
+<p class="tags"><span class="tag">training</span><span class="tag">▶ inference</span></p>
+<svg class="real" viewBox="0 0 540 350" role="img" aria-label="Physics constrained: the model step leaves the constraint set and is projected back onto it">
+  <defs>
+    <marker id="aphi-pc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6b7280"/></marker>
+    <marker id="af-pc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#d94848"/></marker>
+    <marker id="av-pc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#7c3aed"/></marker>
+    <marker id="ag-pc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1f9d55"/></marker>
+  </defs>
+
+  <!-- step 0: constraint set, solver stays inside, model step leaves it -->
+  <g class="layer" data-from="0">
+    <ellipse cx="270" cy="258" rx="262" ry="80" fill="#eef2f8" stroke="#4b5563" stroke-width="2"/>
+    <text class="m" x="440" y="262" fill="#4b5563">𝒞</text>
+    <text x="372" y="298" style="font-size:19px;font-weight:600" fill="#4b5563">constraint set</text>
+
+    <circle cx="90" cy="258" r="8" fill="#4b5563"/>
+    <text class="m" x="60" y="292" fill="#4b5563">u<tspan dy="4" class="s">t</tspan></text>
+    <path d="M98,254 Q128,236 150,228" fill="none" stroke="#6b7280" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#aphi-pc)"/>
+    <text class="m" x="112" y="268" fill="#6b7280">Φ</text>
+    <circle cx="158" cy="226" r="7" fill="#6b7280"/>
+    <text class="m" x="150" y="262" fill="#6b7280">u<tspan dy="4" class="s">t+Δt</tspan></text>
+
+    <path d="M95,251 L178,128" stroke="#d94848" stroke-width="3.2" marker-end="url(#af-pc)"/>
+    <text class="m" x="100" y="180" fill="#d94848">f<tspan dy="4" class="s">θ</tspan></text>
+    <circle cx="184" cy="120" r="8" fill="#d94848"/>
+    <text class="m" x="150" y="104" fill="#d94848">û<tspan dy="4" class="s">t+Δt</tspan></text>
+
+  </g>
+
+  <!-- step 1: projection back onto the set -->
+  <g class="layer" data-from="1">
+    <path d="M188,128 L199,170" stroke="#7c3aed" stroke-width="3.2" stroke-dasharray="6 4" marker-end="url(#av-pc)"/>
+    <circle cx="201" cy="182" r="7" fill="#7c3aed"/>
+    <text class="m" x="212" y="134" fill="#7c3aed">P<tspan dy="4" class="s">𝒞</tspan></text>
+    <text class="m" x="206" y="216" fill="#7c3aed">ũ<tspan dy="4" class="s">t+Δt</tspan></text>
+  </g>
+
+  <!-- step 2: next model step from the projected state, projected again -->
+  <g class="layer" data-from="2">
+    <path d="M165,229 Q240,246 300,240 Q350,236 396,252" fill="none" stroke="#6b7280" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#aphi-pc)"/>
+    <text class="lbl" x="262" y="270">ground truth</text>
+    <path d="M90,258 Q130,196 201,182 Q266,172 331,182 Q400,190 460,214" fill="none" stroke="#7c3aed" stroke-width="3.4" stroke-linecap="round" opacity=".55"/>
+    <path d="M207,176 L316,92" stroke="#d94848" stroke-width="3.2" marker-end="url(#af-pc)"/>
+    <text class="m" x="272" y="152" fill="#d94848">f<tspan dy="4" class="s">θ</tspan></text>
+    <circle cx="323" cy="86" r="8" fill="#d94848"/>
+    <path d="M326,94 L331,172" stroke="#7c3aed" stroke-width="3.2" stroke-dasharray="6 4" marker-end="url(#av-pc)"/>
+    <circle cx="331" cy="184" r="7" fill="#7c3aed"/>
+    <text class="m" x="338" y="140" fill="#7c3aed">P<tspan dy="4" class="s">𝒞</tspan></text>
+    <text class="m" x="318" y="218" fill="#7c3aed">ũ<tspan dy="4" class="s">t+2Δt</tspan></text>
+  </g>
+</svg>
+<p class="expl"> Objective : Generate trajectories that respect predefined physic constraints </p>
+<a class="go" href="#physics-constrained" data-sec="physics-constrained">📄 Read the sheet <span aria-hidden="true">↓</span></a>
+</div>
+
+<!-- Rollout training -->
+<div class="card" id="ds" data-k="ds">
+<h2>Rollout training</h2>
+<p class="tags"><span class="tag">training</span></p>
+<svg class="real" viewBox="0 0 520 290" role="img" aria-label="Rollout training: two applications of the model, each compared with the solver, with the gradient flowing back through the chain">
+  <defs>
+    <marker id="aphi-ds" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6b7280"/></marker>
+    <marker id="af-ds" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#d94848"/></marker>
+    <marker id="ag-ds" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1f9d55"/></marker>
+  </defs>
+
+  <!-- step 0: data state -->
+  <g class="layer" data-from="0">
+    <circle cx="60" cy="190" r="9.0" fill="#4b5563"/>
+    <text class="m" x="34" y="222" fill="#4b5563">u<tspan dy="4" class="s">t</tspan></text>
+    <text class="lbl" x="20" y="252">data state</text>
+  </g>
+
+  <!-- step 1: first step -->
+  <g class="layer" data-from="1">
+    <path d="M66,184 Q140,110 222,96" fill="none" stroke="#6b7280" stroke-width="2.9" stroke-dasharray="5 4" marker-end="url(#aphi-ds)"/>
+    <text class="m" x="112" y="120" fill="#6b7280">Φ</text>
+    <circle cx="230" cy="94" r="8.2" fill="#6b7280"/>
+    <text class="m" x="212" y="78" fill="#6b7280">u<tspan dy="4" class="s">t+Δt</tspan></text>
+
+    <path d="M67,190 L220,190" stroke="#d94848" stroke-width="3.5" marker-end="url(#af-ds)"/>
+    <text class="m" x="128" y="212" fill="#d94848">f<tspan dy="4" class="s">θ</tspan></text>
+    <circle cx="230" cy="190" r="9.0" fill="#d94848"/>
+    <text class="m" x="216" y="222" fill="#d94848">û<tspan dy="4" class="s">t+Δt</tspan></text>
+
+    <line x1="230" y1="103" x2="230" y2="181" stroke="#1f9d55" stroke-width="3.2" stroke-dasharray="3 3"/>
+    <text class="m" x="238" y="146" fill="#1f9d55">ℓ<tspan dy="4" class="s">1</tspan></text>
+  </g>
+
+  <!-- step 2: fed back -->
+  <g class="layer" data-from="2">
+    <path d="M236,92 Q330,62 412,58" fill="none" stroke="#6b7280" stroke-width="2.9" stroke-dasharray="5 4" marker-end="url(#aphi-ds)"/>
+    <text class="m" x="314" y="66" fill="#6b7280">Φ</text>
+    <circle cx="420" cy="58" r="8.2" fill="#6b7280"/>
+    <text class="m" x="398" y="42" fill="#6b7280">u<tspan dy="4" class="s">t+2Δt</tspan></text>
+
+    <path d="M237,190 L410,178" stroke="#d94848" stroke-width="3.5" marker-end="url(#af-ds)"/>
+    <text class="m" x="314" y="205" fill="#d94848">f<tspan dy="4" class="s">θ</tspan></text>
+    <circle cx="420" cy="177" r="9.0" fill="#d94848"/>
+    <text class="m" x="392" y="209" fill="#d94848">û<tspan dy="4" class="s">t+2Δt</tspan></text>
+    <text class="lbl" x="268" y="248">input = its own prediction</text>
+
+    <line x1="420" y1="67" x2="420" y2="168" stroke="#1f9d55" stroke-width="3.2" stroke-dasharray="3 3"/>
+    <text class="m" x="428" y="122" fill="#1f9d55">ℓ<tspan dy="4" class="s">2</tspan></text>
+  </g>
+
+  <!-- step 3: backprop chain -->
+  <g class="layer" data-from="3">
+    <path d="M440,190 Q450,280 250,270 Q80,262 62,206" fill="none" stroke="#1f9d55" stroke-width="3.5" marker-end="url(#ag-ds)"/>
+    <text x="150" y="286" font-size="16" font-weight="600" fill="#1f9d55">∇θ ℓ₂ flows back through both f<tspan dy="3" font-size="10">θ</tspan></text>
+  </g>
+</svg>
+<p class="expl">Objective : Reduce the error accumulation by exposing the model to its own predictions during training. </p>
+<a class="go" href="#rollout-training" data-sec="rollout-training">📄 Read the sheet <span aria-hidden="true">↓</span></a>
+</div>
+
+<!-- Spectral refinement -->
+<div class="card" id="gr" data-k="gr">
+<h2>Spectral refinement</h2>
+<p class="tags"><span class="tag">training</span><span class="tag">▶ inference</span><span class="tag">↻ post-training</span></p>
+<svg class="real" viewBox="0 0 572 300" role="img" aria-label="Spectral refinement: the model step is refined by R_psi, whose spectrum is closer to the reference">
+  <defs>
+    <marker id="aphi-gr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6b7280"/></marker>
+    <marker id="af-gr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#d94848"/></marker>
+    <marker id="av-gr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#7c3aed"/></marker>
+    <marker id="ax-gr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#4b5563"/></marker>
+  </defs>
+
+  <!-- step 0: one step of the model, and its spectrum -->
+  <g class="layer" data-from="0">
+    <circle cx="40" cy="160" r="9.5" fill="#4b5563"/>
+    <text class="m" x="20" y="196" fill="#4b5563">u<tspan dy="4" class="s">t</tspan></text>
+    <path d="M47,155 Q110,100 178,92" fill="none" stroke="#6b7280" stroke-width="3.2" stroke-dasharray="5 4" marker-end="url(#aphi-gr)"/>
+    <text class="m" x="86" y="104" fill="#6b7280">Φ</text>
+    <circle cx="188" cy="91" r="8.5" fill="#6b7280"/>
+    <text class="m" x="160" y="72" fill="#6b7280">u<tspan dy="4" class="s">t+Δt</tspan></text>
+    <path d="M48,164 L176,212" stroke="#d94848" stroke-width="3.8" marker-end="url(#af-gr)"/>
+    <text class="m" x="92" y="214" fill="#d94848">f<tspan dy="4" class="s">θ</tspan></text>
+    <circle cx="186" cy="216" r="9.5" fill="#d94848"/>
+    <text class="m" x="168" y="252" fill="#d94848">û<tspan dy="4" class="s">t+Δt</tspan></text>
+
+    <!-- spectrum -->
+    <g transform="translate(36,0)">
+    <path d="M320,262 L320,72" stroke="#4b5563" stroke-width="1.6" marker-end="url(#ax-gr)"/>
+    <path d="M320,262 L528,262" stroke="#4b5563" stroke-width="1.6" marker-end="url(#ax-gr)"/>
+    <text class="m" x="330" y="64" fill="#4b5563">E(k)</text>
+    <text class="m" x="514" y="288" fill="#4b5563">k</text>
+    <path d="M326,90 C400,92 446,150 512,248" fill="none" stroke="#6b7280" stroke-width="2.8" stroke-dasharray="6 4"/>
+    <path d="M326,90 C392,92 418,190 466,256" fill="none" stroke="#d94848" stroke-width="3.6"/>
+    <text class="lbl" x="420" y="110">reference</text>
+    </g>
+  </g>
+
+  <!-- step 1: spectral refinement R_psi -->
+  <g class="layer" data-from="1">
+    <path d="M193,208 Q228,180 224,146" fill="none" stroke="#7c3aed" stroke-width="3.8" stroke-dasharray="6 4" marker-end="url(#av-gr)"/>
+    <text class="m" x="222" y="200" fill="#7c3aed">R<tspan dy="4" class="s">ψ</tspan></text>
+    <circle cx="222" cy="137" r="8.5" fill="#7c3aed"/>
+    <text class="m" x="150" y="140" fill="#7c3aed">ũ<tspan dy="4" class="s">t+Δt</tspan></text>
+    <path transform="translate(36,0)" d="M326,90 C400,93 442,152 506,252" fill="none" stroke="#7c3aed" stroke-width="3.6"/>
+  </g>
+
+  <!-- step 2: rollout from the refined state -->
+  <g class="layer" data-from="2">
+    <path d="M195,88 Q250,70 300,70" fill="none" stroke="#6b7280" stroke-width="3.2" stroke-dasharray="5 4" marker-end="url(#aphi-gr)"/>
+    <text class="m" x="236" y="64" fill="#6b7280">Φ</text>
+    <circle cx="309" cy="70" r="8.5" fill="#6b7280"/>
+    <path d="M229,140 L300,158" stroke="#d94848" stroke-width="3.8" marker-end="url(#af-gr)"/>
+    <text class="m" x="256" y="140" fill="#d94848">f<tspan dy="4" class="s">θ</tspan></text>
+    <circle cx="309" cy="160" r="9.5" fill="#d94848"/>
+  </g>
+</svg>
+<p class="expl"> Objective : Correct the spectral bias of the one step map, by doing generative refinement or post training strategies.</p>
+<a class="go" href="#spectral-refinement" data-sec="spectral-refinement">📄 Read the sheet <span aria-hidden="true">↓</span></a>
+</div>
+
+<div class="core">Learning the one-step map <span class="m">f<sub>θ</sub></span></div>
+
+<!-- Solver relabeling -->
+<div class="card" id="si" data-k="si">
+<h2>Solver relabeling</h2>
+<p class="tags"><span class="tag">training</span><span class="tag">↻ post-training</span></p>
+<svg class="real faded" viewBox="0 0 540 330" role="img" aria-label="Solver relabeling: after the decorrelation time t*, the solver is plugged at the model state to give a new target">
+  <defs>
+    <marker id="aphi-si" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6b7280"/></marker>
+    <marker id="af-si" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#d94848"/></marker>
+    <marker id="ag-si" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1f9d55"/></marker>
+  </defs>
+
+  <!-- step 0: one-step loss (same picture as the other sheets) -->
+  <g class="layer" data-from="0">
+    <circle cx="40" cy="200" r="8" fill="#4b5563"/>
+    <text class="m" x="22" y="236" fill="#4b5563">u<tspan dy="4" class="s">t</tspan></text>
+
+    <path d="M46,194 Q80,158 120,150" fill="none" stroke="#6b7280" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#aphi-si)"/>
+    <text class="m" x="58" y="160" fill="#6b7280">Φ</text>
+    <circle cx="128" cy="149" r="7" fill="#6b7280"/>
+    <text class="m" x="104" y="132" fill="#6b7280">u<tspan dy="4" class="s">t+Δt</tspan></text>
+
+    <path d="M48,201 L118,204" stroke="#d94848" stroke-width="3.2" marker-end="url(#af-si)"/>
+    <text class="m" x="70" y="226" fill="#d94848">f<tspan dy="4" class="s">θ</tspan></text>
+    <circle cx="128" cy="205" r="8" fill="#d94848"/>
+    <text class="m" x="110" y="240" fill="#d94848">û<tspan dy="4" class="s">t+Δt</tspan></text>
+
+    <line x1="128" y1="157" x2="128" y2="196" stroke="#1f9d55" stroke-width="3" stroke-dasharray="3 3"/>
+    <text class="m" x="134" y="184" fill="#1f9d55">ℓ</text>
+  </g>
+
+  <!-- step 1: rollout of the model; after t*, the reference is no longer informative -->
+  <g class="layer" data-from="1">
+    <g class="fade">
+      <path d="M134,146 Q180,128 222,122" fill="none" stroke="#6b7280" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#aphi-si)"/>
+      <circle cx="230" cy="121" r="7" fill="#6b7280"/>
+      <text class="m" x="206" y="104" fill="#6b7280">u<tspan dy="4" class="s">t+2Δt</tspan></text>
+      <path d="M236,119 Q300,96 360,80" fill="none" stroke="#6b7280" stroke-width="2.6" stroke-dasharray="5 4"/>
+      <path d="M360,80 Q420,62 470,40" fill="none" stroke="#6b7280" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#aphi-si)"/>
+      <text class="lbl" x="400" y="34">reference</text>
+    </g>
+
+    <path d="M136,207 Q180,216 222,222" fill="none" stroke="#d94848" stroke-width="3.2" marker-end="url(#af-si)"/>
+    <circle cx="230" cy="223" r="8" fill="#d94848"/>
+    <text class="m" x="212" y="258" fill="#d94848">û<tspan dy="4" class="s">t+2Δt</tspan></text>
+    <path d="M238,224 Q300,236 352,240" fill="none" stroke="#d94848" stroke-width="3.2" marker-end="url(#af-si)"/>
+    <circle cx="362" cy="241" r="8" fill="#d94848"/>
+    <text class="m" x="304" y="276" fill="#d94848">û<tspan dy="4" class="s">t*</tspan></text>
+
+    <line x1="362" y1="20" x2="362" y2="300" stroke="#4b5563" stroke-width="1.6" stroke-dasharray="3 5"/>
+    <text class="m" x="352" y="322" fill="#4b5563">t*</text>
+  </g>
+
+  <!-- step 2: plug the solver at the model state to get a new target -->
+  <g class="layer" data-from="2">
+    <path d="M369,236 Q420,200 470,196" fill="none" stroke="#1f9d55" stroke-width="3.2" stroke-dasharray="6 4" marker-end="url(#ag-si)"/>
+    <circle cx="480" cy="196" r="8" fill="#1f9d55"/>
+    <text class="m" x="384" y="182" fill="#1f9d55">S(F, û<tspan dy="4" class="s">t*</tspan><tspan dy="-4">, Δt)</tspan></text>
+
+    <path d="M370,242 L470,250" stroke="#d94848" stroke-width="3.2" marker-end="url(#af-si)"/>
+    <text class="m" x="410" y="272" fill="#d94848">f<tspan dy="4" class="s">θ</tspan></text>
+    <circle cx="480" cy="251" r="8" fill="#d94848"/>
+
+    <line x1="480" y1="205" x2="480" y2="242" stroke="#1f9d55" stroke-width="3" stroke-dasharray="3 3"/>
+    <text class="m" x="488" y="230" fill="#1f9d55">ℓ</text>
+  </g>
+</svg>
+<p class="expl"> Objective : Create a fresh solver target, when the predicted trajectory as drifted from reference.</p>
+<a class="go" href="#solver-relabeling" data-sec="solver-relabeling">📄 Read the sheet <span aria-hidden="true">↓</span></a>
+</div>
+
+<!-- Sensitivity -->
+<div class="card" id="sr" data-k="sr">
+<h2>Sensitivity regularization</h2>
+<p class="tags"><span class="tag">training</span></p>
+<svg class="real" viewBox="0 0 520 335" role="img" aria-label="Sensitivity regularization: a perturbed input sent far away by the model, pulled back by penalizing the Jacobian at the data state">
+  <defs>
+    <marker id="aphi-sr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6b7280"/></marker>
+    <marker id="af-sr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#d94848"/></marker>
+    <marker id="ag-sr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1f9d55"/></marker>
+  </defs>
+
+  <!-- step 0: one-step training, same picture as step 1 of Rollout training -->
+  <g class="layer" data-from="0">
+    <circle cx="60" cy="190" r="9.0" fill="#4b5563"/>
+    <text class="m" x="0" y="160" fill="#4b5563">u<tspan dy="4" class="s">t</tspan></text>
+
+    <path d="M66,184 Q140,110 222,96" fill="none" stroke="#6b7280" stroke-width="2.9" stroke-dasharray="5 4" marker-end="url(#aphi-sr)"/>
+    <text class="m" x="112" y="120" fill="#6b7280">Φ</text>
+    <circle cx="230" cy="94" r="8.2" fill="#6b7280"/>
+    <text class="m" x="212" y="78" fill="#6b7280">u<tspan dy="4" class="s">t+Δt</tspan></text>
+
+    <path d="M67,190 L220,190" stroke="#d94848" stroke-width="3.5" marker-end="url(#af-sr)"/>
+    <text class="m" x="128" y="182" fill="#d94848">f<tspan dy="4" class="s">θ</tspan></text>
+    <circle cx="230" cy="190" r="9.0" fill="#d94848"/>
+    <text class="m" x="206" y="228" fill="#d94848">û<tspan dy="4" class="s">t+Δt</tspan></text>
+
+    <line x1="230" y1="103" x2="230" y2="181" stroke="#1f9d55" stroke-width="3.2" stroke-dasharray="3 3"/>
+    <text class="m" x="238" y="146" fill="#1f9d55">ℓ<tspan dy="4" class="s">1</tspan></text>
+  </g>
+
+  <!-- step 1: a small perturbation of the input -->
+  <g class="layer" data-from="1">
+    <circle cx="60" cy="190" r="36" fill="none" stroke="#4b5563" stroke-width="1.6" stroke-dasharray="4 4"/>
+    <circle cx="72" cy="214" r="7" fill="#4b5563" fill-opacity=".55"/>
+    <text class="m" x="14" y="254" fill="#4b5563">u<tspan dy="4" class="s">t</tspan><tspan dy="-4">+ε</tspan></text>
+  </g>
+
+  <!-- step 2: the model sends it far away -->
+  <g class="layer" data-from="2">
+    <path d="M80,218 L458,290" stroke="#d94848" stroke-width="3.5" marker-end="url(#af-sr)"/>
+    <text class="m" x="250" y="276" fill="#d94848">f<tspan dy="4" class="s">θ</tspan></text>
+    <circle cx="470" cy="292" r="9" fill="#d94848"/>
+    <text class="m" x="392" y="326" fill="#d94848">f<tspan dy="4" class="s">θ</tspan><tspan dy="-4">(u</tspan><tspan dy="4" class="s">t</tspan><tspan dy="-4">+ε)</tspan></text>
+  </g>
+
+  <!-- step 3: pull back, by penalizing the Jacobian at u_t -->
+  <g class="layer" data-from="3">
+    <path d="M472,280 Q440,214 258,195" fill="none" stroke="#1f9d55" stroke-width="3.5" marker-end="url(#ag-sr)"/>
+    <text x="290" y="182" font-size="17" font-weight="600" fill="#1f9d55">‖J<tspan dy="4" font-size="12">fθ</tspan><tspan dy="-4">(u</tspan><tspan dy="4" font-size="12">t</tspan><tspan dy="-4">) ε‖ small</tspan></text>
+  </g>
+</svg>
+<p class="expl"> Objective : Directly acts on the amplication of the error,  by constraining the sensitivity of the one step map.</p>
+<a class="go" href="#sensitivity-regularization" data-sec="sensitivity-regularization">📄 Read the sheet <span aria-hidden="true">↓</span></a>
+</div>
+
+<!-- Invariant measure -->
+<div class="card" id="im" data-k="im">
+<h2>Learning invariant measure</h2>
+<p class="tags"><span class="tag">training</span><span class="tag">▶ inference</span></p>
+<svg class="real" viewBox="0 0 572 360" role="img" aria-label="Learning the invariant measure: the pushforward of the data distribution by the model is compared with the data distribution">
+  <defs>
+    <marker id="aphi-im" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6b7280"/></marker>
+    <marker id="af-im" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#d94848"/></marker>
+    <marker id="ag-im" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1f9d55"/></marker>
+  </defs>
+
+  <!-- attractor -->
+  <path d="M30,205 C18,120 160,92 270,108 C390,64 552,78 556,165 C560,240 430,250 320,244 C210,256 44,286 30,205 Z" fill="#eef2f8" stroke="#4b5563" stroke-width="2"/>
+  <text class="lbl" x="440" y="62">attractor</text>
+  <circle cx="80" cy="200" r="9.5" fill="#4b5563"/>
+  <text class="m" x="52" y="236" fill="#4b5563">u<tspan dy="4" class="s">t</tspan></text>
+  <path d="M88,194 Q130,158 180,152" fill="none" stroke="#6b7280" stroke-width="3.2" stroke-dasharray="5 4" marker-end="url(#aphi-im)"/>
+  <text class="m" x="100" y="160" fill="#6b7280">Φ</text>
+  <circle cx="190" cy="151" r="8.5" fill="#6b7280"/>
+  <text class="m" x="168" y="130" fill="#6b7280">u<tspan dy="4" class="s">t+Δt</tspan></text>
+
+  <!-- step 0: one step, far off (hidden after training) -->
+  
+
+  <!-- step 1: many states: data distribution mu and its pushforward -->
+  <g class="layer" data-from="1"><circle cx="405" cy="163" r="5" fill="#6b7280"/><circle cx="424" cy="168" r="5" fill="#6b7280"/><circle cx="461" cy="118" r="5" fill="#6b7280"/><circle cx="372" cy="190" r="5" fill="#6b7280"/><circle cx="408" cy="134" r="5" fill="#6b7280"/><circle cx="514" cy="156" r="5" fill="#6b7280"/><circle cx="491" cy="156" r="5" fill="#6b7280"/><circle cx="463" cy="126" r="5" fill="#6b7280"/><circle cx="462" cy="193" r="5" fill="#6b7280"/><circle cx="446" cy="181" r="5" fill="#6b7280"/><circle cx="467" cy="118" r="5" fill="#6b7280"/><circle cx="480" cy="167" r="5" fill="#6b7280"/><circle cx="414" cy="115" r="5" fill="#6b7280"/><circle cx="496" cy="156" r="5" fill="#6b7280"/>
+    <text class="m" x="520" y="230" fill="#4b5563">μ</text>
+  </g>
+  
+
+  <!-- step 2: distance between distributions -->
+  
+
+  <!-- step 3: after training -->
+  <g class="layer" data-from="3"><circle cx="411" cy="171" r="5" fill="#d94848" opacity=".85"/><circle cx="431" cy="169" r="5" fill="#d94848" opacity=".85"/><circle cx="465" cy="113" r="5" fill="#d94848" opacity=".85"/><circle cx="378" cy="191" r="5" fill="#d94848" opacity=".85"/><circle cx="404" cy="126" r="5" fill="#d94848" opacity=".85"/><circle cx="521" cy="165" r="5" fill="#d94848" opacity=".85"/><circle cx="484" cy="162" r="5" fill="#d94848" opacity=".85"/><circle cx="461" cy="120" r="5" fill="#d94848" opacity=".85"/><circle cx="458" cy="198" r="5" fill="#d94848" opacity=".85"/><circle cx="453" cy="173" r="5" fill="#d94848" opacity=".85"/><circle cx="469" cy="110" r="5" fill="#d94848" opacity=".85"/><circle cx="484" cy="164" r="5" fill="#d94848" opacity=".85"/><circle cx="421" cy="124" r="5" fill="#d94848" opacity=".85"/><circle cx="496" cy="165" r="5" fill="#d94848" opacity=".85"/>
+    <path d="M89,198 L178,160" stroke="#d94848" stroke-width="3.8" marker-end="url(#af-im)"/>
+    <text class="m" x="118" y="208" fill="#d94848">f<tspan dy="4" class="s">θ</tspan></text>
+    <circle cx="190" cy="162" r="7" fill="#d94848"/>
+  </g>
+</svg>
+<p class="expl">Objective : Improve statistics fidelity in long term rollouts, by comparing distributions between attractor and generated states.</p>
+<a class="go" href="#learning-invariant-measure" data-sec="learning-invariant-measure">📄 Read the sheet <span aria-hidden="true">↓</span></a>
+</div>
+
+</div>
+
+<div class="legend">
+<span><i style="border-color:#6b7280"></i>reference Φ / solver</span>
+<span><i style="border-color:#d94848"></i>model f<sub>θ</sub></span>
+</div>
+
+<div id="panel"><span class="hint">Click a family to see a few examples of methods. Methods at the intersection share the colors of the different families.</span></div>
+</main>
+<script>
+const H='<span class="half"></span>';
+const F={ds:'Rollout training',pc:'Physics constrained',gr:'Spectral refinement',im:'Invariant measure',sr:'Sensitivity',si:'Solver relabeling'};
+const C={ds:'#3b7dd8',pc:'#7b68d9',gr:'#23988a',im:'#d08a1c',sr:'#5e9b3c',si:'#c8507e'};
+const CD={ds:'#1e4f96',pc:'#4b3ba8',gr:'#11665c',im:'#8a5a0b',sr:'#3b6a22',si:'#8e2e57'};
+/* [name, pins (unused for now), reference, families, link to the paper (from the post's .bib)] */
+const AX='https://arxiv.org/abs/';
+const M=[
+['Pushforward','o','Brandstetter et al., 2022',['ds'],AX+'2202.03376'],
+['Unrolled training','o','List et al., 2024',['ds'],AX+'2402.12971'],
+['Generalized teacher forcing','o','Hess et al., 2023',['ds'],'https://proceedings.mlr.press/v202/hess23a.html'],
+['PDE-Refiner','','Lippe et al., 2023',['gr'],AX+'2308.05732'],
+['NO + diffusion','o','Oommen et al., 2025',['gr'],AX+'2409.08477'],
+['Thermalizer','i','Pedersen et al., 2025',['im'],AX+'2503.18731'],
+['Physics-Constrained Flow Matching (PCFM)','i','Utkarsh et al., 2025',['pc','gr'],AX+'2506.04171'],
+['Gradient-free generation','i','Cheng et al., 2025',['pc'],AX+'2412.01786'],
+['DySLIM','o','Schiff et al., 2024',['im','ds'],AX+'2402.04467'],
+['Invariant measures','o','Jiang et al., 2024',['im'],AX+'2306.01187'],
+['Emulating chaos','o','Melo et al., 2026',['im'],AX+'2604.21097'],
+['Learning Dissipative Dynamics in Chaotic Systems (MNO)','x','Li et al., 2022',['im','sr'],AX+'2106.06898'],
+['Chaos in a linear way','x','Cheng et al., 2025',['sr','im'],AX+'2503.14702'],
+['Jacobian regularization','','Janvier et al., 2026',['sr'],AX+'2602.04608'],
+['JAWS','','Nie et al., 2026',['sr'],AX+'2603.05538'],
+['Solver-as-Teacher','o','Wei et al., 2026',['si','ds','gr'],'https://openreview.net/pdf/d5daddb7c778a74f2c2ffa93fa7d9963b1e825ca.pdf'],
+['Staying on the attractor','ox','Dai et al., 2026',['si','im','sr'],AX+'2609.32864']];
+const tint=(k,a)=>'color-mix(in srgb,'+C[k]+' '+a+'%,white)';
+const dot=fs=>{const n=fs.length,st=fs.map((f,i)=>C[f]+' '+(100*i/n)+'% '+(100*(i+1)/n)+'%').join(',');
+  return '<span class="dot" style="background:linear-gradient(90deg,'+st+')"></span>';};
+const map=document.getElementById('map'),panel=document.getElementById('panel'),hint=panel.innerHTML;
+let cur=null;
+function row(m,k){
+  const others=m[3].filter(f=>f!==k),x=others.length>0;
+  const bg=x?' style="background:linear-gradient(90deg,'+tint(k,7)+','+tint(others[0],16)+')"':'';
+  const ref=m[4]?'<a class="ref" href="'+m[4]+'" target="_blank" rel="noopener">'+m[2]+' ↗</a>':'<span class="ref">'+m[2]+'</span>';
+  return '<div class="row'+(x?' x':'')+'"'+bg+'><span>'+dot(m[3])+m[0]+
+    others.map(f=>'<span class="chip" style="background:'+tint(f,20)+';color:'+CD[f]+'">∩ '+F[f]+'</span>').join('')+
+    '</span>'+ref+'</div>';
+}
+function reset(){
+  cur=null;
+  document.querySelectorAll('.card').forEach(x=>x.classList.remove('on'));
+  panel.innerHTML=hint;
+}
+document.querySelectorAll('.card').forEach(c=>c.addEventListener('click',()=>{
+  const k=c.dataset.k;
+  if(cur===k){reset();return;}
+  document.querySelectorAll('.card').forEach(x=>x.classList.remove('on'));
+  cur=k;c.classList.add('on');
+  const ms=M.filter(m=>m[3].includes(k)),own=ms.filter(m=>m[3].length===1),inter=ms.filter(m=>m[3].length>1);
+  panel.innerHTML='<button class="close" type="button" aria-label="Back to the map">×</button>'+
+    '<h3 style="color:'+CD[k]+'">'+F[k]+' — examples, not exhaustive</h3>'+own.map(m=>row(m,k)).join('')+
+    (inter.length?'<div class="sub">At the intersection</div>'+inter.map(m=>row(m,k)).join(''):'');
+  panel.querySelector('.close').addEventListener('click',reset);
+}));
+
+/* ---- follow the theme of the post ---- */
+function syncTheme(){
+  try{const t=window.parent.document.documentElement.getAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch(e){}
+}
+syncTheme();
+try{new MutationObserver(syncTheme).observe(window.parent.document.documentElement,{attributes:true,attributeFilter:['data-theme']});}catch(e){}
+
+/* ---- the iframe takes the height of its content (the panel grows on click) ---- */
+function fit(){
+  try{if(window.frameElement)window.frameElement.style.height=Math.ceil(document.documentElement.scrollHeight)+'px';}catch(e){}
+}
+window.addEventListener('load',fit);
+window.addEventListener('resize',fit);
+if('ResizeObserver' in window)new ResizeObserver(fit).observe(document.querySelector('main'));
+fit();
+
+/* "Read the sheet": scroll the post (parent page) to the family section, without opening the panel */
+document.querySelectorAll('a.go').forEach(a=>a.addEventListener('click',e=>{
+  e.preventDefault(); e.stopPropagation();
+  try{const t=window.parent.document.getElementById(a.dataset.sec);
+      if(t){t.scrollIntoView({behavior:'smooth',block:'start'});
+            try{window.parent.history.replaceState(null,'','#'+a.dataset.sec);}catch(_){}
+            return;}}catch(_){}
+  window.top.location.hash=a.dataset.sec;
+}));
+</script>
+</body>
+</html>
