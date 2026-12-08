@@ -147,7 +147,7 @@ L2D ranks each job's next operation. We included the repair forecast in its comp
 
 Under the short forecast L2D missed 46.26% of starts, and under the long one 33.18%. The paired gap was 13.09 points (95% interval 9.96 to 15.88). Greedy's gap was 19.46 points, from 48.24% to 28.78%. Under the long forecast L2D missed more appointments than greedy, which narrowed its gap.
 
-![Figure 2, described below]({{ '/assets/img/2027-04-30-when-will-my-job-start/figure-2.png' | relative_url }})
+<p><img src="{{ '/assets/img/2027-04-30-when-will-my-job-start/figure-2.png' | relative_url }}" alt="Figure 2, described below" style="display: block; width: 100%; max-width: 600px; height: auto; margin: 0 auto;"></p>
 
 *Figure 2. Each pair shows how many more starts each dispatcher missed under the short repair estimate, averaged over the outages in one instance. Both dispatchers had a positive gap on all twelve instances, and L2D's exceeded greedy's on ft10.*
 
@@ -163,7 +163,7 @@ Oladipupo Olaitan's historical manufacturing file <d-cite key="source14"></d-cit
 
 On the full routes, ReSched missed 88.36% of starts under the short estimate and 87.22% under the long one when jobs started as soon as they were ready. Large revisions were nearly as frequent under either forecast, at 58.98% and 59.65%. The gap was −0.68 points (95% interval −4.33 to +2.93). For the same items' first three stages, it was −1.87 points. Running the last three stages shifted the gap by +1.19 points (paired interval −2.64 to +4.98). The six-stage intervals for L2D and greedy also spanned zero.
 
-![Figure 3, described below]({{ '/assets/img/2027-04-30-when-will-my-job-start/figure-3.png' | relative_url }})
+<p><img src="{{ '/assets/img/2027-04-30-when-will-my-job-start/figure-3.png' | relative_url }}" alt="Figure 3, described below" style="display: block; width: 100%; max-width: 600px; height: auto; margin: 0 auto;"></p>
 
 *Figure 3. A point to the right of zero means the long forecast produced fewer large start changes under ReSched. The intervals resample whole shops 10,000 times. The last two rows follow the same orders.*
 
@@ -185,7 +185,7 @@ When ReSched started work as soon as it was ready, adding the link raised the la
 
 When ReSched had to honor each earliest appointment, adding the link raised the short-forecast rate from 44.60% to 47.56%. The long-forecast rate barely moved, from 3.54% to 3.64%. The forecast gap widened by 2.86 points (2.21 to 3.50). L2D and greedy also showed wider gaps under the waiting rule, by 1.02 and 1.55 points. With immediate starts, their gaps narrowed by 0.69 and 1.12 points. A near-zero change under immediate execution was specific to ReSched.
 
-![Figure 4, described below]({{ '/assets/img/2027-04-30-when-will-my-job-start/figure-4.png' | relative_url }})
+<p><img src="{{ '/assets/img/2027-04-30-when-will-my-job-start/figure-4.png' | relative_url }}" alt="Figure 4, described below" style="display: block; width: 100%; max-width: 600px; height: auto; margin: 0 auto;"></p>
 
 *Figure 4. Effect of requiring stage four to wait for stage three. Points show the change in the short-minus-long gap for large start revisions. Whiskers are paired 95% bootstrap intervals. Values use unrounded rates.*
 
