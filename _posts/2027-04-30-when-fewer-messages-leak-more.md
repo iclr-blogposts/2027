@@ -33,8 +33,8 @@ toc:
   <iframe
     src="{{ 'assets/html/2027-04-30-when-fewer-messages-leak-more/teaser_figure.html' | relative_url }}"
     frameborder="0"
-    scrolling="no"
-    height="485px"
+    scrolling="auto"
+    height="500px"
     width="100%"
   ></iframe>
 </div>
@@ -115,8 +115,8 @@ Explore all 16 subsets below. Click any cell in the $$4 \times 4$$ matrix to hig
   <iframe
     src="{{ 'assets/html/2027-04-30-when-fewer-messages-leak-more/static_counterexample.html' | relative_url }}"
     frameborder="0"
-    scrolling="no"
-    height="610px"
+    scrolling="auto"
+    height="680px"
     width="100%"
   ></iframe>
 </div>
@@ -145,8 +145,8 @@ Deleting a message from a static transcript is post-processing; disabling it in 
   <iframe
     src="{{ 'assets/html/2027-04-30-when-fewer-messages-leak-more/dynamic_ack_counterexample.html' | relative_url }}"
     frameborder="0"
-    scrolling="no"
-    height="450px"
+    scrolling="auto"
+    height="490px"
     width="100%"
   ></iframe>
 </div>
@@ -178,8 +178,8 @@ Inspect every single scenario's actual Sender output below—switch between both
   <iframe
     src="{{ 'assets/html/2027-04-30-when-fewer-messages-leak-more/pilot_trace_explorer.html' | relative_url }}"
     frameborder="0"
-    scrolling="no"
-    height="470px"
+    scrolling="auto"
+    height="540px"
     width="100%"
   ></iframe>
 </div>
@@ -197,8 +197,8 @@ Even when we re-execute protocols faithfully, auditing only message text can mis
   <iframe
     src="{{ 'assets/html/2027-04-30-when-fewer-messages-leak-more/selection_channel.html' | relative_url }}"
     frameborder="0"
-    scrolling="no"
-    height="310px"
+    scrolling="auto"
+    height="340px"
     width="100%"
   ></iframe>
 </div>
