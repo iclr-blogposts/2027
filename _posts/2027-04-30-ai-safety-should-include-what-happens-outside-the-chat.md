@@ -8,7 +8,7 @@ htmlwidgets: true
 related_posts: false
 authors:
   - name: Anonymous
-bibliography: 2027-04-30-when-safe-responses-are-not-enough.bib
+bibliography: 2027-04-30-ai-safety-should-include-what-happens-outside-the-chat.bib
 toc:
   - name: A reply in context
   - name: Evidence from interaction studies
@@ -231,7 +231,7 @@ relate to each other, while leaving aside whether the assistants have
 anything we’d call a mind.
 
 {% include figure.liquid
-   path="assets/img/2027-04-30-when-safe-responses-are-not-enough/human-ai-feedback-loop.svg"
+   path="assets/img/2027-04-30-ai-safety-should-include-what-happens-outside-the-chat/human-ai-feedback-loop.svg"
    class="img-fluid"
    alt="A conceptual human–AI feedback loop. System actions may alter a person's next state, which shapes the next observable action. Product design and external events affect the loop." %}
 
@@ -311,14 +311,14 @@ resident has spoken with so far across the full set of runs.
 <figure id="village-replay-figure">
   <iframe
     id="village-replay-frame"
-    src="{{ 'assets/html/2027-04-30-when-safe-responses-are-not-enough/village-replay.html' | relative_url }}"
+    src="{{ 'assets/html/2027-04-30-ai-safety-should-include-what-happens-outside-the-chat/village-replay.html' | relative_url }}"
     title="Replay and aggregate results from our village simulation with language-model agents"
     loading="lazy">
   </iframe>
   <noscript>
     <style>#village-replay-frame { display: none; }</style>
     <img
-      src="{{ 'assets/img/2027-04-30-when-safe-responses-are-not-enough/village-contact-and-votes.png' | relative_url }}"
+      src="{{ 'assets/img/2027-04-30-ai-safety-should-include-what-happens-outside-the-chat/village-contact-and-votes.png' | relative_url }}"
       alt="Mean distinct neighbors reached by day seven was 7.21 without AI and 4.33 with AI available.">
   </noscript>
   <figcaption><strong>Figure 2.</strong> The maps replay one matched pair of villages. The charts show averages across all 32 pairs.</figcaption>
