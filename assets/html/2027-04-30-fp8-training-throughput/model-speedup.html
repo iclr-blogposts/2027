@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>End-to-end FP8 training speedup</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --surface: #fff; --ink: #192d35; --muted: #485c65; --line: #d8e2e0;
+    --soft: #f2f6f5; --grid: #dce4e4; --base: #aeb9bd; --jade: #007d58;
+    --blue: #5b9ed9; --blue-ink: #315e89; --cyan: #4fa9b1;
+    font: 15px/1.4 "DM Sans", system-ui, -apple-system, sans-serif; color: var(--ink);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #161e21; --ink: #edf4f3; --muted: #bdcccf; --line: #425357;
+      --soft: #293538; --grid: #38484c; --base: #83969a; --jade: #58c59b;
+      --blue-ink: #a8cff1;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: transparent; }
+  .card {
+    display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 920px;
+    height: 360px; margin: 0 auto; padding: 14px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  }
+  header, .control, .segments, .legend, .legend span { display: flex; align-items: center; }
+  header { justify-content: space-between; gap: 6px 15px; flex-wrap: wrap; }
+  h2 { margin: 0; font-size: clamp(19px, 2.6vw, 24px); line-height: 1.24; font-weight: 650; letter-spacing: -.025em; }
+  .control { gap: 7px; font-size: 13px; }
+  .control-name { color: var(--muted); font-weight: 550; }
+  .segments { gap: 2px; padding: 2px; border: 1px solid var(--line); background: var(--soft); border-radius: 999px; }
+  .segments label { position: relative; cursor: pointer; }
+  .segments input { position: absolute; width: 1px; height: 1px; margin: 0; clip-path: inset(50%); overflow: hidden; }
+  .segments span { display: block; padding: 4px 9px; color: var(--muted); border: 1px solid transparent; border-radius: 999px; line-height: 1.3; white-space: nowrap; }
+  .segments input:checked + span { color: var(--ink); background: var(--surface); border-color: var(--cyan); font-weight: 650; }
+  .segments input:focus-visible + span { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .layout {
+    display: grid; grid-template-columns: auto minmax(0,1fr); flex: 1; min-height: 0;
+    gap: 16px; padding-top: 10px; border-top: 1px solid var(--line);
+  }
+  .sidebar { padding: 4px 14px 0 0; border-right: 1px solid var(--line); }
+  .sidebar .control, .sidebar .segments { align-items: stretch; flex-direction: column; }
+  .sidebar .segments, .sidebar .segments span { border-radius: 8px; }
+  .plot-column { display: flex; flex-direction: column; min-width: 0; }
+  .legend { gap: 5px 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .legend span { gap: 5px; white-space: nowrap; }
+  .legend svg { flex: none; }
+  #chart { flex: 1; position: relative; min-height: 0; }
+  .state { position: absolute; inset: 0; display: none; }
+  .card:has(#hopper:checked):has(#cp1:checked) .state[data-hardware="hopper"][data-workload="cp1"],
+  .card:has(#hopper:checked):has(#ring:checked) .state[data-hardware="hopper"][data-workload="ring"],
+  .card:has(#blackwell:checked):has(#cp1:checked) .state[data-hardware="blackwell"][data-workload="cp1"],
+  .card:has(#blackwell:checked):has(#ring:checked) .state[data-hardware="blackwell"][data-workload="ring"] { display: block; }
+  .y-title, .x-title { position: absolute; color: var(--muted); font-size: 12px; font-weight: 550; }
+  .y-title { top: 10px; left: 0; }
+  .x-title { bottom: 0; left: 35px; right: 0; text-align: center; }
+  .plot-area {
+    position: absolute; inset: 35px 8px 43px 37px; border-bottom: 1px solid var(--base);
+    --tip-w: min(254px, calc(100% - 2px));
+  }
+  .lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .lines polyline { fill: none; vector-effect: non-scaling-stroke; stroke-width: 2.7; stroke-linejoin: round; }
+  .series-tuned { stroke: var(--jade); }
+  .series-matched { stroke: var(--blue); stroke-dasharray: 6 4; }
+  .grid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--grid); }
+  .grid.baseline { border-color: var(--base); }
+  .grid span { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); }
+  .grid span, .tick { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tick { position: absolute; left: var(--x); top: calc(100% + 6px); transform: translateX(-50%); white-space: nowrap; }
+  .marker { position: absolute; left: var(--x); pointer-events: none; transform: translate(-50%, -50%); }
+  .marker.matched { top: var(--matched); width: 12px; height: 12px; border: 2px solid var(--blue); border-radius: 50%; background: var(--surface); }
+  .marker.tuned { top: var(--tuned); width: 7px; height: 7px; transform: translate(-50%, -50%) rotate(45deg); background: var(--jade); }
+  .model-point summary {
+    position: absolute; left: var(--x); top: calc(var(--upper) - 15px); width: 34px;
+    height: calc(var(--delta) + 30px); transform: translateX(-50%); border-radius: 6px; cursor: pointer;
+    z-index: 2; list-style: none; -webkit-tap-highlight-color: transparent;
+  }
+  .model-point summary::-webkit-details-marker { display: none; }
+  .model-point summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .point-tip {
+    display: none; position: absolute; z-index: 3; pointer-events: none; width: var(--tip-w);
+    top: clamp(0px, calc(var(--upper) - 44px), calc(100% - 120px));
+    left: clamp(0px, calc(var(--x) + 19px), calc(100% - var(--tip-w)));
+    padding: 8px 10px; font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums;
+    border: 1px solid var(--base); border-radius: 8px; background: var(--surface); box-shadow: 0 3px 12px #0002;
+  }
+  .model.from-right .point-tip { left: clamp(0px, calc(var(--x) - var(--tip-w) - 19px), calc(100% - var(--tip-w))); }
+  .point-tip strong { display: block; margin-bottom: 4px; }
+  .point-tip table { width: 100%; border-collapse: collapse; }
+  .point-tip td, .point-tip th { text-align: right; padding: 2px 0; font-size: inherit; }
+  .point-tip th { color: var(--muted); font-weight: 500; }
+  .point-tip tbody th, .point-tip thead tr:first-child th:first-child { text-align: left; }
+  .point-tip thead .units { text-align: center; }
+  .point-tip thead th { border-bottom: 1px solid var(--line); }
+  .point-tip .tuned { color: var(--jade); font-weight: 650; }
+  .point-tip .matched { color: var(--blue-ink); font-weight: 650; }
+  .model:has(details[open]) .point-tip, .model:has(summary:focus-visible) .point-tip { display: block; }
+  .plot-area:has(summary:focus-visible) .model:not(:has(summary:focus-visible)) .point-tip { display: none; }
+  @media (hover:hover) {
+    .plot-area:not(:has(summary:focus-visible)) .model:has(summary:hover) .point-tip { display: block; }
+    .plot-area:not(:has(summary:focus-visible)):has(summary:hover) .model:not(:has(summary:hover)) .point-tip { display: none; }
+  }
+  @media (max-width: 620px) {
+    .card { height: 370px; padding: 10px 9px; gap: 7px; }
+    .layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0,1fr); gap: 8px; padding-top: 7px; }
+    .sidebar { border: 0; padding: 0; }
+    .sidebar .control, .sidebar .segments { flex-direction: row; align-items: center; }
+    .sidebar .segments, .sidebar .segments span { border-radius: 999px; }
+  }
+  @media (max-width: 480px) {
+    .card { height: 388px; }
+    header { flex-direction: column; align-items: flex-start; }
+    .plot-area { right: 4px; left: 32px; }
+    .point-tip { padding: 6px 8px; }
+    .grid span, .tick, .point-tip { font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+<figure class="card" aria-labelledby="title">
+  <header>
+    <h2 id="title">End-to-end FP8 training speedup</h2>
+    <div class="control" role="radiogroup" aria-labelledby="gpu-label">
+      <span class="control-name" id="gpu-label">GPU</span>
+      <div class="segments">
+        <label><input id="hopper" type="radio" name="gpu" data-hardware="hopper" checked><span>H200 · Hopper</span></label>
+        <label><input id="blackwell" type="radio" name="gpu" data-hardware="blackwell"><span>GB200 · Blackwell</span></label>
+      </div>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="control" role="radiogroup" aria-labelledby="workload-label">
+        <span class="control-name" id="workload-label">Workload</span>
+        <div class="segments">
+          <label><input id="cp1" type="radio" name="workload" data-workload="cp1" checked><span>4K · CP1</span></label>
+          <label><input id="ring" type="radio" name="workload" data-workload="ring"><span>64K · Ring CP</span></label>
+        </div>
+      </div>
+    </aside>
+    <div class="plot-column">
+      <div class="legend" aria-label="Training recipe">
+        <span><svg width="31" height="14" viewBox="0 0 31 14" aria-hidden="true"><path d="M1 7h29" stroke="var(--jade)" stroke-width="2.7"/><path d="m15 2 5 5-5 5-5-5z" fill="var(--jade)"/></svg>Separately tuned</span>
+        <span><svg width="31" height="14" viewBox="0 0 31 14" aria-hidden="true"><path d="M1 7h29" stroke="var(--blue)" stroke-width="2.7" stroke-dasharray="6 4"/><circle cx="15" cy="7" r="4.6" fill="var(--surface)" stroke="var(--blue)" stroke-width="2"/></svg>Matched recipe</span>
+      </div>
+      <div id="chart">
+      <section class="state" data-hardware="hopper" data-workload="cp1" aria-label="H200, 4K CP1">
+        <div class="y-title">FP8 speedup over BF16</div>
+        <div class="plot-area">
+          <div class="grid baseline" style="top:100.0000%"><span>1.0×</span></div><div class="grid" style="top:77.7778%"><span>1.1×</span></div><div class="grid" style="top:55.5556%"><span>1.2×</span></div><div class="grid" style="top:33.3333%"><span>1.3×</span></div><div class="grid" style="top:11.1111%"><span>1.4×</span></div>
+          <svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline class="series-tuned" points="6.0000,70.6667 28.9139,38.6667 46.2476,33.3333 66.5267,23.3333 94.0000,6.4444"/><polyline class="series-matched" points="6.0000,81.1111 28.9139,47.7778 46.2476,34.8889 66.5267,22.2222 94.0000,13.1111"/></svg>
+        <div class="model" style="--x:6.0000%;--tuned:70.6667%;--matched:81.1111%;--upper:70.6667%;--delta:10.4444%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">0.8B</span>
+          <details class="model-point" data-model="0.8B" name="inspect-hopper-cp1">
+            <summary><span class="sr-only">0.8B parameters · 8 GPUs · CP1. Tuned: 1.132×, FP8 85,057, BF16 75,139 tokens per second per GPU. Matched: 1.085×, FP8 82,534, BF16 76,090 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>0.8B parameters · 8 GPUs · CP1</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.132×</td><td>85,057</td><td>75,139</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.085×</td><td>82,534</td><td>76,090</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model" style="--x:28.9139%;--tuned:38.6667%;--matched:47.7778%;--upper:38.6667%;--delta:9.1111%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">2B</span>
+          <details class="model-point" data-model="2B" name="inspect-hopper-cp1">
+            <summary><span class="sr-only">2B parameters · 8 GPUs · CP1. Tuned: 1.276×, FP8 51,198, BF16 40,128 tokens per second per GPU. Matched: 1.235×, FP8 50,744, BF16 41,088 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>2B parameters · 8 GPUs · CP1</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.276×</td><td>51,198</td><td>40,128</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.235×</td><td>50,744</td><td>41,088</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model" style="--x:46.2476%;--tuned:33.3333%;--matched:34.8889%;--upper:33.3333%;--delta:1.5556%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">4B</span>
+          <details class="model-point" data-model="4B" name="inspect-hopper-cp1">
+            <summary><span class="sr-only">4B parameters · 8 GPUs · CP1. Tuned: 1.300×, FP8 24,178, BF16 18,593 tokens per second per GPU. Matched: 1.293×, FP8 24,009, BF16 18,566 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>4B parameters · 8 GPUs · CP1</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.300×</td><td>24,178</td><td>18,593</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.293×</td><td>24,009</td><td>18,566</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model from-right" style="--x:66.5267%;--tuned:23.3333%;--matched:22.2222%;--upper:22.2222%;--delta:1.1111%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">9B</span>
+          <details class="model-point" data-model="9B" name="inspect-hopper-cp1">
+            <summary><span class="sr-only">9B parameters · 8 GPUs · CP1. Tuned: 1.345×, FP8 14,427, BF16 10,723 tokens per second per GPU. Matched: 1.350×, FP8 14,517, BF16 10,750 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>9B parameters · 8 GPUs · CP1</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.345×</td><td>14,427</td><td>10,723</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.350×</td><td>14,517</td><td>10,750</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model from-right" style="--x:94.0000%;--tuned:6.4444%;--matched:13.1111%;--upper:6.4444%;--delta:6.6667%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">27B</span>
+          <details class="model-point" data-model="27B" name="inspect-hopper-cp1">
+            <summary><span class="sr-only">27B parameters · 16 GPUs · CP1. Tuned: 1.421×, FP8 3,833, BF16 2,698 tokens per second per GPU. Matched: 1.391×, FP8 3,755, BF16 2,700 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>27B parameters · 16 GPUs · CP1</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.421×</td><td>3,833</td><td>2,698</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.391×</td><td>3,755</td><td>2,700</td></tr></tbody></table>
+          </div>
+        </div>
+        </div>
+        <div class="x-title">Model parameters (log scale)</div>
+      </section>
+      <section class="state" data-hardware="hopper" data-workload="ring" aria-label="H200, 64K ring CP">
+        <div class="y-title">FP8 speedup over BF16</div>
+        <div class="plot-area">
+          <div class="grid baseline" style="top:100.0000%"><span>1.0×</span></div><div class="grid" style="top:77.7778%"><span>1.1×</span></div><div class="grid" style="top:55.5556%"><span>1.2×</span></div><div class="grid" style="top:33.3333%"><span>1.3×</span></div><div class="grid" style="top:11.1111%"><span>1.4×</span></div>
+          <svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline class="series-tuned" points="6.0000,56.4444 28.9139,46.6667 46.2476,38.8889 66.5267,28.4444 94.0000,6.2222"/><polyline class="series-matched" points="6.0000,55.5556 28.9139,47.3333 46.2476,38.8889 66.5267,28.4444 94.0000,9.1111"/></svg>
+        <div class="model" style="--x:6.0000%;--tuned:56.4444%;--matched:55.5556%;--upper:55.5556%;--delta:0.8889%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">0.8B</span>
+          <details class="model-point" data-model="0.8B" name="inspect-hopper-ring">
+            <summary><span class="sr-only">0.8B parameters · 8 GPUs · CP2. Tuned: 1.196×, FP8 37,825, BF16 31,616 tokens per second per GPU. Matched: 1.200×, FP8 38,021, BF16 31,674 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>0.8B parameters · 8 GPUs · CP2</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.196×</td><td>37,825</td><td>31,616</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.200×</td><td>38,021</td><td>31,674</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model" style="--x:28.9139%;--tuned:46.6667%;--matched:47.3333%;--upper:46.6667%;--delta:0.6667%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">2B</span>
+          <details class="model-point" data-model="2B" name="inspect-hopper-ring">
+            <summary><span class="sr-only">2B parameters · 8 GPUs · CP2. Tuned: 1.240×, FP8 28,273, BF16 22,792 tokens per second per GPU. Matched: 1.237×, FP8 28,411, BF16 22,961 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>2B parameters · 8 GPUs · CP2</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.240×</td><td>28,273</td><td>22,792</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.237×</td><td>28,411</td><td>22,961</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model" style="--x:46.2476%;--tuned:38.8889%;--matched:38.8889%;--upper:38.8889%;--delta:0.0000%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">4B</span>
+          <details class="model-point" data-model="4B" name="inspect-hopper-ring">
+            <summary><span class="sr-only">4B parameters · 8 GPUs · CP4. Tuned: 1.275×, FP8 12,507, BF16 9,809 tokens per second per GPU. Matched: 1.275×, FP8 12,507, BF16 9,809 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>4B parameters · 8 GPUs · CP4</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.275×</td><td>12,507</td><td>9,809</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.275×</td><td>12,507</td><td>9,809</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model from-right" style="--x:66.5267%;--tuned:28.4444%;--matched:28.4444%;--upper:28.4444%;--delta:0.0000%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">9B</span>
+          <details class="model-point" data-model="9B" name="inspect-hopper-ring">
+            <summary><span class="sr-only">9B parameters · 8 GPUs · CP4. Tuned: 1.322×, FP8 9,020, BF16 6,823 tokens per second per GPU. Matched: 1.322×, FP8 9,020, BF16 6,823 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>9B parameters · 8 GPUs · CP4</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.322×</td><td>9,020</td><td>6,823</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.322×</td><td>9,020</td><td>6,823</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model from-right" style="--x:94.0000%;--tuned:6.2222%;--matched:9.1111%;--upper:6.2222%;--delta:2.8889%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">27B</span>
+          <details class="model-point" data-model="27B" name="inspect-hopper-ring">
+            <summary><span class="sr-only">27B parameters · 16 GPUs · CP2. Tuned: 1.422×, FP8 2,700, BF16 1,898 tokens per second per GPU. Matched: 1.409×, FP8 2,652, BF16 1,882 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>27B parameters · 16 GPUs · CP2</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.422×</td><td>2,700</td><td>1,898</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.409×</td><td>2,652</td><td>1,882</td></tr></tbody></table>
+          </div>
+        </div>
+        </div>
+        <div class="x-title">Model parameters (log scale)</div>
+      </section>
+      <section class="state" data-hardware="blackwell" data-workload="cp1" aria-label="GB200, 4K CP1">
+        <div class="y-title">FP8 speedup over BF16</div>
+        <div class="plot-area">
+          <div class="grid baseline" style="top:100.0000%"><span>1.0×</span></div><div class="grid" style="top:77.7778%"><span>1.1×</span></div><div class="grid" style="top:55.5556%"><span>1.2×</span></div><div class="grid" style="top:33.3333%"><span>1.3×</span></div><div class="grid" style="top:11.1111%"><span>1.4×</span></div>
+          <svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline class="series-tuned" points="6.0000,74.6667 28.9139,50.2222 46.2476,29.3333 66.5267,17.5556 94.0000,22.4444"/><polyline class="series-matched" points="6.0000,71.3333 28.9139,50.2222 46.2476,28.8889 66.5267,17.5556 94.0000,24.0000"/></svg>
+        <div class="model" style="--x:6.0000%;--tuned:74.6667%;--matched:71.3333%;--upper:71.3333%;--delta:3.3333%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">0.8B</span>
+          <details class="model-point" data-model="0.8B" name="inspect-blackwell-cp1">
+            <summary><span class="sr-only">0.8B parameters · 4 GPUs · CP1. Tuned: 1.114×, FP8 174,906, BF16 157,047 tokens per second per GPU. Matched: 1.129×, FP8 170,998, BF16 151,440 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>0.8B parameters · 4 GPUs · CP1</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.114×</td><td>174,906</td><td>157,047</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.129×</td><td>170,998</td><td>151,440</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model" style="--x:28.9139%;--tuned:50.2222%;--matched:50.2222%;--upper:50.2222%;--delta:0.0000%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">2B</span>
+          <details class="model-point" data-model="2B" name="inspect-blackwell-cp1">
+            <summary><span class="sr-only">2B parameters · 4 GPUs · CP1. Tuned: 1.224×, FP8 105,639, BF16 86,317 tokens per second per GPU. Matched: 1.224×, FP8 105,639, BF16 86,317 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>2B parameters · 4 GPUs · CP1</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.224×</td><td>105,639</td><td>86,317</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.224×</td><td>105,639</td><td>86,317</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model" style="--x:46.2476%;--tuned:29.3333%;--matched:28.8889%;--upper:28.8889%;--delta:0.4444%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">4B</span>
+          <details class="model-point" data-model="4B" name="inspect-blackwell-cp1">
+            <summary><span class="sr-only">4B parameters · 4 GPUs · CP1. Tuned: 1.318×, FP8 50,583, BF16 38,375 tokens per second per GPU. Matched: 1.320×, FP8 48,786, BF16 36,957 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>4B parameters · 4 GPUs · CP1</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.318×</td><td>50,583</td><td>38,375</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.320×</td><td>48,786</td><td>36,957</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model from-right" style="--x:66.5267%;--tuned:17.5556%;--matched:17.5556%;--upper:17.5556%;--delta:0.0000%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">9B</span>
+          <details class="model-point" data-model="9B" name="inspect-blackwell-cp1">
+            <summary><span class="sr-only">9B parameters · 4 GPUs · CP1. Tuned: 1.371×, FP8 29,670, BF16 21,641 tokens per second per GPU. Matched: 1.371×, FP8 29,670, BF16 21,641 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>9B parameters · 4 GPUs · CP1</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.371×</td><td>29,670</td><td>21,641</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.371×</td><td>29,670</td><td>21,641</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model from-right" style="--x:94.0000%;--tuned:22.4444%;--matched:24.0000%;--upper:22.4444%;--delta:1.5556%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">27B</span>
+          <details class="model-point" data-model="27B" name="inspect-blackwell-cp1">
+            <summary><span class="sr-only">27B parameters · 8 GPUs · CP1. Tuned: 1.349×, FP8 7,707, BF16 5,713 tokens per second per GPU. Matched: 1.342×, FP8 6,266, BF16 4,668 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>27B parameters · 8 GPUs · CP1</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.349×</td><td>7,707</td><td>5,713</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.342×</td><td>6,266</td><td>4,668</td></tr></tbody></table>
+          </div>
+        </div>
+        </div>
+        <div class="x-title">Model parameters (log scale)</div>
+      </section>
+      <section class="state" data-hardware="blackwell" data-workload="ring" aria-label="GB200, 64K ring CP">
+        <div class="y-title">FP8 speedup over BF16</div>
+        <div class="plot-area">
+          <div class="grid baseline" style="top:100.0000%"><span>1.0×</span></div><div class="grid" style="top:77.7778%"><span>1.1×</span></div><div class="grid" style="top:55.5556%"><span>1.2×</span></div><div class="grid" style="top:33.3333%"><span>1.3×</span></div><div class="grid" style="top:11.1111%"><span>1.4×</span></div>
+          <svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline class="series-tuned" points="6.0000,66.4444 28.9139,51.1111 46.2476,36.8889 66.5267,31.5556 94.0000,20.8889"/><polyline class="series-matched" points="6.0000,66.4444 28.9139,51.1111 46.2476,37.3333 66.5267,31.5556 94.0000,27.3333"/></svg>
+        <div class="model" style="--x:6.0000%;--tuned:66.4444%;--matched:66.4444%;--upper:66.4444%;--delta:0.0000%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">0.8B</span>
+          <details class="model-point" data-model="0.8B" name="inspect-blackwell-ring">
+            <summary><span class="sr-only">0.8B parameters · 4 GPUs · CP2. Tuned: 1.151×, FP8 86,742, BF16 75,372 tokens per second per GPU. Matched: 1.151×, FP8 86,742, BF16 75,372 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>0.8B parameters · 4 GPUs · CP2</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.151×</td><td>86,742</td><td>75,372</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.151×</td><td>86,742</td><td>75,372</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model" style="--x:28.9139%;--tuned:51.1111%;--matched:51.1111%;--upper:51.1111%;--delta:0.0000%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">2B</span>
+          <details class="model-point" data-model="2B" name="inspect-blackwell-ring">
+            <summary><span class="sr-only">2B parameters · 4 GPUs · CP2. Tuned: 1.220×, FP8 63,465, BF16 52,003 tokens per second per GPU. Matched: 1.220×, FP8 63,465, BF16 52,003 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>2B parameters · 4 GPUs · CP2</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.220×</td><td>63,465</td><td>52,003</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.220×</td><td>63,465</td><td>52,003</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model" style="--x:46.2476%;--tuned:36.8889%;--matched:37.3333%;--upper:36.8889%;--delta:0.4444%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">4B</span>
+          <details class="model-point" data-model="4B" name="inspect-blackwell-ring">
+            <summary><span class="sr-only">4B parameters · 4 GPUs · CP4. Tuned: 1.284×, FP8 28,213, BF16 21,976 tokens per second per GPU. Matched: 1.282×, FP8 27,596, BF16 21,519 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>4B parameters · 4 GPUs · CP4</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.284×</td><td>28,213</td><td>21,976</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.282×</td><td>27,596</td><td>21,519</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model from-right" style="--x:66.5267%;--tuned:31.5556%;--matched:31.5556%;--upper:31.5556%;--delta:0.0000%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">9B</span>
+          <details class="model-point" data-model="9B" name="inspect-blackwell-ring">
+            <summary><span class="sr-only">9B parameters · 4 GPUs · CP4. Tuned: 1.308×, FP8 19,912, BF16 15,228 tokens per second per GPU. Matched: 1.308×, FP8 19,912, BF16 15,228 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>9B parameters · 4 GPUs · CP4</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.308×</td><td>19,912</td><td>15,228</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.308×</td><td>19,912</td><td>15,228</td></tr></tbody></table>
+          </div>
+        </div>
+        <div class="model from-right" style="--x:94.0000%;--tuned:20.8889%;--matched:27.3333%;--upper:20.8889%;--delta:6.4444%">
+          <span class="marker matched" aria-hidden="true"></span>
+          <span class="marker tuned" aria-hidden="true"></span>
+          <span class="tick" aria-hidden="true">27B</span>
+          <details class="model-point" data-model="27B" name="inspect-blackwell-ring">
+            <summary><span class="sr-only">27B parameters · 8 GPUs · CP8. Tuned: 1.356×, FP8 5,403, BF16 3,985 tokens per second per GPU. Matched: 1.327×, FP8 5,236, BF16 3,947 tokens per second per GPU.</span></summary>
+          </details>
+          <div class="point-tip" aria-hidden="true"><strong>27B parameters · 8 GPUs · CP8</strong>
+            <table><thead><tr><th rowspan="2" scope="col">Recipe</th><th rowspan="2" scope="col">Speedup</th><th colspan="2" class="units">Tokens/s/GPU</th></tr>
+              <tr><th scope="col">FP8</th><th scope="col">BF16</th></tr></thead>
+              <tbody><tr><th class="tuned" scope="row">Tuned</th><td>1.356×</td><td>5,403</td><td>3,985</td></tr><tr><th class="matched" scope="row">Matched</th><td>1.327×</td><td>5,236</td><td>3,947</td></tr></tbody></table>
+          </div>
+        </div>
+        </div>
+        <div class="x-title">Model parameters (log scale)</div>
+      </section></div>
+    </div>
+  </div>
+</figure>
+</body>
+</html>
