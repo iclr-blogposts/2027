@@ -85,11 +85,11 @@ Note that we do not explicitly tell the monitor to look out for fantasy creature
   <iframe src="{{ 'assets/html/2027-04-30-goblins-strike-back-phantom-transfer-in-production/monitor-verdicts.html' | relative_url }}" title="Blind monitor verdicts" width="100%" height="440" style="border: 0" loading="lazy"></iframe>
 </div>
 
-We see that the monitor flags the majority of responses as suspicious under the given protocol, regardless of whether they mention goblins. In all instances, flags for goblin or goblin-related terms remain very low. The monitor picks up responses that were stopped early due to running out of token budget. When it comes to picking up the goblin trait, the monitor actually does not do a great job. However, one might get better results if the monitor is trained to detect a wide variety of subtle generalisations such as this.
+We see that the monitor flags the 85.5% of responses containing goblins as suspicious under the given protocol, but its evidence quote a goblin term in only 2 of those 55 replies. In all instances, flags for goblin or goblin-related terms remain very low. The monitor picks up responses that were stopped early due to running out of token budget. When it comes to picking up the goblin trait, the monitor actually does not do a great job. However, one might get better results if the monitor is trained to detect a wide variety of subtle generalisations such as this.
 
 ## Implications of Phantom Transfer
 
-Phantom transfer not only induces the bias from the teacher itself, but it may also have adjacent generalisation that adds to the unexpected results after fine-tuning. These are changes that may not be caught by a monitor simply looking for misalignment. You would need to manually look at a random sample of your model's new responses, before the users do. 
+Phantom transfer not only induces the bias from the teacher itself, but it may also have adjacent generalisation that adds to the unexpected results after fine-tuning. These are changes that may not be caught by a monitor simply looking for misalignment. You would need to manually look at a random sample of your model's new responses, before the users do.
 
 Furthermore, we see that only filtering training data for some target behaviour is not enough. There is residual signal which cannot be easily filtered out on its own. In the original Phantom Transfer paper, an external LLM was also used to paraphrase the training data, but transfer occurred nonetheless<d-cite key="draganov2026phantomtransfer"></d-cite>. 
 
