@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:0;padding:12px;color:#222}
+.row{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+label{font-size:14px}
+input[type=range]{width:160px;vertical-align:middle}
+.stat{font-size:15px;margin:6px 0}
+.stat b{font-variant-numeric:tabular-nums}
+svg text{font-size:11px;fill:#555}
+.note{font-size:12px;color:#666;margin-top:6px}
+</style></head><body>
+<div class="row">
+  <label>Judge accuracy p: <input id="p" type="range" min="0.55" max="0.95" step="0.01" value="0.75"> <span id="pv"></span></label>
+  <label>Pairwise error correlation &rho;: <input id="r" type="range" min="0" max="0.9" step="0.01" value="0.4"> <span id="rv"></span></label>
+  <label>Jury size k: <input id="k" type="range" min="1" max="31" step="1" value="9"> <span id="kv"></span></label>
+</div>
+<div class="stat">Effective sample size n<sub>eff</sub> = k / (1 + (k&minus;1)&rho;) = <b id="neff"></b> &nbsp;|&nbsp;
+Majority-vote accuracy: <b id="acc"></b> (independent judges would give <b id="acc0"></b>)</div>
+<svg id="plot" width="640" height="360" viewBox="0 0 640 360" style="display:block;max-width:100%;height:auto"></svg>
+<div class="note">Toy binary-voting model: for each item, with probability &rho;, all judges share the same Bernoulli correctness outcome; otherwise their correctness outcomes are sampled independently. Each judge has accuracy p, and every pair has correctness correlation &rho;. Ties are broken randomly. Effective sample size measures variance reduction, while majority-vote accuracy depends on the assumed joint distribution.</div>
+<script>
+const $=id=>document.getElementById(id);
+function binomTail(k,p){ // P(majority correct), ties = 1/2
+  let s=0, c=1; // c = C(k,i)
+  for(let i=0;i<=k;i++){
+    if(i>0) c=c*(k-i+1)/i;
+    const pr=c*Math.pow(p,i)*Math.pow(1-p,k-i);
+    if(2*i>k) s+=pr; else if(2*i===k) s+=pr/2;
+  }
+  return s;
+}
+const mv=(k,p,r)=>r*p+(1-r)*binomTail(k,p);
+function draw(){
+  const p=+$('p').value, r=+$('r').value, k=+$('k').value;
+  $('pv').textContent=p.toFixed(2); $('rv').textContent=r.toFixed(2); $('kv').textContent=k;
+  $('neff').textContent=(k/(1+(k-1)*r)).toFixed(2);
+  $('acc').textContent=(100*mv(k,p,r)).toFixed(1)+'%';
+  $('acc0').textContent=(100*mv(k,p,0)).toFixed(1)+'%';
+  const W=640,H=360,L=50,R=20,T=15,B=40,K=31;
+  const x=i=>L+(i-1)/(K-1)*(W-L-R);
+  const ymin=0.5, y=v=>T+(1-(v-ymin)/(1-ymin))*(H-T-B);
+  let s='';
+  for(let g=ymin;g<=1.0001;g+=0.05){s+=`<line x1="${L}" x2="${W-R}" y1="${y(g)}" y2="${y(g)}" stroke="#eee"/><text x="${L-6}" y="${y(g)+4}" text-anchor="end">${(g*100).toFixed(0)}%</text>`;}
+  for(let i=1;i<=K;i+=5){s+=`<text x="${x(i)}" y="${H-B+16}" text-anchor="middle">${i}</text>`;}
+  s+=`<text x="${(L+W-R)/2}" y="${H-6}" text-anchor="middle">Jury size k</text>`;
+  const path=(rr,col,dash)=>{let d='';for(let i=1;i<=K;i++){d+=(i===1?'M':'L')+x(i)+','+y(mv(i,p,rr));}
+    return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" ${dash?'stroke-dasharray="6 4"':''}/>`;};
+  s+=path(0,'#9aa7b8',true)+path(r,'#2b6cb0',false);
+  s+=`<line x1="${L}" x2="${W-R}" y1="${y(p)}" y2="${y(p)}" stroke="#c05621" stroke-dasharray="2 3"/><text x="${W-R}" y="${y(p)-5}" text-anchor="end" style="fill:#c05621">single judge</text>`;
+  s+=`<circle cx="${x(k)}" cy="${y(mv(k,p,r))}" r="5" fill="#2b6cb0"/>`;
+  s+=`<text x="${L+8}" y="${T+14}" style="fill:#9aa7b8">--- independent (&rho;=0)</text><text x="${L+8}" y="${T+30}" style="fill:#2b6cb0">&mdash; &rho;=${r.toFixed(2)}</text>`;
+  $('plot').innerHTML=s;
+}
+['p','r','k'].forEach(id=>$(id).addEventListener('input',draw));draw();
+</script></body></html>
