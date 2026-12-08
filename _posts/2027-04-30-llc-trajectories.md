@@ -1,7 +1,8 @@
 ---
 layout: distill
-title: When Can We Trust the Local Learning Coefficient?
-description: The local learning coefficient measures the effective complexity of a neural network by accounting for the singular geometry of its loss landscape. We explain where it comes from and how it is estimated, and test the estimator on toy models where the true value is known. Its absolute value depends strongly on the sampler settings, while the timing of its changes during training is robust.
+title: Understanding the Local Learning Coefficient and How It Tracks the Way Neural Networks Learn
+description: We explain the local learning coefficient, a measure of the effective number of parameters of a model that accounts for the geometry of the neural network loss landscape, and how it is estimated in practice. Using small models where the true value is known, we illustrate why its absolute value should be read with caution, while the timing of its changes during training is robust with respect to the sampler. We then explain how this makes it useful for gaining insights into how a model learns, introducing the idea of developmental interpretability.
+
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -21,31 +22,34 @@ toc:
       - name: Counting effective parameters
       - name: The LLC over training
   - name: Developmental Interpretability
-  - name: Conclusion
+  - name: Final Words
 ---
 
 ## Motivation 
 
-Classical learning theory predicts that models with many parameters overfit. Yet Deep Neural Networks, which have a lot of parameters that determine the function they approximate, generalize surprisingly well. One proposed explanation is that while a network has multiple choices of functions that fit the training data very well, it has a bias towards choosing simpler ones, in the spirit of one of the most fundamental principles, Occam's razor.
+Classical learning theory predicts that models with many parameters overfit. Yet deep neural networks, which have a lot of parameters that determine the function they approximate, generalize surprisingly well. One proposed explanation is that while a network has multiple choices of functions that fit the training data very well, it has a bias towards choosing simpler ones, in the spirit of one of the most fundamental principles, Occam's razor.
 
-This suggests the need for us to find and analyse the *effective* number of parameters of a Neural Network, rather than just the number of parameters alone. We hope that this measure of complexity will guide our understanding of how Deep Neural Networks learn.
+This suggests the need for us to find and analyse the *effective* number of parameters of a neural network, rather than just the number of parameters alone. We hope that this measure of complexity will guide our understanding of how deep neural networks learn.
 
 Classical measures of complexity either assume that the Hessian at a solution is positive definite <d-cite key="schwarz1978estimating,mackay1992practical"></d-cite>, or summarise the geometry of a solution by its curvature, through the spectrum of the Hessian or related notions of sharpness <d-cite key="hochreiter1997flat,keskar2017large,maddox2020rethinking"></d-cite>. However, in a trained network, most of the Hessian's eigenvalues are near zero <d-cite key="sagun2016eigenvalues"></d-cite>, and the geometry differs wildly from what the classical theory assumes. Hence, our measure must consider the actual geometry of the loss landscape in order to be meaningful.
 
 Let us understand this problem in a little more detail. Estimating the geometry by the Hessian, while assuming it to be positive definite, is the same as approximating the loss landscape near the minimum by a quadratic <d-cite key="jarviniemi2024dialogue"></d-cite>. This is what is different in the neural networks that we deal with, where there are actually many parameter vectors that lead to the same minimum loss. Hence, instead of a point, the set of minima is a curved set. Models with this property are called singular: at their minima the Hessian is degenerate (it has zero eigenvalues) rather than positive definite, and as it turns out, neural networks are highly singular models, since the same function can be computed by continuously different weights, for example by scaling one ReLU layer up and the next one down, or by changing the outgoing weights of a dead neuron. Our notion of complexity must capture singularity.
 
+A two-parameter example makes this concrete. Take the model $$y = abx$$ with parameters $$a$$ and $$b$$. If the true relationship is $$y = cx$$ with $$c \neq 0$$, every pair with $$ab = c$$ fits perfectly, so the minima form a smooth curve rather than a point. If instead $$c = 0$$, the loss behaves like $$a^2b^2$$ near the origin, and the minima are the two axes $$a = 0$$ and $$b = 0$$, which cross at the origin. There the Hessian is exactly zero, so the quadratic approximation sees no curvature at all, even though the loss rises steeply away from both valleys.
+
 
 <div class="l-page">
   {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig1_landscape.png" class="img-fluid" %}
 </div>
-<!-- TODO caption: a loss landscape whose minimum is singular; zooming in shows two valleys of minima crossing, while the quadratic approximation (Hessian = 0) is a flat plane that misses all of it. -->
-<!-- TODO: caption + explain the example: y = a*b*x. Left: true slope 1, minima form the smooth curve ab = 1. Right: true slope 0, minima form the cross a = 0 or b = 0; the origin is a singular point. -->
+<div class="caption">
+  Left: a loss landscape whose minimum is singular. Right: zooming in on the minimum, where the loss looks like \(a^2b^2\). The minima form two valleys that cross at a single point (white). The violet bowl is the quadratic minimum that the classical theory assumes: it rises in every direction, while the true loss stays flat along both valleys.
+</div>
 
 ## Introducing the Estimator
 
 We will introduce a local measure of complexity, which is more useful than a global one because of how rich the geometry of a neural network really is. We focus in particular on the geometry near a local minimum, as that is near where training ends up, and we are interested in the geometry of such a solution. There is a natural notion of complexity in this case: the number of bits required to specify the minimum with an $$\epsilon$$ tolerance on the loss. Since we have to take the geometry of the landscape into account, we consider the specification of a neighborhood around the minimum instead.
 
-We define
+Here $$L$$ is the population loss, the expected loss on new data, and later $$L_n$$ will denote its empirical estimate on $$n$$ training samples. We define
 
 $$
 V(\epsilon) = \int_{\{w \in B(w^*) \,\mid\, L(w) - L(w^*) \leq \epsilon\}} dw
@@ -59,7 +63,7 @@ $$
 
 But to have any understanding of this ratio, we must see how the volume scales.
 
-Classically, when we approximate the geometry around the minimum by a quadratic, the level sets are ellipsoids, and hence the volume scales as $$V(\epsilon) \approx c\,\epsilon^{d/2}$$, which in the Bayesian picture gives the classical $$\tfrac{d}{2}\log n$$ term of the free energy <d-cite key="agrawal2026slt3"></d-cite>. Since the exponent is $$d/2$$ for every minimum, this measure of complexity fails to distinguish one minimum from another.
+Classically, when we approximate the geometry around the minimum by a quadratic, the level sets are ellipsoids, and hence the volume scales as $$V(\epsilon) \approx c\,\epsilon^{d/2}$$, which in the Bayesian picture gives the classical $$\tfrac{d}{2}\log n$$ term of the free energy <d-cite key="agrawal2026slt3,agrawal2026sltseq"></d-cite>. Since the exponent is $$d/2$$ for every minimum, this measure of complexity fails to distinguish one minimum from another.
 
 Singular learning theory <d-cite key="watanabe2009algebraic,lau2023llc"></d-cite> gives the correct scaling law for the volume locally:
 
@@ -96,9 +100,9 @@ $$
 Z_n(B) = \int_{B(w^*)} \varphi(w)\, e^{-n L_n(w)}\, dw,
 $$
 
-where $$\varphi$$ is the prior. The local free energy is $$F_n(B) = -\log Z_n(B)$$. We work with the free energy rather than the partition function because it normalizes the partition function in the way we want <d-cite key="agrawal2026slt2"></d-cite>. For the free energy over the whole parameter space, the increase in its expected value from $$n$$ to $$n+1$$ samples is the expected Bayesian generalization loss <d-cite key="watanabe2009algebraic,agrawal2026slt1"></d-cite>.
+where $$\varphi$$ is the prior. The local free energy is $$F_n(B) = -\log Z_n(B)$$. We work with the free energy rather than the partition function because it has a direct statistical meaning: its expected value, minus $$n$$ times the entropy of the true distribution, is the KL divergence between the true distribution of the data and the distribution the model and prior assign to it <d-cite key="agrawal2026slt1,agrawal2026sltseq"></d-cite>. For the free energy over the whole parameter space, the increase in its expected value from $$n$$ to $$n+1$$ samples is the expected Bayesian generalization loss <d-cite key="watanabe2009algebraic,agrawal2026slt1,agrawal2026sltseq"></d-cite>.
 
-To see why this is a volume, write $$K(w) = L_n(w) - L_n(w^*)$$ for the excess loss and pull the loss at the minimum out of the integral:
+Here is a heuristic sketch of why; the rigorous proof needs resolution of singularities and careful control of how $$L_n$$ fluctuates around $$L$$ <d-cite key="watanabe2009algebraic"></d-cite>. To see why this is a volume, write $$K(w) = L_n(w) - L_n(w^*)$$ for the excess loss and pull the loss at the minimum out of the integral:
 
 $$
 Z_n(B) = e^{-n L_n(w^*)} \int_{B(w^*)} \varphi(w)\, e^{-n K(w)}\, dw.
@@ -175,13 +179,13 @@ Below is the same estimator running live. Try the three landscapes, and the effe
   400 SGLD chains started at \(w^*\) (red cross) on three two-dimensional landscapes. The running estimate converges to the exact expected value for the chosen \(n\beta\) and \(\gamma\) (orange). The remaining gap to the true LLC (dashed) comes from the finite temperature and the leash, and it is largest at the singular point, where the estimate approaches \(1/2\) only logarithmically in \(n\beta\). A large step size biases the estimate upwards, and on the quartic landscape it makes the chains diverge.
 </div>
 
-## Experiments - realization about critical points
+## Experiments
 
 Let us now do some experiments to see whether our theoretical explorations bear fruit. All of them run on a laptop in a few minutes, and all use linear models, chosen because their LLC is known exactly. Our experiments are small, and they support our conclusions only within this scope: whether they carry over to nonlinear networks and real data is open. Each reported estimate is the mean over independent SGLD chains, with error bars showing the standard error.
 
 ### Checking against a regular model
 
-Since the linear regression problem is a regular model, we know the LLC is $$d/2$$. Let us check our estimation algorithm on it, with
+Linear regression is a regular model, so its LLC is $$d/2$$. Let us check our estimation algorithm on it, with
 
 $$
 y = x^\top w_{\text{true}} + \varepsilon_{\text{noise}}, \qquad x \sim \mathcal{N}(0, I_{10}), \qquad \varepsilon_{\text{noise}} \sim \mathcal{N}(0, 0.5^2), \qquad n = 10{,}000,
@@ -205,16 +209,34 @@ so $$d = 10$$ and the true LLC is $$5$$.
   The estimated LLC of a 10-parameter linear regression as a function of the SGLD step size \(\eta\). At small step sizes the estimate matches the true value \(d/2 = 5\). At large step sizes it climbs almost fourfold, and a simple formula (orange) predicts the climb.
 </div>
 
-Hence we see here that at small step sizes, the LLC estimation is accurate, and our estimate becomes worse with an increase in step size. In a real neural network the problem is worse: curvatures span many orders of magnitude, so no single step size suits every direction, and the bias can no longer be predicted. Lau et al. call the step size the most important hyperparameter of the estimator, and report that poorly tuned runs give estimates that are negative or diverge <d-cite key="lau2023llc"></d-cite>. This suggests moving away from looking at the value of the estimate, and analysing a different quantity instead.  
+Hence we see here that at small step sizes, the estimate is accurate, and it becomes worse with an increase in step size. In a real neural network the problem is worse: curvatures span many orders of magnitude, so no single step size suits every direction, and the bias can no longer be predicted. Lau et al. call the step size the most important hyperparameter of the estimator, and report that poorly tuned runs give estimates that are negative or diverge <d-cite key="lau2023llc"></d-cite>. This suggests moving away from looking at the value of the estimate, and analysing a different quantity instead.  
 
 ### Counting effective parameters
 
-We now perform an experiment that checks whether LLC really counts the effective number of parameters. We take the linear regression problem once again, but this time, duplicate the weights: $$y = x^T(u + v)$$. This model has $$20$$ parameters instead of $$10$$, but only the sum $$u + v$$ matters. Hence the set of minima is a $$10$$-dimensional flat subspace. Doing a simple change of coordinates from $$u, v$$ to $$u + v, u - v$$ tells us that the LLC remains $$5$$ and not $$10$$, suggesting that it counts the effective number of parameters in this toy experiment.
+We now perform an experiment that checks whether LLC really counts the effective number of parameters. We take the linear regression problem once again, but this time, duplicate the weights: $$y = x^\top(u + v)$$. This model has $$20$$ parameters instead of $$10$$, but only the sum $$u + v$$ matters. Hence the set of minima is a $$10$$-dimensional flat subspace. Doing a simple change of coordinates from $$u, v$$ to $$u + v, u - v$$ tells us that the LLC remains $$5$$ and not $$10$$, suggesting that it counts the effective number of parameters in this toy experiment.
+
 {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig5_flat_valley.png" class="img-fluid" %}
 <div class="caption">
   The same idea with two parameters, \(y = (u + v)x\). Every point on the orange line is a minimum. Moving along the line leaves the loss unchanged; only moving across it, changing \(u + v\), raises the loss.
 </div>
 
+We run the same estimator on both models, on the same data.
+
+<details>
+<summary>Experimental details</summary>
+<ul>
+  <li>Same data and SGLD settings as above, with step size \(\eta = 10^{-5}\) and 8 chains per model. The duplicated model starts its chains at \(u = v = w^*/2\).</li>
+  <li>Estimates: \(5.05 \pm 0.18\) for the regular model (10 parameters) and \(6.12 \pm 0.35\) for the duplicated model (20 parameters). The true LLC is 5 for both.</li>
+  <li>The duplicated estimate is slightly high because the curvature along \(u + v\) is twice as large, which increases the step-size bias seen in the first experiment (predicted: 5.52).</li>
+</ul>
+</details>
+
+{% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/fig2_param_count.png" class="img-fluid" %}
+<div class="caption">
+  Estimated LLC of the regular model (10 parameters) and the duplicated model (20 parameters). Red: half the parameter count. Black: the true LLC, 5 for both.
+</div>
+
+Doubling the parameters leaves the estimate close to the true LLC, far from the value that counting parameters would give. The small excess is the step-size bias from the first experiment.
 
 ### The LLC over training
 
@@ -259,7 +281,7 @@ One can make three observations from this figure:
 
 2) For exactly the same weights, the three settings give clearly different values. This is expected: as with the step size in the first experiment, the absolute value of the estimate depends on the sampler settings. 
  
-3) On the plateaus, the estimate is not the complexity we aimed for. This is inferred by observing that it is often negative. This makes sense: in this model the plateaus are saddle points of the loss, not minima <d-cite key="saxe2014exact,jacot2021saddle"></d-cite>, and saddle points are common in the high-dimensional loss landscapes of neural networks more generally <d-cite key="dauphin2014identifying"></d-cite>. At a saddle some directions slope downhill, so the chain slides down and its average loss ends up below the starting loss. This is also why we use $$n\beta$$ well below the theoretical $$n/\log n$$, as Hoogland et al. also do in their stagewise analysis, there for computational reasons <d-cite key="hoogland2024stagewise"></d-cite>. In our setting, a hotter sampler also lets the leash hold the chain back from the downhill directions. At these temperatures, however, the estimator measures a tempered version of the LLC rather than the LLC itself. Even at the theoretical temperature, the estimate at the end of training falls about 18% short of the exact value, perhaps because the leash limits how far the chain explores the flat directions, or because $$n$$ is finite; we have not tested either.
+3) On the plateaus, the estimate is not the complexity we aimed for. We can tell because it is often negative. This makes sense: in this model the plateaus are saddle points of the loss, not minima <d-cite key="saxe2014exact,jacot2021saddle"></d-cite>, and saddle points are common in the high-dimensional loss landscapes of neural networks more generally <d-cite key="dauphin2014identifying"></d-cite>. At a saddle some directions slope downhill, so the chain slides down and its average loss ends up below the starting loss. This is also why we use $$n\beta$$ well below the theoretical $$n/\log n$$, as Hoogland et al. also do in their stagewise analysis, there for computational reasons <d-cite key="hoogland2024stagewise"></d-cite>. In our setting, a hotter sampler also lets the leash hold the chain back from the downhill directions. At these temperatures, however, the estimator measures a tempered version of the LLC rather than the LLC itself. Even at the theoretical temperature, the estimate at the end of training falls about 18% short of the exact value, perhaps because the leash limits how far the chain explores the flat directions, or because $$n$$ is finite; we have not tested either.
 
 Hence, together with the first experiment, we empirically observe on this toy example that **the timing of changes in the estimate is robust, while its absolute level is not.**
 
@@ -274,9 +296,7 @@ $$
 F_n \approx n L_n(w^*) + \lambda(w^*) \log n,
 $$
 
-and the Bayesian posterior concentrates on the solutions with the lowest free energy, this is the Bayesian goal. Minimizing the free energy leads to a tradeoff between minimizing the empirical loss and minimizing the LLC, which decides which critical point the Bayesian posterior prefers. 
-
-A solution thus lowers its free energy in two ways. It gains structure by lowering the loss at the cost of a higher LLC, and it simplifies by lowering the LLC while the loss barely changes. Because the loss term grows linearly in $$n$$ and the complexity term only logarithmically, the posterior increasingly prefers lowering the loss over lowering the complexity, and so moves to more complex solutions as the number of training examples grows. These jumps between solutions as $$n$$ grows are called Bayesian phase transitions. Chen et al. call this process internal model selection <d-cite key="chen2023dynamical"></d-cite>, building on Watanabe's analysis of phase transitions <d-cite key="watanabe2009algebraic"></d-cite>.
+and the Bayesian posterior concentrates on the solutions with the lowest free energy. Minimizing it is a tradeoff between a low empirical loss and a low LLC, and this tradeoff decides which critical point the posterior prefers. A solution can lower its free energy in two ways: it gains structure by lowering the loss at the cost of a higher LLC, or it simplifies by lowering the LLC while the loss barely changes. Because the loss term grows linearly in $$n$$ and the complexity term only logarithmically, the posterior increasingly prefers lowering the loss over lowering the complexity, and so moves to more complex solutions as the number of training examples grows. These jumps between solutions as $$n$$ grows are called Bayesian phase transitions. Chen et al. call this process internal model selection <d-cite key="chen2023dynamical"></d-cite>, building on Watanabe's analysis of phase transitions <d-cite key="watanabe2009algebraic"></d-cite>.
 
 <div class="l-page">
   {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig6_stages.png" class="img-fluid" %}
@@ -289,13 +309,13 @@ Developmental interpretability works with the hypothesis that training goes thro
 
 This lens has been used to explain learning in several models:
 
-- **A toy model of superposition.** Chen et al. show that, with two hidden dimensions, regular polygons are critical points of this model, and give supporting theory that their LLCs determine which polygon the posterior prefers at each sample size. Empirically, the same critical points also govern SGD training, which passes through them <d-cite key="chen2023dynamical"></d-cite>.
 - **Small transformers.** Hoogland et al. use the LLC curve to divide the training of a two-layer language model and of an in-context linear regression transformer into five stages each. In the language model, the stages include the formation of the induction circuit. In the regression transformer, the LLC falls in later stages, alongside a collapse of the layer-norm weights, a case of simplification <d-cite key="hoogland2024stagewise"></d-cite>.
 - **Transient structure.** Transformers trained on in-context linear regression first behave like ridge regression and only later specialise to their training tasks. Carroll et al. explain this as a shifting balance between loss and complexity, the tradeoff above, and support it by measuring the LLC <d-cite key="carroll2025dynamics"></d-cite>.
 - **Individual attention heads.** Wang et al. restrict the LLC to the weights of a single attention head or to a subset of the data. Heads that start out alike differentiate over training: heads with lower refined LLC implement simple algorithms, such as induction or bracket matching, while heads with higher refined LLC memorise n-grams <d-cite key="wang2025differentiation"></d-cite>.
 
 All of these analyses rely on changes in the LLC, or on comparisons made with the same sampler settings, rather than on its absolute value. This is consistent with what our experiments suggest.
 
-## Conclusion
+## Final Words
 
-The local learning coefficient answers the question we started with: it measures the effective number of parameters of a trained network, and unlike the Hessian it sees the singular geometry that neural networks actually have. In the toy models we studied, its estimator recovers known values, but the number it reports depends on the sampler as much as on the network. What survives changes of sampler settings is the timing: the moments at which the estimate changes line up with the moments at which the network learns something new. For anyone using the LLC in practice, this suggests treating its absolute value with caution and reading its changes over training instead, which is the view that developmental interpretability takes.
+We have illustrated how the Local Learning Coefficient measures the effective number of parameters of a trained network locally, and unlike the Hessian, it accounts for the singular geometry that neural networks actually have, which is an important feature responsible for the way neural networks actually learn. We further illustrated how we can estimate this coefficient, but realised that its value is heavily dependent on the sampler. This eventually led us to see the change in the LLC instead and saw how this view, taken by developmental interpretability, helps explain some fundamental principles of how neural networks learn. 
+
