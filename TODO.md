@@ -5,10 +5,12 @@
     - [ ] fix "specification" usage.
     - [ ] last two claims.
 - [ ] Introduction
-    - [ ] Mention RSI.
+    - [x] Mention RSI.
     - [ ] "What we need is a way […]": say what we need it for ("In order to <desirable property>, we need <…>").
-    - [ ] State our goals clearly.
+    - [x] State our goals clearly.
     - [ ] Final paragraph: mention the case studies, which replicate existing work or do some initial new work.
+    - [ ] Fix not elegant bits in the last two paragraphs.
+    - [ ] Remove old paragraphs listed under `XXXXXX OLD ...`.
 - [ ] Remove Background and discuss points elsewhere
 - [ ] Workflow
     - [ ] Make the first paragraphs shorter and punchier.
