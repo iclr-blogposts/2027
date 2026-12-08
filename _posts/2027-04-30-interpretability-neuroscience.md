@@ -2,7 +2,7 @@
 layout: distill
 title: 'Seeing All, Explaining Little: Cognitive Science Lessons for Interpretability'
 description: >-
-  AI interpretability studies aim to promote the scientific understanding of <em>how</em> AI systems behave, and <em>why</em>; this bears striking parallels to research in cognitive science that asks some similar questions about <strong>human</strong> traits and behaviors. Adopting a meta-scientific perspective, we describe how the differing research landscapes of cognitive science and AI interpretability have shaped the ways in which they approach the challenge of high-level cognitive explanations. Drawing from prominent strategies and attitudes in cognitive science fields, we argue that AI interpretability is in need of a profound evolution in order to meet the immense challenge of “explaining” AI behavior.
+  AI interpretability studies aim to promote the scientific understanding of <em>how</em> AI systems behave, and <em>why</em>; this bears striking parallels to research in cognitive science that asks some similar questions about <strong>human</strong> traits and behaviors. Adopting a meta-scientific perspective, we describe how the differing research landscapes of cognitive science and AI interpretability have shaped the ways in which they approach the challenge of high-level cognitive explanations. Drawing from prominent strategies and attitudes in cognitive science fields, we argue that AI interpretability is in need of a profound evolution in order to meet the immense challenge of “explaining” AI behavior; in particular, we call for an increased focus on developing top-down theories of cognition.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -40,6 +40,16 @@ We examine how the conditions under which human cognitive science and AI interpr
 We begin by describing why emergent properties pose a challenge for scientific explanation, even when the underlying components are well understood. We then consider how differences in what researchers could observe has shaped the development of cognitive science and of AI interpretability research. 
 
 Drawing on these parallels, we argue that lessons from cognitive science call for a substantial overhaul of interpretability research, particularly in how the field develops theories of model behavior and tests them.
+
+<div id="fig-theory-cycle">
+  {% include figure.liquid
+     path="assets/img/2027-04-30-interpretability-neuroscience/theory-cycle.svg"
+     class="img-fluid"
+     alt="Left: predictions from a theory are tested, and the results feed back into the theory. Right: arrows connect inspecting model internals and reporting a mechanism, with a faded theory node above the loop." %}
+  <div class="caption">
+    <strong>Figure 1. Contrasting theory-driven and observation-driven research.</strong>
+  </div>
+</div>
 
 ## The challenge of emergent properties
 
@@ -79,16 +89,6 @@ Given the limited access to neural processes, cognitive scientists have had to f
 
 For example, drawing on maze experiments with rats, Tolman (1948) argued that the animals can learn more than a sequence of turns: they can form an internal _cognitive map_ of how places in the maze relate to one another<d-cite key="tolman1948cognitive"></d-cite>. Decades later, electrophysiological measurements revealed that some neurons in the rat hippocampus are more active when the animal is present in a particular location<d-cite key="okeefe1971spatial"></d-cite>. O’Keefe and Nadel then developed the idea that these neurons form part of the neural basis for the kind of map Tolman had proposed<d-cite key="okeefe1978hippocampus"></d-cite>. Later experiments could then be used to test the empirical predictions of the theory. For example, if rats use a map representation in the hippocampus to navigate, then damage to the hippocampus should make it harder to find a hidden target by its relative spatial location, even when the rats can still reach targets they can see<d-cite key="morris1982place"></d-cite>.
 
-<div id="fig-theory-cycle">
-  {% include figure.liquid
-     path="assets/img/2027-04-30-interpretability-neuroscience/theory-cycle.svg"
-     class="img-fluid"
-     alt="Left: predictions from a theory are tested, and the results feed back into the theory. Right: arrows connect inspecting model internals and reporting a mechanism, with a faded theory node above the loop." %}
-  <div class="caption">
-    <strong>Figure 1. Contrasting theory-driven and observation-driven research.</strong>
-  </div>
-</div>
-
 At the most fundamental level, theories provide researchers with a shared vocabulary, which in turn enables the field to debate high-level concepts and hypotheses; these evolving theoretical frameworks can then form the basis for a wealth of more concrete and testable predictions. In this manner, an influential theory such as Baddeley and Hitch's model of working memory<d-cite key="baddeley1974workingmemory"></d-cite>, built around abstract cognitive components such as a "central executive" and "visuo-spatial sketchpad", can end up serving as an organizing anchor for decades of empirical research, even as the theory itself continues to be revised and debated.
 
 AI interpretability research, however, has faced little pressure to develop such high-level theories. Because a model’s implemented architecture is known, researchers have less of an incentive to theorize about abstract cognitive "components" and "modules". Instead, interpretability research tends to proceed bottom-up: choose a known component of the network architecture, characterize its computations, intervene on it, and try to infer its role ([Figure 1](#fig-theory-cycle), right). This approach has produced many valuable findings about specific mechanisms, often for a particular task or model. What it has produced far less of are general theories of how a model's abilities, such as memory or planning, are organized: theories that the field shares, and keeps testing and revising across models.
@@ -99,7 +99,7 @@ Thus, paradoxically, while greater observability supplies interpretability resea
 
 ### Robust inference from partial observations
 
-Limited observability also shaped how cognitive scientists test their theories. Researchers could observe behavioral effects - for instance how well someone performs a task - but often had to indirectly infer which cognitive processes these behavioral effects depend on. With less control over which internal observations and interventions can be gathered, it has learned to carefully ask which functional conclusions can be established given a set of partial and disparate observations.
+Limited observability also shaped how cognitive scientists test their theories. Researchers could observe behavioral effects - for instance how well someone performs a task - but have often had to indirectly infer which cognitive processes these behavioral effects depend on. With less control over which internal observations can be gathered and which interventions can be conducted, it has learned to carefully determine what functional conclusions can be established given a set of partial and disparate observations.
 
 <div id="fig-double-dissociation">
   {% include figure.liquid
