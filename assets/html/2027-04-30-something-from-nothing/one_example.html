@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Training on one example</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.viz-root { color-scheme: light; --surface-1:#ffffff; --surface-2:#f6f7f9; --text-primary:#191919; --text-secondary:#666666;
+  --line:#e6e6e6; --band:#ececec; --accent:#257de0; --red:#ec4647; --green:#00b894; --grey:#c9c9c9; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { color-scheme: dark;
+  --surface-1:#191919; --surface-2:#232323; --text-primary:#efefef; --text-secondary:#9c9c9c; --line:#333; --band:#2a2a2a; --accent:#338ced;
+  --red:#ec4647; --green:#00b894; --grey:#555555; } }
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.viz-root{background:var(--surface-1);color:var(--text-primary);padding:8px 6px 10px;font-size:13px;position:relative}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.lbl{color:var(--text-secondary);font-size:12.5px}
+button.pill{border:1px solid var(--line);background:var(--surface-2);color:var(--text-primary);border-radius:999px;padding:4px 12px;font-size:12.5px;cursor:pointer;min-width:74px}
+button.pill[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+button.pill:focus-visible,input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=range]{flex:1 1 160px;min-width:120px;max-width:420px;accent-color:var(--accent);margin:0}
+.stepv{font-variant-numeric:tabular-nums;min-width:58px;font-size:12.5px}
+.wrap{display:flex;gap:16px;align-items:flex-start}
+.chart{flex:1 1 340px;min-width:0}
+svg{width:100%;max-width:560px;height:auto;display:block;margin:0 auto}
+svg text{fill:var(--text-secondary);font-size:11.5px}
+svg .grid-l{stroke:var(--line)}
+svg .ref{stroke:var(--text-secondary);stroke-dasharray:5 4;stroke-width:1.2}
+svg .l-chat{stroke:var(--accent);stroke-width:2.6;fill:none;stroke-linejoin:round}
+svg .l-bare{stroke:var(--text-primary);stroke-width:2.6;fill:none;stroke-linejoin:round}
+svg .d-chat{fill:var(--accent);stroke:var(--surface-1);stroke-width:1.5}
+svg .d-bare{fill:var(--text-primary);stroke:var(--surface-1);stroke-width:1.5}
+svg .halo{paint-order:stroke;stroke:var(--surface-1);stroke-width:4px;stroke-linejoin:round}
+svg .t-chat{fill:var(--accent);font-weight:600}
+svg .t-bare{fill:var(--text-primary);font-weight:600}
+.note{color:var(--text-secondary);font-size:11px;text-align:center;margin-top:2px}
+.gridp{flex:0 1 230px;min-width:0}
+.gh{margin:4px 0 6px}
+.grid{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;max-width:230px}
+.grid span{aspect-ratio:1/1;border-radius:2px;background:var(--grey);transition:background-color .18s}
+.grid span.r{background:var(--red)}
+.grid span.g{background:var(--green)}
+.counts{font-variant-numeric:tabular-nums}
+.counts::before{content:": "}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px;border-radius:2px}
+.legend i.ln{height:3px;width:16px;vertical-align:3px;border-radius:0}
+.legend i.dash{height:0;width:16px;vertical-align:3px;border-top:1.5px dashed var(--text-secondary);border-radius:0}
+.cap{margin:8px 0 0;font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums}
+@media (max-width:599px){
+  .wrap{flex-direction:column;gap:6px}
+  .chart,.gridp{flex:none;width:100%}
+  svg{max-width:480px}
+  .grid{grid-template-columns:repeat(20,1fr);gap:2px;max-width:380px}
+  .stepv,.lg-line{display:none}
+}
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="row">
+    <button id="play" class="pill" type="button" aria-pressed="false" aria-label="Play: animate training from step 0 to step 80">&#9654; Play</button>
+    <label class="lbl" for="step">Training step</label>
+    <input id="step" type="range" min="0" max="80" step="any" value="0" aria-label="Training step, 0 to 80">
+    <span id="stepv" class="stepv" aria-hidden="true">step 0</span>
+  </div>
+  <div class="wrap">
+    <div class="chart">
+      <svg id="plot" viewBox="0 0 460 280" role="img" aria-label="MATH-500 accuracy over 80 training steps on one problem. With the chat template, accuracy rises from 33.2 to 61.0. Asked as a bare question, accuracy stays near 62 throughout, matching the untrained model."></svg>
+      <div class="note">Dots are measured checkpoints (every 20 steps). The lines between them are interpolated only for the animation.</div>
+    </div>
+    <div class="gridp">
+      <div class="lbl gh">100 answers, chat template<span id="counts" class="counts" aria-hidden="true"></span></div>
+      <div id="grid" class="grid" role="img" aria-label="Grid of 100 answers"></div>
+    </div>
+  </div>
+  <div class="legend">
+    <span class="lg-line"><i class="ln" style="background:var(--accent)"></i>chat template</span>
+    <span class="lg-line"><i class="ln" style="background:var(--text-primary)"></i>bare question</span>
+    <span class="lg-line"><i class="dash"></i>untrained model, asked plainly</span>
+    <span><i style="background:var(--red)"></i>loops until cut off</span>
+    <span><i style="background:var(--green)"></i>finishes with a boxed answer</span>
+    <span><i style="background:var(--grey)"></i>finishes, no boxed answer</span>
+  </div>
+  <p id="cap" class="cap"></p>
+</div>
+<script>
+(function(){
+  // Measured checkpoints (MATH-500, Qwen2.5-Math-1.5B trained on one problem). Do not alter.
+  var D = [
+    {s:0,  chat:33.2, trunc:40.4, boxed:57.6, bare:62.0},
+    {s:20, chat:34.4, trunc:38.6, boxed:59.6, bare:62.4},
+    {s:40, chat:40.4, trunc:30.2, boxed:68.4, bare:60.8},
+    {s:60, chat:53.8, trunc:15.8, boxed:82.4, bare:63.0},
+    {s:80, chat:61.0, trunc:8.2,  boxed:89.8, bare:62.8}
+  ];
+  var REF = 62.0, SMAX = 80, DUR = 6000;
+  var NS = "http://www.w3.org/2000/svg";
+  function el(n, a){ var e = document.createElementNS(NS, n); for (var k in a) e.setAttribute(k, a[k]); return e; }
+
+  function at(key, s){
+    if (s <= D[0].s) return D[0][key];
+    for (var i = 1; i < D.length; i++){
+      if (s <= D[i].s){
+        var a = D[i-1], b = D[i], f = (s - a.s) / (b.s - a.s);
+        return a[key] + (b[key] - a[key]) * f;
+      }
+    }
+    return D[D.length-1][key];
+  }
+  function measuredAt(s){ for (var i = 0; i < D.length; i++) if (Math.abs(D[i].s - s) < 1e-6) return D[i]; return null; }
+
+  // ---- chart scaffold ----
+  var svg = document.getElementById("plot");
+  var X0 = 46, X1 = 372, Y0 = 238, Y1 = 10, YMIN = 25, YMAX = 70;
+  function sx(v){ return X0 + (X1 - X0) * v / SMAX; }
+  function sy(v){ return Y0 - (Y0 - Y1) * (v - YMIN) / (YMAX - YMIN); }
+  function txt(x, y, s, anc, cls){ var t = el("text", {x:x, y:y, "text-anchor":anc || "middle"}); if (cls) t.setAttribute("class", cls); t.textContent = s; svg.appendChild(t); return t; }
+
+  for (var v = 0; v <= SMAX; v += 20){ svg.appendChild(el("line", {x1:sx(v), x2:sx(v), y1:Y1, y2:Y0, "class":"grid-l"})); txt(sx(v), Y0 + 15, v); }
+  for (var w = 30; w <= YMAX; w += 10){ svg.appendChild(el("line", {x1:X0, x2:X1, y1:sy(w), y2:sy(w), "class":"grid-l"})); txt(X0 - 6, sy(w) + 4, w, "end"); }
+  txt((X0 + X1) / 2, Y0 + 34, "training step (all on the same single problem)");
+  var yl = txt(13, (Y0 + Y1) / 2, "MATH-500 accuracy (%)"); yl.setAttribute("transform", "rotate(-90 13 " + ((Y0 + Y1) / 2) + ")");
+
+  svg.appendChild(el("line", {x1:X0, x2:X1, y1:sy(REF), y2:sy(REF), "class":"ref"}));
+  txt(X0 + 6, sy(REF) + 15, "untrained model, asked plainly (62.0)", "start", "halo");
+
+  var pChat = el("polyline", {"class":"l-chat", points:""}), pBare = el("polyline", {"class":"l-bare", points:""});
+  svg.appendChild(pBare); svg.appendChild(pChat);
+  var dots = [];
+  D.forEach(function(d){
+    var b = el("circle", {cx:sx(d.s), cy:sy(d.bare), r:4, "class":"d-bare"});
+    var c = el("circle", {cx:sx(d.s), cy:sy(d.chat), r:4, "class":"d-chat"});
+    svg.appendChild(b); svg.appendChild(c); dots.push([d.s, b, c]);
+  });
+  var hChat = el("circle", {r:5.5, "class":"d-chat"}), hBare = el("circle", {r:5.5, "class":"d-bare"});
+  svg.appendChild(hBare); svg.appendChild(hChat);
+  var lChat = txt(0, 0, "chat template", "start", "t-chat halo"), lBare = txt(0, 0, "bare question", "start", "t-bare halo");
+
+  // ---- grid scaffold ----
+  var grid = document.getElementById("grid"), cells = [];
+  for (var i = 0; i < 100; i++){ var c = document.createElement("span"); grid.appendChild(c); cells.push(c); }
+
+  function counts(trunc, boxed){
+    var raw = [boxed, Math.max(0, 100 - trunc - boxed), trunc];
+    var fl = raw.map(Math.floor), rem = 100 - fl[0] - fl[1] - fl[2];
+    var order = [0, 1, 2].sort(function(a, b){ return (raw[b] - fl[b]) - (raw[a] - fl[a]); });
+    for (var k = 0; k < rem && k < 3; k++) fl[order[k]]++;
+    return {g:fl[0], u:fl[1], r:fl[2]};
+  }
+
+  // ---- state ----
+  var slider = document.getElementById("step"), btn = document.getElementById("play");
+  var stepv = document.getElementById("stepv"), cap = document.getElementById("cap"), cnt = document.getElementById("counts");
+  var s = 0, playing = false, last = null;
+
+  function update(){
+    var chat = at("chat", s), bare = at("bare", s), trunc = at("trunc", s), boxed = at("boxed", s);
+    var pc = [], pb = [];
+    D.forEach(function(d){ if (d.s < s){ pc.push(sx(d.s) + "," + sy(d.chat)); pb.push(sx(d.s) + "," + sy(d.bare)); } });
+    pc.push(sx(s) + "," + sy(chat)); pb.push(sx(s) + "," + sy(bare));
+    pChat.setAttribute("points", pc.join(" ")); pBare.setAttribute("points", pb.join(" "));
+    dots.forEach(function(d){ var on = d[0] <= s + 1e-6 ? "1" : "0"; d[1].setAttribute("opacity", on); d[2].setAttribute("opacity", on); });
+    hChat.setAttribute("cx", sx(s)); hChat.setAttribute("cy", sy(chat));
+    hBare.setAttribute("cx", sx(s)); hBare.setAttribute("cy", sy(bare));
+    // Labels sit to the right of the moving heads; the plot leaves a right margin for them.
+    lChat.setAttribute("x", sx(s) + 9); lChat.setAttribute("y", sy(chat) + 4);
+    lBare.setAttribute("x", sx(s) + 9); lBare.setAttribute("y", sy(bare) - 8);
+
+    var n = counts(trunc, boxed);
+    for (var i = 0; i < 100; i++){ cells[i].className = i < n.g ? "g" : (i < n.g + n.u ? "" : "r"); }
+    grid.setAttribute("aria-label", "100 answers: " + n.r + " loop until cut off, " + n.g + " finish with a boxed answer, " + n.u + " finish without one");
+    cnt.textContent = n.r + " loop · " + n.g + " boxed · " + n.u + " unboxed";
+
+    var m = measuredAt(s), st = Math.round(s);
+    stepv.textContent = "step " + st;
+    var line = "Step " + (m ? "" : "≈") + st + ": " + trunc.toFixed(1) + "% of answers loop; chat-template score " + chat.toFixed(1) +
+      "; bare-question score " + bare.toFixed(1) + ".";
+    cap.textContent = line + (m ? " (measured)" : " (interpolated between checkpoints)");
+    slider.setAttribute("aria-valuetext", line);
+    if (!playing) slider.value = s;
+  }
+
+  function setPlaying(p){
+    playing = p;
+    btn.setAttribute("aria-pressed", p ? "true" : "false");
+    btn.setAttribute("aria-label", p ? "Pause the training animation" : "Play: animate training from step 0 to step 80");
+    btn.innerHTML = p ? "&#10074;&#10074; Pause" : "&#9654; Play";
+  }
+  function tick(t){
+    if (!playing) return;
+    if (last === null) last = t;
+    s = Math.min(SMAX, s + (t - last) / DUR * SMAX); last = t;
+    slider.value = s;
+    if (s >= SMAX) setPlaying(false);
+    update();
+    if (playing) requestAnimationFrame(tick);
+  }
+  btn.addEventListener("click", function(){
+    if (playing){ setPlaying(false); update(); return; }
+    if (s >= SMAX - 1e-6) s = 0;
+    setPlaying(true); last = null; requestAnimationFrame(tick);
+  });
+  slider.addEventListener("input", function(){
+    if (playing) setPlaying(false);
+    s = Math.max(0, Math.min(SMAX, parseFloat(slider.value) || 0));
+    update();
+  });
+  update();
+})();
+</script>
+</body>
+</html>
