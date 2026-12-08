@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "Something from Nothing: Why do ‘random’ rewards improve math?"
-description: Can we get some gain from a reward that means nothing? Famously, random rewards and single-example training have produced large MATH-500 gains on Qwen2.5-Math, while having 0 relation to the task, we test five proposed explanations on the original released checkpoints and our own runs. We find that the gain is largely the model escaping a bad default mode it already knew how to avoid, looping under the chat template, and that much of the gain disappears when compared against the base model given the bare question.
+description: We study the famous random-reward gain on Qwen2.5-Math and analyze it to understand where the gain came from and how it came to be, finding that most of the gain comes from the model learning to stop looping under the chat template, rather than better reasoning.
 date: 2027-04-30
 future: true
 htmlwidgets: true
