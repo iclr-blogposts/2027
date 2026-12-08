@@ -14,8 +14,8 @@
     - [ ] Make the first paragraphs shorter and punchier.
     - [ ] Improve animation.
 - [ ] Demos
-    - [ ] Less method description before specification.
-    - [ ] Spec decoding
+    - [ ] gdl: Less method description before specification.
+    - [x] Spec decoding
 - [ ] Tooling
     - [ ] Review generally
     - [ ] Make clear that we advocate running verified code, and assess how well that works for ML research, then discuss its pain points.
