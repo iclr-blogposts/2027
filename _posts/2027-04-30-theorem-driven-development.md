@@ -295,7 +295,7 @@ Machine-checked proofs can provide a useful tool for retaining control over, and
 In automated research frameworks, they can ensure that a successful method, besides performing well on the benchmark, also satisfies human-specified theoretical properties.
 This restricts the agent's search to methods with the properties we want, rather than leaving it free to improve the benchmark by any means.
 Besides letting us steer automated research in this way, proofs can also facilitate human understanding of novel methods.
-By having theorems proved about an algorithm, whether stated by a human or by an agent, we can reliably understand characteristics of a method even without reading implementation details.
+By having theorems proved about an algorithm, whether stated by a human or by an agent, we can reliably understand characteristics of a method even without reading implementation details. The proofs provide a layer of abstraction at the desired level of detail, controlled by the theorems.
 Below, we describe Theorem-Driven Development, our workflow for incorporating such proofs into automated research.
 We first describe it in general, and then how we implement it with Lean and Python.
 
@@ -472,7 +472,7 @@ This comes at a small cost to accuracy on upright digits, which drops from 98.1%
 Some reduction is to be expected, as rotation invariance is not always desirable for digit recognition: a 9 turned upside down, for instance, may look like a 6.
 
 In summary, in this demonstration the human researcher specified the desired symmetry and how to evaluate the architecture, while the agent designed the layer and proved that it satisfies the specification.
-Nothing in this workflow is specific to 90° rotations, and by changing the specification and experiment, we could task an agent with developing architectures that respect other types of symmetries.
+Nothing in this workflow is specific to 90° rotations, and by changing the specification and experiment, we could task an agent with developing architectures that respect other types of symmetries. Each time the generated proof allows us to look beyond the detailed implementation and deal with equivariant layers more abstractly.
 
 ### Fast Sampling from Tabular Foundation Models {#fast-sampling-from-tabular-foundation-models}
 
@@ -594,6 +594,7 @@ The model is NVIDIA's Kumo Tabular, with 100 labelled examples and 100 test poin
 
 In summary, the human researcher specified what makes a sampler correct.
 The agent then found a sampler that is provably correct and empirically 3 to 4 times faster, by applying speculative decoding to tabular foundation models, exploiting the structure in our unique setting.
+Since the model was fully encapsulated from the sampler, we were able to write a high level property. Good software engineering practises allow more generic and abstract theorems.
 
 ### Active Learning {#active-learning}
 
