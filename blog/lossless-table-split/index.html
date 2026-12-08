@@ -57,7 +57,7 @@ id    age          id    income
 </code></pre></div></div> <p>These are the human-readable values drawn directly from the data. Internally, the two numbers are standardized, and the model also receives a description of each column and information about which rows are linked. Each customer has their own small connected component, so the sampler can’t wander over to another customer’s task row and pick up a labeled example. There are three active tokens in a context window of 128.</p> <p>A natural first guess is that moving income into a separate table caused the sampler to miss it. We can check this directly. For <strong>all 64 test customers</strong>, both age and income reached the model under both schemas, with identical encoded numeric values. We can also check the text. RT embeds descriptions like <code class="language-plaintext highlighter-rouge">income of Customers</code>, which becomes <code class="language-plaintext highlighter-rouge">income of CustomerDetails</code> after the split. Taking the original vector for that description and putting it back on the income token in the split input, Customer 129’s prediction went from 64.87% to <strong>64.51%</strong>. Repeating the original run gave identical predictions, and shuffling the order of its rows and columns moved predictions by about <strong>0.002</strong> percentage points on average across all 64 customers. So what changed when both feature values stayed fixed?</p> <h2 id="following-one-attention-connection">Following one attention connection</h2> <p>So far, we’ve drawn the input as a flat list, which hides a piece of information that RT uses. Let’s add the rows back in. An arrow below means that the row on the left has a foreign key pointing to the row on the right.</p> <div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Before     Task [?] ──────► Customer [age, income]
 
 After      Task [?] ──────► Customer [age] ◄────── Details [income]
-</code></pre></div></div> <p>Consider one of RT’s attention rules, called <em>feature attention</em>. A cell can read cells on its own row and on rows that its row points to. Start at the question mark in the top (“Before”) example and follow its arrow. You arrive at a row containing both age and income. Now do the same thing in the bottom example. You arrive at age. To get to income, you’d have to follow the next arrow <strong>backwards</strong>.</p> <p>RT has another rule, <em>neighbor attention</em>, that lets cells read from rows pointing into their own row. This way, age can still read income after the split. Information about income can still travel through the network, but the way in which cells can communicate directly through different kinds of attention has changed. You can see the change in the actual masks below. Pick the bottom row (“Target”) in each of the two upper panels and look at the middle entry (“Income”).</p> <div style="max-width: 600px; margin: 0 auto;"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-lossless-table-split/pilot_attention-480.webp 480w,/2027/assets/img/2027-04-30-lossless-table-split/pilot_attention-800.webp 800w,/2027/assets/img/2027-04-30-lossless-table-split/pilot_attention-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-lossless-table-split/pilot_attention.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> <div class="caption">Feature and neighbor attention masks for customer 129 before and after the split. "Descriptor aligned" means the original income description was restored. In the feature mask, the target-to-income entry changes from 1 to 0.</div> <p>A 1 means the model is <em>allowed</em> to use that connection. The weight assigned to the connection is learned. For the three customers whose inputs we traced, the token positions, numeric values, and restored text vectors were identical. The feature and neighbor masks changed. Moving <code class="language-plaintext highlighter-rouge">income</code> cut the direct link from the target under feature attention. RT also has full attention, so income is never completely cut off from the target.<d-cite key="ranjan2026rt"></d-cite> What changes is which attention layers carry that connection. Since each layer has its own learned weights, the same information arriving through a different route can produce a different output.</p> <h2 id="was-customer-129-unusual">Was customer 129 unusual?</h2> <p>Somewhat. Splitting income lowered the predicted probability for every customer in the pilot, and customer 129 was on the larger end. Across the 64 customers, the average absolute change was <strong>9.58 percentage points</strong>. Five sampler seeds ended up revisiting the same customers, so to find out how much the initial draw of customers mattered, we generated five more databases.</p> <p>Each new database had 640 customers, including 128 held out for testing. In this experiment, we also tried leaving income where it was and moving <em>age</em> to the details table. Each number below is the average absolute change in probability relative to the original schema, averaged across the five databases.</p> <table> <thead> <tr> <th>Column moved</th> <th style="text-align: right">Use the new column description</th> <th style="text-align: right">Restore the original description</th> </tr> </thead> <tbody> <tr> <td>Income</td> <td style="text-align: right">8.96 points</td> <td style="text-align: right">9.28 points</td> </tr> <tr> <td>Age</td> <td style="text-align: right">6.47 points</td> <td style="text-align: right">6.33 points</td> </tr> </tbody> </table> <p>The income result was fairly consistent. The five individual averages ranged from 8.80 to 9.21 points.</p> <p>There’s one important thing to note here. <strong>The split actually improved the pilot experiment’s ranking.</strong> AUROC went from 0.575 to 0.710. Yet if you turned each probability into a class by thresholding at 0.5, you would conclude that absolutely nothing happened. Every prediction stayed above 0.5, although only 30 of the 64 labels were positive. The quantity we wanted to measure was how much a <em>given customer’s</em> prediction moved when their record was reorganized.</p> <h2 id="what-happens-when-the-database-doesnt-fit">What happens when the database doesn’t fit?</h2> <p>The customer example was convenient because we could list the whole input. Let’s try the same idea in a setting where the sampler has to make choices. RelBench has a Formula 1 database with records of drivers, races, and results.<d-cite key="robinson2024relbench"></d-cite> For this experiment, we moved each driver’s nationality into a one-to-one details table.</p> <p>This time the query was whether a driver who had raced in the preceding year would record a non-finish in the next 30 days across 95 driver-date queries in 2010.<d-footnote>Specifically, the cohort includes drivers who had raced in the preceding year—chosen using past participation so we could know whom to make predictions for on each forecast date—evaluated across three dates in 2010, with some drivers appearing on more than one date. Non-finishes follow the dataset's result-status rule, and a driver who did not race in those 30 days counted as having no such event. Only past events and historical labels whose outcome windows had already closed were eligible as evidence.</d-footnote></p> <p>Consider the June 30 prediction for driver 19. This specific entry was picked because it had the <strong>largest</strong> change. RT had room for the masked target and 1,023 observed cells. After splitting nationality into its own table, the prediction dropped from <strong>87.15%</strong> on the original schema to <strong>31.83%</strong>. Checking the sampled cells, only 808 of the 1,023 cells overlapped.</p> <p><em>How much of that 55-point gap came from the attention mask (as in our previous example) and how much came from the difference in sampling?</em> To answer this, we took the original sample but kept its values, order, and historical labels while assigning its nationality cells to their new details row (while maintaining corresponding links). This yielded the following results:</p> <table> <thead> <tr> <th>Schema</th> <th>Sample source</th> <th style="text-align: right">Shared cells (of 1,023)</th> <th style="text-align: right">Predicted probability</th> </tr> </thead> <tbody> <tr> <td>Original</td> <td>Sample the original database</td> <td style="text-align: right">1,023</td> <td style="text-align: right">87.15%</td> </tr> <tr> <td>Split</td> <td>Sample the split database</td> <td style="text-align: right">808</td> <td style="text-align: right">31.83%</td> </tr> <tr> <td>Split</td> <td>Carry the original sample into the split schema</td> <td style="text-align: right">1,023</td> <td style="text-align: right"><strong>87.41%</strong></td> </tr> </tbody> </table> <p>For this prediction, that brought the probability back to within a fraction of a point of where it started.</p> <p>At seed 0, across all 95 queries, ordinary sampling on the split database retained <strong>57.91%</strong> of the original sampled facts on average. There were 8.31 nationality cells per original context, compared with 0.59 after the split. All the nationalities were still in the database. Far fewer made it into the model’s context window.</p> <table> <thead> <tr> <th>How the split input was constructed</th> <th style="text-align: right">Mean absolute change</th> <th style="text-align: right">Decisions crossing 0.5</th> </tr> </thead> <tbody> <tr> <td>Sample each schema normally (seed 0)</td> <td style="text-align: right">7.69 points</td> <td style="text-align: right">7 of 95</td> </tr> <tr> <td><strong>Carry original sampled cells</strong></td> <td style="text-align: right"><strong>0.69 points</strong></td> <td style="text-align: right"> <strong>0</strong> of 95</td> </tr> <tr> <td>Carry original cells + restore column text</td> <td style="text-align: right">0.85 points</td> <td style="text-align: right">0 of 95</td> </tr> </tbody> </table> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-lossless-table-split/replication_shifts-480.webp 480w,/2027/assets/img/2027-04-30-lossless-table-split/replication_shifts-800.webp 800w,/2027/assets/img/2027-04-30-lossless-table-split/replication_shifts-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-lossless-table-split/replication_shifts.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Mean absolute change in predicted probability. Left: one dot per synthetic database ("Permutation" shuffles rows and columns; "aligned" restores the original column description). Right: one dot per Formula 1 forecast date ("Native sampling" samples each schema separately; "Matched context" carries the original sampled cells into the split schema).</div> <p>How much do predictions move if we just draw a fresh sample? Across the ten pairs of seeds on the original schema, the mean absolute change was <strong>7.33 percentage points</strong>. Across the five same-seed comparisons between schemas, it was <strong>7.42 points</strong>. So on F1, the schema change moved predictions about as much as drawing a new random sample. What the split consistently changes is what gets sampled.</p> <p>Look at what happened to nationality itself. At seed 0, the average fell from <strong>8.31 to 0.59 cells per context</strong>. Across all five seeds, original contexts averaged <strong>8.16–8.34</strong> nationality cells, and split contexts averaged <strong>0.58–0.62</strong>. Before the split, visiting a driver row was enough to pick up nationality. After the split, the sampler had to visit the details row too, and that extra visit had to happen before the context filled up.</p> <h2 id="back-to-the-join">Back to the join</h2> <p>We have clearly shown that while a decomposition can be lossless for SQL, it can change what a Relational Transformer computes in two different ways. When the whole input fits, as in the synthetic task, the split changes the attention patterns, and predictions moved by about 9 points even while the model received the same values. When the context fills up, as in F1, the split changes which facts gets sampled: nationality almost disappeared from the model’s context. For these models, the schema is more than a data representation and is instead a core part of their computation. When designing models that work across relational data, we must consider the impact of these differences. As an example, for the same query, which relevant facts actually reached the model? And for the facts that did reach it, which cells could read each other? Current Relational Transformers promise to be <em>schema-agnostic</em>, but truly general relational foundation models should be robust to data representation and achieve true <em>schema-invariance</em>.</p> <h2 id="reproduction-note">Reproduction note</h2> <p>We used the same frozen RT v1 checkpoint throughout (<code class="language-plaintext highlighter-rouge">pretrain_rel-f1_driver-dnf.pt</code>). In a separate check on all 702 cases in the released F1 test split, we obtained 0.791 AUROC. The paper reports 0.820.<d-cite key="ranjan2026rt"></d-cite> The gap remains unexplained. The table-split experiment used the 95 driver-date queries described above.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-lossless-table-split.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-watches-the-watcher/">Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+</code></pre></div></div> <p>Consider one of RT’s attention rules, called <em>feature attention</em>. A cell can read cells on its own row and on rows that its row points to. Start at the question mark in the top (“Before”) example and follow its arrow. You arrive at a row containing both age and income. Now do the same thing in the bottom example. You arrive at age. To get to income, you’d have to follow the next arrow <strong>backwards</strong>.</p> <p>RT has another rule, <em>neighbor attention</em>, that lets cells read from rows pointing into their own row. This way, age can still read income after the split. Information about income can still travel through the network, but the way in which cells can communicate directly through different kinds of attention has changed. You can see the change in the actual masks below. Pick the bottom row (“Target”) in each of the two upper panels and look at the middle entry (“Income”).</p> <div style="max-width: 600px; margin: 0 auto;"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-lossless-table-split/pilot_attention-480.webp 480w,/2027/assets/img/2027-04-30-lossless-table-split/pilot_attention-800.webp 800w,/2027/assets/img/2027-04-30-lossless-table-split/pilot_attention-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-lossless-table-split/pilot_attention.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> <div class="caption">Feature and neighbor attention masks for customer 129 before and after the split. "Descriptor aligned" means the original income description was restored. In the feature mask, the target-to-income entry changes from 1 to 0.</div> <p>A 1 means the model is <em>allowed</em> to use that connection. The weight assigned to the connection is learned. For the three customers whose inputs we traced, the token positions, numeric values, and restored text vectors were identical. The feature and neighbor masks changed. Moving <code class="language-plaintext highlighter-rouge">income</code> cut the direct link from the target under feature attention. RT also has full attention, so income is never completely cut off from the target.<d-cite key="ranjan2026rt"></d-cite> What changes is which attention layers carry that connection. Since each layer has its own learned weights, the same information arriving through a different route can produce a different output.</p> <h2 id="was-customer-129-unusual">Was customer 129 unusual?</h2> <p>Somewhat. Splitting income lowered the predicted probability for every customer in the pilot, and customer 129 was on the larger end. Across the 64 customers, the average absolute change was <strong>9.58 percentage points</strong>. Five sampler seeds ended up revisiting the same customers, so to find out how much the initial draw of customers mattered, we generated five more databases.</p> <p>Each new database had 640 customers, including 128 held out for testing. In this experiment, we also tried leaving income where it was and moving <em>age</em> to the details table. Each number below is the average absolute change in probability relative to the original schema, averaged across the five databases.</p> <table> <thead> <tr> <th>Column moved</th> <th style="text-align: right">Use the new column description</th> <th style="text-align: right">Restore the original description</th> </tr> </thead> <tbody> <tr> <td>Income</td> <td style="text-align: right">8.96 points</td> <td style="text-align: right">9.28 points</td> </tr> <tr> <td>Age</td> <td style="text-align: right">6.47 points</td> <td style="text-align: right">6.33 points</td> </tr> </tbody> </table> <p>The income result was fairly consistent. The five individual averages ranged from 8.80 to 9.21 points.</p> <p>There’s one important thing to note here. <strong>The split actually improved the pilot experiment’s ranking.</strong> AUROC went from 0.575 to 0.710. Yet if you turned each probability into a class by thresholding at 0.5, you would conclude that absolutely nothing happened. Every prediction stayed above 0.5, although only 30 of the 64 labels were positive. The quantity we wanted to measure was how much a <em>given customer’s</em> prediction moved when their record was reorganized.</p> <h2 id="what-happens-when-the-database-doesnt-fit">What happens when the database doesn’t fit?</h2> <p>The customer example was convenient because we could list the whole input. Let’s try the same idea in a setting where the sampler has to make choices. RelBench has a Formula 1 database with records of drivers, races, and results.<d-cite key="robinson2024relbench"></d-cite> For this experiment, we moved each driver’s nationality into a one-to-one details table.</p> <p>This time the query was whether a driver who had raced in the preceding year would record a non-finish in the next 30 days across 95 driver-date queries in 2010.<d-footnote>Specifically, the cohort includes drivers who had raced in the preceding year—chosen using past participation so we could know whom to make predictions for on each forecast date—evaluated across three dates in 2010, with some drivers appearing on more than one date. Non-finishes follow the dataset's result-status rule, and a driver who did not race in those 30 days counted as having no such event. Only past events and historical labels whose outcome windows had already closed were eligible as evidence.</d-footnote></p> <p>Consider the June 30 prediction for driver 19. This specific entry was picked because it had the <strong>largest</strong> change. RT had room for the masked target and 1,023 observed cells. After splitting nationality into its own table, the prediction dropped from <strong>87.15%</strong> on the original schema to <strong>31.83%</strong>. Checking the sampled cells, only 808 of the 1,023 cells overlapped.</p> <p><em>How much of that 55-point gap came from the attention mask (as in our previous example) and how much came from the difference in sampling?</em> To answer this, we took the original sample but kept its values, order, and historical labels while assigning its nationality cells to their new details row (while maintaining corresponding links). This yielded the following results:</p> <table> <thead> <tr> <th>Schema</th> <th>Sample source</th> <th style="text-align: right">Shared cells (of 1,023)</th> <th style="text-align: right">Predicted probability</th> </tr> </thead> <tbody> <tr> <td>Original</td> <td>Sample the original database</td> <td style="text-align: right">1,023</td> <td style="text-align: right">87.15%</td> </tr> <tr> <td>Split</td> <td>Sample the split database</td> <td style="text-align: right">808</td> <td style="text-align: right">31.83%</td> </tr> <tr> <td>Split</td> <td>Carry the original sample into the split schema</td> <td style="text-align: right">1,023</td> <td style="text-align: right"><strong>87.41%</strong></td> </tr> </tbody> </table> <p>For this prediction, that brought the probability back to within a fraction of a point of where it started.</p> <p>At seed 0, across all 95 queries, ordinary sampling on the split database retained <strong>57.91%</strong> of the original sampled facts on average. There were 8.31 nationality cells per original context, compared with 0.59 after the split. All the nationalities were still in the database. Far fewer made it into the model’s context window.</p> <table> <thead> <tr> <th>How the split input was constructed</th> <th style="text-align: right">Mean absolute change</th> <th style="text-align: right">Decisions crossing 0.5</th> </tr> </thead> <tbody> <tr> <td>Sample each schema normally (seed 0)</td> <td style="text-align: right">7.69 points</td> <td style="text-align: right">7 of 95</td> </tr> <tr> <td><strong>Carry original sampled cells</strong></td> <td style="text-align: right"><strong>0.69 points</strong></td> <td style="text-align: right"> <strong>0</strong> of 95</td> </tr> <tr> <td>Carry original cells + restore column text</td> <td style="text-align: right">0.85 points</td> <td style="text-align: right">0 of 95</td> </tr> </tbody> </table> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-lossless-table-split/replication_shifts-480.webp 480w,/2027/assets/img/2027-04-30-lossless-table-split/replication_shifts-800.webp 800w,/2027/assets/img/2027-04-30-lossless-table-split/replication_shifts-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-lossless-table-split/replication_shifts.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Mean absolute change in predicted probability. Left: one dot per synthetic database ("Permutation" shuffles rows and columns; "aligned" restores the original column description). Right: one dot per Formula 1 forecast date ("Native sampling" samples each schema separately; "Matched context" carries the original sampled cells into the split schema).</div> <p>How much do predictions move if we just draw a fresh sample? Across the ten pairs of seeds on the original schema, the mean absolute change was <strong>7.33 percentage points</strong>. Across the five same-seed comparisons between schemas, it was <strong>7.42 points</strong>. So on F1, the schema change moved predictions about as much as drawing a new random sample. What the split consistently changes is what gets sampled.</p> <p>Look at what happened to nationality itself. At seed 0, the average fell from <strong>8.31 to 0.59 cells per context</strong>. Across all five seeds, original contexts averaged <strong>8.16–8.34</strong> nationality cells, and split contexts averaged <strong>0.58–0.62</strong>. Before the split, visiting a driver row was enough to pick up nationality. After the split, the sampler had to visit the details row too, and that extra visit had to happen before the context filled up.</p> <h2 id="back-to-the-join">Back to the join</h2> <p>We have clearly shown that while a decomposition can be lossless for SQL, it can change what a Relational Transformer computes in two different ways. When the whole input fits, as in the synthetic task, the split changes the attention patterns, and predictions moved by about 9 points even while the model received the same values. When the context fills up, as in F1, the split changes which facts gets sampled: nationality almost disappeared from the model’s context. For these models, the schema is more than a data representation and is instead a core part of their computation. When designing models that work across relational data, we must consider the impact of these differences. As an example, for the same query, which relevant facts actually reached the model? And for the facts that did reach it, which cells could read each other? Current Relational Transformers promise to be <em>schema-agnostic</em>, but truly general relational foundation models should be robust to data representation and achieve true <em>schema-invariance</em>.</p> <h2 id="reproduction-note">Reproduction note</h2> <p>We used the same frozen RT v1 checkpoint throughout (<code class="language-plaintext highlighter-rouge">pretrain_rel-f1_driver-dnf.pt</code>). In a separate check on all 702 cases in the released F1 test split, we obtained 0.791 AUROC. The paper reports 0.820.<d-cite key="ranjan2026rt"></d-cite> The gap remains unexplained. The table-split experiment used the 95 driver-date queries described above.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-lossless-table-split.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-short-helps-long/">Why do short windows help at long contexts? A mechanistic perspective</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-watches-the-watcher/">Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
   window.alFolio = {
     compatBootstrap: false
   };
@@ -176,6 +176,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/why-world-models-need-causality/";
+          
+        },
+      },{id: "post-why-do-short-windows-help-at-long-contexts-a-mechanistic-perspective",
+        
+          title: "Why do short windows help at long contexts? A mechanistic perspective",
+        
+        description: "Counterintuitively, shorter sliding windows lead to better long-context performance in hybrids of sliding window and full attention. We try to understand this phenomenon mechanistically, by looking at where attention heads, responsible for a crucial long-context modeling ability (i.e. in-context recall), emerge during pretraining.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/why-short-helps-long/";
           
         },
       },{id: "post-why-don-39-t-jepas-collapse",
@@ -407,6 +418,28 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/understanding-local-learning-coefficient/";
+          
+        },
+      },{id: "post-the-fundamental-role-of-schur-convexity-in-uncertainty-estimation",
+        
+          title: "The Fundamental Role of Schur Convexity in Uncertainty Estimation",
+        
+        description: "We discuss how Schur convexity is a fundamental property of many confidences scores used for selective prediction in deep learning. We provide an intuitive introduction centred around the idea that confidence should decrease after a “Robin Hood” transfer that decreases inequality between softmax probabilities. We then discuss the quiet prevalence of Schur convexity in the confidence score literature, as well as the limits of the extent to which it characterises confidence score behaviour.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/uncertainty-schur-convexity/";
+          
+        },
+      },{id: "post-two-roads-to-no-refusal-neuron-vs-refusal-direction",
+        
+          title: "Two Roads to No: Refusal Neuron vs Refusal Direction",
+        
+        description: "Two recent papers explain refusal in LLMs in two ways: as a single direction in the hidden state, and as a single neuron. We ask how the two are connected, on three models. They turn out to be two different handles on refusal: nearly interchangeable on Llama, the neuron stronger on Qwen, and the neuron weak on Gemma.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/two-roads-to-no/";
           
         },
       },{id: "post-trust-that-moves-agents-that-don-39-t-why-dynamic-personas-don-39-t-make-simulated-conversations-derail",
@@ -706,6 +739,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/scaling-laws-for-marketing-ai/";
           
         },
+      },{id: "post-what-a-scaling-curve-leaves-out-inside-a-harness",
+        
+          title: "What a Scaling Curve Leaves Out Inside a Harness",
+        
+        description: "Language models today rarely run alone; they operate inside agent harnesses with verifiers, retries, feedback loops, and context compaction. Combining three recent studies with paired reanalyses of public evaluation records, we show that decisions guided by model-only scaling curves can become suboptimal once a harness is in the loop, and that repeated failure under one protocol does not establish incapability. Moving toward compute-optimal scaling laws for harnesses first requires explicit protocol discipline and a clearer separation between model capacity and elicitation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scaling-curve-leaves-out/";
+          
+        },
       },{id: "post-a-path-towards-scalable-ai-control",
         
           title: "A Path Towards Scalable AI Control",
@@ -726,17 +770,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/same-predictions-opposite-treatment-effects/";
-          
-        },
-      },{id: "post-same-collision-different-prediction-a-lesson-in-jepa-masking",
-        
-          title: "Same Collision, Different Prediction: A Lesson in JEPA Masking",
-        
-        description: "We use a collision simulation to ask which cues a predictor learns when part of an object's history is hidden. Flipping a lamp while holding the collision fixed changed the predicted motion more after masked training, even when the lamp was an imperfect cue. The experiment illustrates how masking and the training data together shape what a predictor relies on.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/same-collision-different-prediction/";
           
         },
       },{id: "post-run-the-zero-control-first",
@@ -827,15 +860,15 @@ ninja.data = [{
             window.location.href = "/2027/blog/reproducing-interpretability/";
           
         },
-      },{id: "post-how-many-tasks-make-an-ai-evaluation-decision-repeatable",
+      },{id: "post-reproducible-is-not-verified-lessons-from-pyod-39-s-pca-detector",
         
-          title: "How Many Tasks Make an AI Evaluation Decision Repeatable?",
+          title: "Reproducible Is Not Verified: Lessons from PyOD's PCA Detector",
         
-        description: "On SWE-bench Verified, 43 tasks make scores dependable (Φ ≥ 0.90), but with the pass mark at the median score it takes 66 before two random task sets give the same pass/fail verdict 90% of the time on average. Across seven benchmarks, again at the median, the count for 90% agreement runs from about a fifth fewer than the Φ count to almost ten times it, so decide which target you need before choosing how many tasks to run.",
+        description: "Reproducibility in scientific practice typically means that published code produces the same numbers when fed the same input, not that it implements the method it cites. We illustrate this gap with PyOD’s PCA detector. Its documentation references Shyu et al., but the anomaly score depends on the arbitrary sign of the eigenvectors and largely ignores the correlation structure. Because of this sign dependence, even ADBench’s published PCA numbers turn out to be reproducible only with a scikit-learn version the benchmark never pinned. Although the deviation has been public since 2019, the detector has nonetheless remained a common baseline, reported under a method it does not implement. Inspired by how security vulnerabilities are tracked, we sketch correctness advisories that link known deviations to the results they affect.",
         section: "Posts",
         handler: () => {
           
-            window.location.href = "/2027/blog/repeatable-evaluation-decisions/";
+            window.location.href = "/2027/blog/reproducible-is-not-verified/";
           
         },
       },{id: "post-what-changes-the-reliability-exponent",
@@ -992,6 +1025,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/one-step-objective/";
           
         },
+      },{id: "post-one-recipe-for-the-geometries-of-flow-matching-from-densities-to-amplitudes",
+        
+          title: "One recipe for the geometries of flow matching: from densities to amplitudes",
+        
+        description: "Flow matching assumes your data lives in Euclidean space, but when each data point is a distribution, the straight line and the L2 norm need replacing, and Wasserstein, the linear mixture and Fisher-Rao are the usual choices. We show that all three come from one recipe with three ingredients, a state, a rule for how it may change and a price for each change. Made with complex amplitudes as the state, the same recipe gives a fourth geometry, Fubini-Study; samples cannot see its phase, and a signed amplitude lets a network represent zeros of a density that survive small errors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/one-recipe-for-flow-matching-geometries/";
+          
+        },
       },{id: "post-on-the-threats-and-prospects-of-ai-agent-swarms",
         
           title: "On the Threats and Prospects of AI Agent Swarms",
@@ -1091,6 +1135,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/moe-expert-pruning/";
           
         },
+      },{id: "post-does-a-verlet-like-orbit-transformer-respect-the-mirror",
+        
+          title: "Does a Verlet-Like Orbit Transformer Respect the Mirror?",
+        
+        description: "Small transformers trained only on counter-clockwise planetary orbits have been described as close to Verlet, a textbook integration rule. Reflecting held-out orbits about their major axes leaves the physics intact, yet all five noise-free baseline models, trained on counter-clockwise orbits only, fail the mirror test while their rotation-equivariance error stays small. Adding mirrored orbits at the same training budget narrows the gap in steps, and for the recipe with input noise the outcome at 50% mirrored data is undetermined by the criterion set in advance.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mirror-test/";
+          
+        },
       },{id: "post-what-might-interpretability-be-if-not-just-mechanistic",
         
           title: "What Might Interpretability Be, If Not (Just) Mechanistic?",
@@ -1144,6 +1199,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/mathematical-intuitions-behind-long-context-attention/";
+          
+        },
+      },{id: "post-mamba-as-a-hierarchy-of-input-driven-linear-systems",
+        
+          title: "Mamba as a Hierarchy of Input-Driven Linear Systems",
+        
+        description: "Mamba's building block is a data-driven linear dynamical system. This post presents an interactive guide to these basic units through small hand-set demonstrations. We start with a single real and complex pole, continue through latches, a gyroscope–compass filter, path integration and a rhythm grammar and end up with the full Mamba-3 block.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mamba-input-driven/";
           
         },
       },{id: "post-when-a-lossless-table-split-changes-a-prediction",
@@ -1234,6 +1300,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/learning-what-to-predict/";
           
         },
+      },{id: "post-learning-local-universes-neural-cellular-automata-as-decentralized-world-models",
+        
+          title: "Learning Local Universes: Neural Cellular Automata as decentralized world models",
+        
+        description: "Can a world model simulate complex environments using decentralized, repeated, and mostly local rules? We investigate Neural Cellular Automata (NCA) as a foundation for world modeling (W-NCA), achieving lightweight and generalizable simulations across diverse environments. To do that, W-NCA uses only 40k–140k parameters, making it runnable directly in the browser.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/learning-local-universes/";
+          
+        },
       },{id: "post-why-the-laws-of-physics-matter-to-kolmogorov-complexity",
         
           title: "Why the Laws of Physics Matter to Kolmogorov Complexity",
@@ -1276,17 +1353,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/jungle-of-priors/";
-          
-        },
-      },{id: "post-impact-oriented-evaluation-of-scientific-hypothesis-generation",
-        
-          title: "Impact-Oriented Evaluation of Scientific Hypothesis Generation",
-        
-        description: "What makes a research idea worth pursuing—and can AI tell before the experiments? Lessons from building an idea evaluator.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/judging-research-ideas/";
           
         },
       },{id: "post-do-indirect-prompt-injection-defenses-hold-up-against-human-red-teamers",
@@ -1366,6 +1432,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/implementing-platokey-safety-blog/";
           
         },
+      },{id: "post-when-an-llm-gets-it-wrong-what-actually-went-wrong-revisiting-the-imperfective-paradox-in-large-language-models",
+        
+          title: "When an LLM Gets It Wrong, What Actually Went Wrong? Revisiting the Imperfective...",
+        
+        description: "An ACL 2026 Best Paper reports a Teleological Bias toward inferring event completion and a Calibration Crisis, where prompting reduces completion errors but disrupts valid entailments. We identify three recurring benchmark validity concerns and show that characteristic NLI errors often occur without corresponding culmination errors, undermining their reliability as evidence of Teleological Bias. We further examine how prompting shifts answers without reliably improving semantic judgments, show that aspectual classification remains a persistent bottleneck, and also reassess the representational evidence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/imperfective-paradox/";
+          
+        },
       },{id: "post-is-it-recursive-what-self-improvement-papers-test-and-what-they-skip",
         
           title: "Is It Recursive? What Self-Improvement Papers Test, and What They Skip",
@@ -1410,6 +1487,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/h3-video-editing/";
           
         },
+      },{id: "post-guidance-is-becoming-a-cheat-code-for-llms-with-loooop",
+        
+          title: "Guidance is becoming a cheat code for LLMs (with Loooop)",
+        
+        description: "Guidance can dramatically improve generation. Looped models offer a way to reduce the normalization gap between token-level guidance and the guided joint distribution over a full sequence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/guidance-in-looped-models/";
+          
+        },
       },{id: "post-even-gpt-2-passes-most-functional-global-workspace-tests",
         
           title: "Even GPT-2 passes most functional global workspace tests",
@@ -1419,6 +1507,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/gpt2-global-workspace/";
+          
+        },
+      },{id: "post-designing-agents-for-language-based-economic-games-lessons-from-the-glee-competition",
+        
+          title: "Designing Agents for Language-based Economic Games: Lessons from the GLEE Competition",
+        
+        description: "How can we build an autonomous agent that operates in a strategic environment and communicates with humans and other agents in natural language? To study this question, we organized the GLEE competition. Participants could play bargaining, negotiation, and persuasion games themselves or build their own agents and refine them between games. During the 29 days of the competition, 542 agents and 315 human players played a total of 8.6 million games. We analyze 35 papers submitted by participants to understand how teams built their agents.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/glee-competition-lessons/";
           
         },
       },{id: "post-why-genomics-can-39-t-do-lean-style-rlvr-and-needs-multi-fidelity-active-verification-instead",
@@ -1575,6 +1674,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/eos-paradox-unmasking/";
           
         },
+      },{id: "post-ema-a-quiet-hyperparameter-that-moves-diffusion-leaderboards",
+        
+          title: "EMA: A Quiet Hyperparameter That Moves Diffusion Leaderboards",
+        
+        description: "Diffusion transformers are increasingly compared by convergence speed: who can reach a target FID in the fewest training epochs. But before changing the model architecture, loss, or input space, one quiet hyperparameter can already move the number: EMA decay.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ema-in-diffusion-training/";
+          
+        },
       },{id: "post-interpretability-explainability-and-the-role-of-training",
         
           title: "Interpretability, Explainability, and the Role of Training",
@@ -1595,6 +1705,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/does-eeg-pretraining-help/";
+          
+        },
+      },{id: "post-don-39-t-overthink-your-distributed-training",
+        
+          title: "Don't Overthink Your Distributed Training",
+        
+        description: "Communication is often described as the bottleneck of distributed training, and many methods aim to reduce it. We measure how large it actually is. With PyTorch's DDP on up to 32 GPUs, communication takes at most 6.5% of training time across transformer and CNN architectures. For models that fit on one GPU, on a well-connected cluster, plain DDP is hard to beat.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distributed-training/";
           
         },
       },{id: "post-sample-blog-post",
@@ -1883,6 +2004,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/amortized-solvers-to-world-substrates/";
           
         },
+      },{id: "post-aligning-vdms-and-mdms-through-maths-and-code",
+        
+          title: "Aligning VDMs and MDMs through Maths and Code",
+        
+        description: "Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/aligning-vdm-and-mdm/";
+          
+        },
       },{id: "post-ai-science-vs-human-science",
         
           title: "AI Science vs. Human Science",
@@ -2013,6 +2145,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/accuracy-is-not-automation-readiness/";
+          
+        },
+      },{id: "post-a-two-lane-road-to-flow-matching",
+        
+          title: "A Two-Lane Road to Flow Matching",
+        
+        description: "Imagine you're taking part in a somewhat bizarre competition. You're standing next to a two-lane road, and your goal is to guess the average speed of cars. Two judges score your guess. The first is fond of gadgets. He uses one to measure the average speed of all cars, then scores your guess against that number. The second prefers to keep things simple. He scores the same guess against some individual cars in turn, then averages those scores. Both judges use squared error. Will they rank the contestants in the same order? It turns out that the answer to this bizarre puzzle, together with many additional interactive visualisations, will help us learn how flow matching works: how we can use a velocity field to carry us from noise to beautiful images and beyond. Along the way, we see how empirical flow matching builds a target by averaging velocities and why conditional flow matching can train on one sampled velocity at a time.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-two-lane-road-to-flow-matching/";
           
         },
       },{id: "post-a-filesystem-with-history-is-a-world-model",
