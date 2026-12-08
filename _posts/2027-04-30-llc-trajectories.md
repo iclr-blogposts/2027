@@ -32,7 +32,7 @@ This suggests the need for us to find and analyse the *effective* number of para
 
 Classical measures of complexity either assume that the Hessian at a solution is positive definite <d-cite key="schwarz1978estimating,mackay1992practical"></d-cite>, or summarise the geometry of a solution by its curvature, through the spectrum of the Hessian or related notions of sharpness <d-cite key="hochreiter1997flat,keskar2017large,maddox2020rethinking"></d-cite>. However, in a trained network, most of the Hessian's eigenvalues are near zero <d-cite key="sagun2016eigenvalues"></d-cite>, and the geometry differs wildly from what the classical theory assumes. Hence, our measure must consider the actual geometry of the loss landscape in order to be meaningful.
 
-Let us understand this problem in a little more detail. Estimating the geometry by the Hessian, while assuming it to be positive definite, is the same as approximating the loss landscape near the minimum by a quadratic (Claude: see dialogue introduction to SLT). This is what is different in the neural networks that we deal with, where there are actually many parameter vectors that lead to the same minimum loss. Hence, instead of a point, the set of minima is a curved set. Models with this property are called singular: at their minima the Hessian is degenerate (it has zero eigenvalues) rather than positive definite, and as it turns out, neural networks are highly singular models, since the same function can be computed by continuously different weights, for example by scaling one ReLU layer up and the next one down, or by changing the outgoing weights of a dead neuron. Our notion of complexity must capture singularity.
+Let us understand this problem in a little more detail. Estimating the geometry by the Hessian, while assuming it to be positive definite, is the same as approximating the loss landscape near the minimum by a quadratic <d-cite key="jarviniemi2024dialogue"></d-cite>. This is what is different in the neural networks that we deal with, where there are actually many parameter vectors that lead to the same minimum loss. Hence, instead of a point, the set of minima is a curved set. Models with this property are called singular: at their minima the Hessian is degenerate (it has zero eigenvalues) rather than positive definite, and as it turns out, neural networks are highly singular models, since the same function can be computed by continuously different weights, for example by scaling one ReLU layer up and the next one down, or by changing the outgoing weights of a dead neuron. Our notion of complexity must capture singularity.
 
 
 <div class="l-page">
@@ -83,7 +83,7 @@ where the constant collects $$\log_2 \mathrm{Vol}(B(w^*))$$ and $$\log_2 c$$, ne
   {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig2_volumes.png" class="img-fluid" %}
 </div>
 <div class="caption">
-  Sets of weights whose loss is within $$\epsilon$$, $$\epsilon/2$$ and $$\epsilon/4$$ of the minimum, inside the ball $$B(w^*)$$. Around a regular minimum they shrink by half with every halving of $$\epsilon$$, which costs one extra bit ($$\lambda = 1$$). Around the singular minimum $$a^2b^2$$ they spread along the two valleys and shrink much more slowly, costing fewer bits; the cost tends to half a bit ($$\lambda = 1/2$$) as $$\epsilon \to 0$$, slowly, because of the logarithmic correction at the crossing.
+  Sets of weights whose loss is within \(\epsilon\), \(\epsilon/2\) and \(\epsilon/4\) of the minimum, inside the ball \(B(w^*)\). Around a regular minimum they shrink by half with every halving of \(\epsilon\), which costs one extra bit (\(\lambda = 1\)). Around the singular minimum \(a^2b^2\) they spread along the two valleys and shrink much more slowly, costing fewer bits; the cost tends to half a bit (\(\lambda = 1/2\)) as \(\epsilon \to 0\), slowly, because of the logarithmic correction at the crossing.
 </div>
 
 But how do we go about estimating this complexity measure?
@@ -124,7 +124,7 @@ $$
 
 {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig3_soft_cutoff.png" class="img-fluid" %}
 <div class="caption">
-  The volume $$V(\epsilon)$$ counts weights with a hard cutoff on the excess loss. The free energy instead weights them by $$e^{-nK}$$, which falls off at an excess loss of about $$1/n$$. More data sharpens the cutoff, so the free energy measures the volume at a tolerance that shrinks like $$1/n$$.
+  The volume \(V(\epsilon)\) counts weights with a hard cutoff on the excess loss. The free energy instead weights them by \(e^{-nK}\), which falls off at an excess loss of about \(1/n\). More data sharpens the cutoff, so the free energy measures the volume at a tolerance that shrinks like \(1/n\).
 </div>
 
 Intuitively, the factor $$e^{-n\epsilon}$$ counts weights with excess loss much smaller than $$1/n$$ fully and barely counts those with excess loss much larger than $$1/n$$, so the free energy measures the volume at a tolerance of roughly $$1/n$$.
@@ -164,7 +164,7 @@ Observe that SGLD is essentially SGD with added noise. This is a natural process
   {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig4_sgld_leash.png" class="img-fluid" %}
 </div>
 <div class="caption">
-  SGLD as a marble on a leash. The gradient pulls the chain down, the noise kicks it up, and the leash $$\gamma$$ keeps it near $$w^*$$. With steep walls ($$w^2$$, $$\lambda = 1/2$$) the kicks push it up the sides and its average loss rises a lot. With a flat bottom ($$w^4$$, $$\lambda = 1/4$$) it wanders much further, yet its average loss rises only half as much. The estimator reads $$\lambda$$ off this rise.
+  SGLD as a marble on a leash. The gradient pulls the chain down, the noise kicks it up, and the leash \(\gamma\) keeps it near \(w^*\). With steep walls (\(w^2\), \(\lambda = 1/2\)) the kicks push it up the sides and its average loss rises a lot. With a flat bottom (\(w^4\), \(\lambda = 1/4\)) it wanders much further, yet its average loss rises only half as much. The estimator reads \(\lambda\) off this rise.
 </div>
 
 Below is the same estimator running live. Try the three landscapes, and the effect of the step size, the leash and $$n\beta$$.
@@ -172,7 +172,7 @@ Below is the same estimator running live. Try the three landscapes, and the effe
   <iframe src="{{ 'assets/html/2027-04-30-llc-trajectories/sgld.html' | relative_url }}" frameborder="0" scrolling="no" height="540px" width="100%"></iframe>
 </div>
 <div class="caption">
-  400 SGLD chains started at $$w^*$$ (red cross) on three two-dimensional landscapes. The running estimate converges to the exact expected value for the chosen $$n\beta$$ and $$\gamma$$ (orange). The remaining gap to the true LLC (dashed) comes from the finite temperature and the leash, and it is largest at the singular point, where the estimate approaches $$1/2$$ only logarithmically in $$n\beta$$. A large step size biases the estimate upwards, and on the quartic landscape it makes the chains diverge.
+  400 SGLD chains started at \(w^*\) (red cross) on three two-dimensional landscapes. The running estimate converges to the exact expected value for the chosen \(n\beta\) and \(\gamma\) (orange). The remaining gap to the true LLC (dashed) comes from the finite temperature and the leash, and it is largest at the singular point, where the estimate approaches \(1/2\) only logarithmically in \(n\beta\). A large step size biases the estimate upwards, and on the quartic landscape it makes the chains diverge.
 </div>
 
 ## Experiments - realization about critical points
@@ -192,17 +192,17 @@ so $$d = 10$$ and the true LLC is $$5$$.
 <details>
 <summary>Experimental details</summary>
 <ul>
-  <li>$$w_{\text{true}} \sim \mathcal{N}(0, I_{10})$$, and $$w^*$$ is the least-squares solution.</li>
-  <li>SGLD: $$n\beta = n/\log n$$, leash $$\gamma = 100$$, minibatches of 256, 4,000 steps with the first 1,000 discarded, 8 chains per step size.</li>
-  <li>Step sizes $$\eta \in \{3\times10^{-6}, 10^{-5}, 3\times10^{-5}, 10^{-4}, 3\times10^{-4}\}$$.</li>
-  <li>Estimates: $$4.89 \pm 0.35$$, $$4.83 \pm 0.32$$, $$5.46 \pm 0.34$$, $$8.71 \pm 0.26$$, $$18.4 \pm 0.3$$ (mean ± standard error over chains).</li>
-  <li>Predicted curve: in each direction with loss curvature $$k$$ and total curvature $$c = k + \gamma$$, discrete steps inflate the chain's spread by $$1/(1 - \eta c/4)$$, and minibatch gradients add noise whose variance grows like $$\eta^2$$. The prediction underestimates the two largest step sizes by 5–8%.</li>
+  <li>\(w_{\text{true}} \sim \mathcal{N}(0, I_{10})\), and \(w^*\) is the least-squares solution.</li>
+  <li>SGLD: \(n\beta = n/\log n\), leash \(\gamma = 100\), minibatches of 256, 4,000 steps with the first 1,000 discarded, 8 chains per step size.</li>
+  <li>Step sizes \(\eta \in \{3\times10^{-6}, 10^{-5}, 3\times10^{-5}, 10^{-4}, 3\times10^{-4}\}\).</li>
+  <li>Estimates: \(4.89 \pm 0.35\), \(4.83 \pm 0.32\), \(5.46 \pm 0.34\), \(8.71 \pm 0.26\), \(18.4 \pm 0.3\) (mean ± standard error over chains).</li>
+  <li>Predicted curve: in each direction with loss curvature \(k\) and total curvature \(c = k + \gamma\), discrete steps inflate the chain's spread by \(1/(1 - \eta c/4)\), and minibatch gradients add noise whose variance grows like \(\eta^2\). The prediction underestimates the two largest step sizes by 5–8%.</li>
 </ul>
 </details>
 
 {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/fig1_llc_vs_eps.png" class="img-fluid" %}
 <div class="caption">
-  The estimated LLC of a 10-parameter linear regression as a function of the SGLD step size $$\eta$$. At small step sizes the estimate matches the true value $$d/2 = 5$$. At large step sizes it climbs almost fourfold, and a simple formula (orange) predicts the climb.
+  The estimated LLC of a 10-parameter linear regression as a function of the SGLD step size \(\eta\). At small step sizes the estimate matches the true value \(d/2 = 5\). At large step sizes it climbs almost fourfold, and a simple formula (orange) predicts the climb.
 </div>
 
 Hence we see here that at small step sizes, the LLC estimation is accurate, and our estimate becomes worse with an increase in step size. In a real neural network the problem is worse: curvatures span many orders of magnitude, so no single step size suits every direction, and the bias can no longer be predicted. Lau et al. call the step size the most important hyperparameter of the estimator, and report that poorly tuned runs give estimates that are negative or diverge <d-cite key="lau2023llc"></d-cite>. This suggests moving away from looking at the value of the estimate, and analysing a different quantity instead.  
@@ -212,7 +212,7 @@ Hence we see here that at small step sizes, the LLC estimation is accurate, and 
 We now perform an experiment that checks whether LLC really counts the effective number of parameters. We take the linear regression problem once again, but this time, duplicate the weights: $$y = x^T(u + v)$$. This model has $$20$$ parameters instead of $$10$$, but only the sum $$u + v$$ matters. Hence the set of minima is a $$10$$-dimensional flat subspace. Doing a simple change of coordinates from $$u, v$$ to $$u + v, u - v$$ tells us that the LLC remains $$5$$ and not $$10$$, suggesting that it counts the effective number of parameters in this toy experiment.
 {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig5_flat_valley.png" class="img-fluid" %}
 <div class="caption">
-  The same idea with two parameters, $$y = (u + v)x$$. Every point on the orange line is a minimum. Moving along the line leaves the loss unchanged; only moving across it, changing $$u + v$$, raises the loss.
+  The same idea with two parameters, \(y = (u + v)x\). Every point on the orange line is a minimum. Moving along the line leaves the loss unchanged; only moving across it, changing \(u + v\), raises the loss.
 </div>
 
 
@@ -229,20 +229,20 @@ where $$W_{\text{true}}$$ has rank 3 with singular values 10, 2 and 0.4. Accordi
 <details>
 <summary>Experimental details</summary>
 <ul>
-  <li>Training: full-batch gradient descent, learning rate $$10^{-3}$$, 40,000 steps, initialisation $$\mathcal{N}(0, (10^{-6})^2)$$, noise $$\varepsilon_{\text{noise}} \sim \mathcal{N}(0, 0.5^2 I)$$, training seeds 0, 1, 2 on the same data. The model has 72 parameters.</li>
+  <li>Training: full-batch gradient descent, learning rate \(10^{-3}\), 40,000 steps, initialisation \(\mathcal{N}(0, (10^{-6})^2)\), noise \(\varepsilon_{\text{noise}} \sim \mathcal{N}(0, 0.5^2 I)\), training seeds 0, 1, 2 on the same data. The model has 72 parameters.</li>
   <li>Checkpoints: 20 log-spaced steps between 10 and 40,000.</li>
-  <li>Stage boundaries: the step at which the $$i$$-th singular value of $$BA$$ first reaches half its target. Seed 0: steps 370, 1,770 and 7,810; the other seeds are within 10% of these.</li>
-  <li>SGLD at each checkpoint: $$n\beta \in \{10, 30, 100\}$$, step size $$\eta = 10^{-4}$$, $$\gamma = 100$$, minibatches of 256, 2,000 steps with the first 500 discarded, 4 chains.</li>
+  <li>Stage boundaries: the step at which the \(i\)-th singular value of \(BA\) first reaches half its target. Seed 0: steps 370, 1,770 and 7,810; the other seeds are within 10% of these.</li>
+  <li>SGLD at each checkpoint: \(n\beta \in \{10, 30, 100\}\), step size \(\eta = 10^{-4}\), \(\gamma = 100\), minibatches of 256, 2,000 steps with the first 500 discarded, 4 chains.</li>
   <li>Aoyagi and Watanabe's learning coefficient for a true map of rank 0, 1, 2, 3: 13.5, 15, 16, 17. Only the rank-3 value, 17, applies to our data; it is the reference for the end of training. The plateaus are saddle points, where the LLC is not defined in the usual sense, so the other three values are not targets for the plateau estimates.</li>
   <li>Mean estimate within each stage (seed 0; the other seeds agree to within about 1.5):
     <table>
-      <tr><th>$$n\beta$$</th><th>nothing learned</th><th>first learned</th><th>second learned</th><th>all learned</th></tr>
+      <tr><th>\(n\beta\)</th><th>nothing learned</th><th>first learned</th><th>second learned</th><th>all learned</th></tr>
       <tr><td>10</td><td>−1853</td><td>−1.4</td><td>6.3</td><td>7.4</td></tr>
       <tr><td>30</td><td>−6066</td><td>−190</td><td>6.8</td><td>9.9</td></tr>
       <tr><td>100</td><td>−20506</td><td>−798</td><td>−11.2</td><td>13.1</td></tr>
     </table>
   </li>
-  <li>At the theoretical $$n\beta = n/\log n \approx 1086$$ (step size $$3 \times 10^{-6}$$, 4,000 steps), the final checkpoint gives $$13.9 \pm 0.4$$, against the exact 17.</li>
+  <li>At the theoretical \(n\beta = n/\log n \approx 1086\) (step size \(3 \times 10^{-6}\), 4,000 steps), the final checkpoint gives \(13.9 \pm 0.4\), against the exact 17.</li>
 </ul>
 </details>
 
@@ -250,7 +250,7 @@ where $$W_{\text{true}}$$ has rank 3 with singular values 10, 2 and 0.4. Accordi
   {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/fig3_stages.png" class="img-fluid" %}
 </div>
 <div class="caption">
-  Top: training loss. Bottom: estimated LLC at each checkpoint for three values of $$n\beta$$ (triangles mark estimates below the plot). Dotted lines mark the steps at which each singular value is half learned.
+  Top: training loss. Bottom: estimated LLC at each checkpoint for three values of \(n\beta\) (triangles mark estimates below the plot). Dotted lines mark the steps at which each singular value is half learned.
 </div>
 
 One can make three observations from this figure: 
