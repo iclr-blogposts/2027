@@ -30,7 +30,8 @@ An escape room gives the player a clear final goal, but leaves many intermediate
 
 These demands overlap with those of other puzzle games. What interested us was how an agent would manage them throughout an episode: finding evidence, connecting it to a task, trying an interpretation, and deciding what to do when it failed.
 
-We explored this through **LakeBench**, a screenshot-based setup for agents playing five _Cube Escape_ games: _The Lake_, _Arles_, _The Mill_, _Theatre_, and _Seasons_. The agent sees cropped screenshots and the history or notes supplied by its harness. It can click, drag, press permitted keys, and wait. It receives no walkthrough, DOM access, or hidden game state. The games predate the models, so these episodes do not control for prior exposure as the Paradigm 3 study does.
+
+We explored this through **LakeBench**, a screenshot-based setup for agents playing five games from [Rusty Lake's _Cube Escape_ series](https://www.rustylake.com/room-escape-games/cube-escape-collection.html): _The Lake_, _Arles_, _The Mill_, _Theatre_, and _Seasons_. The agent sees cropped screenshots and the history or notes supplied by its harness. It can click, drag, press permitted keys, and wait. It receives no walkthrough, DOM access, or hidden game state. The games predate the models, so these episodes do not control for prior exposure as the Paradigm 3 study does.
 
 Our central question was: **when an agent stops advancing, what would help it find a productive next action?**
 
