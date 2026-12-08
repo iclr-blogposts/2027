@@ -242,6 +242,14 @@ const SX=(()=>{
 
 /* ---------------- scaling dimensions ---------------- */
 (()=>{
+  const plate = document.getElementById('fig-properties');
+  if (!plate) return;
+  const heads = new Image();
+  heads.src = plate.dataset.heads;
+  const fills = ['#90afce', '#8fc2a4', '#d3ba85', '#bac2c4'];
+  const rims = ['#486980', '#507661', '#816b48', '#65747c'];
+  let inView = false, startedAt = null;
+  new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; }).observe(plate.querySelector('canvas'));
   const st={n:40,topo:.25,het:1};
   const HET=['identical agents','different prompts · roles','different tools · access · memory','different model weights'];
   const MAXD=420;let agents=[];
@@ -292,24 +300,51 @@ const SX=(()=>{
         }
       }
       c.globalCompositeOperation='source-over';
-      // Fill encodes model weights; the outline encodes role and tool differences.
-      const kinds=['gold','cyan','white','green'];
-      for(const p of P){
-        const a=agents[p.i],radius=small?(shown<30?6:4):2.2;
-        const weightDiff=Math.max(0,Math.min(1,het-2));
-        const kind=a.k<weightDiff*.75?kinds[1+Math.floor(a.s*3)]:'gold';
-        g.agent(p.x,p.y,radius,kind);
-        if(het>.05){
-          const toolOutline=het>1.5&&a.tool<.6;
-          const stroke=toolOutline?(a.tool<.3?C.cyan:C.green):C.frame;
-          g.ring(p.x,p.y,radius,stroke,Math.min(1,het)*.85,(small?.8:.45)*(1+Math.floor(a.s*3)));
+
+      const showTransition = inView && !SX.reduce.matches && heads.complete && heads.naturalWidth > 0;
+      if (showTransition && startedAt === null) startedAt = t;
+      const elapsed = startedAt === null ? 0 : t - startedAt;
+      const progress = Math.max(0, Math.min(1, (elapsed - .35) / 1.25));
+      const useDots = SX.reduce.matches || (heads.complete && !heads.naturalWidth);
+      const waiting = !useDots && !heads.naturalWidth;
+      const blend = useDots ? 1 : progress * progress * (3 - 2 * progress);
+      // Both marks use the same center and role color throughout the transition.
+      for (const p of P) {
+        const a = agents[p.i];
+        if (waiting) continue;
+        const role = Math.floor(a.u * 4);
+        const model = Math.floor(a.s * 4);
+        const color = het > 2.5 ? model : het > .5 ? role : 0;
+        const radius = shown <= 60 ? 4.7 : shown <= 120 ? 3.7 : 2.6;
+        if (blend > 0) {
+          c.globalAlpha = blend;
+          c.beginPath();
+          c.arc(p.x, p.y, radius + (1 - blend) * 1.8, 0, Math.PI * 2);
+          c.fillStyle = fills[color];
+          c.fill();
+          c.strokeStyle = rims[het > .5 ? role : 0];
+          c.lineWidth = 1.1 + (het > .5 ? role * .25 : 0);
+          c.stroke();
+          if (het > 1.5 && a.tool < .6)
+            g.ring(p.x,p.y,radius+1.9,C.blend==='lighter'?fills[a.tool<.3?1:2]:rims[a.tool<.3?1:2],blend,.95);
+        }
+        if (blend < 1) {
+          const size = radius * (4.6 - 2.4 * blend);
+          c.globalAlpha = 1 - blend;
+          c.drawImage(heads, 96, color * 96, 96, 96, p.x-size/2, p.y-size/2, size, size);
         }
       }
+      c.globalAlpha = 1;
       c.globalCompositeOperation='source-over';
       g.text('N = '+n.toLocaleString('en-US')+(n>MAXD?' (showing '+MAXD+')':''),16,20,C.cyan,.95,10.5,'left',600);
       g.text(HET[Math.min(3,Math.round(st.het))],W-16,20,C.dim,.95,10.5,'right',500);
     }});
   if(!F)return;
+  const replay = plate.querySelector('[data-replay]');
+  replay.addEventListener('click', () => { startedAt = null; });
+  const syncMotion = () => { replay.hidden = SX.reduce.matches; };
+  SX.reduce.addEventListener('change', syncMotion);
+  syncMotion();
   const els=F.el.querySelectorAll('.hs');
   SX.slider(els[0],{label:'Number of agents',min:2,max:1000,log:true,value:40,round:Math.round,format:v=>Math.round(v).toLocaleString('en-US'),onChange:v=>{st.n=v;say()}});
   SX.slider(els[1],{label:'Topology',min:0,max:1,value:.25,stops:['decentralized','hierarchical'],format:v=>v<.5?'decentralized':'hierarchical',onChange:v=>{st.topo=v;say()}});
