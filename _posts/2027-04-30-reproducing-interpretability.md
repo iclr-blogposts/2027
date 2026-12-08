@@ -13502,8 +13502,4 @@ Let me know if you&#x27;d like to know more about the Moon&#x27;s orbit!</blockq
 <p>Relative L2 makes the two comparisons readable across inputs. Its numerator is the L2 norm of the difference between two activation arrays; its denominator is the norm of the adapter-on array for that same input. For the controlled comparison, this is <strong>‖h_on − h_disabled‖₂ / ‖h_on‖₂</strong>. Norms cover all saved token and feature entries, with FP32 reductions. A value of 0.05 means that the difference has 5% of the adapter-on activation norm. It is not the fraction of neurons that changed.</p>
 <p>The two series answer the initial question directly. The zero series comes from shared adapted layers. The nonzero series shows that changing the adapter state has a measurable effect at the chosen activation site on every tested input. Recording activations before the classification head keeps this evidence focused on the internal representations. Together, the observations identify the failed control: this loader&#39;s two returned handles do not supply the intended unadapted-versus-adapted comparison. Analyses of changes after adaptation need genuinely distinct states before their activation differences can be interpreted.</p>
 </div></details></section>
-<div class="reference-scope">
-<p>This list covers the works explicitly cited in the main text and Related Work. The remaining papers in our study are documented, with their original-source links, in the <a href="#figure-2">500-paper table in Figure 2</a>.</p>
-</div>
-
 </div>
