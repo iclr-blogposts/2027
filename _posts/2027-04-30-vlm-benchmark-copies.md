@@ -293,7 +293,7 @@ Copied questions look completely different because of how curated benchmarks are
   </div>
 </div>
 
-Every source benchmark in the top panel of Figure 3 falls well below zero for both models: accuracy on copied items is `20` to `39` percentage points lower on `SEED-Bench` and `16` to `23` percentage points lower on `MMMU`, while `LLaVA-1.5-7B` drops `28` to `31` percentage points on the copied subsets of `AI2D` and `ScienceQA`. In the bottom panel, `MMStar` shifts to `+10` percentage points on both models because its newly authored items are even harder than the filtered questions it borrowed from earlier benchmarks, whereas in `MMMU-Pro` the items we matched to `MMMU` are about as hard as the ones we could not match.
+Every source benchmark in the top panel of Figure 3 falls well below zero for both models: accuracy on copied items is `20` to `39` percentage points lower on `SEED-Bench` and `16` to `23` percentage points lower on `MMMU`, while `LLaVA-1.5-7B` drops `28` to `31` percentage points on the copied subsets of `AI2D` and `ScienceQA`. In the bottom panel, `MMStar` shifts to `+10` percentage points on both models because its remaining items, which we could not match to another benchmark in this figure, are even harder than the filtered questions it borrowed from earlier benchmarks, whereas in `MMMU-Pro` the items we matched to `MMMU` are about as hard as the ones we could not match.
 
 Counting those copied questions twice shifts a pooled benchmark score by:
 
