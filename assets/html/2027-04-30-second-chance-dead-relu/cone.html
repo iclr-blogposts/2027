@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is this channel provably dead?</title>
+<style>
+.viz-root{color-scheme:light;--surface-1:#ffffff;--text-primary:#191919;--text-secondary:#666666;--rule:#dddddd;
+  --dead:#f47230;--open:#257de0;--band:#e8f0fb;--gauss:#9c9c9c}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--surface-1:#191919;
+  --text-primary:#efefef;--text-secondary:#9c9c9c;--rule:#333333;--dead:#e76624;--open:#338ced;--band:#1f2a3a;--gauss:#777777}}
+:root[data-theme="dark"] .viz-root{color-scheme:dark;--surface-1:#191919;--text-primary:#efefef;--text-secondary:#9c9c9c;
+  --rule:#333333;--dead:#e76624;--open:#338ced;--band:#1f2a3a;--gauss:#777777}
+html,body{margin:0;background:transparent}
+.viz-root{font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text-primary);
+  background:var(--surface-1);padding:14px 16px;box-sizing:border-box}
+.controls{display:grid;grid-template-columns:auto 1fr auto;gap:6px 12px;align-items:center;max-width:720px}
+label{color:var(--text-secondary)}
+input[type=range]{width:100%}
+.val{font-variant-numeric:tabular-nums;min-width:7.5em;text-align:right}
+.presets{margin:10px 0 4px;display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:13px;padding:4px 10px;border:1px solid var(--rule);border-radius:6px;background:transparent;
+  color:var(--text-primary);cursor:pointer}
+button:hover{border-color:var(--text-secondary)}
+.verdict{margin:10px 0 6px;padding:8px 12px;border-radius:8px;border:1px solid var(--rule);display:flex;gap:10px;align-items:baseline}
+.badge{font-weight:600;white-space:nowrap}
+.badge.dead{color:var(--dead)} .badge.open{color:var(--open)}
+.note{color:var(--text-secondary);font-size:13px}
+svg text{fill:var(--text-secondary);font-size:12px}
+svg .ink{fill:var(--text-primary)}
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="controls">
+    <label for="g">BatchNorm scale |γ|</label><input id="g" type="range" min="-4" max="0.5" step="0.0001" value="-2"><span class="val" id="gv"></span>
+    <label for="b">BatchNorm shift β</label><input id="b" type="range" min="-5" max="1" step="0.01" value="-2"><span class="val" id="bv"></span>
+    <label for="m">Entries per channel M</label><input id="m" type="range" min="1" max="6" step="0.0001" value="4.515449935"><span class="val" id="mv"></span>
+  </div>
+  <div class="presets">
+    <button data-g="0.01" data-b="-2" data-m="32768">Ablation: γ = 0.01, β = −2</button>
+    <button data-g="0.3" data-b="-1.8" data-m="32768">Just outside: β = −6|γ|</button>
+    <button data-g="1" data-b="0" data-m="32768">After a BatchNorm reset: γ = 1, β = 0</button>
+    <button data-g="0.3" data-b="-0.9" data-m="32768">Heuristic: β = −3|γ|</button>
+  </div>
+  <div class="verdict" role="status" aria-live="polite"><span class="badge" id="badge"></span><span id="why"></span></div>
+  <svg id="line" viewBox="0 0 720 124" width="100%" role="img" aria-label="Number line of the largest possible BatchNorm output">
+  </svg>
+  <p class="note">The normalised value of any entry satisfies |ŷ| &lt; √(M−1) (Samuelson's inequality), so the largest
+    BatchNorm output any filter and any batch can produce is |γ|·√(M−1) + β. If that is ≤ 0, the ReLU is closed on every entry
+    for every filter. The grey tick marks √(2 ln M), the typical largest of M Gaussian values: a channel to the right of the
+    orange line but with β well below −|γ|·√(2 ln M) is inactive almost everywhere, but not provably dead.</p>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const g=$("g"),b=$("b"),m=$("m");let Mx=32768;
+function fmt(x,d=3){const a=Math.abs(x);if(a!==0&&(a<1e-3||a>=1e5))return x.toExponential(2);return x.toFixed(d).replace(/\.?0+$/,"")||"0"}
+function render(){
+  const G=Math.pow(10,+g.value),B=+b.value,M=Mx||Math.max(2,Math.round(Math.pow(10,+m.value)));
+  const K=Math.sqrt(M-1),gauss=Math.sqrt(2*Math.log(M));
+  const zmax=G*K+B,ztyp=G*gauss+B;
+  $("gv").textContent=fmt(G,4);$("bv").textContent=fmt(B,2);$("mv").textContent=M.toLocaleString("en-US");
+  const dead=B<=-K*G;
+  $("badge").className="badge "+(dead?"dead":"open");
+  $("badge").textContent=dead?"Provably dead":"Not provably dead";
+  $("why").textContent=dead
+    ?`β ≤ −√(M−1)·|γ| = ${fmt(-K*G,3)}. Largest possible output ${fmt(zmax,3)} ≤ 0: gradient to the filter, scale and shift is exactly 0 for every filter, and a filter-only redraw cannot help.`
+    :`Largest possible output ${fmt(zmax,3)} > 0: some filter and batch can open the ReLU, so the theorem does not apply` + (ztyp<=0?` (though a typical batch still keeps it closed: ${fmt(ztyp,3)} at √(2 ln M)).`:`.`);
+  // number line in units of the shift-to-scale ratio  r = β/|γ|, from −1.15K to +0.15K
+  const lo=-1.15*K,hi=0.15*K,W=720,x=v=>20+(W-40)*(v-lo)/(hi-lo),r=Math.max(lo,Math.min(hi,B/G));
+  const s=$("line");s.innerHTML=`
+    <rect x="${x(lo)}" y="40" width="${x(-K)-x(lo)}" height="22" fill="var(--dead)" opacity="0.25"/>
+    <rect x="${x(-K)}" y="40" width="${x(hi)-x(-K)}" height="22" fill="var(--band)"/>
+    <line x1="${x(-K)}" x2="${x(-K)}" y1="34" y2="68" stroke="var(--dead)" stroke-width="2"/>
+    <text x="${x(-K)}" y="28" text-anchor="middle">β/|γ| = −√(M−1) = ${fmt(-K,1)}</text>
+    <line x1="${x(-gauss)}" x2="${x(-gauss)}" y1="40" y2="62" stroke="var(--gauss)" stroke-width="2"/>
+    <text x="${x(-gauss)-4}" y="80" text-anchor="end">−√(2 ln M) = ${fmt(-gauss,1)}</text>
+    <line x1="${x(0)}" x2="${x(0)}" y1="40" y2="62" stroke="var(--text-secondary)" stroke-width="1"/>
+    <text x="${x(0)}" y="80" text-anchor="start">0</text>
+    <text x="${(x(lo)+x(-K))/2}" y="94" text-anchor="middle">shift-dead set</text>
+    <circle cx="${x(r)}" cy="51" r="7" fill="${dead?"var(--dead)":"var(--open)"}" stroke="var(--surface-1)" stroke-width="2"/>
+    <text class="ink" x="${Math.max(110,Math.min(610,x(r)))}" y="116" text-anchor="middle">your channel: β/|γ| = ${fmt(B/G,1)}${(B/G<lo||B/G>hi)?" (off scale)":""}</text>`;
+}
+for(const el of [g,b])el.addEventListener("input",render);
+m.addEventListener("input",()=>{Mx=0;render();});
+document.querySelectorAll("button").forEach(bt=>bt.addEventListener("click",()=>{
+  g.value=Math.log10(+bt.dataset.g);b.value=bt.dataset.b;m.value=Math.log10(+bt.dataset.m);Mx=+bt.dataset.m;render();}));
+render();
+</script>
+</body>
+</html>

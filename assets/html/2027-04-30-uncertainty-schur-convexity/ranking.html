@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Ranking and Population Distributions Determine Selective Performance</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; padding: 8px; background: #fff; }
+  .ranking-widget {
+    --ink: #2c3540; --muted: #687480; --rule: rgba(80,90,105,.22);
+    --accent: #527b99; --positive: #29834c; --negative: #c44242;
+    max-width: 900px; margin: auto; padding: 12px 16px;
+    color: var(--ink); border: 1px solid var(--rule); border-radius: 12px;
+    background: rgba(125,140,160,.07);
+    font: 14px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue","Segoe UI",Arial,sans-serif;
+    -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  }
+  .ranking-widget, .ranking-widget * { box-sizing: border-box; }
+  h1 { margin: 0; font-size: 18px; line-height: 1.3; letter-spacing: -.01em; }
+  .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding-bottom: 9px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .positive-key { width: 9px; height: 9px; border-radius: 50%; background: var(--positive); }
+  .negative-key { color: var(--negative); font: 700 19px/9px Arial,sans-serif; }
+  .panels { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .panel { min-width: 0; padding: 10px 10px 8px; text-align: center; }
+  .panel + .panel { border-left: 1px solid var(--rule); }
+  .metric { display: flex; align-items: baseline; justify-content: center; gap: 7px; min-height: 36px; }
+  .metric-label { color: var(--muted); }
+  .auc { font-size: 29px; line-height: 1.2; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+  .plot { position: relative; width: 100%; max-width: 240px; aspect-ratio: 520/446; margin: 1px auto 0; }
+  .plot canvas, .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .contour { fill: none; stroke: #7198b7; stroke-width: 1.15; stroke-opacity: .65; }
+  .outline { fill: none; stroke: #607c93; stroke-width: 1.7; }
+  .vertex { position: absolute; font: 14px/1.2 "Times New Roman",serif; color: #526575; white-space: nowrap; pointer-events: none; }
+  .vertex sub { font-size: .75em; }
+  .top { top: 0; left: 50%; transform: translateX(-50%); }
+  .left { left: 2%; bottom: 0; }
+  .right { right: 2%; bottom: 0; }
+  .controls { padding-top: 10px; }
+  .slider-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; min-height: 21px; }
+  label { font-weight: 600; }
+  #alpha-value { color: var(--accent); font-variant-numeric: tabular-nums; }
+  #score-name { color: var(--muted); }
+  input[type=range] { display: block; width: 100%; height: 24px; margin: 1px 0 0; accent-color: var(--accent); cursor: pointer; }
+  input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .ticks { position: relative; height: 18px; margin: 0 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ticks span { position: absolute; transform: translateX(-50%); font-size: 12px; }
+  .ticks span:first-child { transform: none; }
+  .ticks span:last-child { transform: translateX(-100%); }
+  .foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 3px 12px; margin: 8px 0 0; color: var(--muted); }
+  .scale { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+  .gradient { display: inline-block; width: 44px; height: 8px; background: linear-gradient(90deg,#f7f9fb,#a2c2da); border: 1px solid var(--rule); }
+  @media(max-width:560px) {
+    .ranking-widget { padding: 10px; }
+    .heading { justify-content: center; text-align: center; }
+    h1 { font-size: 17px; }
+    .panel { padding: 9px 5px 7px; }
+    .auc { font-size: 26px; }
+    .plot { max-width: 200px; }
+    .vertex { font-size: 12px; }
+    .slider-head { justify-content: center; text-align: center; }
+    #score-name { flex-basis: 100%; }
+    .foot { justify-content: center; text-align: center; }
+    .ticks span:nth-child(2), .ticks span:nth-child(6) { display: none; }
+  }
+</style>
+<style data-widget-theme-helper>
+/* Shared presentation only: preserve every widget's geometry and font sizes. */
+html, html body, html body.rh-preview, html body.sc-preview { background: transparent; }
+:root {
+  --widget-text: #2c3540;
+  --widget-blue: #436d8d;
+  --widget-orange: #ae5d36;
+  --widget-area: rgba(82,123,153,.15);
+  --widget-dot-bg: white;
+  --widget-positive-sample: rgba(41,131,76,.78);
+  --widget-negative-sample: rgba(196,66,66,.86);
+}
+html[data-widget-theme="light"] { color-scheme: light; }
+html[data-widget-theme="dark"] {
+  color-scheme: dark;
+  --widget-text: #e5edf5;
+  --widget-blue: #9bc5e5;
+  --widget-orange: #f0b080;
+  --widget-area: rgba(155,197,229,.15);
+  --widget-dot-bg: #252b33;
+  --widget-positive-sample: rgba(127,222,160,.88);
+  --widget-negative-sample: rgba(255,146,146,.95);
+}
+html[data-widget-theme="dark"] body { color: var(--widget-text); }
+html[data-widget-theme="dark"] :is(.rh-embed, .sc-embed) {
+  --sc-ink: var(--widget-text);
+  --sc-muted: #aebdca;
+  --sc-rule: rgba(180,200,220,.22);
+  --sc-panel: #252b33;
+  --sc-pmf: #8fb5d1;
+  --sc-accent: #9bc5e5;
+}
+html[data-widget-theme="dark"] .ranking-widget {
+  --ink: var(--widget-text);
+  --muted: #aebdca;
+  --rule: rgba(180,200,220,.22);
+  --accent: #9bc5e5;
+  --positive: #7fdea0;
+  --negative: #ff9292;
+  background: #252b33;
+}
+html[data-widget-theme="dark"] :is(.rh-bars, .pmf, .compare-bars) { border-bottom-color: #7b96ad; }
+html[data-widget-theme="dark"] .rh-nav {
+  background: rgba(155,197,229,.09);
+  border-color: rgba(155,197,229,.35);
+}
+html[data-widget-theme="dark"] .rh-nav:hover:not(:disabled) {
+  background: rgba(155,197,229,.17);
+  border-color: rgba(155,197,229,.6);
+}
+html[data-widget-theme="dark"] .rh-nav:disabled {
+  color: #8696a5;
+  background: rgba(155,197,229,.025);
+  border-color: rgba(155,197,229,.15);
+}
+html[data-widget-theme="dark"] .rh-cdf-before { color: var(--widget-blue); }
+html[data-widget-theme="dark"] .rh-cdf-after { color: var(--widget-orange); }
+html[data-widget-theme="dark"] .rh-equation-link { color: var(--sc-accent); }
+html[data-widget-theme="dark"] .sc-embed .view-tab {
+  --tab-tint: rgba(155,197,229,.12);
+  --tab-outline: rgba(155,197,229,.4);
+}
+html[data-widget-theme="dark"] .sc-embed .view-tab[data-view="majorisation"] {
+  --tab-color: #83cca1;
+  --tab-tint: rgba(131,204,161,.12);
+  --tab-outline: rgba(131,204,161,.4);
+}
+html[data-widget-theme="dark"] .sc-embed .view-tab[data-view="incomparable"] {
+  --tab-color: #efa1a6;
+  --tab-tint: rgba(239,161,166,.12);
+  --tab-outline: rgba(239,161,166,.4);
+}
+html[data-widget-theme="dark"] .compare-row[data-rank="1"] { background: rgba(155,197,229,.16); border-color: rgba(155,197,229,.3); }
+html[data-widget-theme="dark"] .compare-row[data-rank="2"] { background: rgba(155,197,229,.08); border-color: rgba(155,197,229,.2); }
+html[data-widget-theme="dark"] .compare-row[data-rank="3"] { background: rgba(155,197,229,.025); border-color: rgba(155,197,229,.12); }
+html[data-widget-theme="dark"] .compare-row[data-rank="1"] .compare-rank { background: #486f8e; color: #fff; }
+html[data-widget-theme="dark"] .compare-row[data-rank="2"] .compare-rank { background: #314b60; color: #e0edf7; }
+html[data-widget-theme="dark"] .compare-row[data-rank="3"] .compare-rank { background: #273b4d; color: #bfd4e4; }
+html[data-widget-theme="dark"] .sc-embed :is(.triangle-outline, .outline) { stroke: #9cbbd2; }
+html[data-widget-theme="dark"] .sc-embed .contour { stroke: #86acc8; }
+html[data-widget-theme="dark"] .sc-embed .contour.mid { stroke: #a1c5df; }
+html[data-widget-theme="dark"] .sc-embed .halo { fill: #b8daf2; }
+html[data-widget-theme="dark"] .sc-embed .point { fill: #d0e7f8; stroke: #233140; }
+html[data-widget-theme="dark"] .sc-embed .fixed-point { stroke: #233140; }
+html[data-widget-theme="dark"] .sc-embed .fixed-markers .marker-label { stroke: #233140; }
+html[data-widget-theme="dark"] .sc-embed #majorisation-markers :is(.fixed-point, .fixed-halo, .marker-label) { fill: #83cca1; }
+html[data-widget-theme="dark"] .sc-embed #incomparable-markers :is(.fixed-point, .fixed-halo, .marker-label) { fill: #efa1a6; }
+html[data-widget-theme="dark"] .sc-embed input[type="range"]::-webkit-slider-runnable-track {
+  border-color: rgba(180,200,220,.3);
+  background: linear-gradient(to right, var(--sc-accent) 0 var(--progress,63%), #3b4b5b var(--progress,63%) 100%);
+}
+html[data-widget-theme="dark"] .sc-embed input[type="range"]::-moz-range-track { background: #3b4b5b; border-color: rgba(180,200,220,.3); }
+html[data-widget-theme="dark"] .sc-embed input[type="range"]::-webkit-slider-thumb { border-color: #252b33; }
+html[data-widget-theme="dark"] .sc-embed input[type="range"]::-moz-range-thumb { border-color: #252b33; }
+html[data-widget-theme="dark"] .ranking-widget .contour { stroke: #93b9d4; }
+html[data-widget-theme="dark"] .ranking-widget .outline { stroke: #9cbbd2; }
+html[data-widget-theme="dark"] .ranking-widget .vertex { color: #aebdca; }
+html[data-widget-theme="dark"] .ranking-widget .gradient { background: linear-gradient(90deg,#1f2b37,#3c607c); }
+/* The unused smoke-test widget remains readable when opened on its own. */
+html[data-widget-theme="dark"] body > main:not(.rh-embed) > svg { background: #252b33; border-color: #526575; }
+html[data-widget-theme="dark"] body > main:not(.rh-embed) > svg text { fill: #aebdca; }
+
+</style>
+<script data-widget-theme-helper>
+// Same-origin embeds follow the site's actual toggle; standalone previews
+// follow the operating system. Only colours change, never widget data/state.
+(() => {
+  const root = document.documentElement;
+  const preference = window.matchMedia('(prefers-color-scheme: dark)');
+  const palettes = {
+    light: [[247,249,251],[237,244,248],[224,236,245],[207,225,238],[187,211,230],[162,194,218]],
+    dark: [[31,43,55],[35,51,66],[40,61,79],[46,72,94],[53,84,109],[60,96,124]]
+  };
+  let siteRoot;
+  try {
+    if (window.parent !== window) siteRoot = window.parent.document.documentElement;
+  } catch (_) { /* A cross-origin standalone embed uses the system preference. */ }
+  let mode;
+  window.widgetTheme = {
+    get mode() { return mode; },
+    get palette() { return palettes[mode]; },
+    get positive() { return getComputedStyle(root).getPropertyValue('--widget-positive-sample').trim(); },
+    get negative() { return getComputedStyle(root).getPropertyValue('--widget-negative-sample').trim(); }
+  };
+  const sync = () => {
+    const siteTheme = siteRoot?.getAttribute('data-theme');
+    const next = siteTheme === 'dark' || siteTheme === 'light'
+      ? siteTheme : preference.matches ? 'dark' : 'light';
+    if (next === mode) return;
+    mode = next;
+    root.dataset.widgetTheme = mode;
+    window.dispatchEvent(new Event('widgetthemechange'));
+  };
+  if (siteRoot) new MutationObserver(sync).observe(siteRoot, {
+    attributes: true, attributeFilter: ['data-theme']
+  });
+  preference.addEventListener('change', sync);
+  sync();
+})();
+
+</script>
+</head>
+<body>
+<section class="ranking-widget" aria-label="Confidence ranking on two synthetic populations">
+  <header class="heading">
+    <h1>Global Ranking and Population Distributions Determine Selective Performance</h1>
+    <div class="legend" aria-label="Sample labels">
+      <span><i class="positive-key" aria-hidden="true"></i>Positive</span>
+      <span><b class="negative-key" aria-hidden="true">×</b>Negative</span>
+    </div>
+  </header>
+  <div class="panels">
+    <section class="panel" aria-label="Left population">
+      <div class="metric"><span class="metric-label">AUROC</span><output class="auc" id="auc-msp" aria-label="AUROC for the left population">—</output></div>
+      <div class="plot" role="img" aria-label="Three-class simplex scatter plot of positive and negative samples in the left population">
+        <canvas id="plot-msp" width="520" height="446" aria-hidden="true"></canvas>
+        <svg viewBox="0 0 520 446" aria-hidden="true"><g class="contours"></g><path class="outline" d="M260 40L55 395L465 395Z"/></svg>
+        <span class="vertex top">π<sub>1</sub> = 1</span><span class="vertex left">π<sub>2</sub> = 1</span><span class="vertex right">π<sub>3</sub> = 1</span>
+      </div>
+    </section>
+    <section class="panel" aria-label="Right population">
+      <div class="metric"><span class="metric-label">AUROC</span><output class="auc" id="auc-tail" aria-label="AUROC for the right population">—</output></div>
+      <div class="plot" role="img" aria-label="Three-class simplex scatter plot of positive and negative samples in the right population">
+        <canvas id="plot-tail" width="520" height="446" aria-hidden="true"></canvas>
+        <svg viewBox="0 0 520 446" aria-hidden="true"><g class="contours"></g><path class="outline" d="M260 40L55 395L465 395Z"/></svg>
+        <span class="vertex top">π<sub>1</sub> = 1</span><span class="vertex left">π<sub>2</sub> = 1</span><span class="vertex right">π<sub>3</sub> = 1</span>
+      </div>
+    </section>
+  </div>
+  <div class="controls">
+    <div class="slider-head"><label for="alpha">Power parameter · α = <span id="alpha-value">+∞</span></label><span id="score-name">Maximum softmax probability (ranking equivalent)</span></div>
+    <input type="range" id="alpha" min="0" max="1000" step="1" value="1000" aria-label="Power parameter alpha, shared by both populations">
+    <div class="ticks" aria-hidden="true"><span style="left:0%">−∞</span><span style="left:9%">−5</span><span style="left:37%">0</span><span style="left:50%">1</span><span style="left:63%">2</span><span style="left:91%">10</span><span style="left:100%">+∞</span></div>
+  </div>
+  <p class="foot"><span>Synthetic populations</span><span class="scale">Confidence: low <i class="gradient" aria-hidden="true"></i> high</span></p>
+</section>
+<script>
+(() => {
+  'use strict';
+  // Reuses simplex-confidence's score, geometry, quantile field, contour mesh,
+  // and non-uniform alpha slider. See README.md for the population models.
+  const LOG3 = Math.log(3);
+  const V = [{x:260,y:40},{x:55,y:395},{x:465,y:395}];
+  const WIDTH = 520, HEIGHT = 446, MESH_N = 56, N_SAMPLES = 12000;
+  const QUANTILES = [.10,.25,.50,.75,.90];
+  const PALETTE = [[247,249,251],[237,244,248],[224,236,245],[207,225,238],[187,211,230],[162,194,218]];
+  const STOPS = [{t:0,a:-Infinity},{t:.09,a:-5},{t:.37,a:0},{t:.50,a:1},{t:.63,a:2},{t:.91,a:10},{t:1,a:Infinity}];
+  const SKIPPED_TENTHS = new Set([-1,1,9,11,19,21]);
+  const ALLOWED = [-Infinity];
+  for (let tenth=-50;tenth<=100;tenth++) if (!SKIPPED_TENTHS.has(tenth)) ALLOWED.push(tenth/10);
+  ALLOWED.push(Infinity);
+  const input = document.querySelector('#alpha');
+  let alpha = Infinity, renderedAlpha = null, scheduled = false;
+
+  function confidence(p1,p2,p3,a) {
+    if (p1<0 || p2<0 || p3<0) return NaN;
+    // Canonical addition order makes permutation ties exact in floating point.
+    if(p1>p2) [p1,p2]=[p2,p1];
+    if(p2>p3) [p2,p3]=[p3,p2];
+    if(p1>p2) [p1,p2]=[p2,p1];
+    if(a===Infinity) return p3;
+    if(a===-Infinity) return -p1;
+    if(a===1) { const term=x=>x===0?0:x*Math.log(x); return LOG3+term(p1)+term(p2)+term(p3); }
+    if(a===0) return p1===0?Infinity:-3*LOG3-Math.log(p1)-Math.log(p2)-Math.log(p3);
+    if(a<0 && p1===0) return Infinity;
+    return Math.max(0,(Math.pow(3,1-a)-Math.pow(p1,a)-Math.pow(p2,a)-Math.pow(p3,a))/(a*(1-a)));
+  }
+  function rng(seed) {
+    return () => { let t=seed+=0x6d2b79f5; t=Math.imul(t^t>>>15,t|1); t^=t+Math.imul(t^t>>>7,t|61); return ((t^t>>>14)>>>0)/4294967296; };
+  }
+  function populationWeight(p,positive,mode) {
+    const largest=Math.max(...p),smallest=Math.min(...p);
+    if(mode==='msp') {
+      // Positives taper more sharply towards the centre. Negatives retain a
+      // central mode, with a larger tail reaching the boundary and corners.
+      return positive ? Math.pow(largest,8) :
+        .01+.75*Math.pow(1.5*(1-largest),12)+.24*Math.exp(-smallest/.015);
+    }
+    // Positives favour the boundary with a mild corner tilt. Negatives stay
+    // broad in the interior and roll off smoothly towards every edge.
+    return positive ? (.02+.98*Math.exp(-smallest/.02))*(1+.3*(largest-.5))/1.15 :
+      1-.8*Math.exp(-smallest/.035);
+  }
+  function makePopulation(seed,mode) {
+    const random=rng(seed), points=[];
+    for(let i=0;i<720;i++) {
+      const positive=random()<(mode==='msp'?.74:.60);
+      for(;;) {
+        // Independent uniform-area proposal, then rejection sampling of the
+        // class-conditional density. No reflections or copied points.
+        const t=Math.sqrt(random()),v=random(),p=[1-t,t*(1-v),t*v];
+        // Keep the original uniform proposals for right-hand negatives;
+        // their roll-off is applied below using an independent stream.
+        const weight=mode==='tail'&&!positive?1:populationWeight(p,positive,mode);
+        if(random()>weight) continue;
+        points.push({p,positive});break;
+      }
+    }
+    if(mode==='tail') {
+      // Alter only negatives: all positive points and labels stay fixed.
+      const negativeRandom=rng(seed+1009);
+      for(const point of points) if(!point.positive) {
+        while(negativeRandom()>populationWeight(point.p,false,mode)) {
+          const t=Math.sqrt(negativeRandom()),v=negativeRandom();
+          point.p=[1-t,t*(1-v),t*v];
+        }
+      }
+    }
+    return points;
+  }
+  function aucFromScores(records) {
+    const sorted=[...records].sort((a,b)=>a.score-b.score);
+    let positives=0,negatives=0,wins=0;
+    for(let i=0;i<sorted.length;) {
+      let j=i,positiveTies=0,negativeTies=0;
+      while(j<sorted.length && sorted[j].score===sorted[i].score) {
+        if(sorted[j].positive) positiveTies++; else negativeTies++;
+        j++;
+      }
+      wins+=positiveTies*(negatives+.5*negativeTies);
+      positives+=positiveTies; negatives+=negativeTies; i=j;
+    }
+    return positives && negatives ? wins/(positives*negatives) : NaN;
+  }
+  const populations = ['msp','tail'].map((key,i)=>({
+    key,points:makePopulation(i===0?13:19,key),ctx:document.querySelector('#plot-'+key).getContext('2d'),
+    auc:document.querySelector('#auc-'+key),
+    contourGroup:document.querySelectorAll('.contours')[i],value:NaN
+  }));
+  for(const population of populations) {
+    for(let i=0;i<QUANTILES.length;i++) {
+      const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('class','contour'); population.contourGroup.appendChild(path);
+    }
+  }
+  function radicalInverse(n,base) {
+    let result=0,inv=1/base;
+    while(n>0) { result+=(n%base)*inv;n=Math.floor(n/base);inv/=base; }
+    return result;
+  }
+  const sample = [];
+  for(let i=1;i<=N_SAMPLES;i++) {
+    const t=Math.sqrt(radicalInverse(i,2)),v=radicalInverse(i,3);
+    sample.push([1-t,t*(1-v),t*v]);
+  }
+  function toXY(q) { return {x:q[0]*V[0].x+q[1]*V[1].x+q[2]*V[2].x,y:q[0]*V[0].y+q[1]*V[1].y+q[2]*V[2].y}; }
+  const nodes=[],faces=[],nodeIndex=new Map();
+  for(let i=0;i<=MESH_N;i++) for(let j=0;j<=MESH_N-i;j++) {
+    const p=[i/MESH_N,j/MESH_N,Math.max(0,1-(i+j)/MESH_N)],xy=toXY(p);
+    nodeIndex.set(`${i},${j}`,nodes.length);nodes.push({...xy,p,z:0});
+  }
+  const idx=(i,j)=>nodeIndex.get(`${i},${j}`);
+  for(let i=0;i<MESH_N;i++) for(let j=0;j<MESH_N-i;j++) {
+    faces.push([idx(i,j),idx(i+1,j),idx(i,j+1)]);
+    if(i+j<MESH_N-1) faces.push([idx(i+1,j+1),idx(i+1,j),idx(i,j+1)]);
+  }
+  function crossing(a,b,level) {
+    let lo=0,hi=1;const increasing=a.z<b.z;
+    for(let step=0;step<10;step++) {
+      const t=(lo+hi)/2,p=a.p.map((v,i)=>v+(b.p[i]-v)*t),z=confidence(...p,alpha);
+      if(increasing?z<level:z>level) lo=t; else hi=t;
+    }
+    return (lo+hi)/2;
+  }
+  function contourPaths(thresholds) {
+    const paths=thresholds.map(()=>'');
+    for(const face of faces) {
+      const pts=face.map(i=>nodes[i]),min=Math.min(...pts.map(p=>p.z)),max=Math.max(...pts.map(p=>p.z));
+      thresholds.forEach((level,k)=>{
+        if(!(min<=level && level<max)) return;
+        const hits=[];
+        for(let edge=0;edge<3;edge++) {
+          const a=pts[edge],b=pts[(edge+1)%3];
+          if((a.z<=level&&b.z>level)||(b.z<=level&&a.z>level)) {
+            const t=crossing(a,b,level); hits.push([a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t]);
+          }
+        }
+        if(hits.length===2) paths[k]+=`M${hits[0][0].toFixed(2)},${hits[0][1].toFixed(2)}L${hits[1][0].toFixed(2)},${hits[1][1].toFixed(2)}`;
+      });
+    }
+    return paths;
+  }
+  const field=document.createElement('canvas'); field.width=WIDTH;field.height=HEIGHT;
+  const fieldContext=field.getContext('2d');
+  let fieldThresholds = null;
+  function renderField(thresholds) {
+    fieldThresholds = thresholds;
+    const palette = window.widgetTheme?.palette || PALETTE;
+    const image=fieldContext.createImageData(WIDTH,HEIGHT),data=image.data;
+    for(let y=40;y<=395;y++) {
+      const v=(y-40)/355,a=1-v,xLeft=260-205*v,xRight=260+205*v;
+      for(let x=Math.ceil(xLeft);x<=Math.floor(xRight);x++) {
+        const c=v===0?0:(x-xLeft)/410,b=v-c,z=confidence(Math.max(0,a),Math.max(0,b),Math.max(0,c),alpha);
+        let bucket=0;while(bucket<5&&z>thresholds[bucket]) bucket++;
+        const offset=(y*WIDTH+x)*4,color=palette[bucket];
+        data[offset]=color[0];data[offset+1]=color[1];data[offset+2]=color[2];data[offset+3]=255;
+      }
+    }
+    fieldContext.putImageData(image,0,0);
+  }
+  function renderSamples(population) {
+    const positiveColor = window.widgetTheme?.positive || 'rgba(41,131,76,.78)';
+    const negativeColor = window.widgetTheme?.negative || 'rgba(196,66,66,.86)';
+    const ctx=population.ctx;ctx.clearRect(0,0,WIDTH,HEIGHT);ctx.drawImage(field,0,0);
+    ctx.save();ctx.beginPath();ctx.moveTo(V[0].x,V[0].y);ctx.lineTo(V[1].x,V[1].y);ctx.lineTo(V[2].x,V[2].y);ctx.closePath();ctx.clip();
+    // Draw minority crosses last, so they remain legible in dense regions.
+    for(const positive of [true,false]) for(const point of population.points) {
+      if(point.positive!==positive) continue;
+      const {x,y}=toXY(point.p);
+      if(positive) { ctx.beginPath();ctx.arc(x,y,3.1,0,2*Math.PI);ctx.fillStyle=positiveColor;ctx.fill(); }
+      else { ctx.beginPath();ctx.moveTo(x-3.7,y-3.7);ctx.lineTo(x+3.7,y+3.7);ctx.moveTo(x-3.7,y+3.7);ctx.lineTo(x+3.7,y-3.7);ctx.strokeStyle=negativeColor;ctx.lineWidth=1.75;ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+  window.addEventListener('widgetthemechange', () => {
+    if (!fieldThresholds) return;
+    renderField(fieldThresholds);
+    populations.forEach(renderSamples);
+  });
+
+  function recompute() {
+    scheduled=false;
+    const scores=Float64Array.from(sample,p=>confidence(...p,alpha));scores.sort();
+    const thresholds=QUANTILES.map(q=>scores[Math.floor(q*(scores.length-1))]);
+    for(const node of nodes) node.z=confidence(...node.p,alpha);
+    renderField(thresholds);const paths=contourPaths(thresholds);
+    for(const population of populations) {
+      renderSamples(population);
+      [...population.contourGroup.children].forEach((path,i)=>path.setAttribute('d',paths[i]));
+      population.value=aucFromScores(population.points.map(point=>({positive:point.positive,score:confidence(...point.p,alpha)})));
+      population.auc.value=population.value.toFixed(3);
+      population.auc.setAttribute('aria-label',`AUROC for the ${population.key==='msp'?'left':'right'} population: ${population.value.toFixed(3)}`);
+    }
+    renderedAlpha=alpha;
+    document.querySelector('.ranking-widget').dataset.ready='true';
+  }
+  function closestFinite(a) { return ALLOWED.slice(1,-1).reduce((best,v)=>Math.abs(v-a)<Math.abs(best-a)?v:best,-5); }
+  function alphaToPosition(a) {
+    if(a===-Infinity)return 0;if(a===Infinity)return 1;
+    for(let i=1;i<STOPS.length-2;i++){const l=STOPS[i],r=STOPS[i+1];if(a<=r.a)return l.t+(a-l.a)*(r.t-l.t)/(r.a-l.a);}
+    return .91;
+  }
+  function positionToAlpha(t) {
+    if(t<.045)return -Infinity;if(t>=.955)return Infinity;if(t<.09)return -5;if(t>.91)return 10;
+    for(let i=1;i<STOPS.length-2;i++){const l=STOPS[i],r=STOPS[i+1];if(t<=r.t)return closestFinite(l.a+(t-l.t)*(r.a-l.a)/(r.t-l.t));}
+    return 10;
+  }
+  function setAlpha(next) {
+    if(typeof next!=='number'||Number.isNaN(next))return;
+    alpha=Number.isFinite(next)?closestFinite(next):next;
+    input.value=Math.round(1000*alphaToPosition(alpha));
+    document.querySelector('#alpha-value').textContent=alpha===Infinity?'+∞':alpha===-Infinity?'−∞':alpha.toFixed(1);
+    const name=alpha===Infinity?'Maximum softmax probability (ranking equivalent)':alpha===-Infinity?'Negative minimum softmax probability (ranking equivalent)':alpha===0?'Self-Certainty (ranking equivalent)':alpha===1?'Negative Shannon entropy (ranking equivalent)':alpha===2?'negative Gini Impurity (ranking equivalent)':alpha<0?'Power score · small probabilities dominate':alpha>2?'Power score · largest probability dominates':'Power score';
+    document.querySelector('#score-name').textContent=name;
+    input.setAttribute('aria-valuetext',`${alpha===Infinity?'Positive infinity':alpha===-Infinity?'Negative infinity':alpha}: ${name}`);
+    if(!scheduled){scheduled=true;requestAnimationFrame(recompute);}
+  }
+  input.addEventListener('input',()=>setAlpha(positionToAlpha(Number(input.value)/1000)));
+  input.addEventListener('keydown',event=>{
+    const step=['ArrowRight','ArrowUp'].includes(event.key)?1:['ArrowLeft','ArrowDown'].includes(event.key)?-1:0;
+    if(!step&&!['Home','End','PageUp','PageDown'].includes(event.key))return;
+    event.preventDefault();let i=ALLOWED.indexOf(alpha);
+    if(event.key==='Home')i=0;else if(event.key==='End')i=ALLOWED.length-1;else if(event.key==='PageUp')i+=10;else if(event.key==='PageDown')i-=10;else i+=step;
+    setAlpha(ALLOWED[Math.max(0,Math.min(ALLOWED.length-1,i))]);
+  });
+  window.rankingWidget={
+    confidence,aucFromScores,populationWeight,setAlpha,getSliderStops:()=>STOPS.map(s=>({...s})),
+    getState:()=>({alpha,renderedAlpha,populations:populations.map(p=>({key:p.key,auc:p.value,total:p.points.length,positive:p.points.filter(x=>x.positive).length}))}),
+    getSamples:key=>populations.find(p=>p.key===key)?.points.map(p=>({p:[...p.p],positive:p.positive})),
+    getAllowedPowers:()=>[...ALLOWED]
+  };
+  setAlpha(Infinity);
+})();
+</script>
+<script>
+// Fit the iframe to the content after responsive layout and score-label changes.
+(() => {
+  const frame = window.frameElement;
+  if (!frame) return;
+  const fitFrame = () => {
+    const height = `${Math.ceil(document.body.getBoundingClientRect().height)}px`;
+    if (frame.style.height !== height) frame.style.height = height;
+  };
+  new ResizeObserver(() => requestAnimationFrame(fitFrame)).observe(document.body);
+  fitFrame();
+})();
+</script>
+</body>
+</html>
