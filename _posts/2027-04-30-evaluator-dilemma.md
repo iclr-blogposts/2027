@@ -240,7 +240,7 @@ The same basic idea ends anywhere from +0.96 to −1.13 in true quality. When th
 
 These are the same failures we found in the audits: weak grading (D1, like MAE's and EvoLM's judges), progress the truth doesn't confirm (D5, like DGM's tests and OpenRSI's molmoweb), and drift (D6, like R-Zero). They also add one the audits could test only in a weaker form: blindness at the top (D2). The audits find D2 failures where the loop acts on differences within its score's noise (autoresearch, R-Zero), but no system released the per-round data needed to test pairs that are both above the start. Here we can check all of them against known answers, which also shows our checks measure what they're supposed to.
 
-> One caveat. True quality per round varies a lot between our two seeds: the 95% CI across prompts is about ±0.1, but the two seeds can differ by more than 2 standard deviations in the same round. So we only report results that hold in both seeds.
+<p markdown="1" style="font-size:0.85em;color:var(--global-text-color-light,#6c757d)">One caveat. True quality per round varies a lot between our two seeds: the 95% CI across prompts is about ±0.1, but the two seeds can differ by more than 2 standard deviations in the same round. So we only report results that hold in both seeds.</p>
 
 ## 6. What an audit should check
 
