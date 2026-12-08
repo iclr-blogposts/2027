@@ -91,13 +91,14 @@ Reasoning tasks such as POPE <d-cite key="qu2026popelearningreasonhard"></d-cite
 
 #### Curriculum learning
 
-Learning these transition/reasoning points leads to developing a curriculum where the LLM is trained on progressively harder problems. For instance,  <d-cite key="pmlr-v306-ivanova26a"></d-cite> progressively solved reasoning tasks that can be solved in h steps and create a sequential dependency to construct reasoning problem that requires h+1 steps thus forming a curriculum from easy to hard tasks. But for real world tasks such construction is usually not feasible <d-cite key="rastogi2025multiscale"></d-cite>. Moreover, even for reasoning tasks in <d-cite key="pmlr-v306-ivanova26a"></d-cite>, training on each of {$h, h+1, \ldots h+k$}horizon can be computatitionally expensive. This motivates us to draw key insights regarding learning of transition points.
+Learning these transition/reasoning points leads to developing a curriculum where the LLM is trained on progressively harder problems. For instance,  <d-cite key="pmlr-v306-ivanova26a"></d-cite> progressively solved reasoning tasks that can be solved in h steps and create a sequential dependency to construct reasoning problem that requires h+1 steps thus forming a curriculum from easy to hard tasks. But for real world tasks such construction is usually not feasible <d-cite key="rastogi2025multiscale"></d-cite>. Moreover, even for reasoning tasks in <d-cite key="pmlr-v306-ivanova26a"></d-cite>, training on each of {$h, h+1, \ldots h+k$}  horizon can be computatitionally expensive. This motivates us to draw key insights regarding learning of transition points.
 
 
 #### Learning transition points
 <!-- Connection
 Why this is not the same as learning a value function V(s) practically ? -->
-We propose learning transition points as a first order priority based on the following two insights.
+<!-- We propose learning transition points as a first class priority based on the following two insights. -->
+Below we present two key insights.
 
 <div style="
   background: #fff4cc;
@@ -124,4 +125,6 @@ This involves learning not too fine vs not too coarse. When it is too fine it go
 </div>
 
 <!-- Taken together these works that do not reference each other show the value of transition points. Below we list a call to action     -->
-This is more effective than learning the value function V(s) because learning V(s) at every token or even every step is not useful. It is only useful at the critical points where the prob of succeeding drstically changes based on the next action taken. This is related to works in classical RL literature <d-cite key="1036843.1036862"></d-cite> where the state space is partitioned into regions that do not change and the regions where state change is critical.
+This is more effective than learning the value function V(s) because learning V(s) at every token or even every step is not useful. It is only useful at the critical points where the probability of succeeding drastically changes based on the next action taken. This is related to works in classical RL literature <d-cite key="1036843.1036862"></d-cite> where the state space is partitioned into regions that do not change and the regions where state change is critical.
+
+<!-- To learn these transition points, one can collect offline trajectories and compare the  -->
