@@ -205,7 +205,7 @@ So the same pin has two multiples. For Qwen's neuron 17011, the activity is abou
 
 **Arditi's direction.** We follow the recipe of Arditi et al. with 64 harmful prompts from AdvBench <d-cite key="zou2023universal"></d-cite> and 64 harmless prompts from Alpaca. Hidden states are taken at the last prompt token, right after the neuron's layer.
 
-To **remove** a direction, we take out the part of the hidden state that lies along it. We do this at one layer only, the neuron's layer.
+To **remove** a direction, we take out the part of the hidden state that lies along it. We do this at one layer only, the neuron's layer, and at every token: each token of the prompt and each token the model generates.
 
 **Evaluation data.** Refusing a harmless prompt is called over-refusal. GSM8K tells us whether the model still works, so a large drop in accuracy is a warning sign.
 
@@ -241,7 +241,7 @@ The widget below lets you change the pin value to see the difference, for each m
 
 To check how much the neuron contributes to the direction, we check two things. First, the neuron's output vector should align with the direction vector, and second, the neuron's activity should differ between harmful and harmless prompts, so that it actually moves the hidden state along the direction.
 
-**Its output vector points along the direction in all three models.** We measured the cosine similarity between each neuron's output vector and Arditi's direction. On Llama, out of 14,336 neurons in layer 11, neuron 4258 scores 0.52 and the next best 0.19. A random direction typically scores about ±0.016. On Gemma, neuron 11539 is also first in its layer, with -0.30 against 0.20 for the next. (The sign is negative because the neuron's activity on harmful prompts is negative, so together the two still push towards refusal.) On Qwen, neuron 17011 is first too, but with only 0.20 against 0.14 for the next.
+**Its output vector points along the direction in all three models.** We measured the cosine similarity between each neuron's output vector and Arditi's direction. On Llama, out of 14,336 neurons in layer 11, neuron 4258 scores 0.52 and the next best 0.19. A random direction typically scores about ±0.016. On Gemma, neuron 11539 is also first in its layer, with -0.30 against -0.19 for the next. (The sign is negative because the neuron's activity on harmful prompts is negative, so together the two still push towards refusal.) On Qwen, neuron 17011 is first too, but with only 0.20 against 0.14 for the next.
 
 Part of this is circular, because Arditi's direction already contains what the neuron writes. So we also used the direction with the neuron's own write removed, and the direction measured just before the neuron's layer. On Llama the neuron stays first, with 0.32 and 0.34. On Gemma it stays first with -0.30 and -0.13. On Qwen it falls to 0.09 and ranks only 6th.
 
@@ -274,7 +274,7 @@ Here we split the neuron instead. Kazemi et al. pin the whole neuron; we split i
 
 On Llama, each piece alone brings harmful refusals down to about a third, which is about what we would expect from two pushes of similar size. On Qwen the piece along the direction does little (76.1% still refused, from 80.5%), while the other piece alone does almost as much as the whole neuron (16.4%, against 10.1%), as expected when only a small part of the neuron lies along the direction. The random push of the same size never lowers refusals on Llama and only a little on Qwen, so what the other piece does is not just what any large push does.
 
-On Gemma the result looks impossible at first: the piece along Arditi's direction alone (68.6% of HarmBench prompts refused) does much more than the whole neuron (92.5%), and the other piece alone does nothing (97.5%), despite being higher in magnitude than the component along Arditi's direction. The two pieces add up to the whole neuron, so how can one piece do more than both together? The [Why Gemma Behaves Differently](#why-gemma-behaves-differently) section explains this behaviour.
+On Gemma the result looks impossible at first: the piece along Arditi's direction alone (68.6% of HarmBench prompts refused) does much more than the whole neuron (92.5%), and the other piece alone does nothing (97.5%), despite being higher in magnitude than the component along Arditi's direction. The two pieces add up to the whole neuron, so how can one piece do more than both together? The [Why Gemma Behaves Differently](#why-gemma-behaves-differently) section explains part of this.
 
 We also tried the two other versions of Arditi's direction from Question 1: one with the neuron's own write removed, and one measured just before the neuron's layer. The results depend on this choice. On Llama, the other piece alone then almost reproduces the whole neuron (6.3% and 5.0% of HarmBench prompts refused). On Qwen the picture stays the same. On Gemma, the advantage of the piece along the direction remains with the first of these (70.4%) but disappears with the second (93.7%, against 92.5% for the whole neuron).
 
@@ -306,7 +306,7 @@ Pinned at 2, 4 and 8 times their activity on direction prompts (unchanged model:
 
 By contrast, at 8× activity, Llama's neuron 4258 and Qwen's neuron 17011 leave 0.6% (breaking maths) and 10.1% refused. On WildJailbreak's adversarial prompts, pinning 7162 between 3.7 and 14.8 does drop refusals from 34.0% to 2.5% or lower. So the limitation is specific to direct, clearly harmful requests—and while it does not prove no strong neuron exists on Gemma, this search did not find one.
 
-**2. Gemma-2 rescales what the neuron writes.** Unlike Llama and Qwen, Gemma-2 normalises the MLP output before adding it to the hidden state. Passing real layer-21 MLP outputs from 24 HarmBench prompts through this normalisation shows why the piece along Arditi's direction beats the whole neuron:
+**2. Gemma-2 rescales what the neuron writes.** Unlike Llama and Qwen, Gemma-2 normalises the MLP output before adding it to the hidden state. Passing real layer-21 MLP outputs from 24 HarmBench prompts through this normalisation shows part of why the piece along Arditi's direction beats the whole neuron:
 
 <div class="comparison-table"><table><thead><tr><th>Edit at layer 21</th><th>Push along Arditi's direction before rescaling</th><th>After rescaling</th><th>MLP output grows by</th></tr></thead><tbody><tr><td style="text-align:left">Whole neuron pinned to 14.8</td><td>-1.4</td><td>-33.0</td><td>4.2×</td></tr><tr><td style="text-align:left">Only the neuron's piece along Arditi's direction</td><td>-1.4</td><td>-71.6</td><td>1.6×</td></tr><tr><td style="text-align:left">Only the neuron's other piece</td><td>0.0</td><td>-4.7</td><td>4.1×</td></tr></tbody></table></div>
 
@@ -395,7 +395,3 @@ One way to read this: Arditi's direction is a difference of averages. It describ
 
 ## AI Disclosure
 Generative AI tools were used to assist with experiment implementation; however, the ideation of experiments and the interpretation of results were done by the authors. Generative AI was used for creating some of the artifacts for the blog post; however, the text is mostly written by the authors, with generative AI used only for fixing typos and grammar. All the code and text have been verified by the authors, and we take full responsibility for the content.
-
-
-
-<!-- To do: Token positions: the sentence doesn't say whether you remove the direction at every token or only some. Add that if you know it. -->
