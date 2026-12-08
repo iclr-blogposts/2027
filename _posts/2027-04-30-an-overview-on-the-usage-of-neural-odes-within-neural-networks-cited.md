@@ -1,56 +1,61 @@
 ---
-authors:
-- name: Anonymous
-bibliography: 2027-04-30-an-overview-on-the-usage-of-neural-odes-within-neural-networks.bib
+layout: distill
+title: An Overview on the Usage of Neural ODEs within Neural Networks
+description: Neural Ordinary Differential Equations (NODEs) replace
+  discrete stacks of hidden layers with continuous-time dynamics
+  parameterized by neural networks. This blog post introduces some basic types of
+  NODEs and looks at GREAD as an example of incorporating NODE
+  dynamics into graph neural networks. Selected GREAD node-classification experiments are reproduced to compare and
+  validate performance, followed by a discussion of practical
+  limitations involving numerical solvers, stochastic dynamics, and
+  stiffness.
 date: 2027-04-30
-description:
-- Neural Ordinary Differential Equations (NODEs) replace discrete stacks
-  of hidden layers with continuous-time dynamics parameterized by neural
-  networks. This blog post introduces some basic types of NODEs and
-  looks at GREAD as an example of incorporating NODE dynamics into graph
-  neural networks. Selected GREAD node-classification experiments are
-  reproduced to compare and validate performance
-- followed by a discussion of practical limitations involving numerical
-  solvers
-- stochastic dynamics
-- and stiffness.
 future: true
 htmlwidgets: true
-layout: distill
-title:
-- An Overview on the Usage of Neural ODEs within Neural Networks
-toc:
-- name:
-  - Introduction
-- name:
-  - What are Neural ODEs?
-- name:
-  - What are some existing Neural ODEs?
-  subsections:
-  - name:
-    - Augmented ODEs
-  - name:
-    - Latent ODEs
-- name:
-  - What Models use NODEs?
-- name:
-  - Graph Neural Reaction-Diffusion Network (GREAD)
-  subsections:
-  - name:
-    - Results
-    subsections:
-    - name:
-      - Experimental Setup
-    - name:
-      - Classification Accuracy
-    - name:
-      - Results Validation
-- name:
-  - Limitations
-- name:
-  - Conclusion
----
 
+# anonymize when submitting
+authors:
+  - name: Anonymous
+
+# do not fill this in until your post is accepted and you're publishing your camera-ready post!
+# authors:
+#   - name: Albert Einstein
+#     url: "https://en.wikipedia.org/wiki/Albert_Einstein"
+#     affiliations:
+#       name: IAS, Princeton
+#   - name: Boris Podolsky
+#     url: "https://en.wikipedia.org/wiki/Boris_Podolsky"
+#     affiliations:
+#       name: IAS, Princeton
+#   - name: Nathan Rosen
+#     url: "https://en.wikipedia.org/wiki/Nathan_Rosen"
+#     affiliations:
+#       name: IAS, Princeton
+
+# must be the exact same name as your blogpost
+bibliography: 2027-04-30-an-overview-on-the-usage-of-neural-odes-within-neural-networks.bib
+
+# Add a table of contents to your post.
+#   - make sure that TOC names match the actual section names
+#     for hyperlinks within the post to work correctly.
+toc:
+  - name: Introduction
+  - name: What are Neural ODEs?
+  - name: What are some existing Neural ODEs?
+    subsections:
+      - name: Augmented ODEs
+      - name: Latent ODEs
+  - name: What Models use NODEs?
+  - name: Graph Neural Reaction-Diffusion Network (GREAD)
+    subsections:
+      - name: Results
+        subsections:
+          - name: Experimental Setup
+          - name: Classification Accuracy
+          - name: Results Validation
+  - name: Limitations
+  - name: Conclusion
+---
 
 
 # Introduction
