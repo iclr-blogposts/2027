@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generation order on a rhyming couplet</title>
+<!--
+  Interactive figure: the second line of the rhyming couplet in Figure 1 of Asynchronous Flow Map Language Models,
+  "I made a mitten / to warm my kitten." (28 four-word lines), a continuous diffusion sampler with an exact
+  denoiser, and one time per position. The rhyme word picks the pattern of the line. With a small budget of network
+  calls, the schedule decides whether the words fit together: deciding the rhyme word first is exact, one shared time
+  is nearly so, and deciding the other words first and the rhyme word last breaks the most lines.
+  Self-contained apart from its web fonts, so it can be embedded with an <iframe> anywhere.
+  URL parameters for stills: ?theme=light|dark  ?clocks=shared|rhyme|words  ?n=3|4|6  ?seed=<n>  ?call=<0..n>  ?static=1
+-->
+<style>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+@import url('https://fonts.googleapis.com/css2?family=Volkhov:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap');
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --ink: #23222e; --ink-soft: #3a3950; --navy: #1d1b5e; --muted: #626074;
+  --hair: #e4e3ef; --rule: #c4c1f3; --tint: #f3f2ff; --tint-2: #eae9fe; --accent: #4f4bd6; --on-accent: #ffffff;
+  --s1: #6b67ee; --s2: #2f97c4; --s3: #2fa583; --s4: #b46bd6; --bad: #c4517b; --bad-tint: #fbeef3;
+  --g1: #6b67ee; --g2: #9793f8; --g3: #50b2d7; --g4: #60c7ab;
+  --sans: 'Source Serif 4', Georgia, 'Times New Roman', serif;   /* all figure text is serif (the name is kept so figure CSS needs no change) */
+  --display: 'Volkhov', Georgia, 'Times New Roman', serif;
+  --math: 'STIX Two Text', 'Times New Roman', Times, serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1938; --ink: #d6d5ee; --ink-soft: #c4c3e2; --navy: #c8c6ff; --muted: #9a98c4;
+  --hair: #2a2950; --rule: #3c3a6e; --tint: #24224d; --tint-2: #2c2a5c; --accent: #aeacff; --on-accent: #0f0e22;
+  --s1: #8f8af4; --s2: #50b2d7; --s3: #60c7ab; --s4: #d6a0ed; --bad: #e07a9e; --bad-tint: #3a1f33;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.fig { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.fig::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4)); }
+.fig-head { padding: 16px 20px 0; }
+.fig-title { margin: 0; font: 700 15.5px/1.35 var(--display); color: var(--navy); }
+.fig-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fig-body { padding: 12px 20px 18px; }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em; }
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--navy); font: 500 13px/1 var(--sans); cursor: pointer; }
+.btn:hover { background: var(--tint); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 11px; font: 500 12.5px/1.2 var(--sans); color: var(--navy); background: var(--surface); }
+.seg label + label span { border-left: 1px solid var(--rule); }
+.seg label:hover span { background: var(--tint); }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid #2c84ff; outline-offset: -3px; }
+.slider { display: flex; flex: 1 1 240px; align-items: center; gap: 10px; min-width: 200px; }
+.slider-label { flex: none; font: 500 12.5px/1.2 var(--sans); color: var(--navy); white-space: nowrap; }
+.slider input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--s1); cursor: ew-resize; }
+.slider output { flex: none; min-width: 4.2em; font: 500 12.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; width: 16px; height: 0; border-top: 2px solid var(--s1); }
+.key-2 { border-color: var(--s2); }
+.key-3 { border-color: var(--s3); }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s1); }
+.dot-2 { background: var(--s2); }
+.dot-3 { background: var(--s3); }
+.dot-bad { background: var(--bad); }
+.note { margin: 12px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note strong { font-weight: 600; color: var(--navy); }
+.tip { position: absolute; z-index: 3; pointer-events: none; min-width: 150px; padding: 7px 10px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 18px #1d1b5e24; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.tip b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+:focus-visible { outline: 3px solid #2c84ff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .fig-head { padding: 12px 14px 0; }
+  .fig-body { padding: 10px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* kit:end */
+
+.fig-body:first-child { padding-top: 18px; }
+@media (max-width: 520px) { .fig-body:first-child { padding-top: 14px; } }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-bottom: 12px; }
+.field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.top-label { font: 500 12.5px/1.2 var(--sans); color: var(--navy); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 16px 26px; align-items: start; }
+.main { position: relative; min-width: 0; --lbl: 30px; --op: 10px; --status: 104px; }
+.trace { display: grid; gap: 4px; }
+.live-wrap {
+  margin: 12px -10px 0;
+  padding: 10px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--tint);
+}
+.live-slot { width: 100%; display: grid; place-items: center; }
+.chart-keys { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.chart-keys span { display: inline-flex; align-items: center; gap: 6px; }
+.scrub-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
+.scrub { flex: 1 1 200px; min-width: 0; }
+.scrub output { min-width: 3.6em; text-align: right; }
+.trow { display: grid; grid-template-columns: var(--lbl) repeat(3, minmax(0, 1fr) var(--op)) minmax(0, 1fr) var(--status); align-items: center; }
+.trow.is-hidden { visibility: hidden; }
+.rlbl { font: 500 10.5px/1 var(--mono); color: var(--muted); text-align: right; padding-right: 8px; font-variant-numeric: tabular-nums; user-select: none; }
+.live-wrap .rlbl { font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.03em; font-size: 9.5px; }
+.chead { padding-bottom: 3px; text-align: center; line-height: 1; color: var(--navy); }
+.op { text-align: center; font: 12.5px/1 var(--sans); color: var(--muted); }
+.trow.is-last .op, .trow.is-head .op, .trow.is-live .op { color: var(--ink-soft); }
+.cell { position: relative; display: grid; align-content: center; justify-items: center; height: 33px; min-width: 0; padding-bottom: 7px; border: 1px solid var(--hair); border-radius: 5px; background: var(--surface); font-variant-numeric: tabular-nums; }
+.trace .trow:not(.is-last):not(.is-head) { opacity: 0.88; }
+.trace .trow:not(.is-last):not(.is-head):hover { opacity: 1; }
+.live-wrap .cell { height: 48px; padding-bottom: 11px; border-radius: 6px; background: var(--surface); border-color: var(--rule); }
+.live-wrap .tok, .live-wrap .super-tok { font-size: 14px; }
+.context { grid-column: 2 / -1; padding: 0 2px 4px; font: italic 13px/1.2 var(--sans); color: var(--ink-soft); }
+.live-wrap .clock { left: 7px; right: 7px; bottom: 5px; height: 4px; border-radius: 2px; }
+.live-wrap .cell.is-waiting { background: var(--surface); border-style: dashed; }
+.live-wrap .cell.is-clean { background: var(--surface); border-color: var(--accent); }
+.live-wrap .cell.is-wrong { background: var(--bad-tint); border-color: var(--bad); padding-bottom: 11px; }
+.tok { font: 500 13px/1 var(--sans); color: var(--ink); }
+.super { position: relative; width: 100%; height: 22px; display: grid; place-items: center; }
+.super-tok { position: absolute; font: 500 12.5px/1 var(--sans); color: var(--ink); white-space: nowrap; }
+.clock { position: absolute; left: 5px; right: 5px; bottom: 4px; height: 3.5px; border-radius: 2px; background: var(--hair); overflow: hidden; }
+.clock i { display: block; height: 100%; border-radius: 2px; background: var(--s1); }
+.cell.is-rhyme .clock i { background: var(--s2); }
+.cell.is-waiting { border-style: dashed; border-color: var(--rule); background: var(--tint); }
+.cell.is-waiting .tok { font: italic 400 11px/1 var(--sans); color: var(--muted); }
+.cell.is-waiting .clock { background: var(--surface); }
+.cell.is-clean { border-color: var(--rule); background: var(--tint); }
+.cell.is-commit { border-color: var(--accent); background: var(--tint-2); }
+.cell.is-commit .tok, .cell.is-clean .tok { font-weight: 600; }
+.cell.is-wrong { border-color: var(--bad); background: var(--bad-tint); }
+.cell.is-wrong .tok { text-decoration: underline wavy var(--bad); text-decoration-thickness: 1.2px; text-underline-offset: 2px; }
+.cell.is-wrong .sure { margin-top: 4px; }
+.status { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding-left: 10px; font: 500 12px/1.2 var(--sans); color: var(--ink); white-space: nowrap; }
+.status svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--navy); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.status.is-bad svg { stroke: var(--bad); }
+.legend { margin-top: 12px; font-size: 12px; }
+.swatch { display: inline-grid; flex: none; place-items: center; min-width: 22px; height: 18px; padding: 0 4px; border: 1px solid var(--hair); border-radius: 3px; background: var(--surface); font: 500 10.5px/1 var(--sans); font-style: normal; color: var(--ink); }
+.swatch-commit { border-color: var(--accent); background: var(--tint-2); font-weight: 600; }
+.legend .key { height: 0; border-top-width: 3px; }
+.tip { max-width: 236px; }
+.tip-row { justify-content: space-between; }
+.aside { position: relative; display: grid; align-content: start; gap: 14px 24px; min-width: 0; }
+.block { min-width: 0; }
+.aside h3 { margin: 0 0 2px; font: 600 12.5px/1.3 var(--sans); color: var(--navy); }
+.aside p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.chart { display: block; width: 100%; margin-top: 4px; overflow: visible; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.grid { stroke: var(--hair); stroke-width: 1; }
+.axis { stroke: var(--rule); stroke-width: 1; }
+.tick { fill: var(--muted); font: 11px var(--sans); font-variant-numeric: tabular-nums; }
+.tick.is-on { fill: var(--ink); font-weight: 600; }
+.axis-title { fill: var(--muted); font: 11.5px var(--sans); }
+.cursor { stroke: var(--rule); stroke-width: 1; stroke-dasharray: 3 3; }
+.line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.line-ops { stroke: var(--s1); }
+.line-sum { stroke: var(--s2); }
+.line-sum.is-shared { stroke-dasharray: 5 6; stroke-linecap: butt; }
+.mark { stroke: var(--surface); stroke-width: 2; }
+.mark-ops { fill: var(--s1); }
+.mark-sum { fill: var(--s2); }
+.mark.is-inner { stroke: none; }
+.value { fill: var(--ink); font: 500 11.5px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.caption { min-height: 1.45em; }
+.meters { display: grid; gap: 1px; margin: 4px -8px 0; }
+.meter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: baseline; padding: 5px 8px 7px; border-radius: 6px; cursor: pointer; }
+.meter:hover { background: var(--tint); }
+.meter-name { font: 500 12px/1.3 var(--sans); color: var(--ink-soft); }
+.meter-value { font: 500 12px/1.3 var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+.meter-track { grid-column: 1 / -1; height: 8px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--hair); overflow: hidden; }
+.meter-fill { display: block; height: 100%; border-radius: 2px; background: var(--rule); }
+.meter.is-on .meter-name { font-weight: 600; color: var(--navy); }
+.meter.is-on .meter-fill { background: var(--accent); }
+@media (max-width: 700px) {
+  .main { --status: 22px; }
+  .status { padding-left: 5px; }
+  .status-text { display: none; }
+}
+@media (max-width: 640px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .aside { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .main { --status: 108px; }
+  .status { padding-left: 8px; }
+  .status-text { display: inline; }
+}
+@media (max-width: 520px) {
+  .main { --op: 11px; --status: 21px; }
+  .status { padding-left: 5px; }
+  .status-text { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="fig-body">
+    <div class="layout">
+      <div class="main" id="main">
+        <div class="top">
+          <div class="field">
+            <span class="top-label" id="clocks-label">Schedule</span>
+            <div class="seg" role="radiogroup" aria-labelledby="clocks-label">
+              <label><input type="radio" name="clocks" value="shared"><span>Shared time</span></label>
+              <label><input type="radio" name="clocks" value="rhyme" checked><span>Rhyme first</span></label>
+              <label><input type="radio" name="clocks" value="words"><span>Rhyme last</span></label>
+            </div>
+          </div>
+        </div>
+        <div class="trace" id="trace" role="img" aria-label="One sample, call by call: each position's best guess and how far its time has advanced."></div>
+        <div class="live-wrap" id="live" aria-hidden="true"></div>
+        <div class="scrub-row">
+          <button class="btn btn-play" id="play" type="button" aria-label="Play sample"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg></button>
+          <label class="slider scrub"><span class="slider-label">Network calls</span><input type="range" id="scrub" min="0" max="3" step="0.01" value="3" aria-label="Progress through the network calls of this sample"><output id="scrub-out" for="scrub"></output></label>
+          <button class="btn" id="again" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg>Sample again</button>
+        </div>
+        <div class="tip" id="tip" hidden></div>
+      </div>
+      <div class="aside" id="aside">
+        <div class="block">
+          <h3>Time of each position</h3>
+          <svg class="chart" id="chart" role="img" aria-label="The time of the first four words and of the rhyme word after each network call, from 0 (noise) to 1 (clean)."></svg>
+          <div class="chart-keys" id="chart-keys" aria-hidden="true"></div>
+        </div>
+        <div class="block">
+          <h3>Valid lines</h3>
+          <p class="caption" id="caption"></p>
+          <div class="meters" id="meters" role="img"></div>
+        </div>
+        <div class="tip" id="aside-tip" hidden></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+const Fig = (() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const themeListeners = [];
+
+  // Follow the page that embeds the figure: its data-theme attribute when reachable, else the system setting.
+  function hostTheme() {
+    try {
+      if (window.parent === window) return null;
+      const value = window.parent.document.documentElement.getAttribute('data-theme');
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch { return null; }
+  }
+  function applyTheme() {
+    const theme = params.get('theme') || hostTheme() || (dark.matches ? 'dark' : 'light');
+    if (root.dataset.theme === theme) return;
+    root.dataset.theme = theme;
+    for (const fn of themeListeners) fn(theme);
+  }
+  applyTheme();
+  dark.addEventListener('change', applyTheme);
+  try {
+    new MutationObserver(applyTheme).observe(window.parent.document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  } catch { /* not embedded, or embedded across origins */ }
+
+  // Keep the embedding iframe exactly as tall as the figure.
+  function fit() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { if (window.frameElement) window.frameElement.style.height = height + 'px'; } catch { /* cross-origin */ }
+  }
+  new ResizeObserver(fit).observe(document.body);
+  window.addEventListener('load', fit);
+
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // Small seeded generator, so every reader sees the same samples.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const gauss = rand => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+  }
+  // Runs `start` the first time the figure scrolls into view (never, if the reader asked for less motion).
+  function onFirstView(element, start) {
+    if (reduced.matches || params.get('static') || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      seen.disconnect();
+      start();
+    }, {threshold: .5});
+    seen.observe(element);
+  }
+  return {params, reduced, css, clamp, rng, gauss, svg, fit, onFirstView, onTheme: fn => themeListeners.push(fn)};
+})();
+/* kit:end */
+
+// <core>
+// The language: the second line of the rhyming couplet in Figure 1 of Asynchronous Flow Map Language Models, whose first
+// line is "I made a mitten". A line is four words and must end in a word that rhymes with "mitten". The rhyme word picks
+// the pattern of the line, and the other slots then have up to two choices each: 4 patterns, 28 lines, equally likely.
+const CONTEXT = 'A rhyming couplet: I made a mitten';
+const PATTERNS = [
+  [['to'], ['warm', 'hug'], ['my', 'her'], ['kitten.']],
+  [['and', 'so'], ['I', 'she'], ['was', 'got'], ['smitten.']],
+  [['my', 'her'], ['hand', 'thumb'], ['got', 'was'], ['bitten.']],
+  [['a', 'the'], ['note', 'poem'], ['was', 'got'], ['written.']],
+];
+const POSITIONS = 4, RHYME = 3;
+const LINES = PATTERNS.flatMap(slots => slots.reduce((lines, choices) => lines.flatMap(line => choices.map(word => [...line, word])), [[]]));
+const WORDS = [...new Set(LINES.flat())];                     // one vocabulary shared by every position
+const VOCAB = WORDS.length;
+const LANGUAGE = LINES.map(line => line.map(word => WORDS.indexOf(word)));
+const FLAT = Int8Array.from(LANGUAGE.flat());
+const VALID = new Set(LANGUAGE.map(line => line.join(',')));
+const isTrue = tokens => VALID.has(tokens.join(','));
+// Whether the word at position p appears with this rhyme word in some line (used to mark the words that do not fit).
+const fitsRhyme = (tokens, p) => LANGUAGE.some(line => line[RHYME] === tokens[RHYME] && line[p] === tokens[p]);
+function argmax(values) {
+  let best = 0;
+  for (let v = 1; v < values.length; v++) if (values[v] > values[best]) best = v;
+  return best;
+}
+// A token is a one-hot vector in VOCAB dimensions, and every position starts as standard normal noise.
+const drawNoise = normal => Array.from({length: POSITIONS}, () => Float64Array.from({length: VOCAB}, normal));
+
+// The exact denoiser. Position p holds x[p] = (1 − τ)·noise + τ·onehot(token) at its own time τ = tau[p], which
+// adds τ / (1 − τ)² · x[p][token] to the log-probability of every statement that has this token there. Positions
+// already read off (committed[p] ≥ 0) are hard constraints. Returns each position's distribution over tokens.
+function denoise(x, tau, committed) {
+  const pull = tau.map(t => (t > 0 && t < 1 ? t / ((1 - t) * (1 - t)) : 0));
+  const weight = new Float64Array(LANGUAGE.length);
+  let top = -Infinity;
+  for (let i = 0, at = 0; i < weight.length; i++, at += POSITIONS) {
+    let score = 0;
+    for (let p = 0; p < POSITIONS; p++) {
+      const token = FLAT[at + p];
+      if (committed[p] >= 0) { if (committed[p] !== token) { score = -Infinity; break; } }
+      else if (pull[p] > 0) score += pull[p] * x[p][token];
+    }
+    weight[i] = score;
+    if (score > top) top = score;
+  }
+  // If no line agrees with the words already read off, drop those constraints: the remaining positions are then guessed
+  // from their own noisy states, so a rhyme position still ends in a rhyme word rather than in nothing.
+  if (top === -Infinity) return denoise(x, tau, committed.map(() => -1));
+  let total = 0;
+  for (let i = 0; i < weight.length; i++) total += (weight[i] = Math.exp(weight[i] - top));
+  const belief = Array.from({length: POSITIONS}, () => new Float64Array(VOCAB));
+  for (let i = 0, at = 0; i < weight.length; i++, at += POSITIONS) {
+    const share = weight[i] / total;
+    if (share > 0) for (let p = 0; p < POSITIONS; p++) belief[p][FLAT[at + p]] += share;
+  }
+  return belief;
+}
+// Per-position time schedule across `calls` network calls: returns [{words, rhyme}, ...] for k = 1..calls, the time of
+// the first three words and of the rhyme word after call k. "rhyme" decides the rhyme word first (it reaches 1 by the
+// middle call) while the other words barely move, (k/n)^3, until the last call; "words" is the reverse.
+function schedule(name, calls) {
+  const steps = [];
+  for (let k = 1; k <= calls; k++) {
+    if (name === 'shared') steps.push({words: k / calls, rhyme: k / calls});
+    else if (name === 'rhyme') {
+      const lead = Math.ceil(calls / 2);
+      steps.push({rhyme: Math.min(1, k / lead), words: k === calls ? 1 : Math.pow(k / calls, 3)});
+    } else {
+      steps.push({words: Math.min(1, k / (calls - 1)), rhyme: k === calls ? 1 : Math.pow(k / calls, 3)});
+    }
+  }
+  return steps;
+}
+function oneHotBelief(committed) {
+  return committed.map(tok => {
+    const b = new Float64Array(VOCAB);
+    if (tok >= 0) b[tok] = 1;
+    return b;
+  });
+}
+// One sample from the starting noise. Each network call asks the denoiser once and advances every position along its
+// own clock with an Euler step. A position whose clock reaches 1 is read off and becomes clean context for later calls.
+function generate(name, calls, noise, trace) {
+  const x = noise.map(row => Float64Array.from(row));
+  const tau = new Array(POSITIONS).fill(0), committed = new Array(POSITIONS).fill(-1);
+  for (const target of schedule(name, calls)) {
+    const belief = denoise(x, tau, committed);
+    const moved = [];
+    for (let p = 0; p < POSITIONS; p++) {
+      const from = tau[p], to = p === RHYME ? target.rhyme : target.words;
+      if (to > from + 1e-9) {
+        moved.push(p);
+        for (let v = 0; v < VOCAB; v++) x[p][v] = ((1 - to) * x[p][v] + (to - from) * belief[p][v]) / (1 - from);
+        tau[p] = to;
+        if (to >= 1 - 1e-9) committed[p] = argmax(x[p]);
+      }
+    }
+    if (trace) {
+      const allDone = committed.every(c => c >= 0);
+      const after = allDone ? oneHotBelief(committed) : denoise(x, tau, committed);
+      // Guard against impossible partial commitments: fall back to one-hot for committed positions
+      for (let p = 0; p < POSITIONS; p++) {
+        if (committed[p] >= 0 || Number.isNaN(after[p][0])) {
+          const b = new Float64Array(VOCAB);
+          b[committed[p] >= 0 ? committed[p] : argmax(x[p])] = 1;
+          after[p] = b;
+        }
+      }
+      trace.push({moved, tau: tau.slice(), committed: committed.slice(), belief: after});
+    }
+  }
+  return committed;
+}
+// </core>
+
+(() => {
+  const {svg, clamp} = Fig;
+  const $ = id => document.getElementById(id);
+  const main = $('main'), traceEl = $('trace'), liveEl = $('live'), tip = $('tip'), aside = $('aside'), chart = $('chart'), asideTip = $('aside-tip');
+  const metersEl = $('meters'), caption = $('caption'), readout = $('readout');
+  const playButton = $('play'), againButton = $('again');
+  const clockRadios = [...document.querySelectorAll('input[name="clocks"]')];
+  const callRadios = [...document.querySelectorAll('input[name="calls"]')];
+
+  const KEYS = ['shared', 'rhyme', 'words'];
+  const NAMES = {shared: 'Shared time', rhyme: 'Rhyme first', words: 'Rhyme last'};
+  const BUDGETS = [3, 4, 6];
+  const SAMPLES = 3000, TALLY_SEED = 1000, STEP_MS = 650, DEFAULT_SEED = 3903;
+  const PLAY = 'M7 5v14l12-7z', PAUSE = 'M7 5h4v14H7zM13 5h4v14h-4z';
+  const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
+  const state = {clocks: 'rhyme', calls: 3, seed: DEFAULT_SEED, call: 3, playing: false};
+  const instant = () => Fig.reduced.matches || Fig.params.get('static');
+  let run = null;                    // the sample on screen: {trace, tokens, right}
+  let rows = [], timer = 0, geo = null, marks = null;
+
+  const percent = p => Math.round(p * 100) + '%';
+  const count = n => n.toLocaleString('en-US');
+  // A share of the tally. It only reads 100% when every sample is right.
+  function share(right, of) {
+    if (right === of) return '100%';
+    const p = right / of;
+    return p > .995 ? (Math.floor(p * 1000) / 10).toFixed(1) + '%' : percent(p);
+  }
+  const ranked = belief => Array.from(belief, (p, token) => ({token, p})).sort((a, b) => b.p - a.p);
+  const tied = order => order[0].p - order[1].p < 1e-9;
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  const strong = text => el('strong', '', text);
+
+  // The sample on screen. Shared time and Rhyme last always show a failure: from the current seed, the next starting
+  // noise whose line comes out invalid (they fail on about 4% and 17% of noises with three calls). Rhyme first never
+  // fails, so it shows the current seed as it is. The tally on the right still counts every noise.
+  function compute() {
+    const wantFail = state.clocks !== 'rhyme';
+    for (let tries = 0; ; tries++) {
+      const rand = Fig.rng(state.seed), trace = [];
+      const tokens = generate(state.clocks, state.calls, drawNoise(() => Fig.gauss(rand)), trace);
+      run = {trace, tokens, right: isTrue(tokens)};
+      if (!wantFail || !run.right || tries >= 5000) return;
+      state.seed += 1;
+    }
+  }
+
+  const PRIOR = denoise(null, new Array(POSITIONS).fill(0), new Array(POSITIONS).fill(-1));
+
+  // The denoiser's guesses for one position, drawn as overlapping words. How sharp they look follows both the guess and
+  // the position's own time: at equal times positions look equally unfinished, however sure the guess already is.
+  function makeSuperposition(belief, tau = 1) {
+    const order = ranked(belief);
+    const topP = order[0].p;
+    const clear = Math.pow(Math.min(1, Math.max(0, tau)), 0.7);
+    const uncertainty = Math.max(0, 1 - topP * (0.25 + 0.75 * clear));
+    const shown = order.filter(o => o.p >= 0.05).slice(0, 5);
+    if (!shown.length) shown.push(order[0]);
+    const wrap = el('span', 'super');
+    // Draw weaker ghost tokens first, dominant token on top
+    for (let idx = shown.length - 1; idx >= 0; idx--) {
+      const item = shown[idx];
+      const s = el('span', 'super-tok', WORDS[item.token]);
+      const isTop = idx === 0 && !tied(order);
+      if (isTop) {
+        // Darkness and sharpness come from the time; a less certain guess is only a little lighter.
+        s.style.opacity = (0.25 + 0.65 * clear * (0.75 + 0.25 * Math.pow(item.p, 0.7))).toFixed(2);
+        s.style.color = 'var(--navy)';
+        const blur = 0.9 * (1 - clear);
+        if (blur > 0.05) s.style.filter = `blur(${blur.toFixed(2)}px)`;
+      } else {
+        // Stable horizontal offset keyed by token value (never flips sides when probability ranks swap)
+        const slot = ((item.token * 3) % 5) - 2; // deterministic in {-2, -1, 0, 1, 2}
+        const dx = slot * (1.2 + 2.6 * uncertainty);
+        const opacity = Math.min(0.42, 0.06 + 0.60 * item.p * uncertainty);
+        s.style.opacity = opacity.toFixed(2);
+        if (dx) s.style.transform = `translateX(${dx.toFixed(1)}px)`;
+        s.style.filter = `blur(${(0.3 + 0.55 * uncertainty).toFixed(2)}px)`;
+      }
+      wrap.append(s);
+    }
+    return wrap;
+  }
+
+  // The trace: one row for the start and one per network call.
+  function buildTrace() {
+    traceEl.replaceChildren();
+    rows = [];
+    const head = el('div', 'trow is-head');
+    head.append(el('span', 'rlbl'), el('span', 'context', CONTEXT));
+    traceEl.append(head);
+    for (let k = 0; k <= state.calls; k++) {
+      const last = k === state.calls;
+      const row = el('div', 'trow' + (last ? ' is-last' : ''));
+      row.append(el('span', 'rlbl', k === 0 ? 't=0' : String(k)));
+      const record = k ? run.trace[k - 1] : null, before = k > 1 ? run.trace[k - 2] : null;
+      for (let p = 0; p < POSITIONS; p++) {
+        if (p) row.append(el('span', 'op'));
+        const cell = el('div', 'cell' + (p === RHYME ? ' is-rhyme' : ''));
+        cell.dataset.k = k;
+        cell.dataset.p = p;
+        const tok = el('span', 'tok'), clock = el('span', 'clock'), fill = el('i');
+        const tau = record ? record.tau[p] : 0;
+        fill.style.width = (tau * 100).toFixed(1) + '%';
+        clock.append(fill);
+        if (tau === 0) {
+          const belief = record ? record.belief[p] : PRIOR[p];
+          cell.classList.add('is-waiting');
+          cell.append(makeSuperposition(belief, 0), clock);
+        } else if (before && before.committed[p] >= 0) {
+          cell.classList.add('is-clean');
+          tok.textContent = WORDS[record.committed[p]];
+          cell.append(tok, clock);
+        } else {
+          const done = record.committed[p] >= 0;
+          cell.classList.add(done ? 'is-commit' : 'is-moving');
+          if (done) {
+            tok.textContent = WORDS[record.committed[p]];
+            cell.append(tok, clock);
+          } else {
+            cell.append(makeSuperposition(record.belief[p], record.tau[p]), clock);
+          }
+        }
+        if (last && !run.right && !fitsRhyme(run.tokens, p)) cell.classList.add('is-wrong');
+        row.append(cell);
+      }
+      const status = el('span', 'status');
+      row.append(status);
+      traceEl.append(row);
+      rows.push(row);
+    }
+  }
+  let liveCells = null, liveStatus = null, rafId = 0, playStart = 0, playFrom = 0;
+
+  function buildLive() {
+    liveEl.replaceChildren();
+    liveCells = [];
+    const row = el('div', 'trow is-live');
+    row.append(el('span', 'rlbl', 'live'));
+    for (let p = 0; p < POSITIONS; p++) {
+      if (p) row.append(el('span', 'op'));
+      const cell = el('div', 'cell' + (p === RHYME ? ' is-rhyme' : ''));
+      const content = el('span', 'live-slot');
+      const clock = el('span', 'clock'), fill = el('i');
+      clock.append(fill);
+      cell.append(content, clock);
+      row.append(cell);
+      liveCells.push({cell, content, fill});
+    }
+    liveStatus = el('span', 'status');
+    row.append(liveStatus);
+    liveEl.append(row);
+  }
+
+  function tauAt(k, p) { return k <= 0 ? 0 : run.trace[k - 1].tau[p]; }
+  function beliefAt(k, p) { return k <= 0 ? PRIOR[p] : run.trace[k - 1].belief[p]; }
+  function committedAt(k, p) { return k <= 0 ? -1 : run.trace[k - 1].committed[p]; }
+
+  function renderLive(u) {
+    if (!liveCells) return;
+    const clamped = clamp(u, 0, state.calls);
+    const k0 = Math.floor(clamped), k1 = Math.min(state.calls, k0 + 1), f = clamped - k0;
+    const atEnd = clamped >= state.calls - 1e-4;
+    for (let p = 0; p < POSITIONS; p++) {
+      const {cell, content, fill} = liveCells[p];
+      const tau = tauAt(k0, p) * (1 - f) + tauAt(k1, p) * f;
+      fill.style.width = (tau * 100).toFixed(1) + '%';
+      const comm = tau >= 1 - 1e-4 ? (committedAt(k1, p) >= 0 ? committedAt(k1, p) : committedAt(k0, p)) : -1;
+      cell.classList.toggle('is-waiting', tau < 1e-4);
+      const wrong = atEnd && !run.right && !fitsRhyme(run.tokens, p);
+      cell.classList.toggle('is-clean', comm >= 0 && !wrong);
+      cell.classList.toggle('is-moving', tau >= 1e-4 && comm < 0);
+      cell.classList.toggle('is-wrong', wrong);
+      if (comm >= 0) {
+        content.replaceChildren(el('span', 'tok', WORDS[comm]));
+      } else {
+        const b0 = beliefAt(k0, p), b1 = beliefAt(k1, p);
+        const mix = new Float64Array(VOCAB);
+        for (let v = 0; v < VOCAB; v++) mix[v] = b0[v] * (1 - f) + b1[v] * f;
+        content.replaceChildren(makeSuperposition(mix, tau));
+      }
+    }
+    liveStatus.className = 'status' + (atEnd ? (run.right ? ' is-good' : ' is-bad') : '');
+    if (atEnd) {
+      liveStatus.innerHTML = run.right ? CHECK : CROSS;
+      liveStatus.append(el('span', 'status-text', run.right ? 'valid line' : 'invalid line'));
+    } else {
+      liveStatus.replaceChildren();
+    }
+  }
+
+  const scrub = $('scrub'), scrubOut = $('scrub-out');
+  function reveal(u) {
+    const clamped = clamp(u, 0, state.calls);
+    state.call = clamped;
+    scrub.max = state.calls;
+    scrub.value = clamped;
+    scrubOut.textContent = `${Math.abs(clamped - Math.round(clamped)) < .005 ? Math.round(clamped) : clamped.toFixed(1)} / ${state.calls}`;
+    const shownK = Math.floor(clamped + 1e-4);
+    rows.forEach((row, i) => row.classList.toggle('is-hidden', i > shownK));
+    renderLive(clamped);
+    drawCursor();
+  }
+
+  // The time chart: time of the first four positions and of the rhyme word after each call.
+  const timesOf = p => [0, ...run.trace.map(record => record.tau[p])];
+  function buildChart() {
+    const W = Math.max(180, chart.clientWidth), H = 126, N = state.calls;
+    const left = 40, right = 12, top = 10, bottom = 36;   // no labels above the lines any more, so little room on top
+    const x = k => left + (W - left - right) * k / N, y = t => top + (H - top - bottom) * (1 - t);
+    geo = {W, H, left, right, N, x, y};
+    chart.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    chart.setAttribute('height', H);
+    chart.replaceChildren();
+    svg('line', {class: 'grid', x1: left, x2: W - right, y1: y(1), y2: y(1)}, chart);
+    svg('line', {class: 'axis', x1: left, x2: W - right, y1: y(0), y2: y(0)}, chart);
+    svg('text', {class: 'tick', x: left - 9, y: y(1) + 4, 'text-anchor': 'end'}, chart).textContent = 'clean';
+    svg('text', {class: 'tick', x: left - 9, y: y(0) + 4, 'text-anchor': 'end'}, chart).textContent = 'noise';
+    const ticks = [];
+    for (let k = 0; k <= N; k++) {
+      const tick = svg('text', {class: 'tick', x: x(k), y: y(0) + 16, 'text-anchor': 'middle'}, chart);
+      tick.textContent = k;
+      ticks.push(tick);
+    }
+    svg('text', {class: 'axis-title', x: (left + W - right) / 2, y: H - 3, 'text-anchor': 'middle'}, chart).textContent = 'network calls';
+    const cursor = svg('line', {class: 'cursor', y1: y(1) - 5, y2: y(0)}, chart);
+    const ops = timesOf(0), sum = timesOf(RHYME), shared = state.clocks === 'shared';
+    const path = times => times.map((t, k) => (k ? 'L' : 'M') + x(k).toFixed(1) + ' ' + y(t).toFixed(1)).join('');
+    svg('path', {class: 'line line-ops', d: path(ops)}, chart);
+    svg('path', {class: 'line line-sum' + (shared ? ' is-shared' : ''), d: path(sum)}, chart);
+    ops.forEach((t, k) => svg('circle', {class: 'mark mark-ops', cx: x(k), cy: y(t), r: 4}, chart));
+    sum.forEach((t, k) => {
+      const together = Math.abs(t - ops[k]) < 1e-9;      // both clocks at the same place: a dot inside the dot
+      svg('circle', {class: 'mark mark-sum' + (together ? ' is-inner' : ''), cx: x(k), cy: y(t), r: together ? 2 : 4}, chart);
+    });
+    // A legend under the chart instead of labels on the lines, so nothing collides at any width.
+    const keys = document.getElementById('chart-keys'), item = (cls, text) => { const span = el('span'); span.append(el('i', cls), text); return span; };
+    keys.replaceChildren(...(shared ? [item('key', 'all four positions')] : [item('key key-2', 'rhyme word'), item('key', 'other words')]));
+    marks = {cursor, ticks, ops, sum};
+    drawCursor();
+  }
+  function drawCursor() {
+    if (!marks) return;
+    marks.cursor.setAttribute('x1', geo.x(state.call));
+    marks.cursor.setAttribute('x2', geo.x(state.call));
+    const nearest = Math.round(state.call);
+    marks.ticks.forEach((tick, k) => tick.classList.toggle('is-on', k === nearest));
+  }
+
+  // The tally: SAMPLES starting noises, each run under all three arrangements. Counted in short slices and kept
+  // per budget, so the page never blocks and a budget is only counted once.
+  const tallies = new Map();
+  let counting = 0;
+  function tallyFor(calls) {
+    if (!tallies.has(calls)) tallies.set(calls, {calls, done: 0, right: {shared: 0, rhyme: 0, words: 0}, rand: Fig.rng(TALLY_SEED + calls)});
+    return tallies.get(calls);
+  }
+  function countSome(tally, milliseconds) {
+    const stop = performance.now() + milliseconds;
+    while (tally.done < SAMPLES) {
+      const noise = drawNoise(() => Fig.gauss(tally.rand));
+      for (const key of KEYS) if (isTrue(generate(key, tally.calls, noise))) tally.right[key]++;
+      tally.done++;
+      if (tally.done % 8 === 0 && performance.now() > stop) break;
+    }
+  }
+  function runTally() {
+    clearTimeout(counting);
+    const tally = tallyFor(state.calls);
+    if (tally.done < SAMPLES && Fig.params.get('static')) countSome(tally, Infinity);
+    drawMeters();
+    if (tally.done >= SAMPLES) return;
+    const slice = () => {
+      if (tally.calls !== state.calls) return;
+      if (state.playing) { counting = setTimeout(slice, 80); return; }
+      countSome(tally, 12);
+      drawMeters();
+      if (tally.done < SAMPLES) counting = setTimeout(slice, 16);
+    };
+    counting = setTimeout(slice, 40);
+  }
+  function buildMeters() {
+    for (const key of KEYS) {
+      const row = el('div', 'meter'), track = el('span', 'meter-track');
+      row.dataset.key = key;
+      track.append(el('span', 'meter-fill'));
+      row.append(el('span', 'meter-name', NAMES[key]), el('span', 'meter-value'), track);
+      row.addEventListener('click', () => choose(key));
+      row.addEventListener('pointerenter', () => meterTip(row));
+      row.addEventListener('pointerleave', () => { asideTip.hidden = true; });
+      metersEl.append(row);
+    }
+  }
+  function drawMeters() {
+    const tally = tallyFor(state.calls), finished = tally.done >= SAMPLES;
+    for (const row of metersEl.children) {
+      const key = row.dataset.key;
+      row.classList.toggle('is-on', key === state.clocks);
+      row.children[1].textContent = tally.done ? share(tally.right[key], tally.done) : '';
+      row.children[2].firstChild.style.width = (tally.done ? 100 * tally.right[key] / tally.done : 0).toFixed(1) + '%';
+    }
+    caption.textContent = finished ? 'Out of repeated sampling' : `Counting ${count(tally.done)} of ${count(SAMPLES)}`;
+    metersEl.setAttribute('aria-label', finished
+      ? `Share of valid lines with ${state.calls} calls: ${KEYS.map(key => `${NAMES[key].toLowerCase()} ${share(tally.right[key], tally.done)}`).join(', ')}.`
+      : 'Share of valid lines for each schedule, still being counted.');
+  }
+
+  function describe() {}
+
+  function rebuild(animate) {
+    setPlaying(false);
+    hideTips();
+    compute();
+    buildTrace();
+    buildLive();
+    buildChart();
+    describe();
+    if (animate && !instant()) { reveal(0); setPlaying(true); } else reveal(state.calls);
+    runTally();
+  }
+  function choose(key) {
+    if (key === state.clocks) return;
+    state.clocks = key;
+    clockRadios.find(radio => radio.value === key).checked = true;
+    rebuild();
+  }
+
+  // Playback: continuous glide across calls 0..N.
+  function setPlaying(playing) {
+    state.playing = playing;
+    playButton.setAttribute('aria-label', playing ? 'Pause' : 'Play sample');
+    playButton.firstElementChild.firstElementChild.setAttribute('d', playing ? PAUSE : PLAY);
+    cancelAnimationFrame(rafId);
+    if (!playing) return;
+    if (state.call >= state.calls - 1e-4) reveal(0);
+    playFrom = state.call;
+    playStart = performance.now();
+    const step = now => {
+      if (!state.playing) return;
+      const u = playFrom + (now - playStart) / STEP_MS;
+      if (u >= state.calls) {
+        reveal(state.calls);
+        setPlaying(false);
+      } else {
+        reveal(u);
+        rafId = requestAnimationFrame(step);
+      }
+    };
+    rafId = requestAnimationFrame(step);
+  }
+  playButton.addEventListener('click', () => {
+    if (Fig.reduced.matches) { reveal(state.call >= state.calls ? 0 : state.call + 1); return; }
+    setPlaying(!state.playing);
+  });
+  againButton.addEventListener('click', () => { state.seed += 1; rebuild(true); });
+  scrub.addEventListener('input', () => { if (state.playing) setPlaying(false); reveal(+scrub.value); });
+  for (const radio of clockRadios) radio.addEventListener('change', () => { state.clocks = radio.value; rebuild(); });
+
+  // Tooltips: a cell of the trace, a call of the clock chart, a bar of the tally.
+  function tipRow(label, value, keyClass) {
+    const row = el('div', 'tip-row'), name = el('span', '', label);
+    if (keyClass) { name.prepend(el('i', keyClass), ' '); }
+    row.append(name, el('b', '', value));
+    return row;
+  }
+  function hideTips() { tip.hidden = true; asideTip.hidden = true; }
+  function cellTip(cell) {
+    const k = +cell.dataset.k, p = +cell.dataset.p;
+    const head = el('div');
+    head.append(strong(k ? `Call ${k}` : 'Start'), p === RHYME ? ', the rhyme word' : `, word ${p + 1}`);
+    tip.replaceChildren(head);
+    if (k === 0) tip.append(el('div', '', 'Pure noise. Its time is 0.'));
+    else {
+      const record = run.trace[k - 1], before = k > 1 ? run.trace[k - 2] : null;
+      if (before && before.committed[p] >= 0) tip.append(el('div', '', `Read off earlier as \u201c${WORDS[record.committed[p]]}\u201d. This call sees it as clean context.`));
+      else {
+        for (const guess of ranked(record.belief[p]).filter(guess => guess.p >= .005).slice(0, 3)) tip.append(tipRow(WORDS[guess.token], percent(guess.p)));
+        tip.append(el('div', '', record.tau[p] === 0 ? 'Not started. This is what the model would guess for it.'
+          : record.committed[p] >= 0 ? `Its time reaches 1, so it is read off as \u201c${WORDS[record.committed[p]]}\u201d.`
+          : `Its time moves to ${record.tau[p].toFixed(2)}.`));
+      }
+    }
+    tip.hidden = false;
+    const box = main.getBoundingClientRect(), at = cell.getBoundingClientRect();
+    const above = at.top - box.top - tip.offsetHeight - 6;
+    tip.style.left = clamp(at.left - box.left + at.width / 2 - tip.offsetWidth / 2, 0, Math.max(0, box.width - tip.offsetWidth)) + 'px';
+    tip.style.top = (above >= 0 ? above : at.bottom - box.top + 6) + 'px';
+  }
+  function traceHover(event) {
+    const cell = event.target.closest ? event.target.closest('.cell') : null;
+    if (cell) cellTip(cell); else tip.hidden = true;
+  }
+  traceEl.addEventListener('pointermove', traceHover);
+  traceEl.addEventListener('pointerdown', traceHover);
+  traceEl.addEventListener('pointerleave', () => { tip.hidden = true; });
+
+  function callAt(event) {
+    const box = chart.getBoundingClientRect(), px = (event.clientX - box.left) * geo.W / box.width;
+    return clamp(Math.round((px - geo.left) / (geo.W - geo.left - geo.right) * geo.N), 0, geo.N);
+  }
+  function chartTip(event) {
+    const k = callAt(event), box = aside.getBoundingClientRect(), at = chart.getBoundingClientRect();
+    asideTip.replaceChildren(strong(k ? `After call ${k}` : 'Start'),
+      tipRow('other words', marks.ops[k].toFixed(2), 'key'), tipRow('rhyme word', marks.sum[k].toFixed(2), 'key key-2'));
+    asideTip.hidden = false;
+    const px = at.left - box.left + geo.x(k) * at.width / geo.W;
+    const left = px + 12 + asideTip.offsetWidth > box.width ? px - 12 - asideTip.offsetWidth : px + 12;
+    asideTip.style.left = clamp(left, 0, Math.max(0, box.width - asideTip.offsetWidth)) + 'px';
+    asideTip.style.top = Math.max(0, event.clientY - box.top - asideTip.offsetHeight - 10) + 'px';
+  }
+  chart.addEventListener('pointermove', chartTip);
+  chart.addEventListener('pointerdown', chartTip);
+  chart.addEventListener('pointerleave', () => { asideTip.hidden = true; });
+  chart.addEventListener('click', event => { setPlaying(false); reveal(callAt(event)); });
+  function meterTip(row) {
+    const tally = tallyFor(state.calls), key = row.dataset.key;
+    if (!tally.done) return;
+    asideTip.replaceChildren(strong(`${NAMES[key]}, ${state.calls} calls`), tipRow('right', `${count(tally.right[key])} of ${count(tally.done)}`));
+    asideTip.hidden = false;
+    const box = aside.getBoundingClientRect(), at = row.getBoundingClientRect();
+    asideTip.style.left = clamp(at.left - box.left + 8, 0, Math.max(0, box.width - asideTip.offsetWidth)) + 'px';
+    asideTip.style.top = (at.top - box.top - asideTip.offsetHeight - 2) + 'px';
+  }
+
+  // Initial state, with optional overrides for stills.
+  const given = Fig.params;
+  if (KEYS.includes(given.get('clocks'))) state.clocks = given.get('clocks');
+  if (BUDGETS.includes(+given.get('n'))) state.calls = +given.get('n');
+  if (given.get('seed')) state.seed = Math.max(0, Math.round(+given.get('seed'))) || DEFAULT_SEED;
+  clockRadios.find(radio => radio.value === state.clocks).checked = true;
+  buildMeters();
+  rebuild();
+  if (given.get('call') !== null) reveal(+given.get('call') || 0);
+  let lastWidth = chart.clientWidth;
+  new ResizeObserver(() => {
+    if (chart.clientWidth === lastWidth) return;
+    lastWidth = chart.clientWidth;
+    hideTips();
+    buildChart();
+  }).observe(aside);
+  Fig.onFirstView(traceEl, () => { reveal(0); setPlaying(true); });
+  window.__fig = {state, reveal, rebuild, tallyFor, get run() { return run; }};
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decoding accuracy under a noise schedule</title>
+<!--
+  Interactive figure: the chance that a one-hot token can be decoded from its Gaussian-noised state, along a sampling
+  run whose steps are evenly spaced in sampling progress s, under a linear noise schedule (t = s) or one adapted to the
+  vocabulary (accuracy rises linearly in s). The lower panel shows the schedule itself.
+  Self-contained apart from its web fonts, so it can be embedded with an <iframe> anywhere.
+  URL parameters for stills: ?theme=light|dark  ?v=<vocabulary size>  ?n=<sampler steps>  ?schedule=linear|adapted
+  ?static=1
+-->
+<style>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+@import url('https://fonts.googleapis.com/css2?family=Volkhov:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap');
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --ink: #23222e; --ink-soft: #3a3950; --navy: #1d1b5e; --muted: #626074;
+  --hair: #e4e3ef; --rule: #c4c1f3; --tint: #f3f2ff; --tint-2: #eae9fe; --accent: #4f4bd6; --on-accent: #ffffff;
+  --s1: #6b67ee; --s2: #2f97c4; --s3: #2fa583; --s4: #b46bd6; --bad: #c4517b; --bad-tint: #fbeef3;
+  --g1: #6b67ee; --g2: #9793f8; --g3: #50b2d7; --g4: #60c7ab;
+  --sans: 'Source Serif 4', Georgia, 'Times New Roman', serif;   /* all figure text is serif (the name is kept so figure CSS needs no change) */
+  --display: 'Volkhov', Georgia, 'Times New Roman', serif;
+  --math: 'STIX Two Text', 'Times New Roman', Times, serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1938; --ink: #d6d5ee; --ink-soft: #c4c3e2; --navy: #c8c6ff; --muted: #9a98c4;
+  --hair: #2a2950; --rule: #3c3a6e; --tint: #24224d; --tint-2: #2c2a5c; --accent: #aeacff; --on-accent: #0f0e22;
+  --s1: #8f8af4; --s2: #50b2d7; --s3: #60c7ab; --s4: #d6a0ed; --bad: #e07a9e; --bad-tint: #3a1f33;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.fig { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.fig::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4)); }
+.fig-head { padding: 16px 20px 0; }
+.fig-title { margin: 0; font: 700 15.5px/1.35 var(--display); color: var(--navy); }
+.fig-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fig-body { padding: 12px 20px 18px; }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em; }
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--navy); font: 500 13px/1 var(--sans); cursor: pointer; }
+.btn:hover { background: var(--tint); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 11px; font: 500 12.5px/1.2 var(--sans); color: var(--navy); background: var(--surface); }
+.seg label + label span { border-left: 1px solid var(--rule); }
+.seg label:hover span { background: var(--tint); }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid #2c84ff; outline-offset: -3px; }
+.slider { display: flex; flex: 1 1 240px; align-items: center; gap: 10px; min-width: 200px; }
+.slider-label { flex: none; font: 500 12.5px/1.2 var(--sans); color: var(--navy); white-space: nowrap; }
+.slider input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--s1); cursor: ew-resize; }
+.slider output { flex: none; min-width: 4.2em; font: 500 12.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; width: 16px; height: 0; border-top: 2px solid var(--s1); }
+.key-2 { border-color: var(--s2); }
+.key-3 { border-color: var(--s3); }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s1); }
+.dot-2 { background: var(--s2); }
+.dot-3 { background: var(--s3); }
+.dot-bad { background: var(--bad); }
+.note { margin: 12px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note strong { font-weight: 600; color: var(--navy); }
+.tip { position: absolute; z-index: 3; pointer-events: none; min-width: 150px; padding: 7px 10px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 18px #1d1b5e24; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.tip b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+:focus-visible { outline: 3px solid #2c84ff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .fig-head { padding: 12px 14px 0; }
+  .fig-body { padding: 10px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* kit:end */
+
+.fig-body:first-child { padding-top: 18px; }
+@media (max-width: 520px) { .fig-body:first-child { padding-top: 14px; } }
+
+.chart { position: relative; margin-top: 6px; }
+.chart svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.grid { stroke: var(--hair); stroke-width: 1; }
+.axis { stroke: var(--rule); stroke-width: 1; }
+.tick { fill: var(--muted); font: 11px var(--sans); font-variant-numeric: tabular-nums; }
+.axis-title { fill: var(--muted); font: 11.5px var(--sans); }
+.panel-title { fill: var(--navy); font: 600 12px var(--sans); }
+.band { fill: var(--s1); fill-opacity: .1; }
+.bracket { fill: none; stroke: var(--navy); stroke-width: 1; }
+.band-label { fill: var(--ink); font: 500 11.5px var(--sans); font-variant-numeric: tabular-nums; }
+.curve { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ref { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-linejoin: round; }
+.ref-dash { stroke-dasharray: 5 4; }
+.ref-label { fill: var(--ink-soft); font: 11.5px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.main-label { fill: var(--s1); font: 600 11.5px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.ref-label.on-band, .main-label.on-band { stroke: color-mix(in srgb, var(--s1) 10%, var(--surface)); }
+.step { fill: var(--s1); stroke: var(--surface); stroke-width: 2; }
+.cross { stroke: var(--muted); stroke-width: 1; }
+.key-dash { border-color: var(--muted); border-top-width: 1.5px; border-top-style: dashed; }
+.pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.pick > span { font: 500 12.5px/1.2 var(--sans); color: var(--navy); }
+/* The math V makes one button taller; let every button's face fill the full height so no strip shows under it. */
+.seg label { display: flex; }
+.seg label > span { flex: 1 1 auto; }
+.seg .m { line-height: 1; }
+.tip i { flex: none; }
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="fig-body">
+    <div class="chart" id="chart">
+      <svg id="svg" role="img" aria-label="Decoding accuracy of a noised one-hot token against sampling progress, above the noise schedule that maps sampling progress to time. Under a linear schedule the accuracy jumps from near zero to one within a few steps; a schedule adapted to the vocabulary makes it rise evenly over the steps."></svg>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+    <div class="ctrl-row">
+      <label class="slider"><span class="slider-label">Vocabulary size <em class="m">V</em></span><input type="range" id="v" min="0" max="1000" step="1"><output id="v-out" for="v"></output></label>
+      <label class="slider"><span class="slider-label">Sampler steps</span><input type="range" id="n" min="4" max="64" step="1" value="32"><output id="n-out" for="n"></output></label>
+    </div>
+    <div class="ctrl-row">
+      <div class="pick" role="radiogroup" aria-label="Noise schedule">
+        <span>Noise schedule</span>
+        <div class="seg">
+          <label><input type="radio" name="schedule" value="linear" checked><span>Linear</span></label>
+          <label><input type="radio" name="schedule" value="adapted"><span>Adapted to <em class="m">V</em></span></label>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+const Fig = (() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const themeListeners = [];
+
+  // Follow the page that embeds the figure: its data-theme attribute when reachable, else the system setting.
+  function hostTheme() {
+    try {
+      if (window.parent === window) return null;
+      const value = window.parent.document.documentElement.getAttribute('data-theme');
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch { return null; }
+  }
+  function applyTheme() {
+    const theme = params.get('theme') || hostTheme() || (dark.matches ? 'dark' : 'light');
+    if (root.dataset.theme === theme) return;
+    root.dataset.theme = theme;
+    for (const fn of themeListeners) fn(theme);
+  }
+  applyTheme();
+  dark.addEventListener('change', applyTheme);
+  try {
+    new MutationObserver(applyTheme).observe(window.parent.document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  } catch { /* not embedded, or embedded across origins */ }
+
+  // Keep the embedding iframe exactly as tall as the figure.
+  function fit() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { if (window.frameElement) window.frameElement.style.height = height + 'px'; } catch { /* cross-origin */ }
+  }
+  new ResizeObserver(fit).observe(document.body);
+  window.addEventListener('load', fit);
+
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // Small seeded generator, so every reader sees the same samples.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const gauss = rand => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+  }
+  // Runs `start` the first time the figure scrolls into view (never, if the reader asked for less motion).
+  function onFirstView(element, start) {
+    if (reduced.matches || params.get('static') || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      seen.disconnect();
+      start();
+    }, {threshold: .5});
+    seen.observe(element);
+  }
+  return {params, reduced, css, clamp, rng, gauss, svg, fit, onFirstView, onTheme: fn => themeListeners.push(fn)};
+})();
+/* kit:end */
+
+// <core>
+// One token out of V, noised along x_t = (1 - t) * SIGMA * noise + t * token, with standard Gaussian noise.
+const SIGMA = 1;
+// erfc with relative error near machine precision in both tails (Chebyshev fit, Numerical Recipes 3rd ed., 6.2).
+const ERFC_COF = [-1.3026537197817094, 6.4196979235649026e-1, 1.9476473204185836e-2, -9.561514786808631e-3,
+  -9.46595344482036e-4, 3.66839497852761e-4, 4.2523324806907e-5, -2.0278578112534e-5, -1.624290004647e-6,
+  1.303655835580e-6, 1.5626441722e-8, -8.5238095915e-8, 6.529054439e-9, 5.059343495e-9, -9.91364156e-10,
+  -2.27365122e-10, 9.6467911e-11, 2.394038e-12, -6.886027e-12, 8.94487e-13, 3.13092e-13, -1.12708e-13,
+  3.81e-16, 7.106e-15, -1.523e-15, -9.4e-17, 1.21e-16, -2.8e-17];
+function erfc(x) {
+  const z = Math.abs(x), t = 2 / (2 + z), ty = 4 * t - 2;
+  let d = 0, dd = 0;
+  for (let j = ERFC_COF.length - 1; j > 0; j--) { const keep = d; d = ty * d - dd + ERFC_COF[j]; dd = keep; }
+  const value = t * Math.exp(-z * z + .5 * (ERFC_COF[0] + ty * d) - dd);
+  return x >= 0 ? value : 2 - value;
+}
+const tail = x => .5 * erfc(x / Math.SQRT2);                                  // P(Z > x)
+const logPhi = x => (x > 0 ? Math.log1p(-tail(x)) : Math.log(tail(-x)));      // log P(Z < x), accurate in both tails
+const density = z => Math.exp(-.5 * z * z) / Math.sqrt(2 * Math.PI);
+const ratio = t => t / (SIGMA * Math.max(1 - t, 1e-12));                      // clean coordinate over noise scale
+
+// One-hot vector, read by its largest coordinate. The correct coordinate is a + z in units of the noise; it has
+// to beat V - 1 independent standard normals: R = integral of density(z) * Phi(z + a)^(V - 1) dz.
+function readableOneHot(a, V) {
+  const H = .05, STEPS = 340;                       // trapezoid rule on [-8.5, 8.5]
+  let sum = 0;
+  for (let i = 0; i <= STEPS; i++) {
+    const z = -8.5 + i * H;
+    sum += density(z) * Math.exp((V - 1) * logPhi(z + a));
+  }
+  return Math.min(1, sum * H);
+}
+// The curve on a time grid, with linear interpolation and its inverse.
+const TABLE = 400;
+function curve(V) {
+  const values = new Float64Array(TABLE + 1);
+  for (let i = 0; i < TABLE; i++) values[i] = readableOneHot(ratio(i / TABLE), V);
+  values[TABLE] = 1;
+  for (let i = 1; i <= TABLE; i++) if (values[i] < values[i - 1]) values[i] = values[i - 1];   // guard against rounding
+  return values;
+}
+function valueAt(values, t) {
+  const u = Math.min(Math.max(t, 0), 1) * TABLE, i = Math.min(TABLE - 1, Math.floor(u));
+  return values[i] + (values[i + 1] - values[i]) * (u - i);
+}
+function timeAt(values, r) {                        // earliest point at which a rising table reaches r
+  if (r <= values[0]) return 0;
+  if (r >= 1) return 1;
+  let lo = 0, hi = TABLE;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (values[mid] < r) lo = mid; else hi = mid;
+  }
+  const rise = values[hi] - values[lo];
+  return (lo + (rise > 0 ? (r - values[lo]) / rise : 0)) / TABLE;
+}
+const windowOf = values => [timeAt(values, .05), timeAt(values, .95)];
+// A noise schedule maps sampling progress s in [0, 1] (the sampler's steps are evenly spaced in s) to the time t of
+// the path. The linear schedule is t = s. The adapted schedule makes the accuracy rise linearly in s, from the blind
+// guess at s = 0 to certainty at s = 1, so every step decides the same share of the token. As a table over s.
+function adapted(values) {
+  const kappa = new Float64Array(TABLE + 1);
+  for (let i = 0; i <= TABLE; i++) kappa[i] = timeAt(values, values[0] + (1 - values[0]) * i / TABLE);
+  kappa[TABLE] = 1;
+  return kappa;
+}
+// </core>
+
+(() => {
+  const {svg, clamp} = Fig;
+  const byId = id => document.getElementById(id);
+  const chart = byId('chart'), root = byId('svg'), tip = byId('tip');
+  const vSlider = byId('v'), vOut = byId('v-out'), nSlider = byId('n'), nOut = byId('n-out');
+  const scheduleRadios = [...document.querySelectorAll('input[name="schedule"]')];
+
+  const V_MIN = 2, V_MAX = 1e6, FAMILIAR = 50257;
+  const state = {V: FAMILIAR, n: 32, schedule: 'linear', mix: 0};     // mix: 0 = linear schedule, 1 = adapted
+  let geo = null, nodes = null, data = null, raf = 0, introRaf = 0, touched = false;
+
+  const fmtInt = n => Math.round(n).toLocaleString('en-US');
+  function fmtPct(p) {
+    const x = p * 100;
+    if (x >= 99.5) return '100%';
+    if (x >= 9.95) return x.toFixed(0) + '%';
+    if (x >= .05) return x.toFixed(1) + '%';
+    return '0%';
+  }
+  const sliderToV = x => {
+    const v = Math.exp(Math.log(V_MIN) + (x / 1000) * Math.log(V_MAX / V_MIN));
+    if (Math.abs(v - FAMILIAR) / FAMILIAR < .06) return FAMILIAR;          // snap to a familiar vocabulary
+    const digits = v < 100 ? 0 : Math.floor(Math.log10(v)) - 1;
+    return Math.max(2, Math.round(v / 10 ** digits) * 10 ** digits);
+  };
+  const vToSlider = v => Math.round(1000 * Math.log(v / V_MIN) / Math.log(V_MAX / V_MIN));
+
+  // Curves and adapted schedules are cached, since the slider revisits values.
+  const cache = new Map();
+  function curveFor(V) {
+    if (!cache.has(V)) {
+      if (cache.size > 40) cache.delete(cache.keys().next().value);
+      const values = curve(V);
+      cache.set(V, {values, kappa: adapted(values)});
+    }
+    return cache.get(V);
+  }
+  // The schedule on screen, between linear (mix 0) and adapted (mix 1).
+  const timeOf = s => s + (valueAt(data.kappa, s) - s) * state.mix;
+  function compute() {
+    const {values, kappa} = curveFor(state.V);
+    data = {values, kappa, tWindow: windowOf(values)};
+    track();
+  }
+  // Everything that depends on the schedule: time and accuracy as tables over s, and the 5% to 95% window in s.
+  function track() {
+    const sched = new Float64Array(TABLE + 1), acc = new Float64Array(TABLE + 1);
+    for (let i = 0; i <= TABLE; i++) {
+      sched[i] = timeOf(i / TABLE);
+      acc[i] = valueAt(data.values, sched[i]);
+      if (i && acc[i] < acc[i - 1]) acc[i] = acc[i - 1];
+    }
+    Object.assign(data, {sched, acc, sWindow: windowOf(acc)});
+  }
+
+  function layout() {
+    const W = Math.max(280, chart.clientWidth);
+    const narrow = W < 520;
+    const left = narrow ? 36 : 44, right = 14;
+    const top = narrow ? 44 : 40, plotH = narrow ? 140 : 160;
+    const axisY = top + plotH;
+    const schedT = axisY + 36, schedH = narrow ? 48 : 52, schedB = schedT + schedH;
+    const H = schedB + 40;
+    const x = s => left + (W - left - right) * s;
+    const xInv = px => clamp((px - left) / (W - left - right), 0, 1);
+    const y = r => top + plotH * (1 - r);
+    const ys = t => schedT + schedH * (1 - t);
+    return {W, H, narrow, left, right, top, plotH, axisY, schedT, schedH, schedB, x, xInv, y, ys};
+  }
+
+  function build() {
+    geo = layout();
+    const g = geo;
+    root.replaceChildren();
+    root.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`);
+    root.setAttribute('height', g.H);
+    nodes = {};
+
+    // Upper panel: decoding accuracy at each point of the sampling run.
+    svg('text', {class: 'panel-title', x: g.left, y: 13}, root).textContent = 'Decoding accuracy';
+    nodes.band = svg('rect', {class: 'band', y: g.top, height: g.plotH}, root);
+    for (const r of [0, .25, .5, .75, 1]) {
+      svg('line', {class: r === 0 ? 'axis' : 'grid', x1: g.left, x2: g.W - g.right, y1: g.y(r), y2: g.y(r)}, root);
+      svg('text', {class: 'tick', x: g.left - 7, y: g.y(r) + 4, 'text-anchor': 'end'}, root).textContent = r * 100 + '%';
+    }
+    nodes.bracket = svg('path', {class: 'bracket'}, root);
+    nodes.bandLabel = svg('text', {class: 'band-label', y: g.top - 14}, root);
+    nodes.ghost = svg('path', {class: 'ref ref-dash'}, root);
+    nodes.main = svg('path', {class: 'curve'}, root);
+    nodes.ghostLabel = svg('text', {class: 'ref-label'}, root);
+    nodes.mainLabel = svg('text', {class: 'main-label', 'text-anchor': 'end'}, root);
+    nodes.mainLabel.textContent = 'adapted schedule';
+
+    // Lower panel: the noise schedule, time t against sampling progress s.
+    svg('text', {class: 'panel-title', x: g.left, y: g.schedT - 11}, root).textContent = 'Noise schedule (time t)';
+    nodes.schedBand = svg('rect', {class: 'band', x: g.left, width: g.W - g.left - g.right}, root);
+    for (const t of [0, 1]) {
+      svg('line', {class: t === 0 ? 'axis' : 'grid', x1: g.left, x2: g.W - g.right, y1: g.ys(t), y2: g.ys(t)}, root);
+      svg('text', {class: 'tick', x: g.left - 7, y: g.ys(t) + 4, 'text-anchor': 'end'}, root).textContent = t;
+    }
+    nodes.diag = svg('path', {class: 'ref ref-dash', d: `M${g.x(0)} ${g.ys(0)}L${g.x(1)} ${g.ys(1)}`}, root);
+    nodes.sched = svg('path', {class: 'curve'}, root);
+
+    // Shared axis: sampling progress, along which the steps are evenly spaced.
+    for (const s of [0, .2, .4, .6, .8, 1]) {
+      svg('line', {class: 'axis', x1: g.x(s), x2: g.x(s), y1: g.schedB, y2: g.schedB + 4}, root);
+      svg('text', {class: 'tick', x: g.x(s), y: g.schedB + 17, 'text-anchor': 'middle'}, root).textContent = s === 0 ? '0' : s === 1 ? '1' : s.toFixed(1);
+    }
+    svg('text', {class: 'axis-title', x: (g.left + g.W - g.right) / 2, y: g.schedB + 34, 'text-anchor': 'middle'}, root)
+      .textContent = 'sampling progress';
+
+    nodes.cross = svg('line', {class: 'cross', y1: g.top, y2: g.schedB, visibility: 'hidden'}, root);
+    nodes.dots = svg('g', {}, root);
+    nodes.sdots = svg('g', {}, root);
+    draw();
+  }
+
+  function pathOf(values, y) {
+    let d = '';
+    for (let i = 0; i <= TABLE; i++) d += (i ? 'L' : 'M') + geo.x(i / TABLE).toFixed(1) + ' ' + y(values[i]).toFixed(1);
+    return d;
+  }
+  // Keeps a group at `count` children of one kind, reusing the ones it has.
+  function ensure(group, count, name, attrs) {
+    while (group.childElementCount > count) group.lastElementChild.remove();
+    while (group.childElementCount < count) svg(name, attrs, group);
+    return group.children;
+  }
+
+  function draw() {
+    const g = geo, {V, n, mix} = state, {values, acc, sched, sWindow, tWindow} = data;
+    nodes.main.setAttribute('d', pathOf(acc, g.y));
+    nodes.sched.setAttribute('d', pathOf(sched, g.ys));
+    const showGhost = mix > .01 ? 'visible' : 'hidden';
+    nodes.ghost.setAttribute('d', pathOf(values, g.y));
+    nodes.ghost.setAttribute('visibility', showGhost);
+    nodes.diag.setAttribute('visibility', showGhost);
+
+    // The share of the run in which the token goes from 5% to 95% decodable, and the same window in time.
+    const x0 = g.x(sWindow[0]), x1 = g.x(sWindow[1]);
+    nodes.band.setAttribute('x', x0);
+    nodes.band.setAttribute('width', Math.max(1, x1 - x0));
+    nodes.bracket.setAttribute('d', `M${x0} ${g.top - 4}V${g.top - 9}H${x1}V${g.top - 4}`);
+    const share = Math.round((sWindow[1] - sWindow[0]) * 100) + '% of the steps';
+    nodes.bandLabel.textContent = sWindow[0] > 0 ? `5% → 95% in ${share}` : `95% after ${share}`;
+    const middle = (x0 + x1) / 2, room = g.W - g.right - g.left;
+    const anchor = middle > g.left + room * .62 ? 'end' : middle < g.left + room * .38 ? 'start' : 'middle';
+    nodes.bandLabel.setAttribute('text-anchor', anchor);
+    nodes.bandLabel.setAttribute('x', anchor === 'end' ? Math.min(g.W - g.right, x1 + 60) : anchor === 'start' ? Math.max(g.left, x0 - 60) : middle);
+    nodes.schedBand.setAttribute('y', g.ys(tWindow[1]));
+    nodes.schedBand.setAttribute('height', Math.max(1, g.ys(tWindow[0]) - g.ys(tWindow[1])));
+
+    // With both curves on screen, each gets a label where only it runs: the dashed linear-schedule curve along its
+    // flat start, ending where it begins to rise, and the solid curve above its line, early in the run.
+    const both = mix > .5 ? 'visible' : 'hidden';
+    const inBand = x => x >= x0 - 3 && x <= x1 + 3;
+    const knee = timeAt(values, .03), flat = values[0] < .03;
+    nodes.ghostLabel.textContent = 'linear schedule';
+    nodes.ghostLabel.setAttribute('text-anchor', 'end');
+    nodes.ghostLabel.setAttribute('x', g.x(knee) - 8);
+    nodes.ghostLabel.setAttribute('y', g.y(0) - 7);
+    nodes.ghostLabel.classList.toggle('on-band', inBand(g.x(knee) - 8));
+    nodes.ghostLabel.setAttribute('visibility', flat && g.x(knee) - 8 > g.left + 100 ? both : 'hidden');
+    const wide = nodes.mainLabel.getComputedTextLength() || 100;
+    const xm = Math.max(g.x(.3) - 8, g.left + wide + 6), ym = g.y(valueAt(acc, g.xInv(xm + 8))) - 9;   // clear of the y labels
+    nodes.mainLabel.setAttribute('x', xm);
+    nodes.mainLabel.setAttribute('y', ym);
+    nodes.mainLabel.classList.toggle('on-band', inBand(xm));
+    nodes.mainLabel.setAttribute('visibility', both);
+
+    vOut.textContent = fmtInt(V);
+    nOut.textContent = n;
+
+    // The steps, evenly spaced in s: one dot on each curve.
+    const dots = ensure(nodes.dots, n, 'circle', {class: 'step', r: 4});
+    const sdots = ensure(nodes.sdots, n, 'circle', {class: 'step', r: 3.5});
+    for (let k = 0; k < n; k++) {
+      const s = k / n, px = g.x(s), ya = g.y(valueAt(acc, s)), yt = g.ys(valueAt(sched, s));
+      dots[k].setAttribute('cx', px);
+      dots[k].setAttribute('cy', ya);
+      sdots[k].setAttribute('cx', px);
+      sdots[k].setAttribute('cy', yt);
+    }
+  }
+
+  // State changes.
+  function setV(V, fromSlider) {
+    state.V = clamp(Math.round(V), V_MIN, V_MAX);
+    if (!fromSlider) vSlider.value = vToSlider(state.V);
+    compute();
+    draw();
+  }
+  function setSchedule(schedule, instant) {
+    state.schedule = schedule;
+    const target = schedule === 'adapted' ? 1 : 0;
+    cancelAnimationFrame(raf);
+    if (instant || Fig.reduced.matches || Fig.params.get('static')) { state.mix = target; track(); draw(); return; }
+    const from = state.mix, start = performance.now(), DURATION = 700;
+    const frame = now => {
+      const u = clamp((now - start) / DURATION, 0, 1), eased = u < .5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
+      state.mix = from + (target - from) * eased;
+      track();
+      draw();
+      if (u < 1) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  }
+  function touch() {
+    touched = true;
+    cancelAnimationFrame(introRaf);
+  }
+  vSlider.addEventListener('input', () => { touch(); setV(sliderToV(+vSlider.value), true); });
+  nSlider.addEventListener('input', () => { touch(); state.n = +nSlider.value; draw(); });
+  for (const radio of scheduleRadios) radio.addEventListener('change', () => { touch(); setSchedule(radio.value); });
+
+  // The first time the figure is seen, grow the vocabulary from 2 tokens so the sharp rise forms in front of the reader.
+  function intro() {
+    if (touched) return;
+    const target = state.V, start = performance.now(), DURATION = 2600;
+    const frame = now => {
+      if (touched) return;
+      const u = clamp((now - start) / DURATION, 0, 1), eased = 1 - (1 - u) ** 3;
+      setV(u >= 1 ? target : Math.exp(Math.log(V_MIN) + Math.log(target / V_MIN) * eased), false);
+      if (u < 1) introRaf = requestAnimationFrame(frame);
+    };
+    introRaf = requestAnimationFrame(frame);
+  }
+
+  // Hover readout: the run at the progress under the pointer.
+  function showTip(event) {
+    const box = root.getBoundingClientRect(), g = geo;
+    const px = (event.clientX - box.left) * g.W / box.width, py = (event.clientY - box.top) * g.H / box.height;
+    const across = px >= g.left && px <= g.W - g.right;
+    const inPlot = across && py >= g.top - 6 && py <= g.axisY + 6;
+    const inSched = across && py >= g.schedT - 4 && py <= g.schedB + 4;
+    if (!inPlot && !inSched) return hideTip();
+    tip.replaceChildren();
+    const bold = text => { const b = document.createElement('b'); b.textContent = text; return b; };
+    const row = (keyClass, ...parts) => {
+      const line = document.createElement('div');
+      line.className = 'tip-row';
+      if (keyClass) { const key = document.createElement('i'); key.className = keyClass; line.append(key); }
+      line.append(...parts);
+      return line;
+    };
+    const {n} = state, {acc, sched, values} = data;
+    let s = g.xInv(px);
+    if (inSched) {                                      // the step nearest the pointer
+      const k = clamp(Math.round(s * n), 0, n - 1);
+      s = k / n;
+      tip.append(row('', bold(`Step ${k + 1} of ${n}`)));
+    } else tip.append(row('', 'progress ', bold(s.toFixed(2))));
+    tip.append(row('', 'time ', bold('t = ' + valueAt(sched, s).toFixed(2))), row('key', 'accuracy ', bold(fmtPct(valueAt(acc, s)))));
+    if (state.mix > .01 && inPlot) tip.append(row('key key-dash', 'linear schedule ', bold(fmtPct(valueAt(values, s)))));
+    nodes.cross.setAttribute('x1', g.x(s));
+    nodes.cross.setAttribute('x2', g.x(s));
+    nodes.cross.setAttribute('visibility', 'visible');
+    tip.hidden = false;
+    const scale = box.width / g.W, left = g.x(s) * scale + 14, flip = left + tip.offsetWidth > box.width;
+    tip.style.left = (flip ? g.x(s) * scale - tip.offsetWidth - 14 : left) + 'px';
+    tip.style.top = Math.max(0, py * scale - tip.offsetHeight - 10) + 'px';
+  }
+  function hideTip() {
+    tip.hidden = true;
+    if (nodes) nodes.cross.setAttribute('visibility', 'hidden');
+  }
+  root.addEventListener('pointermove', showTip);
+  root.addEventListener('pointerdown', showTip);      // a press shows it too, for touch
+  root.addEventListener('pointerleave', hideTip);
+
+  // Initial state, with optional overrides for stills: ?v=, ?n=, ?schedule=adapted, ?static=1.
+  const given = Fig.params;
+  if (given.get('v')) state.V = clamp(Math.round(+given.get('v')) || FAMILIAR, V_MIN, V_MAX);
+  if (given.get('n')) state.n = clamp(Math.round(+given.get('n')) || 32, 4, 64);
+  if (given.get('schedule') === 'adapted') { state.schedule = 'adapted'; state.mix = 1; }
+  if ([...given.keys()].some(key => ['v', 'n', 'schedule'].includes(key))) touched = true;
+  vSlider.value = vToSlider(state.V);
+  nSlider.value = state.n;
+  scheduleRadios.find(radio => radio.value === state.schedule).checked = true;
+  compute();
+  build();
+  let lastWidth = chart.clientWidth;
+  new ResizeObserver(() => {
+    if (chart.clientWidth === lastWidth) return;
+    lastWidth = chart.clientWidth;
+    build();
+  }).observe(chart);
+  Fig.onFirstView(chart, intro);
+  window.__fig = {state, setV, setSchedule, data: () => data};
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Standard sampling vs. self-conditioning</title>
+<style>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+@import url('https://fonts.googleapis.com/css2?family=Volkhov:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap');
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --ink: #23222e; --ink-soft: #3a3950; --navy: #1d1b5e; --muted: #626074;
+  --hair: #e4e3ef; --rule: #c4c1f3; --tint: #f3f2ff; --tint-2: #eae9fe; --accent: #4f4bd6; --on-accent: #ffffff;
+  --s1: #6b67ee; --s2: #2f97c4; --s3: #2fa583; --s4: #b46bd6; --bad: #c4517b; --bad-tint: #fbeef3;
+  --g1: #6b67ee; --g2: #9793f8; --g3: #50b2d7; --g4: #60c7ab;
+  --sans: 'Source Serif 4', Georgia, 'Times New Roman', serif;   /* all figure text is serif (the name is kept so figure CSS needs no change) */
+  --display: 'Volkhov', Georgia, 'Times New Roman', serif;
+  --math: 'STIX Two Text', 'Times New Roman', Times, serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1938; --ink: #d6d5ee; --ink-soft: #c4c3e2; --navy: #c8c6ff; --muted: #9a98c4;
+  --hair: #2a2950; --rule: #3c3a6e; --tint: #24224d; --tint-2: #2c2a5c; --accent: #aeacff; --on-accent: #0f0e22;
+  --s1: #8f8af4; --s2: #50b2d7; --s3: #60c7ab; --s4: #d6a0ed; --bad: #e07a9e; --bad-tint: #3a1f33;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.fig { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.fig::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4)); }
+.fig-head { padding: 16px 20px 0; }
+.fig-title { margin: 0; font: 700 15.5px/1.35 var(--display); color: var(--navy); }
+.fig-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fig-body { padding: 12px 20px 18px; }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em; }
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--navy); font: 500 13px/1 var(--sans); cursor: pointer; }
+.btn:hover { background: var(--tint); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 11px; font: 500 12.5px/1.2 var(--sans); color: var(--navy); background: var(--surface); }
+.seg label + label span { border-left: 1px solid var(--rule); }
+.seg label:hover span { background: var(--tint); }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid #2c84ff; outline-offset: -3px; }
+.slider { display: flex; flex: 1 1 240px; align-items: center; gap: 10px; min-width: 200px; }
+.slider-label { flex: none; font: 500 12.5px/1.2 var(--sans); color: var(--navy); white-space: nowrap; }
+.slider input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--s1); cursor: ew-resize; }
+.slider output { flex: none; min-width: 4.2em; font: 500 12.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; width: 16px; height: 0; border-top: 2px solid var(--s1); }
+.key-2 { border-color: var(--s2); }
+.key-3 { border-color: var(--s3); }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s1); }
+.dot-2 { background: var(--s2); }
+.dot-3 { background: var(--s3); }
+.dot-bad { background: var(--bad); }
+.note { margin: 12px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note strong { font-weight: 600; color: var(--navy); }
+.tip { position: absolute; z-index: 3; pointer-events: none; min-width: 150px; padding: 7px 10px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 18px #1d1b5e24; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.tip b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+:focus-visible { outline: 3px solid #2c84ff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .fig-head { padding: 12px 14px 0; }
+  .fig-body { padding: 10px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* kit:end */
+
+.fig-body { padding: 16px 20px 18px; }
+.diagram { width: 100%; height: auto; display: block; }
+.lane-title { font: 600 13px var(--sans); fill: var(--navy); }
+.lane-div { stroke: var(--hair); stroke-width: 1; }
+
+.node-state { fill: var(--tint); stroke: var(--rule); stroke-width: 1.25; }
+.node-net { fill: var(--surface); stroke: var(--navy); stroke-width: 1.5; }
+.node-net-sc { fill: var(--tint); stroke: var(--s1); stroke-width: 1.6; }
+.node-est { fill: var(--surface); stroke: var(--s2); stroke-width: 1.5; }
+.node-est-sc { fill: var(--surface); stroke: var(--s1); stroke-width: 1.5; }
+.node-plus { fill: var(--surface); stroke: var(--muted); stroke-width: 1.3; }
+
+.lbl-math { font: 500 13.5px var(--math); font-style: italic; fill: var(--navy); text-anchor: middle; dominant-baseline: central; }
+.lbl-net { font: 600 13px var(--math); font-style: italic; fill: var(--navy); text-anchor: middle; dominant-baseline: central; }
+.lbl-sub { font-size: 9.5px; font-style: normal; }
+.lbl-idx { font-size: 9.5px; font-style: italic; }
+.vec { font-weight: 700; }
+.up { font-style: normal; }
+.lbl-plus { font: 600 12px var(--mono); fill: var(--muted); text-anchor: middle; dominant-baseline: central; }
+.lbl-z { font: 600 13.5px var(--math); font-style: italic; fill: var(--s1); text-anchor: middle; }
+.lbl-word { font: 500 12.5px var(--sans); font-style: normal; }
+
+.edge-main { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.edge-skip { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 4 3; opacity: .75; stroke-linecap: round; stroke-linejoin: round; }
+.edge-sc { fill: none; stroke: var(--s1); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="fig-body">
+    <svg class="diagram" viewBox="0 0 680 384" role="img" aria-label="Data-flow diagram comparing sampling without self-conditioning, warm-start sampling that recycles the estimate across steps, and cold-start sampling that loops the denoiser at each step.">
+      <defs>
+        <marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--muted)"/>
+        </marker>
+        <marker id="arr-sc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--s1)"/>
+        </marker>
+      </defs>
+
+      <!-- ================= LANE 1: NO SELF-CONDITIONING ================= -->
+      <text class="lane-title" x="6" y="18">No self-conditioning</text>
+
+      <!-- x_t0 -->
+      <rect class="node-state" x="6" y="54" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="29" y="69"><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="lbl-sub">₀</tspan></text>
+      <path class="edge-main" d="M 52 69 L 76 69" marker-end="url(#arr-muted)"/>
+
+      <!-- D_0 -->
+      <rect class="node-net" x="78" y="50" width="76" height="38" rx="6"/>
+      <text class="lbl-net" x="116" y="69">D<tspan class="lbl-idx" dy="-5">θ</tspan><tspan class="lbl-idx" dx="-4.8" dy="8">t</tspan><tspan class="up" dx="2" dy="-3">(</tspan><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="up" dy="-3">)</tspan></text>
+      <path class="edge-main" d="M 154 69 L 178 69" marker-end="url(#arr-muted)"/>
+
+      <!-- xhat_0 -->
+      <rect class="node-est" x="180" y="54" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="203" y="69"><tspan class="vec">x&#770;</tspan><tspan class="lbl-sub" dy="3">1</tspan></text>
+      <path class="edge-main" d="M 226 69 L 276 69" marker-end="url(#arr-muted)"/>
+
+      <!-- Skip x_t0 -> (+) -->
+      <path class="edge-skip" d="M 29 54 L 29 36 L 287 36 L 287 59" marker-end="url(#arr-muted)"/>
+
+      <!-- (+) node 1 -->
+      <circle class="node-plus" cx="287" cy="69" r="8"/>
+      <text class="lbl-plus" x="287" y="69.5">+</text>
+      <path class="edge-main" d="M 295 69 L 323 69" marker-end="url(#arr-muted)"/>
+
+      <!-- x_t1 -->
+      <rect class="node-state" x="325" y="54" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="348" y="69"><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="lbl-sub">₁</tspan></text>
+      <path class="edge-main" d="M 371 69 L 395 69" marker-end="url(#arr-muted)"/>
+
+      <!-- D_1 -->
+      <rect class="node-net" x="397" y="50" width="76" height="38" rx="6"/>
+      <text class="lbl-net" x="435" y="69">D<tspan class="lbl-idx" dy="-5">θ</tspan><tspan class="lbl-idx" dx="-4.8" dy="8">t</tspan><tspan class="up" dx="2" dy="-3">(</tspan><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="up" dy="-3">)</tspan></text>
+      <path class="edge-main" d="M 473 69 L 497 69" marker-end="url(#arr-muted)"/>
+
+      <!-- xhat_1 -->
+      <rect class="node-est" x="499" y="54" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="522" y="69"><tspan class="vec">x&#770;</tspan><tspan class="lbl-sub" dy="3">1</tspan></text>
+      <path class="edge-main" d="M 545 69 L 595 69" marker-end="url(#arr-muted)"/>
+
+      <!-- Skip x_t1 -> (+) -->
+      <path class="edge-skip" d="M 348 54 L 348 36 L 606 36 L 606 59" marker-end="url(#arr-muted)"/>
+
+      <!-- (+) node 2 -->
+      <circle class="node-plus" cx="606" cy="69" r="8"/>
+      <text class="lbl-plus" x="606" y="69.5">+</text>
+      <path class="edge-main" d="M 614 69 L 634 69" marker-end="url(#arr-muted)"/>
+      <text class="lbl-math" x="656" y="69"><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="lbl-sub">₂</tspan> …</text>
+
+      <!-- Divider -->
+      <line class="lane-div" x1="0" y1="100" x2="680" y2="100"/>
+
+      <g transform="translate(0 -12)">
+      <!-- ================= LANE 2: WARM START ================= -->
+      <text class="lane-title" x="6" y="138">Warm-start sampling</text>
+
+      <!-- x_t0 -->
+      <rect class="node-state" x="6" y="176" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="29" y="191"><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="lbl-sub">₀</tspan></text>
+      <path class="edge-main" d="M 52 191 L 74 191" marker-end="url(#arr-muted)"/>
+
+      <!-- D_0 (x_t, empty) -->
+      <rect class="node-net-sc" x="76" y="172" width="84" height="38" rx="6"/>
+      <text class="lbl-net" x="118" y="191">D<tspan class="lbl-idx" dy="-5">θ</tspan><tspan class="lbl-idx" dx="-4.8" dy="8">t</tspan><tspan class="up" dx="2" dy="-3">(</tspan><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="up" dy="-3">, ∅)</tspan></text>
+      <path class="edge-main" d="M 160 191 L 180 191" marker-end="url(#arr-muted)"/>
+
+      <!-- xhat_0 -->
+      <rect class="node-est-sc" x="182" y="176" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="205" y="191"><tspan class="vec">x&#770;</tspan><tspan class="lbl-sub" dy="3">1</tspan></text>
+      <path class="edge-main" d="M 228 191 L 276 191" marker-end="url(#arr-muted)"/>
+
+      <!-- Skip x_t0 -> (+) -->
+      <path class="edge-skip" d="M 29 176 L 29 158 L 287 158 L 287 181" marker-end="url(#arr-muted)"/>
+
+      <!-- (+) node 1 -->
+      <circle class="node-plus" cx="287" cy="191" r="8"/>
+      <text class="lbl-plus" x="287" y="191.5">+</text>
+      <path class="edge-main" d="M 295 191 L 321 191" marker-end="url(#arr-muted)"/>
+
+      <!-- x_t1 -->
+      <rect class="node-state" x="323" y="176" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="346" y="191"><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="lbl-sub">₁</tspan></text>
+      <path class="edge-main" d="M 369 191 L 391 191" marker-end="url(#arr-muted)"/>
+
+      <!-- D_1 (x_t, z) -->
+      <rect class="node-net-sc" x="393" y="172" width="84" height="38" rx="6"/>
+      <text class="lbl-net" x="435" y="191">D<tspan class="lbl-idx" dy="-5">θ</tspan><tspan class="lbl-idx" dx="-4.8" dy="8">t</tspan><tspan class="up" dx="2" dy="-3">(</tspan><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="up" dy="-3">, </tspan><tspan class="vec">z</tspan><tspan class="up">)</tspan></text>
+
+      <!-- Feedback arc: xhat_0 -> D_1 -->
+      <path class="edge-sc" d="M 205 206 L 205 221 Q 205 231 215 231 L 425 231 Q 435 231 435 221 L 435 214" marker-end="url(#arr-sc)"/>
+      <text class="lbl-z" x="320" y="246"><tspan class="lbl-word">recycle </tspan><tspan class="vec">z</tspan></text>
+
+      <!-- D_1 -> xhat_1 -->
+      <path class="edge-main" d="M 477 191 L 497 191" marker-end="url(#arr-muted)"/>
+
+      <!-- xhat_1 -->
+      <rect class="node-est-sc" x="499" y="176" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="522" y="191"><tspan class="vec">x&#770;</tspan><tspan class="lbl-sub" dy="3">1</tspan></text>
+      <path class="edge-main" d="M 545 191 L 595 191" marker-end="url(#arr-muted)"/>
+
+      <!-- Skip x_t1 -> (+) -->
+      <path class="edge-skip" d="M 346 176 L 346 158 L 606 158 L 606 181" marker-end="url(#arr-muted)"/>
+
+      <!-- (+) node 2 -->
+      <circle class="node-plus" cx="606" cy="191" r="8"/>
+      <text class="lbl-plus" x="606" y="191.5">+</text>
+      <path class="edge-main" d="M 614 191 L 634 191" marker-end="url(#arr-muted)"/>
+      <text class="lbl-math" x="656" y="191"><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="lbl-sub">₂</tspan> …</text>
+
+      <!-- Continuing feedback arc -->
+      <path class="edge-sc" d="M 522 206 L 522 221 Q 522 231 532 231 L 664 231" marker-end="url(#arr-sc)"/>
+      <text class="lbl-z" x="594" y="246"><tspan class="lbl-word">recycle </tspan><tspan class="vec">z</tspan></text>
+
+      <!-- Divider -->
+      <line class="lane-div" x1="0" y1="258" x2="680" y2="258"/>
+
+      </g>
+      <g transform="translate(0 -46)">
+      <!-- ================= LANE 3: COLD START ================= -->
+      <text class="lane-title" x="6" y="318">Cold-start sampling</text>
+
+      <!-- x_t0 -->
+      <rect class="node-state" x="6" y="354" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="29" y="369"><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="lbl-sub">₀</tspan></text>
+      <path class="edge-main" d="M 52 369 L 74 369" marker-end="url(#arr-muted)"/>
+
+      <!-- D_0 (x_t, z) -->
+      <rect class="node-net-sc" x="76" y="350" width="84" height="38" rx="6"/>
+      <text class="lbl-net" x="118" y="369">D<tspan class="lbl-idx" dy="-5">θ</tspan><tspan class="lbl-idx" dx="-4.8" dy="8">t</tspan><tspan class="up" dx="2" dy="-3">(</tspan><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="up" dy="-3">, </tspan><tspan class="vec">z</tspan><tspan class="up">)</tspan></text>
+      <path class="edge-main" d="M 160 369 L 180 369" marker-end="url(#arr-muted)"/>
+
+      <!-- xhat_0 -->
+      <rect class="node-est-sc" x="182" y="354" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="205" y="369"><tspan class="vec">x&#770;</tspan><tspan class="lbl-sub" dy="3">1</tspan></text>
+      <path class="edge-main" d="M 228 369 L 276 369" marker-end="url(#arr-muted)"/>
+
+      <!-- Local fixed-point self-loop at t_0: xhat_0 -> D_0 (x n) -->
+      <path class="edge-sc" d="M 205 384 L 205 399 Q 205 409 195 409 L 128 409 Q 118 409 118 399 L 118 392" marker-end="url(#arr-sc)"/>
+      <text class="lbl-z" x="161.5" y="424"><tspan class="lbl-word">loop </tspan>&times; n</text>
+
+      <!-- Skip x_t0 -> (+) -->
+      <path class="edge-skip" d="M 29 354 L 29 336 L 287 336 L 287 359" marker-end="url(#arr-muted)"/>
+
+      <!-- (+) node 1 -->
+      <circle class="node-plus" cx="287" cy="369" r="8"/>
+      <text class="lbl-plus" x="287" y="369.5">+</text>
+      <path class="edge-main" d="M 295 369 L 321 369" marker-end="url(#arr-muted)"/>
+
+      <!-- x_t1 -->
+      <rect class="node-state" x="323" y="354" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="346" y="369"><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="lbl-sub">₁</tspan></text>
+      <path class="edge-main" d="M 369 369 L 391 369" marker-end="url(#arr-muted)"/>
+
+      <!-- D_1 (x_t, z) -->
+      <rect class="node-net-sc" x="393" y="350" width="84" height="38" rx="6"/>
+      <text class="lbl-net" x="435" y="369">D<tspan class="lbl-idx" dy="-5">θ</tspan><tspan class="lbl-idx" dx="-4.8" dy="8">t</tspan><tspan class="up" dx="2" dy="-3">(</tspan><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="up" dy="-3">, </tspan><tspan class="vec">z</tspan><tspan class="up">)</tspan></text>
+      <path class="edge-main" d="M 477 369 L 497 369" marker-end="url(#arr-muted)"/>
+
+      <!-- xhat_1 -->
+      <rect class="node-est-sc" x="499" y="354" width="46" height="30" rx="15"/>
+      <text class="lbl-math" x="522" y="369"><tspan class="vec">x&#770;</tspan><tspan class="lbl-sub" dy="3">1</tspan></text>
+      <path class="edge-main" d="M 545 369 L 595 369" marker-end="url(#arr-muted)"/>
+
+      <!-- Local fixed-point self-loop at t_1: xhat_1 -> D_1 (x n) -->
+      <path class="edge-sc" d="M 522 384 L 522 399 Q 522 409 512 409 L 445 409 Q 435 409 435 399 L 435 392" marker-end="url(#arr-sc)"/>
+      <text class="lbl-z" x="478.5" y="424"><tspan class="lbl-word">loop </tspan>&times; n</text>
+
+      <!-- Skip x_t1 -> (+) -->
+      <path class="edge-skip" d="M 346 354 L 346 336 L 606 336 L 606 359" marker-end="url(#arr-muted)"/>
+
+      <!-- (+) node 2 -->
+      <circle class="node-plus" cx="606" cy="369" r="8"/>
+      <text class="lbl-plus" x="606" y="369.5">+</text>
+      <path class="edge-main" d="M 614 369 L 634 369" marker-end="url(#arr-muted)"/>
+      <text class="lbl-math" x="656" y="369"><tspan class="vec">x</tspan><tspan class="lbl-idx" dy="3">t</tspan><tspan class="lbl-sub">₂</tspan> …</text>
+      </g>
+    </svg>
+  </div>
+</div>
+
+<script>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+const Fig = (() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const themeListeners = [];
+
+  // Follow the page that embeds the figure: its data-theme attribute when reachable, else the system setting.
+  function hostTheme() {
+    try {
+      if (window.parent === window) return null;
+      const value = window.parent.document.documentElement.getAttribute('data-theme');
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch { return null; }
+  }
+  function applyTheme() {
+    const theme = params.get('theme') || hostTheme() || (dark.matches ? 'dark' : 'light');
+    if (root.dataset.theme === theme) return;
+    root.dataset.theme = theme;
+    for (const fn of themeListeners) fn(theme);
+  }
+  applyTheme();
+  dark.addEventListener('change', applyTheme);
+  try {
+    new MutationObserver(applyTheme).observe(window.parent.document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  } catch { /* not embedded, or embedded across origins */ }
+
+  // Keep the embedding iframe exactly as tall as the figure.
+  function fit() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { if (window.frameElement) window.frameElement.style.height = height + 'px'; } catch { /* cross-origin */ }
+  }
+  new ResizeObserver(fit).observe(document.body);
+  window.addEventListener('load', fit);
+
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // Small seeded generator, so every reader sees the same samples.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const gauss = rand => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+  }
+  // Runs `start` the first time the figure scrolls into view (never, if the reader asked for less motion).
+  function onFirstView(element, start) {
+    if (reduced.matches || params.get('static') || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      seen.disconnect();
+      start();
+    }, {threshold: .5});
+    seen.observe(element);
+  }
+  return {params, reduced, css, clamp, rng, gauss, svg, fit, onFirstView, onTheme: fn => themeListeners.push(fn)};
+})();
+/* kit:end */
+</script>
+</body>
+</html>
