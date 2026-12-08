@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The optimal denoiser of a one-hot token</title>
+<!--
+  Interactive figure: one noised token with three candidates. The exact minimizer of the squared error,
+  E[x1 | x_t], is drawn for any noisy state and noise level; it is a softmax and never leaves the simplex.
+  Self-contained apart from its web fonts, so it can be embedded with an <iframe> anywhere.
+  URL parameters for stills: ?theme=light|dark  ?t=<0..1>  ?context=0|1|2  ?x=<wx>&y=<wy>  ?static=1
+-->
+<style>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+@import url('https://fonts.googleapis.com/css2?family=Volkhov:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap');
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --ink: #23222e; --ink-soft: #3a3950; --navy: #1d1b5e; --muted: #626074;
+  --hair: #e4e3ef; --rule: #c4c1f3; --tint: #f3f2ff; --tint-2: #eae9fe; --accent: #4f4bd6; --on-accent: #ffffff;
+  --s1: #6b67ee; --s2: #2f97c4; --s3: #2fa583; --s4: #b46bd6; --bad: #c4517b; --bad-tint: #fbeef3;
+  --g1: #6b67ee; --g2: #9793f8; --g3: #50b2d7; --g4: #60c7ab;
+  --sans: 'Source Serif 4', Georgia, 'Times New Roman', serif;   /* all figure text is serif (the name is kept so figure CSS needs no change) */
+  --display: 'Volkhov', Georgia, 'Times New Roman', serif;
+  --math: 'STIX Two Text', 'Times New Roman', Times, serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1938; --ink: #d6d5ee; --ink-soft: #c4c3e2; --navy: #c8c6ff; --muted: #9a98c4;
+  --hair: #2a2950; --rule: #3c3a6e; --tint: #24224d; --tint-2: #2c2a5c; --accent: #aeacff; --on-accent: #0f0e22;
+  --s1: #8f8af4; --s2: #50b2d7; --s3: #60c7ab; --s4: #d6a0ed; --bad: #e07a9e; --bad-tint: #3a1f33;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.fig { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.fig::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4)); }
+.fig-head { padding: 16px 20px 0; }
+.fig-title { margin: 0; font: 700 15.5px/1.35 var(--display); color: var(--navy); }
+.fig-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fig-body { padding: 12px 20px 18px; }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em; }
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--navy); font: 500 13px/1 var(--sans); cursor: pointer; }
+.btn:hover { background: var(--tint); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 11px; font: 500 12.5px/1.2 var(--sans); color: var(--navy); background: var(--surface); }
+.seg label + label span { border-left: 1px solid var(--rule); }
+.seg label:hover span { background: var(--tint); }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid #2c84ff; outline-offset: -3px; }
+.slider { display: flex; flex: 1 1 240px; align-items: center; gap: 10px; min-width: 200px; }
+.slider-label { flex: none; font: 500 12.5px/1.2 var(--sans); color: var(--navy); white-space: nowrap; }
+.slider input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--s1); cursor: ew-resize; }
+.slider output { flex: none; min-width: 4.2em; font: 500 12.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; width: 16px; height: 0; border-top: 2px solid var(--s1); }
+.key-2 { border-color: var(--s2); }
+.key-3 { border-color: var(--s3); }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s1); }
+.dot-2 { background: var(--s2); }
+.dot-3 { background: var(--s3); }
+.dot-bad { background: var(--bad); }
+.note { margin: 12px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note strong { font-weight: 600; color: var(--navy); }
+.tip { position: absolute; z-index: 3; pointer-events: none; min-width: 150px; padding: 7px 10px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 18px #1d1b5e24; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.tip b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+:focus-visible { outline: 3px solid #2c84ff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .fig-head { padding: 12px 14px 0; }
+  .fig-body { padding: 10px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* kit:end */
+
+.note[hidden], .formula[hidden] { display: none; }
+.fig-body:first-child { padding-top: 18px; }
+@media (max-width: 520px) { .fig-body:first-child { padding-top: 14px; } }
+
+.split { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(210px, 1fr); gap: 6px 22px; align-items: start; margin-top: 4px; }
+.stage { position: relative; width: 100%; max-width: 470px; aspect-ratio: 1 / .94; margin-inline: auto; overflow: hidden; border: 1px solid var(--hair); border-radius: 6px; touch-action: pan-y; cursor: crosshair; }
+.stage canvas, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage svg { user-select: none; -webkit-user-select: none; }
+.tri { fill: none; stroke: var(--navy); stroke-width: 1.5; stroke-linejoin: round; }
+.vertex { stroke: var(--surface); stroke-width: 2; }
+.v0 { fill: var(--s1); } .v1 { fill: var(--s2); } .v2 { fill: var(--s3); }
+.vlabel { fill: var(--navy); font: 600 13px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.link { stroke: var(--navy); stroke-width: 1.5; fill: none; }
+.link-head { fill: var(--navy); }
+.answer { fill: var(--surface); stroke: var(--navy); stroke-width: 2.5; }
+.handle { fill: var(--navy); stroke: var(--surface); stroke-width: 2; cursor: grab; }
+.handle-hit { fill: transparent; cursor: grab; touch-action: none; }
+.plabel { fill: var(--ink); font: 500 12px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.plabel .m { font: italic 14px var(--math); }
+
+.side { min-width: 0; padding-top: 6px; }
+.side h3 { margin: 0 0 7px; font: 600 12.5px/1.3 var(--sans); color: var(--navy); }
+.side h3 + * { margin-top: 0; }
+.bars { display: grid; grid-template-columns: auto minmax(0, 1fr) 3.2em; gap: 7px 9px; align-items: center; margin: 0 0 16px; font-size: 13px; }
+.bars .name { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); }
+.bars .track { height: 10px; border-radius: 0 4px 4px 0; background: var(--hair); }
+.bars .fill { height: 100%; border-radius: 0 4px 4px 0; background: var(--s1); }
+.bars .fill-1 { background: var(--s2); } .bars .fill-2 { background: var(--s3); }
+.bars .pct { text-align: right; font: 500 12.5px var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.formula { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+.formula .m { font-size: 1.15em; }
+.formula .fn { font-family: var(--sans); }
+.formula b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.ends { display: flex; justify-content: space-between; margin: -2px 0 0; font-size: 11.5px; color: var(--muted); }
+.context { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.context > span { font: 500 12.5px/1.2 var(--sans); color: var(--navy); }
+.time { flex: 1 1 260px; min-width: 200px; }
+.time .slider { min-width: 0; }
+@media (max-width: 640px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .stage { max-width: 420px; }
+}
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="fig-body">
+    <div class="split">
+      <div>
+        <div class="stage" id="stage">
+          <canvas id="canvas" aria-hidden="true"></canvas>
+          <svg id="overlay" role="img" aria-label="A triangle whose corners are the three candidate tokens. The noisy state can lie anywhere in the plane; its optimal denoised estimate always lies inside the triangle."></svg>
+        </div>
+      </div>
+      <div class="side">
+        <div class="bars" id="bars"></div>
+        <p class="formula" hidden><span class="m">D<sub>t</sub></span>(<span class="m">x</span>) = softmax(context + <span class="m">x</span> / <span class="m">&tau;</span>), &nbsp;<span class="m">&tau;</span> = <b id="tau"></b></p>
+      </div>
+    </div>
+    <div class="ctrl-row">
+      <button class="btn btn-play" id="play" type="button" aria-label="Play from noise to data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg></button>
+      <div class="time">
+        <label class="slider"><span class="slider-label">Time <em class="m">t</em></span><input type="range" id="t" min="0" max="0.99" step="0.005" value="0.5"><output id="t-out" for="t"></output></label>
+      </div>
+      <div class="context" role="radiogroup" aria-label="What the rest of the sequence mentions">
+        <span>Context mentions</span>
+        <div class="seg">
+          <label><input type="radio" name="context" value="0" checked><span>nothing</span></label>
+          <label><input type="radio" name="context" value="1"><span>Broadway</span></label>
+          <label><input type="radio" name="context" value="2"><span>Mardi Gras</span></label>
+        </div>
+      </div>
+    </div>
+    <p class="note" id="readout" hidden></p>
+  </div>
+</div>
+
+<script>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+const Fig = (() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const themeListeners = [];
+
+  // Follow the page that embeds the figure: its data-theme attribute when reachable, else the system setting.
+  function hostTheme() {
+    try {
+      if (window.parent === window) return null;
+      const value = window.parent.document.documentElement.getAttribute('data-theme');
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch { return null; }
+  }
+  function applyTheme() {
+    const theme = params.get('theme') || hostTheme() || (dark.matches ? 'dark' : 'light');
+    if (root.dataset.theme === theme) return;
+    root.dataset.theme = theme;
+    for (const fn of themeListeners) fn(theme);
+  }
+  applyTheme();
+  dark.addEventListener('change', applyTheme);
+  try {
+    new MutationObserver(applyTheme).observe(window.parent.document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  } catch { /* not embedded, or embedded across origins */ }
+
+  // Keep the embedding iframe exactly as tall as the figure.
+  function fit() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { if (window.frameElement) window.frameElement.style.height = height + 'px'; } catch { /* cross-origin */ }
+  }
+  new ResizeObserver(fit).observe(document.body);
+  window.addEventListener('load', fit);
+
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // Small seeded generator, so every reader sees the same samples.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const gauss = rand => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+  }
+  // Runs `start` the first time the figure scrolls into view (never, if the reader asked for less motion).
+  function onFirstView(element, start) {
+    if (reduced.matches || params.get('static') || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      seen.disconnect();
+      start();
+    }, {threshold: .5});
+    seen.observe(element);
+  }
+  return {params, reduced, css, clamp, rng, gauss, svg, fit, onFirstView, onTheme: fn => themeListeners.push(fn)};
+})();
+/* kit:end */
+
+// <core>
+// One position, V = 3 one-hot tokens. The component of the state along (1,1,1) carries no information about
+// the token, so the plane through the simplex shows everything: token k sits at the triangle corner CORNERS[k],
+// and isotropic Gaussian noise in R^3 stays isotropic in this plane.
+const SIGMA = 0.75;                                   // standard deviation of the noise x0
+const RADIUS = Math.sqrt(2 / 3);                      // corners are sqrt(2) apart, as one-hot vectors are
+const CORNERS = [90, 210, 330].map(deg => [RADIUS * Math.cos(deg * Math.PI / 180), RADIUS * Math.sin(deg * Math.PI / 180)]);
+const TOKENS = ['York', 'Jersey', 'Orleans'];
+const CONTEXTS = [
+  {name: 'nothing', prior: [1 / 3, 1 / 3, 1 / 3]},
+  {name: 'Broadway', prior: [.86, .09, .05]},
+  {name: 'Mardi Gras', prior: [.05, .09, .86]},
+];
+const temperature = t => SIGMA * SIGMA * (1 - t) * (1 - t) / Math.max(t, 1e-9);
+// Coordinate of the state along each token's one-hot direction (up to a shift shared by all tokens).
+const evidence = (x, y) => CORNERS.map(c => x * c[0] + y * c[1]);
+function softmax(z) {
+  const m = Math.max(...z);
+  const e = z.map(v => Math.exp(v - m));
+  const s = e[0] + e[1] + e[2];
+  return e.map(v => v / s);
+}
+// Exact posterior over the clean token given the state (x, y) at time t: the minimizer of the squared error.
+function posterior(x, y, t, prior) {
+  const tau = temperature(t), ev = evidence(x, y);
+  return softmax(prior.map((p, k) => Math.log(p) + ev[k] / tau));
+}
+const toPoint = probs => [0, 1].map(c => probs[0] * CORNERS[0][c] + probs[1] * CORNERS[1][c] + probs[2] * CORNERS[2][c]);
+// </core>
+
+(() => {
+  const {svg, clamp} = Fig;
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('canvas');
+  const overlay = document.getElementById('overlay');
+  const ctx = canvas.getContext('2d');
+  const slider = document.getElementById('t');
+  const sliderOut = document.getElementById('t-out');
+  const playButton = document.getElementById('play');
+  const radios = [...document.querySelectorAll('input[name="context"]')];
+  const barsEl = document.getElementById('bars');
+  const tauEl = document.getElementById('tau');
+  const readout = document.getElementById('readout');
+
+  const VIEW = {cx: 0, cy: .1, half: 1.72};          // world window shown on the stage
+  const COUNT = 210;                                 // noised tokens in the cloud
+  const MAP = 84;                                    // resolution of the background map
+  const DURATION = 7000;
+  const state = {t: .5, context: 0, x: 1.02, y: .52, playing: false};
+  let W = 0, H = 0, nodes = null, raf = 0, playStart = 0, colors = null;
+
+  // Fixed noise and a fixed uniform draw per sample; the context decides which token each draw becomes.
+  const rand = Fig.rng(7);
+  const samples = Array.from({length: COUNT}, () => ({nx: Fig.gauss(rand) * SIGMA, ny: Fig.gauss(rand) * SIGMA, u: rand()}));
+  const tokenOf = (u, prior) => (u < prior[0] ? 0 : u < prior[0] + prior[1] ? 1 : 2);
+  const mapCanvas = document.createElement('canvas');
+  mapCanvas.width = mapCanvas.height = MAP;
+  const mapCtx = mapCanvas.getContext('2d');
+  const mapImage = mapCtx.createImageData(MAP, MAP);
+
+  const px = x => (x - (VIEW.cx - VIEW.half)) / (2 * VIEW.half) * W;
+  const py = y => (1 - (y - (VIEW.cy - VIEW.half * H / W)) / (2 * VIEW.half * H / W)) * H;
+  const wx = p => VIEW.cx - VIEW.half + p / W * 2 * VIEW.half;
+  const wy = p => VIEW.cy - VIEW.half * H / W + (1 - p / H) * 2 * VIEW.half * H / W;
+  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+
+  function readColors() {
+    colors = {
+      tokens: ['--s1', '--s2', '--s3'].map(name => rgb(Fig.css(name))),
+      surface: rgb(Fig.css('--surface')),
+      navy: Fig.css('--navy'),
+    };
+  }
+
+  function build() {
+    const box = stage.getBoundingClientRect();
+    W = box.width; H = box.height;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(W * ratio);
+    canvas.height = Math.round(H * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    overlay.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    overlay.replaceChildren();
+    nodes = {};
+    svg('path', {class: 'tri', d: 'M' + CORNERS.map(c => px(c[0]).toFixed(1) + ' ' + py(c[1]).toFixed(1)).join('L') + 'Z'}, overlay);
+    CORNERS.forEach((c, k) => {
+      svg('circle', {class: 'vertex v' + k, cx: px(c[0]), cy: py(c[1]), r: 5.5}, overlay);
+      const label = svg('text', {class: 'vlabel', x: px(c[0]) + [0, -10, 10][k], y: py(c[1]) + [-13, 20, 20][k], 'text-anchor': ['middle', 'end', 'start'][k]}, overlay);
+      label.textContent = TOKENS[k];
+    });
+    nodes.link = svg('line', {class: 'link'}, overlay);
+    nodes.head = svg('path', {class: 'link-head'}, overlay);
+    nodes.answer = svg('circle', {class: 'answer', r: 6}, overlay);
+    nodes.answerLabel = svg('text', {class: 'plabel'}, overlay);
+    nodes.handle = svg('circle', {class: 'handle', r: 7.5}, overlay);
+    nodes.handleLabel = svg('text', {class: 'plabel'}, overlay);
+    nodes.hit = svg('circle', {class: 'handle-hit', r: 20, tabindex: 0, role: 'slider', 'aria-label': 'Noisy state. Use the arrow keys to move it.', 'aria-valuemin': 0, 'aria-valuemax': 100}, overlay);
+    nodes.hit.addEventListener('keydown', nudge);
+    for (const [node, parts] of [[nodes.handleLabel, ['state ', 'x']], [nodes.answerLabel, ['answer']]]) {
+      parts.forEach(part => { svg('tspan', {class: /^[xD]$/.test(part) ? 'm' : ''}, node).textContent = part; });
+    }
+    draw();
+  }
+
+  function draw() {
+    const {t} = state, prior = CONTEXTS[state.context].prior;
+    // Background: which token the answer favors from every point of the plane, stronger where it is surer.
+    const data = mapImage.data, [sr, sg, sb] = colors.surface;
+    for (let j = 0; j < MAP; j++) {
+      for (let i = 0; i < MAP; i++) {
+        const p = posterior(wx((i + .5) / MAP * W), wy((j + .5) / MAP * H), t, prior);
+        const sure = (Math.max(p[0], p[1], p[2]) - 1 / 3) * 1.5;
+        const a = .05 + .15 * sure, o = (j * MAP + i) * 4;
+        for (let c = 0; c < 3; c++) {
+          const mix = p[0] * colors.tokens[0][c] + p[1] * colors.tokens[1][c] + p[2] * colors.tokens[2][c];
+          data[o + c] = [sr, sg, sb][c] * (1 - a) + mix * a;
+        }
+        data[o + 3] = 255;
+      }
+    }
+    mapCtx.putImageData(mapImage, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(mapCanvas, 0, 0, W, H);
+
+    // The cloud of noised tokens, and the answer for each of them.
+    const answers = [];
+    for (const s of samples) {
+      const k = tokenOf(s.u, prior);
+      const x = (1 - t) * s.nx + t * CORNERS[k][0], y = (1 - t) * s.ny + t * CORNERS[k][1];
+      answers.push(toPoint(posterior(x, y, t, prior)));
+      const [r, g, b] = colors.tokens[k];
+      ctx.fillStyle = `rgba(${r},${g},${b},.62)`;
+      ctx.beginPath();
+      ctx.arc(px(x), py(y), 2.6, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    ctx.fillStyle = colors.navy;
+    ctx.globalAlpha = .5;
+    for (const [x, y] of answers) {
+      ctx.beginPath();
+      ctx.arc(px(x), py(y), 1.7, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    drawProbe();
+  }
+
+  function drawProbe() {
+    const {t, x, y} = state, prior = CONTEXTS[state.context].prior;
+    const probs = posterior(x, y, t, prior), [ax, ay] = toPoint(probs);
+    const X = px(x), Y = py(y), AX = px(ax), AY = py(ay);
+    const length = Math.hypot(AX - X, AY - Y) || 1, ux = (AX - X) / length, uy = (AY - Y) / length;
+    const tip = Math.max(0, length - 9);
+    for (const [k, v] of [['x1', X], ['y1', Y], ['x2', X + ux * Math.max(0, tip - 7)], ['y2', Y + uy * Math.max(0, tip - 7)]]) nodes.link.setAttribute(k, v);
+    const hx = X + ux * tip, hy = Y + uy * tip;
+    nodes.head.setAttribute('d', length > 26 ? `M${hx} ${hy}L${hx - ux * 9 - uy * 4.5} ${hy - uy * 9 + ux * 4.5}L${hx - ux * 9 + uy * 4.5} ${hy - uy * 9 - ux * 4.5}Z` : '');
+    nodes.answer.setAttribute('cx', AX);
+    nodes.answer.setAttribute('cy', AY);
+    for (const node of [nodes.handle, nodes.hit]) { node.setAttribute('cx', X); node.setAttribute('cy', Y); }
+    const right = X < W - 84;
+    nodes.handleLabel.setAttribute('x', X + (right ? 13 : -13));
+    nodes.handleLabel.setAttribute('y', Y + (Y < 22 ? 18 : -10));
+    nodes.handleLabel.setAttribute('text-anchor', right ? 'start' : 'end');
+    // Keep the answer's label on the side away from the state.
+    const side = ux >= 0 ? 1 : -1;
+    nodes.answerLabel.setAttribute('x', AX + side * 11);
+    nodes.answerLabel.setAttribute('y', AY + (uy >= 0 ? 19 : -11));
+    nodes.answerLabel.setAttribute('text-anchor', side > 0 ? 'start' : 'end');
+    nodes.hit.setAttribute('aria-valuenow', Math.round(Math.max(...probs) * 100));
+    nodes.hit.setAttribute('aria-valuetext', TOKENS.map((name, k) => `${name} ${Math.round(probs[k] * 100)}%`).join(', '));
+
+    // Side panel.
+    const tau = temperature(t);
+    probs.forEach((p, k) => {
+      rows[k].fill.style.width = (p * 100).toFixed(1) + '%';
+      rows[k].pct.textContent = fmtPct(p);
+    });
+    tauEl.textContent = tau >= 100 ? '∞' : tau >= 10 ? tau.toFixed(0) : tau >= .1 ? tau.toFixed(2) : tau.toFixed(3);
+    sliderOut.textContent = t.toFixed(2);
+    const best = probs.indexOf(Math.max(...probs));
+    readout.textContent = t < .08 ? 'Almost pure noise: the answer sits at the guess of the context.'
+      : t > .9 ? `Almost clean: the answer snaps to ${TOKENS[best]}.`
+      : `The answer puts ${fmtPct(probs[best])} on ${TOKENS[best]}.`;
+  }
+  const fmtPct = p => (p >= .995 ? '100%' : p < .005 ? '0%' : Math.round(p * 100) + '%');
+
+  // Side panel rows are built once.
+  const rows = TOKENS.map((name, k) => {
+    const label = document.createElement('span');
+    label.className = 'name';
+    const dot = document.createElement('i');
+    dot.className = 'dot' + (k ? ' dot-' + (k + 1) : '');
+    label.append(dot, name);
+    const track = document.createElement('div');
+    track.className = 'track';
+    const fill = document.createElement('div');
+    fill.className = 'fill' + (k ? ' fill-' + k : '');
+    track.append(fill);
+    const pct = document.createElement('span');
+    pct.className = 'pct';
+    barsEl.append(label, track, pct);
+    return {fill, pct};
+  });
+
+  // Interaction.
+  function moveTo(event) {
+    const box = stage.getBoundingClientRect();
+    state.x = clamp(wx(event.clientX - box.left), VIEW.cx - VIEW.half + .08, VIEW.cx + VIEW.half - .08);
+    state.y = clamp(wy(event.clientY - box.top), wy(H) + .08, wy(0) - .08);
+    drawProbe();
+  }
+  stage.addEventListener('click', moveTo);
+  stage.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch' && event.target !== nodes.hit) return;
+    event.preventDefault();
+    stage.setPointerCapture(event.pointerId);
+    moveTo(event);
+    const stop = () => {
+      stage.removeEventListener('pointermove', moveTo);
+      stage.removeEventListener('pointerup', stop);
+      stage.removeEventListener('pointercancel', stop);
+    };
+    stage.addEventListener('pointermove', moveTo);
+    stage.addEventListener('pointerup', stop);
+    stage.addEventListener('pointercancel', stop);
+  });
+  function nudge(event) {
+    const step = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[event.key];
+    if (!step) return;
+    event.preventDefault();
+    state.x = clamp(state.x + step[0] * .06, VIEW.cx - VIEW.half + .08, VIEW.cx + VIEW.half - .08);
+    state.y = clamp(state.y + step[1] * .06, wy(H) + .08, wy(0) - .08);
+    drawProbe();
+  }
+  function setPlaying(playing) {
+    state.playing = playing;
+    playButton.setAttribute('aria-label', playing ? 'Pause' : 'Play from noise to data');
+    playButton.firstElementChild.firstElementChild.setAttribute('d', playing ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M7 5v14l12-7z');
+    cancelAnimationFrame(raf);
+    if (!playing) return;
+    if (state.t >= .985) state.t = 0;
+    playStart = performance.now() - state.t / .99 * DURATION;
+    const frame = now => {
+      state.t = clamp((now - playStart) / DURATION, 0, 1) * .99;
+      slider.value = state.t;
+      draw();
+      if (state.t >= .99) setPlaying(false); else raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  }
+  playButton.addEventListener('click', () => {
+    if (Fig.reduced.matches) { state.t = state.t >= .9 ? .5 : .99; slider.value = state.t; draw(); return; }
+    setPlaying(!state.playing);
+  });
+  slider.addEventListener('input', () => {
+    if (state.playing) setPlaying(false);
+    state.t = +slider.value;
+    draw();
+  });
+  for (const radio of radios) {
+    radio.addEventListener('change', () => { state.context = +radio.value; draw(); });
+  }
+
+  // Initial state, with optional overrides for stills.
+  const given = Fig.params;
+  if (given.get('t')) state.t = clamp(+given.get('t'), 0, .99);
+  if (given.get('context')) state.context = clamp(+given.get('context'), 0, 2);
+  if (given.get('x')) state.x = +given.get('x');
+  if (given.get('y')) state.y = +given.get('y');
+  slider.value = state.t;
+  radios[state.context].checked = true;
+  readColors();
+  build();
+  Fig.onTheme(() => { readColors(); draw(); });
+  let lastWidth = stage.clientWidth;
+  new ResizeObserver(() => {
+    if (stage.clientWidth === lastWidth) return;
+    lastWidth = stage.clientWidth;
+    build();
+  }).observe(stage);
+  window.__fig = {state, draw};
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1083 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training the embedding table under a denoising loss</title>
+<!--
+  Interactive figure: six tokens with trainable two-dimensional embeddings, and the best possible denoiser for
+  whatever table they form. Gradient descent on the table itself merges the tokens under squared error, inflates
+  the table under cross-entropy, and settles only with cross-entropy and fixed-length embeddings.
+  Self-contained apart from its web fonts, so it can be embedded with an <iframe> anywhere.
+  URL parameters for stills: ?theme=light|dark  ?loss=se|ce  ?norm=free|fixed  ?steps=<n> (run up to n training
+  steps at load; a run that finishes earlier stops there)  ?static=1
+-->
+<style>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+@import url('https://fonts.googleapis.com/css2?family=Volkhov:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap');
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --ink: #23222e; --ink-soft: #3a3950; --navy: #1d1b5e; --muted: #626074;
+  --hair: #e4e3ef; --rule: #c4c1f3; --tint: #f3f2ff; --tint-2: #eae9fe; --accent: #4f4bd6; --on-accent: #ffffff;
+  --s1: #6b67ee; --s2: #2f97c4; --s3: #2fa583; --s4: #b46bd6; --bad: #c4517b; --bad-tint: #fbeef3;
+  --g1: #6b67ee; --g2: #9793f8; --g3: #50b2d7; --g4: #60c7ab;
+  --sans: 'Source Serif 4', Georgia, 'Times New Roman', serif;   /* all figure text is serif (the name is kept so figure CSS needs no change) */
+  --display: 'Volkhov', Georgia, 'Times New Roman', serif;
+  --math: 'STIX Two Text', 'Times New Roman', Times, serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1938; --ink: #d6d5ee; --ink-soft: #c4c3e2; --navy: #c8c6ff; --muted: #9a98c4;
+  --hair: #2a2950; --rule: #3c3a6e; --tint: #24224d; --tint-2: #2c2a5c; --accent: #aeacff; --on-accent: #0f0e22;
+  --s1: #8f8af4; --s2: #50b2d7; --s3: #60c7ab; --s4: #d6a0ed; --bad: #e07a9e; --bad-tint: #3a1f33;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.fig { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.fig::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4)); }
+.fig-head { padding: 16px 20px 0; }
+.fig-title { margin: 0; font: 700 15.5px/1.35 var(--display); color: var(--navy); }
+.fig-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fig-body { padding: 12px 20px 18px; }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em; }
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--navy); font: 500 13px/1 var(--sans); cursor: pointer; }
+.btn:hover { background: var(--tint); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 11px; font: 500 12.5px/1.2 var(--sans); color: var(--navy); background: var(--surface); }
+.seg label + label span { border-left: 1px solid var(--rule); }
+.seg label:hover span { background: var(--tint); }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid #2c84ff; outline-offset: -3px; }
+.slider { display: flex; flex: 1 1 240px; align-items: center; gap: 10px; min-width: 200px; }
+.slider-label { flex: none; font: 500 12.5px/1.2 var(--sans); color: var(--navy); white-space: nowrap; }
+.slider input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--s1); cursor: ew-resize; }
+.slider output { flex: none; min-width: 4.2em; font: 500 12.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; width: 16px; height: 0; border-top: 2px solid var(--s1); }
+.key-2 { border-color: var(--s2); }
+.key-3 { border-color: var(--s3); }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s1); }
+.dot-2 { background: var(--s2); }
+.dot-3 { background: var(--s3); }
+.dot-bad { background: var(--bad); }
+.note { margin: 12px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note strong { font-weight: 600; color: var(--navy); }
+.tip { position: absolute; z-index: 3; pointer-events: none; min-width: 150px; padding: 7px 10px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 18px #1d1b5e24; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.tip b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+:focus-visible { outline: 3px solid #2c84ff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .fig-head { padding: 12px 14px 0; }
+  .fig-body { padding: 10px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* kit:end */
+
+.note[hidden] { display: none; }
+.fig-body:first-child { padding-top: 18px; }
+@media (max-width: 520px) { .fig-body:first-child { padding-top: 14px; } }
+.layout { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(220px, 1fr); grid-template-areas: "stage side" "ctrl ctrl" "note note"; column-gap: 22px; align-items: start; margin-top: 4px; }
+.stage-col { grid-area: stage; min-width: 0; }
+.layout .ctrl-row { grid-area: ctrl; }
+.layout .note { grid-area: note; }
+.stage { position: relative; width: 100%; max-width: 440px; aspect-ratio: 1; margin-inline: auto; overflow: hidden; border: 1px solid var(--hair); border-radius: 6px; touch-action: pan-y; }
+.stage canvas, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage svg { user-select: none; -webkit-user-select: none; }
+.unit { fill: none; stroke: var(--navy); stroke-width: 1; stroke-dasharray: 4 4; }
+.noise-label { fill: var(--muted); font: 11.5px var(--sans); text-anchor: middle; pointer-events: none; }
+.push { fill: none; stroke: var(--navy); stroke-width: 1.5; stroke-linecap: round; }
+.push-head { fill: var(--navy); }
+.token { fill: var(--s1); stroke: var(--surface); stroke-width: 2; }
+.token-hit { fill: transparent; stroke: transparent; stroke-width: 3; cursor: grab; touch-action: none; outline: none; }
+.token-hit:focus-visible { stroke: #2c84ff; }
+.token-hit.dragging { cursor: grabbing; }
+.tlabel { fill: var(--ink); font: 500 12.5px var(--sans); text-anchor: middle; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.stage-key { display: flex; flex-wrap: wrap; gap: 3px 14px; max-width: 440px; margin: 8px auto 0; font-size: 12px; color: var(--muted); }
+.stage-key span { display: inline-flex; align-items: center; gap: 6px; }
+.stage-key i, .stage-key svg { display: inline-block; flex: none; }
+.stage-key[hidden], .stage-key [hidden] { display: none; }
+.k-noise { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--muted); background: radial-gradient(circle, var(--muted), transparent 85%); opacity: .55; }
+.k-push { width: 20px; height: 8px; }
+.k-trail { width: 16px; height: 0; border-top: 1.5px solid var(--s1); opacity: .6; }
+.k-unit { width: 13px; height: 13px; border: 1px dashed var(--navy); border-radius: 50%; }
+
+.side { grid-area: side; min-width: 0; padding-top: 2px; }
+.side h3 { margin: 0 0 8px; font: 600 12.5px/1.3 var(--sans); color: var(--navy); }
+.loss { margin: 0 0 9px; }
+.loss-head { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--ink); }
+.loss-head output { margin-left: auto; font: 500 12.5px var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.tag { padding: 0 7px; border-radius: 9px; background: var(--tint-2); color: var(--navy); font: 600 10.5px/1.6 var(--sans); }
+.loss:not(.trained) .tag { display: none; }
+.track { position: relative; height: 10px; margin-top: 5px; border-radius: 0 4px 4px 0; background: var(--hair); }
+.fill { height: 100%; border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--s1) 38%, var(--hair)); }
+.loss.trained .fill { background: var(--s1); }
+.before { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--navy); }
+.caption { margin: 0 0 14px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.grid { stroke: var(--hair); stroke-width: 1; }
+.axis { stroke: var(--rule); stroke-width: 1; }
+.tick { fill: var(--muted); font: 11px var(--sans); font-variant-numeric: tabular-nums; }
+.axis-title { fill: var(--muted); font: 11.5px var(--sans); }
+.guess { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; }
+.curve { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ref { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-linejoin: round; }
+.ref-label { fill: var(--ink-soft); font: 11.5px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.cross { stroke: var(--muted); stroke-width: 1; }
+.key-ref { border-color: var(--muted); border-top-width: 1.5px; }
+.side .legend { margin-top: 4px; font-size: 12px; }
+.pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.pick > span { font: 500 12.5px/1.2 var(--sans); color: var(--navy); }
+.steps { position: absolute; left: 9px; top: 7px; font: 500 12px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); pointer-events: none; }
+.tip i { flex: none; }
+@media (max-width: 640px) {
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "ctrl" "side" "note"; }
+  .side { padding-top: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="fig-body">
+    <div class="layout">
+      <div class="stage-col">
+        <div class="stage" id="stage">
+          <canvas id="canvas" aria-hidden="true"></canvas>
+          <svg id="overlay" role="group" aria-label="The embedding plane: six draggable tokens around the noise distribution, each with an arrow showing where training pushes it."></svg>
+          <div class="steps" aria-hidden="true">step <span id="steps">0</span></div>
+        </div>
+        <div class="stage-key" aria-hidden="true" hidden>
+          <span><i class="k-noise"></i><span id="key-noise">noise the sampler starts from (ring: one standard deviation)</span></span>
+          <span><svg class="k-push" viewBox="0 0 20 8"><path class="push" d="M1 4H13"/><path class="push-head" d="M19 4L12 .5V7.5Z"/></svg>push from training</span>
+          <span><i class="k-trail"></i>path so far</span>
+          <span id="key-unit"><i class="k-unit"></i>norm 1, one standard deviation of the noise</span>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <button class="btn btn-play" id="play" type="button" aria-label="Train the table"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg></button>
+        <button class="btn" id="reset" type="button">Reset</button>
+        <div class="pick" role="radiogroup" aria-label="Loss to train with">
+          <span>Train with</span>
+          <div class="seg">
+            <label><input type="radio" name="loss" value="se" checked><span>Squared error</span></label>
+            <label><input type="radio" name="loss" value="ce"><span>Cross-entropy</span></label>
+          </div>
+        </div>
+        <div class="pick" role="radiogroup" aria-label="Embedding norm">
+          <span>Embedding norm</span>
+          <div class="seg">
+            <label><input type="radio" name="norm" value="free" checked><span>Free</span></label>
+            <label><input type="radio" name="norm" value="fixed"><span>Fixed</span></label>
+          </div>
+        </div>
+      </div>
+      <div class="side">
+        <div class="loss" id="loss-se">
+          <div class="loss-head"><span>Squared error</span><output></output></div>
+          <div class="track"><div class="fill"></div><div class="before"></div></div>
+        </div>
+        <div class="loss" id="loss-ce">
+          <div class="loss-head"><span>Cross-entropy</span><output></output></div>
+          <div class="track"><div class="fill"></div><div class="before"></div></div>
+        </div>
+        <h3>Decoding accuracy</h3>
+        <div class="chart" id="chart">
+          <svg id="plot" role="img" aria-label="The chance that the most probable token given the noisy state is the true one, against time, for the current table and for the table before training."></svg>
+          <div class="tip" id="tip" hidden></div>
+        </div>
+      </div>
+      <p class="note" id="readout" hidden></p>
+    </div>
+  </div>
+</div>
+
+<script>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+const Fig = (() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const themeListeners = [];
+
+  // Follow the page that embeds the figure: its data-theme attribute when reachable, else the system setting.
+  function hostTheme() {
+    try {
+      if (window.parent === window) return null;
+      const value = window.parent.document.documentElement.getAttribute('data-theme');
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch { return null; }
+  }
+  function applyTheme() {
+    const theme = params.get('theme') || hostTheme() || (dark.matches ? 'dark' : 'light');
+    if (root.dataset.theme === theme) return;
+    root.dataset.theme = theme;
+    for (const fn of themeListeners) fn(theme);
+  }
+  applyTheme();
+  dark.addEventListener('change', applyTheme);
+  try {
+    new MutationObserver(applyTheme).observe(window.parent.document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  } catch { /* not embedded, or embedded across origins */ }
+
+  // Keep the embedding iframe exactly as tall as the figure.
+  function fit() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { if (window.frameElement) window.frameElement.style.height = height + 'px'; } catch { /* cross-origin */ }
+  }
+  new ResizeObserver(fit).observe(document.body);
+  window.addEventListener('load', fit);
+
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // Small seeded generator, so every reader sees the same samples.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const gauss = rand => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+  }
+  // Runs `start` the first time the figure scrolls into view (never, if the reader asked for less motion).
+  function onFirstView(element, start) {
+    if (reduced.matches || params.get('static') || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      seen.disconnect();
+      start();
+    }, {threshold: .5});
+    seen.observe(element);
+  }
+  return {params, reduced, css, clamp, rng, gauss, svg, fit, onFirstView, onTheme: fn => themeListeners.push(fn)};
+})();
+/* kit:end */
+
+// <core>
+// Six tokens with trainable embeddings e_k in the plane, a uniform prior over them, and standard Gaussian noise:
+// x_t = (1 - t) x0 + t e_k. A table is a flat array [x0, y0, x1, y1, ...].
+const K = 6;
+const TOKENS = ['cat', 'dog', 'sun', 'sea', 'tea', 'cup'];
+const LR = .6;                                          // learning rate of one training step
+// The starting table: lengths near 1 and uneven angles, with "cat" and "dog" closest together.
+const START = Float64Array.from([[20, 1], [48, .94], [118, 1.05], [172, .92], [248, 1.02], [292, .97]]
+  .flatMap(([deg, r]) => [r * Math.cos(deg * Math.PI / 180), r * Math.sin(deg * Math.PI / 180)]));
+
+// Gauss-Hermite nodes and weights for the standard normal density (Newton's method on the Hermite polynomials).
+function gaussHermite(n) {
+  const x = new Float64Array(n), w = new Float64Array(n), half = (n + 1) >> 1;
+  let z = 0, slope = 0;
+  for (let i = 0; i < half; i++) {
+    if (i === 0) z = Math.sqrt(2 * n + 1) - 1.85575 * Math.pow(2 * n + 1, -1 / 6);
+    else if (i === 1) z -= 1.14 * Math.pow(n, .426) / z;
+    else if (i === 2) z = 1.86 * z - .86 * x[0];
+    else if (i === 3) z = 1.91 * z - .91 * x[1];
+    else z = 2 * z - x[i - 2];
+    for (let pass = 0; pass < 100; pass++) {
+      let p1 = .7511255444649425, p2 = 0;
+      for (let j = 0; j < n; j++) { const p3 = p2; p2 = p1; p1 = z * Math.sqrt(2 / (j + 1)) * p2 - Math.sqrt(j / (j + 1)) * p3; }
+      slope = Math.sqrt(2 * n) * p2;
+      const before = z;
+      z = before - p1 / slope;
+      if (Math.abs(z - before) <= 1e-14) break;
+    }
+    x[i] = z; x[n - 1 - i] = -z;
+    w[i] = w[n - 1 - i] = 2 / (slope * slope);
+  }
+  for (let i = 0; i < n; i++) { x[i] *= Math.SQRT2; w[i] /= Math.sqrt(Math.PI); }   // from weight exp(-x^2) to the normal density
+  return {x, w};
+}
+// Gauss-Legendre nodes and weights on [0, 1] (Newton's method on the Legendre polynomials).
+function gaussLegendre(n) {
+  const x = new Float64Array(n), w = new Float64Array(n);
+  for (let i = 0; i < (n + 1) >> 1; i++) {
+    let z = Math.cos(Math.PI * (i + .75) / (n + .5)), slope = 0;
+    for (let pass = 0; pass < 100; pass++) {
+      let p1 = 1, p2 = 0;
+      for (let j = 0; j < n; j++) { const p3 = p2; p2 = p1; p1 = ((2 * j + 1) * z * p2 - j * p3) / (j + 1); }
+      slope = n * (z * p1 - p2) / (z * z - 1);
+      const before = z;
+      z = before - p1 / slope;
+      if (Math.abs(z - before) < 1e-15) break;
+    }
+    x[i] = (1 - z) / 2; x[n - 1 - i] = (1 + z) / 2;
+    w[i] = w[n - 1 - i] = 1 / ((1 - z * z) * slope * slope);
+  }
+  return {x, w};
+}
+// Averages over the noise use a 12 x 12 Gauss-Hermite grid, averages over t ~ U(0, 1) use 32 Gauss-Legendre nodes.
+// Against a much finer rule both losses are then within 0.001, for tables from fully merged to ten times the noise.
+const QUAD = (() => {
+  const noise = gaussHermite(12), time = gaussLegendre(32);
+  return {z: noise.x, w: noise.w, t: time.x, tw: time.w};
+})();
+
+// The best denoiser on table E knows the posterior over the clean token, p(q | x, t) proportional to
+// exp(-|x - t e_q|^2 / (2 (1 - t)^2)). Its two losses, averaged over t, the token and the noise:
+//   se = E |e_k - sum_q p_q e_q|^2      regress the clean embedding
+//   ce = E [-log p_k]                   classify the clean token
+// Also returns the exact gradients of both with respect to the table (gse, gce).
+function evaluate(E, quad = QUAD) {
+  const {z, w, t: times, tw} = quad, n = z.length;
+  const p = new Float64Array(K), rx = new Float64Array(K), ry = new Float64Array(K), logit = new Float64Array(K);
+  const gse = new Float64Array(2 * K), gce = new Float64Array(2 * K);
+  let se = 0, ce = 0;
+  for (let ti = 0; ti < times.length; ti++) {
+    const t = times[ti], s = 1 - t, c = t / (s * s), inv = 1 / (2 * s * s), share = tw[ti] / K;
+    for (let k = 0; k < K; k++) {
+      const ekx = E[2 * k], eky = E[2 * k + 1];
+      for (let i = 0; i < n; i++) {
+        const x = t * ekx + s * z[i], wi = w[i] * share;
+        for (let j = 0; j < n; j++) {
+          const y = t * eky + s * z[j], weight = wi * w[j];
+          let top = -Infinity;
+          for (let q = 0; q < K; q++) {
+            const ax = x - t * E[2 * q], ay = y - t * E[2 * q + 1];
+            rx[q] = ax; ry[q] = ay;
+            const v = -(ax * ax + ay * ay) * inv;
+            logit[q] = v;
+            if (v > top) top = v;
+          }
+          let sum = 0;
+          for (let q = 0; q < K; q++) { const v = Math.exp(logit[q] - top); p[q] = v; sum += v; }
+          let dx = 0, dy = 0;                        // the denoised estimate
+          for (let q = 0; q < K; q++) { p[q] /= sum; dx += p[q] * E[2 * q]; dy += p[q] * E[2 * q + 1]; }
+          const vx = dx - ekx, vy = dy - eky;
+          se += weight * (vx * vx + vy * vy);
+          ce += weight * (top - logit[k] + Math.log(sum));
+          // Gradients. Moving e_q changes its logit by (t / s^2) (x - t e_q); moving e_k also moves x itself.
+          let mean = 0;
+          for (let q = 0; q < K; q++) mean += p[q] * (vx * E[2 * q] + vy * E[2 * q + 1]);
+          for (let q = 0; q < K; q++) {
+            if (q === k) continue;
+            const pull = weight * p[q] * c, fx = pull * rx[q], fy = pull * ry[q];
+            gce[2 * q] += fx; gce[2 * q + 1] += fy; gce[2 * k] -= fx; gce[2 * k + 1] -= fy;
+            const lever = 2 * (vx * E[2 * q] + vy * E[2 * q + 1] - mean), hx = lever * fx, hy = lever * fy, direct = 2 * weight * p[q];
+            gse[2 * q] += direct * vx + hx; gse[2 * q + 1] += direct * vy + hy; gse[2 * k] -= hx; gse[2 * k + 1] -= hy;
+          }
+          const own = 2 * weight * (p[k] - 1);
+          gse[2 * k] += own * vx; gse[2 * k + 1] += own * vy;
+        }
+      }
+    }
+  }
+  return {se, ce, gse, gce};
+}
+
+// The chance that the most probable token given x_t is the true one. For token k the noise has to stay inside a
+// convex polygon around the origin (closer to k than to every other token), and the Gaussian measure of that
+// polygon is an integral over directions: (1 / 2 pi) * integral of 1 - exp(-rho(theta)^2 / 2).
+const ANGLES = 180;
+const COS = Float64Array.from({length: ANGLES}, (_, m) => Math.cos(2 * Math.PI * (m + .5) / ANGLES));
+const SIN = Float64Array.from({length: ANGLES}, (_, m) => Math.sin(2 * Math.PI * (m + .5) / ANGLES));
+function readable(E, t) {
+  const a = t / Math.max(1 - t, 1e-9);
+  const nx = new Float64Array(K), ny = new Float64Array(K), reach = new Float64Array(K);
+  let total = 0;
+  for (let k = 0; k < K; k++) {
+    let sides = 0, ties = 1;
+    for (let q = 0; q < K; q++) {
+      if (q === k) continue;
+      const dx = E[2 * q] - E[2 * k], dy = E[2 * q + 1] - E[2 * k + 1], d = Math.hypot(dx, dy);
+      if (d < 1e-9) { ties++; continue; }          // the same point: the two cannot be told apart
+      nx[sides] = dx / d; ny[sides] = dy / d; reach[sides] = a * d / 2; sides++;
+    }
+    let inside = 0;
+    for (let m = 0; m < ANGLES; m++) {
+      let rho = Infinity;
+      for (let i = 0; i < sides; i++) {
+        const along = COS[m] * nx[i] + SIN[m] * ny[i];
+        if (along > 1e-12) { const r = reach[i] / along; if (r < rho) rho = r; }
+      }
+      inside += rho === Infinity ? 1 : 1 - Math.exp(-.5 * rho * rho);
+    }
+    total += inside / ANGLES / ties;
+  }
+  return total / K;
+}
+const SAMPLES = 100;                                    // the readability curve is sampled at t = 0, 0.01, ..., 0.99
+const readabilityCurve = E => Float64Array.from({length: SAMPLES}, (_, i) => readable(E, i / SAMPLES));
+
+// Fixed-length embeddings: every token on the unit circle, and only the part of a gradient along the circle counts.
+function project(E) {
+  for (let k = 0; k < K; k++) {
+    const r = Math.hypot(E[2 * k], E[2 * k + 1]);
+    if (r > 0) { E[2 * k] /= r; E[2 * k + 1] /= r; } else { E[2 * k] = 1; E[2 * k + 1] = 0; }
+  }
+  return E;
+}
+function tangent(E, g) {
+  for (let k = 0; k < K; k++) {
+    const r = Math.hypot(E[2 * k], E[2 * k + 1]) || 1, ux = E[2 * k] / r, uy = E[2 * k + 1] / r;
+    const radial = g[2 * k] * ux + g[2 * k + 1] * uy;
+    g[2 * k] -= radial * ux; g[2 * k + 1] -= radial * uy;
+  }
+  return g;
+}
+// What training sees on a table: both losses, and the gradient of the one it minimizes.
+function measure(E, loss, fixed) {
+  const result = evaluate(E), g = loss === 'se' ? result.gse : result.gce;
+  if (fixed) tangent(E, g);
+  let gmax = 0;
+  for (let k = 0; k < K; k++) gmax = Math.max(gmax, Math.hypot(g[2 * k], g[2 * k + 1]));
+  return {se: result.se, ce: result.ce, g, gmax};
+}
+// One step of gradient descent on the table.
+function descend(E, g, fixed) {
+  const next = E.slice();
+  for (let i = 0; i < 2 * K; i++) next[i] -= LR * g[i];
+  return fixed ? project(next) : next;
+}
+function spread(E) {                                    // closest and farthest pair of tokens
+  let min = Infinity, max = 0, pair = [0, 1];
+  for (let a = 0; a < K; a++) for (let b = a + 1; b < K; b++) {
+    const d = Math.hypot(E[2 * a] - E[2 * b], E[2 * a + 1] - E[2 * b + 1]);
+    if (d < min) { min = d; pair = [a, b]; }
+    if (d > max) max = d;
+  }
+  return {min, max, pair};
+}
+function meanLength(E) {
+  let sum = 0;
+  for (let k = 0; k < K; k++) sum += Math.hypot(E[2 * k], E[2 * k + 1]);
+  return sum / K;
+}
+// Why a run stops: the tokens merged into one point, a free table grew past `limit`, or nothing pushes any more.
+const MERGED = 3e-3, SETTLED = 3e-4;
+function verdict(E, seen, loss, fixed, limit) {
+  if (spread(E).max < MERGED) return 'merged';
+  if (loss === 'ce' && !fixed && meanLength(E) >= limit) return 'grown';
+  if (seen.gmax < SETTLED) return 'settled';
+  return '';
+}
+// </core>
+
+(() => {
+  const {svg, clamp} = Fig;
+  const byId = id => document.getElementById(id);
+  const stage = byId('stage'), canvas = byId('canvas'), overlay = byId('overlay'), ctx = canvas.getContext('2d');
+  const chart = byId('chart'), plot = byId('plot'), tip = byId('tip');
+  const playButton = byId('play'), resetButton = byId('reset'), stepsOut = byId('steps'), readout = byId('readout');
+  const keyUnit = byId('key-unit'), keyNoise = byId('key-noise');
+  const lossRadios = [...document.querySelectorAll('input[name="loss"]')];
+  const normRadios = [...document.querySelectorAll('input[name="norm"]')];
+  const rowOf = id => {
+    const row = byId(id);
+    return {row, value: row.querySelector('output'), fill: row.querySelector('.fill'), before: row.querySelector('.before')};
+  };
+  const rows = {se: rowOf('loss-se'), ce: rowOf('loss-ce')};
+
+  const RATE = {'se/free': 8, 'se/fixed': 20, 'ce/free': 85, 'ce/fixed': 14};      // training steps shown per second
+  const CAP = {'se/free': 200, 'se/fixed': 500, 'ce/free': 700, 'ce/fixed': 500};  // no run goes on longer than this
+  const HALF = 1.85, ROOM = 1.22;                     // the window shows at least +-HALF, and the table with room to spare
+  const ARROW = 38, GREF = .1;                        // an arrow is ARROW px long when the gradient has size GREF
+  const JOIN = 22;                                    // tokens closer than this on screen share one label
+  const TURNS = [0, .6, -.6, 1.2, -1.2, 1.9, -1.9, Math.PI];
+  const still = () => Fig.reduced.matches || !!Fig.params.get('static');
+  const state = {loss: 'se', norm: 'free', step: 0, playing: false, ended: ''};
+  const fixed = () => state.norm === 'fixed';
+  const key = () => state.loss + '/' + state.norm;
+
+  let base = START.slice();                           // the table runs start from, before any length constraint
+  let origin = null, before = null, limit = 6;        // the same with the constraint applied, and what it scores
+  let A = null, seenA = null, B = null, seenB = null, frac = 0;   // the tables at this step and the next, and the way between
+  let trail = [];
+  let half = HALF, W = 0, colors = null, nodes = null, geo = null, plotNodes = null;
+  let raf = 0, zoomRaf = 0, last = 0, drag = -1, touched = false, noteTimer = 0;
+  const labelSide = Array.from({length: K}, () => [0, -1]);
+  const choice = new Map(), widths = new Map();
+
+  const fitHalf = E => {
+    let r = 0;
+    for (let k = 0; k < K; k++) r = Math.max(r, Math.hypot(E[2 * k], E[2 * k + 1]));
+    return Math.pow(HALF ** 4 + (ROOM * r) ** 4, .25);
+  };
+  const px = x => W / 2 + x * W / (2 * half);
+  const py = y => W / 2 - y * W / (2 * half);
+  const wx = p => (p - W / 2) * 2 * half / W;
+  const wy = p => (W / 2 - p) * 2 * half / W;
+  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const fmt = v => v.toFixed(2);
+
+  // A new run from the starting table.
+  function begin() {
+    origin = base.slice();
+    if (fixed()) project(origin);
+    A = origin.slice();
+    seenA = measure(A, state.loss, fixed());
+    B = seenB = null;
+    frac = 0;
+    before = {se: seenA.se, ce: seenA.ce, curve: readabilityCurve(origin), length: meanLength(origin)};
+    limit = Math.max(6, 1.6 * before.length);
+    state.step = 0;
+    state.ended = '';
+    trail = [origin.slice()];
+    half = fitHalf(A);
+    let cx = 0, cy = 0;
+    for (let k = 0; k < K; k++) { cx += A[2 * k] / K; cy += A[2 * k + 1] / K; }
+    for (let k = 0; k < K; k++) {                    // labels start on the outside of the table
+      const dx = A[2 * k] - cx, dy = cy - A[2 * k + 1], d = Math.hypot(dx, dy);
+      labelSide[k] = d > 1e-6 ? [dx / d, dy / d] : [0, -1];
+    }
+    choice.clear();
+  }
+  function remember() {
+    const lastSeen = trail[trail.length - 1];
+    let moved = 0;
+    for (let i = 0; i < 2 * K; i++) moved = Math.max(moved, Math.abs(A[i] - lastSeen[i]));
+    if (moved > .012 * half) trail.push(A.slice());
+  }
+  // Moves the clock forward by a number of training steps, which may be fractional.
+  function advance(steps) {
+    if (state.ended) return;
+    if (!B) { B = descend(A, seenA.g, fixed()); seenB = measure(B, state.loss, fixed()); }
+    frac += steps;
+    while (frac >= 1) {
+      frac -= 1;
+      A = B; seenA = seenB;
+      state.step++;
+      remember();
+      state.ended = verdict(A, seenA, state.loss, fixed(), limit) || (state.step >= CAP[key()] ? 'cap' : '');
+      if (state.ended) { frac = 0; B = seenB = null; return; }
+      B = descend(A, seenA.g, fixed());
+      seenB = measure(B, state.loss, fixed());
+    }
+  }
+  // What is on screen: the table at this step, or a point on the way to the next one.
+  function shown() {
+    if (!frac || !B) return {E: A, g: seenA.g, se: seenA.se, ce: seenA.ce};
+    const E = new Float64Array(2 * K), g = new Float64Array(2 * K);
+    for (let i = 0; i < 2 * K; i++) { E[i] = A[i] + (B[i] - A[i]) * frac; g[i] = seenA.g[i] + (seenB.g[i] - seenA.g[i]) * frac; }
+    if (fixed()) project(E);
+    return {E, g, se: seenA.se + (seenB.se - seenA.se) * frac, ce: seenA.ce + (seenB.ce - seenA.ce) * frac};
+  }
+
+  function readColors() {
+    colors = {s1: rgb(Fig.css('--s1')), noise: rgb(Fig.css('--g2')), surface: Fig.css('--surface'), dark: document.documentElement.dataset.theme === 'dark'};
+  }
+
+  function build() {
+    W = stage.clientWidth;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = canvas.height = Math.round(W * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    overlay.setAttribute('viewBox', `0 0 ${W} ${W}`);
+    overlay.replaceChildren();
+    widths.clear();
+    nodes = {arrows: [], heads: [], dots: [], labels: [], hits: []};
+    nodes.unit = svg('circle', {class: 'unit', cx: W / 2, cy: W / 2}, overlay);
+    nodes.noise = svg('text', {class: 'noise-label', x: W / 2}, overlay);
+    nodes.noise.textContent = 'noise';
+    for (let k = 0; k < K; k++) { nodes.arrows.push(svg('path', {class: 'push'}, overlay)); nodes.heads.push(svg('path', {class: 'push-head'}, overlay)); }
+    for (let k = 0; k < K; k++) nodes.dots.push(svg('circle', {class: 'token', r: 6}, overlay));
+    for (let k = 0; k < K; k++) nodes.labels.push(svg('text', {class: 'tlabel'}, overlay));
+    nodes.ruler = svg('text', {class: 'tlabel', visibility: 'hidden', x: -999, y: -999}, overlay);
+    TOKENS.forEach((name, k) => {
+      const hit = svg('circle', {class: 'token-hit', r: 15, tabindex: 0, role: 'slider', 'aria-label': `Token ${name}. Use the arrow keys to move it.`, 'aria-valuemin': 0, 'aria-valuemax': 360}, overlay);
+      hit.addEventListener('pointerdown', event => {
+        if (event.button) return;
+        event.preventDefault();
+        hit.focus({preventScroll: true});
+        try { hit.setPointerCapture(event.pointerId); } catch { /* the pointer is already gone */ }
+        hit.classList.add('dragging');
+        grab(k);
+        dragTo(k, event);
+      });
+      hit.addEventListener('pointermove', event => { if (drag === k) dragTo(k, event); });
+      const release = () => {
+        if (drag !== k) return;
+        drag = -1;
+        hit.classList.remove('dragging');
+        settle();
+      };
+      hit.addEventListener('pointerup', release);
+      hit.addEventListener('pointercancel', release);
+      hit.addEventListener('keydown', event => nudge(k, event));
+      nodes.hits.push(hit);
+    });
+    render();
+  }
+
+  function textWidth(text) {
+    if (!widths.has(text)) {
+      nodes.ruler.textContent = text;
+      let width = 0;
+      try { width = nodes.ruler.getComputedTextLength(); } catch { /* not rendered yet */ }
+      widths.set(text, width > 0 ? width : text.length * 6.9);
+    }
+    return widths.get(text);
+  }
+
+  // Background: the noise the sampler starts from, and the path every token has taken since the start.
+  function drawCanvas(E) {
+    const c = W / 2, unit = W / (2 * half), [r, g, b] = colors.noise, peak = colors.dark ? .34 : .3;
+    ctx.clearRect(0, 0, W, W);
+    const blob = ctx.createRadialGradient(c, c, 0, c, c, 3 * unit);
+    for (const sd of [0, .5, 1, 1.5, 2, 2.5, 3]) blob.addColorStop(sd / 3, `rgba(${r},${g},${b},${(peak * Math.exp(-sd * sd / 2)).toFixed(4)})`);
+    ctx.fillStyle = blob;
+    ctx.fillRect(0, 0, W, W);
+    if (!fixed()) {                                   // one standard deviation; with fixed lengths the unit circle sits there
+      ctx.strokeStyle = `rgba(${r},${g},${b},.55)`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(c, c, unit, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+    if (!state.step && !frac) return;
+    const [sr, sg, sb] = colors.s1;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = `rgba(${sr},${sg},${sb},.5)`;
+    for (let k = 0; k < K; k++) {
+      ctx.beginPath();
+      trail.forEach((T, i) => { if (i) ctx.lineTo(px(T[2 * k]), py(T[2 * k + 1])); else ctx.moveTo(px(T[2 * k]), py(T[2 * k + 1])); });
+      ctx.lineTo(px(E[2 * k]), py(E[2 * k + 1]));
+      ctx.stroke();
+    }
+    ctx.fillStyle = colors.surface;
+    ctx.strokeStyle = `rgba(${sr},${sg},${sb},.85)`;
+    for (let k = 0; k < K; k++) {                     // where each token started
+      ctx.beginPath();
+      ctx.arc(px(trail[0][2 * k]), py(trail[0][2 * k + 1]), 3.5, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  function drawOverlay(E, g) {
+    const P = [], arrows = [];
+    nodes.unit.setAttribute('r', W / (2 * half));
+    nodes.unit.setAttribute('visibility', fixed() ? 'visible' : 'hidden');
+    for (let k = 0; k < K; k++) {
+      const X = px(E[2 * k]), Y = py(E[2 * k + 1]);
+      P.push([X, Y]);
+      // The push on screen: minus the gradient, with y pointing down. Its length grows with the square root of the gradient.
+      const gx = -g[2 * k], gy = g[2 * k + 1], size = Math.hypot(gx, gy);
+      let length = size > 0 ? Math.min(64, ARROW * Math.sqrt(size / GREF)) : 0;
+      if (length < 5) length = 0;
+      const ux = size ? gx / size : 0, uy = size ? gy / size : 0;
+      arrows.push({ux, uy, length});
+      if (length) {
+        const x0 = X + ux * 8, y0 = Y + uy * 8, x1 = X + ux * (8 + length), y1 = Y + uy * (8 + length);
+        const back = Math.min(7, length);
+        nodes.arrows[k].setAttribute('d', `M${x0.toFixed(1)} ${y0.toFixed(1)}L${(x1 - ux * back * .6).toFixed(1)} ${(y1 - uy * back * .6).toFixed(1)}`);
+        nodes.heads[k].setAttribute('d', `M${x1.toFixed(1)} ${y1.toFixed(1)}L${(x1 - ux * back - uy * 3.5).toFixed(1)} ${(y1 - uy * back + ux * 3.5).toFixed(1)}L${(x1 - ux * back + uy * 3.5).toFixed(1)} ${(y1 - uy * back - ux * 3.5).toFixed(1)}Z`);
+      } else {
+        nodes.arrows[k].setAttribute('d', '');
+        nodes.heads[k].setAttribute('d', '');
+      }
+      for (const node of [nodes.dots[k], nodes.hits[k]]) { node.setAttribute('cx', X.toFixed(1)); node.setAttribute('cy', Y.toFixed(1)); }
+      const degrees = (Math.atan2(E[2 * k + 1], E[2 * k]) * 180 / Math.PI + 360) % 360;
+      nodes.hits[k].setAttribute('aria-valuenow', Math.round(degrees));
+      nodes.hits[k].setAttribute('aria-valuetext', `${TOKENS[k]} at x ${E[2 * k].toFixed(2)}, y ${E[2 * k + 1].toFixed(2)}, norm ${Math.hypot(E[2 * k], E[2 * k + 1]).toFixed(2)}`);
+    }
+    // The noise label sits just below the middle, or just above it, wherever no token, arrow or path is.
+    const offset = Math.min(24, W / (2 * half) * .42) + 4;
+    const reach = arrows.flatMap((arrow, k) => (arrow.length ? [.5, .8, 1].map(f => [P[k][0] + arrow.ux * (8 + arrow.length * f), P[k][1] + arrow.uy * (8 + arrow.length * f)]) : []));
+    const crossed = y => {                            // the paths are drawn through closely spaced points
+      if (!state.step && !frac) return false;
+      for (const T of trail) for (let k = 0; k < K; k++) {
+        const ty = py(T[2 * k + 1]);
+        if (ty > y - 15 && ty < y + 10 && Math.abs(px(T[2 * k]) - W / 2) < 23) return true;
+      }
+      return false;
+    };
+    const crowded = y => P.some(p => Math.abs(p[0] - W / 2) < 27 && p[1] > y - 19 && p[1] < y + 11)
+      || reach.some(p => Math.abs(p[0] - W / 2) < 23 && p[1] > y - 15 && p[1] < y + 7) || crossed(y);
+    const noiseY = [W / 2 + offset, W / 2 - offset + 8].find(y => !crowded(y));
+    nodes.noise.setAttribute('visibility', noiseY === undefined ? 'hidden' : 'visible');
+    if (noiseY !== undefined) nodes.noise.setAttribute('y', noiseY);
+    placeLabels(P, arrows, noiseY);
+  }
+
+  // One label per token, or one per group of tokens that sit on top of each other, placed where nothing else is.
+  function placeLabels(P, arrows, noiseY) {
+    const group = [...Array(K).keys()];
+    const find = i => (group[i] === i ? i : (group[i] = find(group[i])));
+    for (let a = 0; a < K; a++) for (let b = a + 1; b < K; b++) {
+      if (Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]) < JOIN) group[find(a)] = find(b);
+    }
+    const sets = new Map();
+    for (let k = 0; k < K; k++) { const root = find(k); if (!sets.has(root)) sets.set(root, []); sets.get(root).push(k); }
+    const clusters = [...sets.values()].sort((a, b) => b.length - a.length || a[0] - b[0]);
+    const taken = P.map(p => [p[0] - 8, p[1] - 8, p[0] + 8, p[1] + 8]);
+    arrows.forEach((arrow, k) => {
+      if (!arrow.length) return;
+      for (const f of [.5, 1]) {
+        const x = P[k][0] + arrow.ux * (8 + arrow.length * f), y = P[k][1] + arrow.uy * (8 + arrow.length * f);
+        taken.push([x - 5, y - 5, x + 5, y + 5]);
+      }
+    });
+    if (noiseY !== undefined) taken.push([W / 2 - 19, noiseY - 11, W / 2 + 19, noiseY + 3]);
+    taken.push([0, 0, 86, 26]);                       // the step counter in the corner
+    clusters.forEach((members, index) => {
+      const text = members.length === K ? 'all six tokens' : members.map(k => TOKENS[k]).join(', ');
+      let cx = 0, cy = 0, dx = 0, dy = 0;
+      for (const k of members) { cx += P[k][0] / members.length; cy += P[k][1] / members.length; }
+      if (fixed()) { dx = cx - W / 2; dy = cy - W / 2; }      // outside the circle
+      else for (const k of members) {                  // on the side the arrow does not point to
+        if (arrows[k].length > 6) labelSide[k] = [-arrows[k].ux, -arrows[k].uy];
+        dx += labelSide[k][0]; dy += labelSide[k][1];
+      }
+      const size = Math.hypot(dx, dy);
+      if (size < (fixed() ? 4 : .35 * members.length)) { dx = 0; dy = -1; } else { dx /= size; dy /= size; }
+      const w = textWidth(text), h = 15;
+      const boxAt = turn => {
+        const c = Math.cos(turn), s = Math.sin(turn), ux = dx * c - dy * s, uy = dx * s + dy * c;
+        let reach = 0;
+        for (const k of members) reach = Math.max(reach, (P[k][0] - cx) * ux + (P[k][1] - cy) * uy);
+        const d = reach + 12 + Math.abs(ux) * w / 2 + Math.abs(uy) * h / 2;
+        const x = clamp(cx + ux * d, w / 2 + 4, W - w / 2 - 4), y = clamp(cy + uy * d, h / 2 + 4, W - h / 2 - 4);
+        return [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+      };
+      const overlaps = box => taken.reduce((n, o) => n + (box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1] ? 1 : 0), 0);
+      const previous = choice.get(text);
+      const order = previous ? [0, previous, ...TURNS.filter(turn => turn && turn !== previous)] : TURNS;
+      let best = null, fewest = Infinity, bestTurn = 0;
+      for (const turn of order) {
+        const box = boxAt(turn), n = overlaps(box);
+        if (n < fewest) { best = box; fewest = n; bestTurn = turn; }
+        if (!n) break;
+      }
+      choice.set(text, bestTurn);
+      taken.push(best);
+      const node = nodes.labels[index];
+      if (node.textContent !== text) node.textContent = text;
+      node.setAttribute('x', ((best[0] + best[2]) / 2).toFixed(1));
+      node.setAttribute('y', ((best[1] + best[3]) / 2 + 4.5).toFixed(1));
+      node.setAttribute('visibility', 'visible');
+    });
+    for (let i = clusters.length; i < K; i++) nodes.labels[i].setAttribute('visibility', 'hidden');
+  }
+
+  // The chart of readability against time.
+  function buildPlot() {
+    const width = Math.max(200, chart.clientWidth), height = 168, left = 36, right = 10, top = 8, bottom = 34;
+    const x = t => left + (width - left - right) * t, y = r => top + (height - top - bottom) * (1 - r);
+    geo = {width, height, left, right, top, bottom, x, y, xInv: p => clamp((p - left) / (width - left - right), 0, 1)};
+    plot.replaceChildren();
+    plot.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    plot.setAttribute('height', height);
+    plotNodes = {};
+    for (const r of [0, .5, 1]) {
+      svg('line', {class: r ? 'grid' : 'axis', x1: left, x2: width - right, y1: y(r), y2: y(r)}, plot);
+      svg('text', {class: 'tick', x: left - 6, y: y(r) + 4, 'text-anchor': 'end'}, plot).textContent = r * 100 + '%';
+    }
+    svg('line', {class: 'guess', x1: left, x2: width - right, y1: y(1 / K), y2: y(1 / K)}, plot);
+    svg('text', {class: 'tick', x: width - right, y: y(1 / K) + 13, 'text-anchor': 'end'}, plot).textContent = 'random guess';
+    for (const t of [0, .5, 1]) {
+      svg('line', {class: 'axis', x1: x(t), x2: x(t), y1: y(0), y2: y(0) + 4}, plot);
+      svg('text', {class: 'tick', x: x(t), y: y(0) + 16, 'text-anchor': 'middle'}, plot).textContent = t === .5 ? '0.5' : t;
+    }
+    svg('text', {class: 'axis-title', x: (left + width - right) / 2, y: height - 3, 'text-anchor': 'middle'}, plot).textContent = 'time t';
+    plotNodes.ref = svg('path', {class: 'ref'}, plot);
+    plotNodes.refLabel = svg('text', {class: 'ref-label'}, plot);
+    plotNodes.refLabel.textContent = 'before training';
+    plotNodes.curve = svg('path', {class: 'curve'}, plot);
+    plotNodes.cross = svg('line', {class: 'cross', y1: top, y2: y(0), visibility: 'hidden'}, plot);
+  }
+  const pathOf = values => {
+    let d = '';
+    for (let i = 0; i < SAMPLES; i++) d += (i ? 'L' : 'M') + geo.x(i / SAMPLES).toFixed(1) + ' ' + geo.y(values[i]).toFixed(1);
+    return d;
+  };
+  function drawPlot(values) {
+    plotNodes.ref.setAttribute('d', pathOf(before.curve));
+    plotNodes.curve.setAttribute('d', pathOf(values));
+    // The reference curve gets a label below it while the two curves differ and the current one keeps out of the way.
+    const at = Math.round(.6 * SAMPLES), lx = geo.x(.6), ly = geo.y(before.curve[at]) + 19;
+    let clear = (state.step > 0 || frac > 0) && ly < geo.y(0) - 4;
+    let gap = 0;
+    for (let i = at; i < SAMPLES && clear; i++) {
+      const cy = geo.y(values[i]);
+      gap = Math.max(gap, Math.abs(values[i] - before.curve[i]));
+      if (geo.x(i / SAMPLES) < lx + 84 && cy > ly - 15 && cy < ly + 6) clear = false;
+    }
+    if (gap < .02) clear = false;
+    plotNodes.refLabel.setAttribute('x', lx);
+    plotNodes.refLabel.setAttribute('y', ly);
+    plotNodes.refLabel.setAttribute('visibility', clear ? 'visible' : 'hidden');
+  }
+
+  function drawBars(se, ce) {
+    const top = {se: Math.max(1.2, 1.15 * se), ce: Math.log(K)}, now = {se, ce};
+    for (const name of ['se', 'ce']) {
+      const row = rows[name];
+      row.row.classList.toggle('trained', state.loss === name);
+      row.value.textContent = fmt(now[name]);
+      row.fill.style.width = (clamp(now[name] / top[name], 0, 1) * 100).toFixed(2) + '%';
+      row.before.style.left = (clamp(before[name] / top[name], 0, 1) * 100).toFixed(2) + '%';
+    }
+  }
+
+  function render() {
+    if (!nodes || !plotNodes) return;
+    const cur = shown();
+    if (state.playing) half = fitHalf(cur.E);
+    drawCanvas(cur.E);
+    drawOverlay(cur.E, cur.g);
+    drawBars(cur.se, cur.ce);
+    drawPlot(state.step || frac ? readabilityCurve(cur.E) : before.curve);
+    stepsOut.textContent = state.step;
+    keyUnit.hidden = !fixed();
+    const noiseKey = fixed() ? 'noise the sampler starts from' : 'noise the sampler starts from (ring: one standard deviation)';
+    if (keyNoise.textContent !== noiseKey) keyNoise.textContent = noiseKey;
+  }
+
+  // The note under the figure, for a view of the run: the step, the losses, how far apart the tokens are, their
+  // mean length, and why the run ended.
+  function compose({n, moved, se, ce, apart, length, ended, playing}) {
+    const strong = text => { const node = document.createElement('strong'); node.textContent = text; return node; };
+    if (apart.max < MERGED) return [strong('Collapsed. '), 'All six tokens sit on one point, so none can be decoded.'];
+    if (ended === 'grown' || (state.loss === 'ce' && !fixed() && n > 0 && length > 1.5 * before.length)) {
+      return [strong(ended ? 'Still growing. ' : 'Growing. '), 'Cross-entropy falls because the tokens move away from the noise.'];
+    }
+    if (ended === 'settled') {
+      const even = fixed() && Math.abs(apart.min - 1) < .02 && Math.abs(apart.max - 2) < .02;
+      return [strong('Settled. '), even ? 'The tokens are evenly spaced on the circle.' : 'Nothing pushes any more.'];
+    }
+    if (moved) return [strong(ended === 'cap' ? `Stopped at step ${n}.` : playing ? `Training, step ${n}.` : `Paused at step ${n}.`)];
+    const push = state.loss === 'se'
+      ? (fixed() ? 'Squared error slides the tokens toward each other along the circle.' : 'Squared error pulls the tokens toward each other.')
+      : (fixed() ? 'Cross-entropy slides neighbors apart along the circle.' : 'Cross-entropy pushes the tokens apart and away from the noise.');
+    return [strong('Before training. '), push];
+  }
+  // Called on discrete changes only.
+  function describe() {
+    const cur = shown();
+    readout.replaceChildren(...compose({n: state.step, moved: state.step > 0 || frac > 0, se: cur.se, ce: cur.ce, apart: spread(cur.E), length: meanLength(cur.E), ended: state.ended, playing: state.playing}));
+  }
+  function describeSoon() {
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { describe(); reserve(); }, 400);
+  }
+  // Keep the figure the same height from the start of a run to its end, so that the page around it does not move
+  // while a run plays: the note gets room for what this run starts with and for how such a run usually ends.
+  // An invisible copy is measured, so that the live region itself is left alone.
+  const ENDS = {
+    'se/free': {n: 188, moved: true, se: 0, ce: 1.79, apart: {min: 0, max: 0, pair: [0, 1]}, length: 0, ended: 'merged'},
+    'se/fixed': {n: 188, moved: true, se: 0, ce: 1.79, apart: {min: 0, max: 0, pair: [0, 1]}, length: 1, ended: 'merged'},
+    'ce/free': {n: 588, moved: true, se: 8.88, ce: .44, apart: {min: 6, max: 12, pair: [0, 1]}, length: 8.8, ended: 'grown'},
+    'ce/fixed': {n: 188, moved: true, se: .55, ce: 1.09, apart: {min: 1, max: 2, pair: [0, 1]}, length: 1, ended: 'settled'},
+  };
+  function reserve() {
+    const copy = readout.cloneNode(false);
+    copy.removeAttribute('id');
+    copy.removeAttribute('aria-live');
+    copy.style.cssText = `position:absolute;visibility:hidden;margin:0;min-height:0;width:${readout.offsetWidth}px`;
+    readout.parentNode.append(copy);
+    const start = {n: 0, moved: false, se: before.se, ce: before.ce, apart: spread(origin), length: before.length, ended: ''};
+    let tallest = 0;
+    for (const view of [start, ENDS[key()]]) {
+      copy.replaceChildren(...compose(view));
+      tallest = Math.max(tallest, copy.offsetHeight);
+    }
+    copy.remove();
+    readout.style.minHeight = tallest + 'px';
+  }
+
+  // Training.
+  function setPlaying(on) {
+    cancelAnimationFrame(raf);
+    cancelAnimationFrame(zoomRaf);
+    let over = false;
+    if (on) {
+      if (state.ended) begin();                       // a finished run plays again from its starting table
+      const done = verdict(A, seenA, state.loss, fixed(), limit);
+      if (done) { state.ended = done; on = false; over = true; }
+    }
+    state.playing = on;
+    playButton.setAttribute('aria-label', on ? 'Pause' : 'Train the table');
+    playButton.firstElementChild.firstElementChild.setAttribute('d', on ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M7 5v14l12-7z');
+    if (!on) {
+      half = fitHalf(shown().E);
+      render();
+      if (over) describe();
+      return;
+    }
+    if (still()) { finish(); return; }
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    const elapsed = clamp(now - last, 0, 60);
+    last = now;
+    advance(RATE[key()] * elapsed / 1000);
+    render();
+    if (state.ended) { setPlaying(false); describe(); return; }
+    raf = requestAnimationFrame(frame);
+  }
+  // Without motion: run to the end in the background, then show the result.
+  function finish() {
+    const chunk = () => {
+      if (!state.playing) return;
+      const started = performance.now();
+      while (!state.ended && performance.now() - started < 24) advance(1);
+      stepsOut.textContent = state.step;
+      if (state.ended) { setPlaying(false); describe(); } else setTimeout(chunk, 0);
+    };
+    chunk();
+  }
+  function zoomTo(target) {
+    cancelAnimationFrame(zoomRaf);
+    if (still() || Math.abs(target - half) < 1e-3) { half = target; render(); return; }
+    const from = half, started = performance.now();
+    const tween = now => {
+      const u = clamp((now - started) / 240, 0, 1);
+      half = from + (target - from) * (1 - (1 - u) ** 3);
+      render();
+      if (u < 1) zoomRaf = requestAnimationFrame(tween);
+    };
+    zoomRaf = requestAnimationFrame(tween);
+  }
+
+  // Editing the table by hand makes it the new starting point.
+  function grab(k) {
+    touched = true;
+    if (state.playing) setPlaying(false);
+    cancelAnimationFrame(zoomRaf);
+    A = shown().E.slice();
+    drag = k;
+  }
+  function edit(k, x, y) {
+    const edge = half * .94;
+    x = clamp(x, -edge, edge);
+    y = clamp(y, -edge, edge);
+    if (fixed()) { const r = Math.hypot(x, y) || 1; x /= r; y /= r; }
+    A[2 * k] = x;
+    A[2 * k + 1] = y;
+    base = A.slice();
+    origin = A.slice();
+    seenA = measure(A, state.loss, fixed());
+    B = seenB = null;
+    frac = 0;
+    before = {se: seenA.se, ce: seenA.ce, curve: readabilityCurve(origin), length: meanLength(origin)};
+    limit = Math.max(6, 1.6 * before.length);
+    state.step = 0;
+    state.ended = '';
+    trail = [origin.slice()];
+    render();
+  }
+  function dragTo(k, event) {
+    const box = stage.getBoundingClientRect();
+    edit(k, wx(event.clientX - box.left), wy(event.clientY - box.top));
+  }
+  function settle() {
+    zoomTo(fitHalf(A));
+    describe();
+    reserve();
+  }
+  function nudge(k, event) {
+    const move = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[event.key];
+    if (!move) return;
+    event.preventDefault();
+    grab(k);
+    drag = -1;
+    const size = half * .04;
+    edit(k, A[2 * k] + move[0] * size, A[2 * k + 1] + move[1] * size);
+    describeSoon();
+  }
+  // A different loss or constraint is a new run from the same starting table.
+  function configure() {
+    touched = true;
+    setPlaying(false);
+    begin();
+    render();
+    describe();
+    reserve();
+    if (!still()) setPlaying(true);
+  }
+  playButton.addEventListener('click', () => {
+    touched = true;
+    if (state.playing) { setPlaying(false); describe(); } else setPlaying(true);
+  });
+  resetButton.addEventListener('click', () => {
+    touched = true;
+    setPlaying(false);
+    base = START.slice();
+    begin();
+    render();
+    describe();
+    reserve();
+  });
+  for (const radio of lossRadios) radio.addEventListener('change', () => { state.loss = radio.value; configure(); });
+  for (const radio of normRadios) radio.addEventListener('change', () => { state.norm = radio.value; configure(); });
+
+  // Hover readout on the chart.
+  function showTip(event) {
+    const box = plot.getBoundingClientRect(), g = geo;
+    const x = (event.clientX - box.left) * g.width / box.width, y = (event.clientY - box.top) * g.height / box.height;
+    if (x < g.left - 4 || x > g.width - g.right + 4 || y < g.top - 4 || y > g.y(0) + 6) return hideTip();
+    const t = Math.min(.99, g.xInv(x)), cur = shown().E;
+    const percent = r => Math.round(r * 100) + '%';
+    const bold = text => { const node = document.createElement('b'); node.textContent = text; return node; };
+    const row = (keyClass, ...parts) => {
+      const line = document.createElement('div');
+      line.className = 'tip-row';
+      if (keyClass) { const mark = document.createElement('i'); mark.className = keyClass; line.append(mark); }
+      line.append(...parts);
+      return line;
+    };
+    plotNodes.cross.setAttribute('x1', g.x(t));
+    plotNodes.cross.setAttribute('x2', g.x(t));
+    plotNodes.cross.setAttribute('visibility', 'visible');
+    tip.replaceChildren(row('', 'time ', bold('t = ' + t.toFixed(2))), row('key', 'this table ', bold(percent(readable(cur, t)))), row('key key-ref', 'before training ', bold(percent(readable(origin, t)))));
+    tip.hidden = false;
+    const scale = box.width / g.width, left = g.x(t) * scale + 12, flip = left + tip.offsetWidth > box.width;
+    tip.style.left = Math.max(0, flip ? g.x(t) * scale - tip.offsetWidth - 12 : left) + 'px';
+    tip.style.top = Math.max(0, y * scale - tip.offsetHeight - 10) + 'px';
+  }
+  function hideTip() {
+    tip.hidden = true;
+    if (plotNodes) plotNodes.cross.setAttribute('visibility', 'hidden');
+  }
+  plot.addEventListener('pointermove', showTip);
+  plot.addEventListener('pointerdown', showTip);      // a press shows it too, for touch
+  plot.addEventListener('pointerleave', hideTip);
+
+  // Initial state, with optional overrides for stills.
+  const given = Fig.params;
+  if (given.get('loss') === 'ce') state.loss = 'ce';
+  if (given.get('norm') === 'fixed') state.norm = 'fixed';
+  if (['loss', 'norm', 'steps'].some(name => given.get(name))) touched = true;
+  lossRadios.find(radio => radio.value === state.loss).checked = true;
+  normRadios.find(radio => radio.value === state.norm).checked = true;
+  readColors();
+  begin();
+  const wanted = clamp(Math.round(+given.get('steps')) || 0, 0, 2000);
+  for (let i = 0; i < wanted && !state.ended; i++) advance(1);
+  half = fitHalf(A);
+  buildPlot();
+  build();
+  describe();
+  reserve();
+  Fig.onTheme(() => { readColors(); render(); });
+  let stageWidth = stage.clientWidth, chartWidth = chart.clientWidth, noteWidth = readout.offsetWidth;
+  new ResizeObserver(() => {
+    if (stage.clientWidth !== stageWidth) { stageWidth = stage.clientWidth; build(); }
+    if (chart.clientWidth !== chartWidth) { chartWidth = chart.clientWidth; buildPlot(); render(); }
+    if (readout.offsetWidth !== noteWidth) { noteWidth = readout.offsetWidth; reserve(); }
+  }).observe(stage.closest('.layout'));
+  Fig.onFirstView(stage, () => { if (!touched) setPlaying(true); });
+  window.__fig = {state, table: () => shown().E, losses: () => { const cur = shown(); return {se: cur.se, ce: cur.ce}; }, advance, render, setPlaying};
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cross-entropy and squared error on a softmax output</title>
+<!--
+  Interactive figure: gradient descent on the logits of a single softmax prediction, under cross-entropy and under
+  squared error. Self-contained apart from its web fonts, so it can be embedded with an <iframe> anywhere.
+  URL parameters for stills: ?theme=light|dark  ?v=<vocabulary size>  ?u=<playback position 0..1>  ?static=1
+-->
+<style>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+@import url('https://fonts.googleapis.com/css2?family=Volkhov:wght@400;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap');
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --ink: #23222e; --ink-soft: #3a3950; --navy: #1d1b5e; --muted: #626074;
+  --hair: #e4e3ef; --rule: #c4c1f3; --tint: #f3f2ff; --tint-2: #eae9fe; --accent: #4f4bd6; --on-accent: #ffffff;
+  --s1: #6b67ee; --s2: #2f97c4; --s3: #2fa583; --s4: #b46bd6; --bad: #c4517b; --bad-tint: #fbeef3;
+  --g1: #6b67ee; --g2: #9793f8; --g3: #50b2d7; --g4: #60c7ab;
+  --sans: 'Source Serif 4', Georgia, 'Times New Roman', serif;   /* all figure text is serif (the name is kept so figure CSS needs no change) */
+  --display: 'Volkhov', Georgia, 'Times New Roman', serif;
+  --math: 'STIX Two Text', 'Times New Roman', Times, serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1938; --ink: #d6d5ee; --ink-soft: #c4c3e2; --navy: #c8c6ff; --muted: #9a98c4;
+  --hair: #2a2950; --rule: #3c3a6e; --tint: #24224d; --tint-2: #2c2a5c; --accent: #aeacff; --on-accent: #0f0e22;
+  --s1: #8f8af4; --s2: #50b2d7; --s3: #60c7ab; --s4: #d6a0ed; --bad: #e07a9e; --bad-tint: #3a1f33;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.5 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.fig { position: relative; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.fig::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4)); }
+.fig-head { padding: 16px 20px 0; }
+.fig-title { margin: 0; font: 700 15.5px/1.35 var(--display); color: var(--navy); }
+.fig-hint { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fig-body { padding: 12px 20px 18px; }
+.m { font-family: var(--math); font-style: italic; font-size: 1.08em; }
+.ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--navy); font: 500 13px/1 var(--sans); cursor: pointer; }
+.btn:hover { background: var(--tint); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 11px; font: 500 12.5px/1.2 var(--sans); color: var(--navy); background: var(--surface); }
+.seg label + label span { border-left: 1px solid var(--rule); }
+.seg label:hover span { background: var(--tint); }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid #2c84ff; outline-offset: -3px; }
+.slider { display: flex; flex: 1 1 240px; align-items: center; gap: 10px; min-width: 200px; }
+.slider-label { flex: none; font: 500 12.5px/1.2 var(--sans); color: var(--navy); white-space: nowrap; }
+.slider input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--s1); cursor: ew-resize; }
+.slider output { flex: none; min-width: 4.2em; font: 500 12.5px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--navy); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; width: 16px; height: 0; border-top: 2px solid var(--s1); }
+.key-2 { border-color: var(--s2); }
+.key-3 { border-color: var(--s3); }
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s1); }
+.dot-2 { background: var(--s2); }
+.dot-3 { background: var(--s3); }
+.dot-bad { background: var(--bad); }
+.note { margin: 12px 0 0; padding: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.note strong { font-weight: 600; color: var(--navy); }
+.tip { position: absolute; z-index: 3; pointer-events: none; min-width: 150px; padding: 7px 10px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); box-shadow: 0 6px 18px #1d1b5e24; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.tip b { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+:focus-visible { outline: 3px solid #2c84ff; outline-offset: 2px; }
+@media (max-width: 520px) {
+  .fig-head { padding: 12px 14px 0; }
+  .fig-body { padding: 10px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* kit:end */
+
+.note[hidden], .formula[hidden] { display: none; }
+.fig-body:first-child { padding-top: 18px; }
+@media (max-width: 520px) { .fig-body:first-child { padding-top: 14px; } }
+
+.chart { position: relative; margin-top: 8px; }
+.chart svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.grid { stroke: var(--hair); stroke-width: 1; }
+.axis { stroke: var(--rule); stroke-width: 1; }
+.tick { fill: var(--muted); font: 11px var(--sans); font-variant-numeric: tabular-nums; }
+.axis-title { fill: var(--muted); font: 11.5px var(--sans); }
+.panel-title { fill: var(--navy); font: 600 12px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.panel-plain { font-weight: 400; }
+.panel-math { font: italic 400 13.5px var(--math); }
+.curve { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.c1 { stroke: var(--s1); } .c2 { stroke: var(--s2); }
+.wash1 { fill: var(--s1); fill-opacity: .1; } .wash2 { fill: var(--s2); fill-opacity: .1; }
+.ball { stroke: var(--surface); stroke-width: 2; }
+.b1 { fill: var(--s1); } .b2 { fill: var(--s2); }
+.hit { fill: transparent; cursor: ew-resize; }
+.push { stroke-width: 2; stroke-linecap: round; fill: none; }
+.push-head { stroke: none; }
+.value { fill: var(--ink); font: 500 11.5px var(--sans); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.start { stroke: var(--muted); stroke-width: 1; }
+.start-label { fill: var(--ink-soft); font: 11.5px var(--sans); }
+.cross { stroke: var(--muted); stroke-width: 1; }
+.playhead { stroke: var(--navy); stroke-width: 1.5; }
+.track { stroke: var(--hair); stroke-width: 1; }
+.target { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.guide { stroke-width: 1; stroke-dasharray: 2 3; }
+.mark { stroke-width: 2; }
+.mark-label { font: 500 11.5px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.mark-label .panel-math { font-weight: 400; }
+.ml1 { fill: var(--s1); } .ml2 { fill: var(--s2); }
+.flag { fill: var(--ink); font: 500 11.5px var(--sans); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="fig-body">
+    <div class="chart" id="chart">
+      <svg id="svg" role="img" aria-label="Two loss curves plotted against the probability the model assigns to the correct token. Cross-entropy keeps a constant slope when the model is wrong; squared error is flat."></svg>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+    <div class="ctrl-row">
+      <button class="btn btn-play" id="play" type="button" aria-label="Run gradient descent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z"/></svg></button>
+      <label class="slider"><span class="slider-label">Vocabulary size <em class="m">V</em></span><input type="range" id="v" min="0" max="1000" step="1"><output id="v-out" for="v"></output></label>
+    </div>
+    <p class="note" id="readout" hidden></p>
+  </div>
+</div>
+
+<script>
+/* kit:start (shared by every figure in this folder; keep the copies identical) */
+const Fig = (() => {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const themeListeners = [];
+
+  // Follow the page that embeds the figure: its data-theme attribute when reachable, else the system setting.
+  function hostTheme() {
+    try {
+      if (window.parent === window) return null;
+      const value = window.parent.document.documentElement.getAttribute('data-theme');
+      return value === 'dark' || value === 'light' ? value : null;
+    } catch { return null; }
+  }
+  function applyTheme() {
+    const theme = params.get('theme') || hostTheme() || (dark.matches ? 'dark' : 'light');
+    if (root.dataset.theme === theme) return;
+    root.dataset.theme = theme;
+    for (const fn of themeListeners) fn(theme);
+  }
+  applyTheme();
+  dark.addEventListener('change', applyTheme);
+  try {
+    new MutationObserver(applyTheme).observe(window.parent.document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  } catch { /* not embedded, or embedded across origins */ }
+
+  // Keep the embedding iframe exactly as tall as the figure.
+  function fit() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    try { if (window.frameElement) window.frameElement.style.height = height + 'px'; } catch { /* cross-origin */ }
+  }
+  new ResizeObserver(fit).observe(document.body);
+  window.addEventListener('load', fit);
+
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  // Small seeded generator, so every reader sees the same samples.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const gauss = rand => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+  function svg(name, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (parent) parent.append(node);
+    return node;
+  }
+  // Runs `start` the first time the figure scrolls into view (never, if the reader asked for less motion).
+  function onFirstView(element, start) {
+    if (reduced.matches || params.get('static') || !('IntersectionObserver' in window)) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      seen.disconnect();
+      start();
+    }, {threshold: .5});
+    seen.observe(element);
+  }
+  return {params, reduced, css, clamp, rng, gauss, svg, fit, onFirstView, onTheme: fn => themeListeners.push(fn)};
+})();
+/* kit:end */
+
+// <core>
+// One training example over V tokens. The model puts probability p on the correct token and spreads the rest
+// evenly, so everything is a function of the correct token's log-odds l = log(p / (1 - p)).
+const sigmoid = l => 1 / (1 + Math.exp(-l));
+const softplus = x => (x > 30 ? x : Math.log1p(Math.exp(x)));
+const lossCE = l => softplus(-l);                                   // -log p
+const lossSE = (l, V) => (1 - sigmoid(l)) ** 2 * V / (V - 1);       // ||p - y||^2
+const pushCE = l => 1 - sigmoid(l);                                 // -d(lossCE)/dl
+const pushSE = (l, V) => 2 * sigmoid(l) * (1 - sigmoid(l)) ** 2 * V / (V - 1);   // -d(lossSE)/dl
+const startLogOdds = V => -Math.log(V - 1);                         // a uniform guess
+// Gradient flow on the logits moves l at V/(V-1) times the push. Integrating 1/speed gives the time to travel
+// from l0 to l in closed form (time is measured in gradient steps at learning rate 1).
+const antiCE = l => l + Math.exp(l);
+const antiSE = l => .5 * (-Math.exp(-l) + 3 * l + 3 * Math.exp(l) + .5 * Math.exp(2 * l));
+const timeCE = (l0, l, V) => (antiCE(l) - antiCE(l0)) * (V - 1) / V;
+const timeSE = (l0, l, V) => (antiSE(l) - antiSE(l0)) * ((V - 1) / V) ** 2;
+function positionAt(timeTo, l0, V, time) {
+  if (time <= 0) return l0;
+  let lo = l0, hi = 40;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (timeTo(l0, mid, V) < time) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+// </core>
+
+(() => {
+  const {svg, clamp} = Fig;
+  const chart = document.getElementById('chart');
+  const root = document.getElementById('svg');
+  const tip = document.getElementById('tip');
+  const slider = document.getElementById('v');
+  const sliderOut = document.getElementById('v-out');
+  const playButton = document.getElementById('play');
+  const readout = document.getElementById('readout');
+
+  const L_MIN = -14.4, L_MAX = 6;                   // log-odds shown
+  const V_MIN = 2, V_MAX = 1e6;
+  const DECADES = 6;                                // the timeline runs from 0 to 10^6 steps
+  const DURATION = 8000;                            // ms for one playback
+  const P_TICKS = [[1e-6, '0.0001%'], [1e-4, '0.01%'], [1e-2, '1%'], [.5, '50%'], [.99, '99%']];
+  const state = {V: 50257, u: 0, playing: false};
+  let geo = null, nodes = null, raf = 0, playStart = 0, drawnFor = null;
+
+  const logit = p => Math.log(p / (1 - p));
+  const fmtInt = n => Math.round(n).toLocaleString('en-US');
+  function fmtSmall(x) {
+    if (x >= .995) return x.toFixed(2);
+    if (x >= .01) return x.toFixed(2);
+    if (x >= 1e-6) return x.toFixed(Math.min(8, Math.ceil(-Math.log10(x)) + 0)).replace(/0+$/, '');
+    return x.toExponential(0).replace('e-', '×10⁻').replace(/\d$/, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]);
+  }
+  function fmtPercent(p) {
+    const x = p * 100;
+    if (x >= 10) return x.toFixed(0) + '%';
+    if (x >= 1) return x.toFixed(1) + '%';
+    return x.toPrecision(1).replace(/\.?0+$/, '') + '%';
+  }
+  function fmtSteps(t) {
+    if (t < 1) return 'under 1 step';
+    if (t < 1000) return fmtInt(Math.ceil(t)) + (Math.ceil(t) === 1 ? ' step' : ' steps');
+    const unit = 10 ** (Math.floor(Math.log10(t)) - 1);          // two significant digits
+    return 'about ' + fmtInt(Math.round(t / unit) * unit) + ' steps';
+  }
+  const sliderToV = x => {
+    const v = Math.exp(Math.log(V_MIN) + (x / 1000) * Math.log(V_MAX / V_MIN));
+    if (Math.abs(v - 50257) / 50257 < .06) return 50257;          // snap to a familiar vocabulary
+    const digits = v < 100 ? 0 : Math.floor(Math.log10(v)) - 1;
+    return Math.max(2, Math.round(v / 10 ** digits) * 10 ** digits);
+  };
+  const vToSlider = v => Math.round(1000 * Math.log(v / V_MIN) / Math.log(V_MAX / V_MIN));
+
+  function layout() {
+    const W = Math.max(280, chart.clientWidth);
+    const narrow = W < 520;
+    const left = narrow ? 34 : 44, right = 12;
+    const panelH = narrow ? 84 : 96;
+    const topA = 26, topB = topA + panelH + 16;
+    const axisY = topB + panelH;
+    const lineT = axisY + (narrow ? 72 : 66);
+    const H = lineT + 86;
+    const x = l => left + (W - left - right) * (l - L_MIN) / (L_MAX - L_MIN);
+    const xInv = px => L_MIN + (px - left) / (W - left - right) * (L_MAX - L_MIN);
+    const yA = v => topA + panelH * (1 - v / 15.5);
+    const maxB = Math.max(1.2, 1.12 * state.V / (state.V - 1));
+    const yB = v => topB + panelH * (1 - v / maxB);
+    const xT = t => left + (W - left - right) * clamp(Math.log10(1 + t) / DECADES, 0, 1);
+    return {W, H, narrow, left, right, panelH, topA, topB, axisY, lineT, maxB, x, xInv, yA, yB, xT};
+  }
+
+  function curvePath(f, y, close) {
+    let d = '';
+    const n = 160;
+    for (let i = 0; i <= n; i++) {
+      const l = L_MIN + (L_MAX - L_MIN) * i / n;
+      d += (i ? 'L' : 'M') + geo.x(l).toFixed(1) + ' ' + y(f(l)).toFixed(1);
+    }
+    if (close) d += `L${geo.x(L_MAX).toFixed(1)} ${y(0).toFixed(1)}L${geo.x(L_MIN).toFixed(1)} ${y(0).toFixed(1)}Z`;
+    return d;
+  }
+
+  function build() {
+    geo = layout();
+    const g = geo;
+    root.replaceChildren();
+    root.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`);
+    root.setAttribute('height', g.H);
+    nodes = {};
+    drawnFor = null;
+
+    // Panels: gridlines, y ticks, titles.
+    const panels = [
+      {top: g.topA, y: g.yA, ticks: [0, 5, 10, 15], title: 'Cross-entropy', formula: [], cls: '1'},
+      {top: g.topB, y: g.yB, ticks: [0, .5, 1, 1.5, 2].filter(t => t <= g.maxB), title: 'Squared error', formula: [], cls: '2'},
+    ];
+    for (const panel of panels) {
+      for (const t of panel.ticks) {
+        svg('line', {class: t === 0 ? 'axis' : 'grid', x1: g.left, x2: g.W - g.right, y1: panel.y(t), y2: panel.y(t)}, root);
+        svg('text', {class: 'tick', x: g.left - 7, y: panel.y(t) + 4, 'text-anchor': 'end'}, root).textContent = t;
+      }
+      const title = svg('text', {class: 'panel-title', x: g.W - g.right - 6, y: panel.top + 17, 'text-anchor': 'end'}, root);
+      title.append(panel.title + (panel.formula.length ? ', ' : ''));
+      panel.formula.forEach((part, i) => { svg('tspan', {class: /^[py]$/.test(part) ? 'panel-math' : 'panel-plain'}, title).textContent = part; });
+      nodes['wash' + panel.cls] = svg('path', {class: 'wash' + panel.cls}, root);
+      nodes['curve' + panel.cls] = svg('path', {class: 'curve c' + panel.cls}, root);
+    }
+    // Probability axis under the lower panel.
+    for (const [p, label] of P_TICKS) {
+      const px = g.x(logit(p));
+      svg('line', {class: 'axis', x1: px, x2: px, y1: g.axisY, y2: g.axisY + 5}, root);
+      svg('text', {class: 'tick', x: px, y: g.axisY + 18, 'text-anchor': 'middle'}, root).textContent = label;
+    }
+    svg('text', {class: 'axis-title', x: (g.left + g.W - g.right) / 2, y: g.axisY + 36, 'text-anchor': 'middle'}, root)
+      .textContent = 'probability of the correct token';
+    // Where both runs stop: 50% on the correct token.
+    svg('line', {class: 'target', x1: g.x(0), x2: g.x(0), y1: g.topA - 4, y2: g.axisY}, root);
+
+    // Where both runs start.
+    nodes.start = svg('line', {class: 'start', y1: g.topA - 4, y2: g.axisY}, root);
+    nodes.startLabel = svg('text', {class: 'start-label', y: g.topA - 9}, root);
+
+    // Timeline: how long each loss takes to make the model 50% sure.
+    svg('text', {class: 'panel-title', x: g.left, y: g.lineT - 10}, root).textContent = 'Gradient steps until 50% sure';
+    const rows = [g.lineT + 12, g.lineT + 34];
+    for (const y of rows) svg('line', {class: 'track', x1: g.left, x2: g.W - g.right, y1: y, y2: y}, root);
+    const lineTicks = [[0, '0'], [10, '10'], [100, '100'], [1e3, '1k'], [1e4, '10k'], [1e5, '100k'], [1e6, '1M']];
+    for (const [t, label] of lineTicks) {
+      const px = g.xT(t === 0 ? 0 : t - 1);
+      svg('line', {class: 'axis', x1: px, x2: px, y1: rows[1] + 12, y2: rows[1] + 17}, root);
+      svg('text', {class: 'tick', x: px, y: rows[1] + 30, 'text-anchor': 'middle'}, root).textContent = label;
+    }
+    svg('line', {class: 'axis', x1: g.left, x2: g.W - g.right, y1: rows[1] + 12, y2: rows[1] + 12}, root);
+    // The approximations ln V (cross-entropy) and V/2 (squared error), marked on the step axis.
+    geo.rows = rows;
+    for (const cls of ['1', '2']) {
+      nodes['guide' + cls] = svg('line', {class: 'guide c' + cls, y1: rows[+cls - 1], y2: rows[1] + 12}, root);
+      nodes['mark' + cls] = svg('line', {class: 'mark c' + cls, y1: rows[1] + 8, y2: rows[1] + 16}, root);
+      const label = nodes['markLabel' + cls] = svg('text', {class: 'mark-label ml' + cls, y: rows[1] + 47, 'text-anchor': 'middle'}, root);
+      if (cls === '1') { label.append('ln '); svg('tspan', {class: 'panel-math'}, label).textContent = 'V'; }
+      else { svg('tspan', {class: 'panel-math'}, label).textContent = 'V'; label.append('/2'); }
+    }
+    nodes.playhead = svg('line', {class: 'playhead', y1: rows[0] - 9, y2: rows[1] + 12}, root);
+    nodes.flag1 = svg('circle', {class: 'ball b1', r: 5, cy: rows[0]}, root);
+    nodes.flag2 = svg('circle', {class: 'ball b2', r: 5, cy: rows[1]}, root);
+    nodes.flagText1 = svg('text', {class: 'flag', y: rows[0] + 4}, root);
+    nodes.flagText2 = svg('text', {class: 'flag', y: rows[1] + 4}, root);
+
+    // Crosshair for the hover readout.
+    nodes.cross = svg('line', {class: 'cross', y1: g.topA, y2: g.axisY, visibility: 'hidden'}, root);
+
+    // The two dots, each with the push it feels.
+    for (const cls of ['1', '2']) {
+      nodes['push' + cls] = svg('line', {class: 'push c' + cls}, root);
+      nodes['head' + cls] = svg('path', {class: 'push-head b' + cls}, root);
+      nodes['value' + cls] = svg('text', {class: 'value'}, root);
+      nodes['ball' + cls] = svg('circle', {class: 'ball b' + cls, r: 7}, root);
+      const hit = svg('circle', {class: 'hit', r: 18, tabindex: 0, role: 'slider', 'aria-label': 'Starting probability of the correct token', 'aria-valuemin': 0, 'aria-valuemax': 100}, root);
+      nodes['hit' + cls] = hit;
+      hit.addEventListener('pointerdown', startDrag);
+      hit.addEventListener('keydown', nudge);
+    }
+    update();
+  }
+
+  // Positions that depend on V and on the playback time.
+  function update() {
+    const g = geo, V = state.V;
+    const l0 = startLogOdds(V);
+    const time = state.u <= 0 ? 0 : 10 ** (DECADES * state.u) - 1;
+    const l1 = Math.min(positionAt(timeCE, l0, V, time), L_MAX);
+    const l2 = Math.min(positionAt(timeSE, l0, V, time), L_MAX);
+
+    place('1', l1, g.yA(lossCE(l1)), pushCE(l1));
+    place('2', l2, g.yB(lossSE(l2, V)), pushSE(l2, V));
+    const px = g.xT(time);
+    nodes.playhead.setAttribute('x1', px);
+    nodes.playhead.setAttribute('x2', px);
+    nodes.playhead.setAttribute('visibility', state.u > 0 ? 'visible' : 'hidden');
+    if (drawnFor === V) return;          // everything below depends on V only
+    drawnFor = V;
+
+    nodes.curve1.setAttribute('d', curvePath(lossCE, g.yA));
+    nodes.wash1.setAttribute('d', curvePath(lossCE, g.yA, true));
+    nodes.curve2.setAttribute('d', curvePath(l => lossSE(l, V), g.yB));
+    nodes.wash2.setAttribute('d', curvePath(l => lossSE(l, V), g.yB, true));
+
+    const sx = g.x(l0);
+    nodes.start.setAttribute('x1', sx);
+    nodes.start.setAttribute('x2', sx);
+    const anchorEnd = sx > g.W * .55;
+    nodes.startLabel.setAttribute('x', sx + (anchorEnd ? -6 : 6));
+    nodes.startLabel.setAttribute('text-anchor', anchorEnd ? 'end' : 'start');
+    nodes.startLabel.textContent = 'uniform guess';
+
+    const m1 = g.xT(Math.log(V)), m2 = g.xT(V / 2);
+    let a = m1, b = m2;
+    const gap = 40;                                  // keep the two labels apart when V is small
+    if (b - a < gap) { const mid = (a + b) / 2; a = mid - gap / 2; b = mid + gap / 2; }
+    const lo = g.left + 12, hi = g.W - g.right - 14;
+    if (a < lo) { b += lo - a; a = lo; }
+    if (b > hi) { a -= b - hi; b = hi; }
+    for (const [cls, m, at] of [['1', m1, a], ['2', m2, b]]) {
+      for (const key of ['guide', 'mark']) { nodes[key + cls].setAttribute('x1', m); nodes[key + cls].setAttribute('x2', m); }
+      nodes['markLabel' + cls].setAttribute('x', at);
+    }
+    const t1 = timeCE(l0, 0, V), t2 = timeSE(l0, 0, V);
+    flag('1', t1, 'cross-entropy');
+    flag('2', t2, 'squared error');
+
+    sliderOut.textContent = fmtInt(V);
+    const p0 = sigmoid(l0), ratio = pushCE(l0) / pushSE(l0, V);
+    readout.replaceChildren();
+    const times = ratio >= 100 ? Math.round(ratio / 10 ** (Math.floor(Math.log10(ratio)) - 1)) * 10 ** (Math.floor(Math.log10(ratio)) - 1) : ratio;
+    readout.append(`${fmtPercent(p0)} on the correct token at the start. `,
+      ratio >= 1.5 ? `The push from squared error is ${fmtInt(times)} times weaker.` : 'Both losses push about as hard.');
+  }
+  function strong(text) {
+    const node = document.createElement('strong');
+    node.textContent = text;
+    return node;
+  }
+  function place(cls, l, y, push) {
+    const g = geo, x = g.x(l);
+    for (const key of ['ball', 'hit']) {
+      nodes[key + cls].setAttribute('cx', x);
+      nodes[key + cls].setAttribute('cy', y);
+    }
+    nodes['hit' + cls].setAttribute('aria-valuenow', (sigmoid(l) * 100).toPrecision(2));
+    nodes['hit' + cls].setAttribute('aria-valuetext', `${fmtPercent(sigmoid(l))} on the correct token, push ${fmtSmall(push)}`);
+    // Arrow length is proportional to the push, on one scale for both losses.
+    const length = 46 * push, x0 = x + 11, x1 = x0 + length;
+    const show = length >= 2.5;
+    nodes['push' + cls].setAttribute('visibility', show ? 'visible' : 'hidden');
+    nodes['head' + cls].setAttribute('visibility', show ? 'visible' : 'hidden');
+    if (show) {
+      for (const [k, v] of [['x1', x0], ['x2', x1 - 3], ['y1', y], ['y2', y]]) nodes['push' + cls].setAttribute(k, v);
+      nodes['head' + cls].setAttribute('d', `M${x1 + 3} ${y}l-7 -4v8z`);
+    }
+    const label = nodes['value' + cls];
+    const flip = x > g.W - 150;
+    label.setAttribute('x', flip ? x - 12 : x + 12);
+    label.setAttribute('y', y - 13);
+    label.setAttribute('text-anchor', flip ? 'end' : 'start');
+    label.textContent = 'push ' + fmtSmall(push);
+  }
+  function flag(cls, time, name) {
+    const g = geo, x = g.xT(time);
+    nodes['flag' + cls].setAttribute('cx', x);
+    const text = nodes['flagText' + cls];
+    const flip = x > g.W - 230;
+    text.setAttribute('x', flip ? x - 10 : x + 10);
+    text.setAttribute('text-anchor', flip ? 'end' : 'start');
+    text.textContent = `${name}: ${fmtSteps(time)}`;
+  }
+
+  // Playback: one second and a third per decade of gradient steps.
+  function setPlaying(playing) {
+    state.playing = playing;
+    playButton.setAttribute('aria-label', playing ? 'Pause' : 'Run gradient descent');
+    playButton.firstElementChild.firstElementChild.setAttribute('d', playing ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M7 5v14l12-7z');
+    cancelAnimationFrame(raf);
+    if (!playing) return;
+    if (state.u >= 1) state.u = 0;
+    playStart = performance.now() - state.u * DURATION;
+    const frame = now => {
+      state.u = clamp((now - playStart) / DURATION, 0, 1);
+      update();
+      if (state.u >= 1) setPlaying(false); else raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  }
+  function setV(V, fromSlider) {
+    const before = geo ? geo.maxB : 0;
+    state.V = clamp(V, V_MIN, V_MAX);
+    state.u = 0;
+    if (state.playing) setPlaying(false);
+    if (!fromSlider) slider.value = vToSlider(state.V);
+    if (Math.max(1.2, 1.12 * state.V / (state.V - 1)) !== before) build(); else update();
+  }
+  playButton.addEventListener('click', () => {
+    if (Fig.reduced.matches) { state.u = state.u >= 1 ? 0 : 1; update(); return; }
+    setPlaying(!state.playing);
+  });
+  slider.addEventListener('input', () => setV(sliderToV(+slider.value), true));
+
+  // Dragging a dot sets the starting probability, which is the same thing as choosing V.
+  function vFromPointer(event) {
+    const box = root.getBoundingClientRect();
+    const l = clamp(geo.xInv((event.clientX - box.left) * geo.W / box.width), -Math.log(V_MAX - 1), 0);
+    const v = 1 + Math.exp(-l);
+    const digits = v < 100 ? 0 : Math.floor(Math.log10(v)) - 2;
+    return Math.round(v / 10 ** digits) * 10 ** digits;
+  }
+  function startDrag(event) {
+    event.preventDefault();
+    hideTip();
+    const target = event.currentTarget;
+    target.setPointerCapture(event.pointerId);
+    const move = e => setV(vFromPointer(e));
+    const stop = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', stop);
+      target.removeEventListener('pointercancel', stop);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', stop);
+    target.addEventListener('pointercancel', stop);
+  }
+  function nudge(event) {
+    const step = {ArrowLeft: 1.25, ArrowDown: 1.25, ArrowRight: .8, ArrowUp: .8}[event.key];
+    if (!step) return;
+    event.preventDefault();
+    setV(Math.max(2, Math.round(state.V * step) === state.V ? state.V + (step > 1 ? 1 : -1) : Math.round(state.V * step)));
+  }
+
+  // Hover readout: both losses at the probability under the pointer.
+  function showTip(event) {
+    if (event.buttons || event.target.classList.contains('hit')) return hideTip();
+    const box = root.getBoundingClientRect();
+    const px = (event.clientX - box.left) * geo.W / box.width, py = (event.clientY - box.top) * geo.H / box.height;
+    if (px < geo.left || px > geo.W - geo.right || py < geo.topA - 6 || py > geo.axisY + 6) return hideTip();
+    const l = geo.xInv(px), V = state.V;
+    nodes.cross.setAttribute('x1', px);
+    nodes.cross.setAttribute('x2', px);
+    nodes.cross.setAttribute('visibility', 'visible');
+    tip.replaceChildren();
+    const head = document.createElement('div');
+    head.append(strongTip(fmtPercent(sigmoid(l))), ' on the correct token');
+    tip.append(head, tipRow('key', lossCE(l), pushCE(l)), tipRow('key key-2', lossSE(l, V), pushSE(l, V)));
+    tip.hidden = false;
+    const scale = box.width / geo.W;
+    const left = px * scale + 14, flip = left + tip.offsetWidth > box.width;
+    tip.style.left = (flip ? px * scale - tip.offsetWidth - 14 : left) + 'px';
+    tip.style.top = Math.max(0, py * scale - tip.offsetHeight / 2) + 'px';
+  }
+  function strongTip(text) {
+    const b = document.createElement('b');
+    b.textContent = text;
+    return b;
+  }
+  function tipRow(keyClass, loss, push) {
+    const row = document.createElement('div');
+    row.className = 'tip-row';
+    const key = document.createElement('i');
+    key.className = keyClass;
+    row.append(key, 'loss ', strongTip(loss >= 10 ? loss.toFixed(1) : loss.toFixed(2)), ' · push ', strongTip(fmtSmall(push)));
+    return row;
+  }
+  function hideTip() {
+    tip.hidden = true;
+    if (nodes) nodes.cross.setAttribute('visibility', 'hidden');
+  }
+  root.addEventListener('pointermove', showTip);
+  root.addEventListener('pointerleave', hideTip);
+
+  // Initial state, with optional overrides for stills.
+  const given = Fig.params;
+  if (given.get('v')) state.V = clamp(+given.get('v'), V_MIN, V_MAX);
+  slider.value = vToSlider(state.V);
+  build();
+  if (given.get('u')) { state.u = clamp(+given.get('u'), 0, 1); update(); }
+  let lastWidth = chart.clientWidth;
+  new ResizeObserver(() => {
+    if (chart.clientWidth === lastWidth) return;
+    lastWidth = chart.clientWidth;
+    build();
+  }).observe(chart);
+  Fig.onFirstView(chart, () => setPlaying(true));
+  window.__fig = {state, setV, setU: u => { state.u = u; update(); }};
+})();
+</script>
+</body>
+</html>
