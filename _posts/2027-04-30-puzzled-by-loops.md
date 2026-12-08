@@ -214,11 +214,11 @@ And there’s clearly some history behind this idea. The Universal Transformer s
 
 The network of a looped transformer, especially in the case of Inkling, is generally divided into three parts. The loop sits in the middle, with layers before it and layers after it. The layers before it are called the *prelude*, which handles the input at every token position. The layers that loop and revise the hidden state through repeated passes are called the shared *core*. The final set of layers, called the *coda*, converts the hidden state into the next-token prediction and outputs a token. A *layer application* means that one layer is executed once at a given token position.
 
-We’ll start small with the dictionary example we talked about before. Then we’ll test whether a tiny transformer can learn the same procedure. We’ll look up entries that point to one another in the dictionary. We will then run VarLoop on [a variety of puzzles](#fifteen-puzzles-and-what-they-test) to see what adding these passes brings to the equation, how important they are, how many correct answers we get with them, what we get with fixed budgets under different budget definitions, and if this varies across different kinds of puzzles. The final two sections will talk about the engineering costs of reusing one layer compared with having an untied version and what this means for constructing, training, and serving such looped models.
+Let’s start small with the dictionary example we talked about before. We’ll look up entries that point to one another in the dictionary, then test whether a tiny transformer can be trained to perform the same procedure. We’ll run Inkling VarLoop on [a variety of puzzles](#fifteen-puzzles-and-what-they-test). Do extra passes give us more correct answers? How does that vary across puzzles, and what can we get under different ways of defining a fixed budget? In the final two sections, we’ll talk about the engineering costs of looped and untied models and what that means for building, training, and serving looped models.
 
 ### From a lookup to a repeated block
 
-We can think about dictionary lookups by giving each name a one-hot vector. In a one-hot vector, we put the value one at that name’s index and zero in every other array slot. Based on this, the key equals the name’s own vector, while the value equals the vector of the name that it links to. In the following figure, you can look at the exact lookups and soft attention steps that are calculated from these hand-constructed vectors.
+You can think of a dictionary lookup as a toy representation. In this representation, each name has a vector assigned to it. This can be a one-hot vector, for example. In a one-hot vector, you put a one in the slot for that name and a zero in all the other slots. For each entry, the key is the name’s own vector, while the value is the vector of the name it links to. In the interactive figure below, you can follow the exact lookups and soft attention steps calculated from these manually constructed vectors.
 
 <div class="l-page">
   <iframe class="looped-figure" src="{{ 'assets/html/2027-04-30-puzzled-by-loops/puzzled-by-loops-figures.html' | relative_url }}?embed=1#scene=e01" title="Follow the key" loading="lazy" width="100%" height="760"></iframe>
@@ -226,7 +226,7 @@ We can think about dictionary lookups by giving each name a one-hot vector. In a
 
 <div class="caption">Predict the endpoint, then step through the lookups with exact selection or soft attention.</div>
 
-To move forward, in soft attention we can swap the direct choice for a softmax across the similarity scores. Then we can use these weights to mix the following vectors. In the figure’s 16-node permutation, suppose the correct node holds probability mass $p$ and the other 15 nodes share the remaining $1-p$ evenly. We start from $p=1$. The probability of landing on the next correct node after one further hop is given by the equation below.
+Instead of making a hard choice, soft attention uses a softmax over similarity scores, and the resulting weights can be used to mix the new vectors. In the figure’s 16-node permutation, the correct node holds probability mass $p$, and the other 15 nodes share $1-p$ equally. We start from $p=1$. The probability of landing on the next correct node after one hop is given by the equation below.
 
 $$
 p_{\mathrm{next}} = \frac{1}{1 + 15\exp[-\beta(p - (1-p)/15)]}.
@@ -234,7 +234,7 @@ $$
 
 Here, $\beta$ is the inverse temperature, which defines how sharply the lookup snaps onto the nearest key.
 
-The real transformers that exist now are also based on the same principle. The difference in this case is that the projections are learned. The query is formed by taking the hidden state at the current position, and then the keys and values are computed from each position the query is able to see. In a causal transformer, the query is only able to see the current and earlier positions. We then compute attention using a softmax over the query–key scores and use those weights to mix the value vectors. We output the hidden state, which then goes through a feed-forward network at each position. <d-cite key="vaswani2017attention"></d-cite>
+Real-world autoregressive transformers also follow the same principle. The major difference is that the projections are learned. The query is formed from the hidden state at the current position, and keys and values are computed for the positions that the query can see. For a causal transformer, the visible positions are the current one plus the earlier ones. To compute attention, we take a softmax over the query–key scores and use those weights to mix the value vectors. The output updates the hidden state, which then goes through a feed-forward network at each position. <d-cite key="vaswani2017attention"></d-cite>
 
 <div class="l-page">
   <iframe class="looped-figure" src="{{ 'assets/html/2027-04-30-puzzled-by-loops/puzzled-by-loops-figures.html' | relative_url }}?embed=1#scene=model" title="Single transformer block" loading="lazy" width="100%" height="760"></iframe>
@@ -293,7 +293,7 @@ Let us understand what this looks like compared to a normal transformer architec
 
 ### Training the lookup toy
 
-For this blog post, we first train toy checkpoints on two lookup tasks to check whether small models learn to use extra passes. We have two tasks, a *propagation* task where the graph edges are listed in the prompt and the model is required to walk through them to get to the final endpoint, and a *memorization* task where a key is supplied in the prompt and the model is required to recall the value associated with that key that it saw during the training phase.
+We trained a few toy checkpoints on two lookup tasks, *propagation* and *memorization*, to figure out whether small models benefit from extra passes and whether they can learn to use them. The propagation task requires the model to hop across the graph by following the edges listed in the prompt to the endpoint. In the memorization task, the prompt supplies a key, and the model has to recall the value it saw for that key during training.
 {: #toy-training-runs}
 
 When we did this with hand-wired structures, we were able to follow the pointer chain. But when we train a toy transformer to do this with the different schedules we tried, we find that the three-pass model performs worse than the one-pass model on memorization.
@@ -312,7 +312,7 @@ Sure, for the one-pass model and the shared three-pass model, we have about 1 mi
 
 It might be possible that this task is especially hard, but we tested across different seeds at a fixed learning rate. There are experiments by other people that try different learning rates and see a performance improvement when moving from an untied to a looped transformer. <d-cite key="sesodia2026permutation"></d-cite>
 
-In this case, when we train the toy model, at every step the next-token cross-entropy is averaged over the answer and end-of-sequence tokens for each worker’s own minibatch. That way, the loss can fall as the model learns when to stop, even if it is ranking the incorrect outcome first.
+By the way, we plot the training curve by averaging next-token cross-entropy over the answer and end-of-sequence tokens in each worker’s minibatch. The loss can fall as the model learns when to stop, even if it still ranks the wrong answer first.
 
 <details class="looped-figure-details">
   <summary>Inspect toy training by objective and seed</summary>
@@ -337,9 +337,9 @@ For input and output, we first use 50 puzzles per game on Mini and decide which 
 
 ### What changes from one pass to three
 
-Across 750 held-out puzzles (50 per game) with a shared 60,000-output-token cap, adding passes clearly moves the needle. VarLoop solved `76`, `184`, and `230` puzzles at P1, P2, and P3, respectively (`10.1%`, `24.5%`, and `30.7%`). Even conditioning on the responses that actually produced a valid final (`471`, `607`, and `607`, respectively), accuracy climbed from `16.1%` to `30.3%` to `37.9%`.
+In our puzzle experiments, we used 50 game states per game for a total of 750, with a shared 60,000-output-token cap. VarLoop reached a solution in `76`, `184`, and `230` cases at P1, P2, and P3, respectively. That’s `10.1%`, `24.5%`, and `30.7%`. This rise in accuracy still holds if we only calculate accuracy among valid responses.
 
-The paired grading shows us how these gains split between changes in validity and changes in correctness on puzzles with two valid answers. Moving from P1 to P2 adds `108` net solves, roughly half from puzzles where both depths returned valid answers (`+59`) and half from validity flips (`+49`). Moving from P2 to P3 is slightly different. Pairs with valid answers at both depths drive `+48` net solves, while validity shifts actually cost `2` net solves. P2 and P3 both hit 607 valid finals, on slightly different subsets of puzzles. You can see the totals in the table below.
+With paired grading, we can separate gains from answers becoming valid and correct from gains on puzzles where both passes already gave valid answers. From P1 to P2, we got `108` more solves. Some came from valid answers becoming correct, and some came from invalid or capped outputs becoming valid and correct. The move from P2 to P3 is slightly different. We gained `48` net solves on puzzles where both depths gave valid answers. P2 and P3 each produced `607` valid, parsable outputs, though the sets of puzzles with valid answers differed. The numbers are in the table below.
 
 <figure class="looped-results">
   <figcaption id="varloop-outcomes-caption">VarLoop outcomes on the same 750 held-out puzzles at each pass count.</figcaption>
@@ -383,13 +383,13 @@ The paired grading shows us how these gains split between changes in validity an
   </div>
 </figure>
 
-Every depth generated a fresh response to the exact same held-out prompts using native thinking at effort 0.5 and temperature 1, scored with identical graders and answer formats.
+We generated a response at each depth for the same held-out prompts, using native thinking at effort 0.5 and temperature 1. We evaluated the responses using the same graders and answer formats.
 
 We'll use *assignment* to mean a single prompt evaluated under one model condition in one draw.
 
 ### Fifteen puzzles and what they test
 
-If you look at the gallery below, you will see the actual evaluated input, the rules, the scored question, and the evaluation prompt. The gallery also links to public sources and credits the solver used for some of these games.
+The puzzle gallery shows the input, rules, scored question, and evaluation prompt we used for our puzzle experiments. It also links to public sources for the puzzles and credits the solvers we used where applicable.
 
 <div class="l-page">
   <iframe class="looped-figure" src="{{ 'assets/html/2027-04-30-puzzled-by-loops/puzzled-by-loops-figures.html' | relative_url }}?embed=1#scene=daily-puzzle-gallery" title="Fifteen puzzle examples with rules and scored tasks" loading="lazy" width="100%" height="760"></iframe>
@@ -397,7 +397,7 @@ If you look at the gallery below, you will see the actual evaluated input, the r
 
 <div class="caption">Each example comes from an evaluated input. Purple markers show the edges, cells, or stone group the question refers to.</div>
 
-Solves work differently under the hood. In some of these games, we can actually simulate what happens after a submitted move, while in others, the rest of the board pins down whether a single edge belongs to the loop. The aggregate score counts both as solves, even though they test different kinds of reasoning.
+The models reach solutions in different ways across these puzzles. In some games, we can simulate what happens after a move. In others, we look at the rest of the grid to decide whether a particular edge belongs in the loop. Both count as solves in the aggregate, but they test different kinds of reasoning.
 
 ### Which puzzle answers changed
 
@@ -524,7 +524,7 @@ You can look at the figure above and see how moving from P2 to P3 increases solv
   </div>
 </figure>
 
-One of the things we might be interested in figuring out is where the Loop Grid gap appeared. On one board where the marked edge was required, the answers across the three depths were `no`, `yes`, and `no`. When building the puzzle set, we assigned the *local* label if the nearby clues and edge rules could decide whether the marked edge belonged to the loop. The *connectivity* label is for cases where the solver’s answer changes after dropping the one-loop rule. We labeled the remaining probes *other nonlocal*.
+So where did P2’s lead in Loop Grid show up? On one board where the marked edge was required, the three depths answered `no`, `yes`, and `no`. When we built the puzzle set, we labeled a probe *local* if the clues and edge rules around the marked edge settled whether it belonged to the loop. We used *connectivity* when the solver found a different answer after relaxing the one-loop rule, and *other nonlocal* for the rest.
 
 So you can see that the local probes are `10/10` for both P2 and P3. P3 solves fewer of the other nonlocal probes. On the connectivity probes, both passes give the same number of valid answers, but P2 gets more of them right. That reversal has also been seen in VarLoop and Huginn evaluations. You can look at the [published example](#stability-across-passes) in the state stability section to learn more. <d-cite key="agrawal2026limitcycle,hao2026portfolio"></d-cite>
 
@@ -542,7 +542,7 @@ We ran them differently, with VarLoop on our own GPU setup and Mini on the hoste
 
 One of the things we should consider is that a binary solve score is a limited metric for judging many games, even though it is popular. One way to think about it is to check whether a binary score is masking some underlying behavior. For example, in Stacking Tactics, many moves can pass a binary legality check, but on the board below there is only one winning move. The other legal moves don’t force a win.
 
-In the Stacking Tactics case below, `PLACE X2 5` is the only winning move. P1 mentioned the winning move in its scratchpad and ended up exhausting its tokens. P2 chose the winning move and took the game. P3 listed the winning move and submitted `MOVE 7 5` instead, which is a legal move but ends up losing.
+In the Stacking Tactics case below, `PLACE X2 5` is the only winning move. P1 mentioned it in its scratchpad before running out of tokens. P2 played it and won. P3 listed it as a legal candidate and went ahead and played `MOVE 7 5`. That move was legal and lost.
 
 Many of the submitted moves are legal across P1, P2, and P3. When we search the reasoning traces for the winning move string, it appears in more traces as the number of passes increases, but the model doesn’t always capitalize on it.
 
@@ -552,9 +552,9 @@ Many of the submitted moves are legal across P1, P2, and P3. When we search the 
 
 <div class="caption">Case 056. P1 ran out of tokens, P2 won, and P3 played a legal losing move.</div>
 
-Fence Puzzle is another puzzle where we see an even starker gap. On one board, P2 left the horse an escape route to boundary cell `(14, 7)`, while P3 sealed off every exit and scored `28`. The listed optimum is `94`, so neither answer reached it. Across 50 held-out boards, P1, P2, and P3 built `0`, `11`, and `14` legal enclosures, but none reached the target score.
+Let us look at a second example of the gap between partial progress and getting a correct grade. Fence Puzzle is one of those puzzles where model performance is pretty low. On one board, P2 left an escape route to boundary cell `(14, 7)`, but P3 trapped the horse and scored `28`. That is still below the optimum of `94` for this board. Across all 50 held-out boards, P1, P2, and P3 produced only `0`, `11`, and `14` enclosures that actually trapped the horse, and none met the target score.
 
-If you want a feel for why Fence Puzzle is tricky, you can try enclosing the horse yourself on this board from our format-selection set. Six of these fences are already down. The horse can still reach 20 boundary cells, and you have four fences left. Several placements can trap it, but can you find your best score? Once you have contained the horse, you can compare your score with the published target of `41`.
+You can try trapping the horse on this board from the format-selection set to get a feel for how difficult the task is. You’ll see your move history on the right or below the board, depending on your device. In the starting state, six fences are already down. The horse can reach 20 boundary cells, and you have four additional fences. There are multiple ways to trap the horse. The goal is to get the best score for the area it can roam in.
 
 <div class="l-page" id="fence-puzzle-exercise" style="scroll-margin-top:4rem">
   <iframe class="looped-figure" src="{{ 'assets/html/2027-04-30-puzzled-by-loops/puzzled-by-loops-figures.html' | relative_url }}?embed=1#scene=fence-puzzle-exercise" title="Try Fence Puzzle and replay your move history" loading="lazy" width="100%" height="740"></iframe>
@@ -562,15 +562,15 @@ If you want a feel for why Fence Puzzle is tricky, you can try enclosing the hor
 
 ### How the games and formats were chosen
 
-Now that we have looked at the results, one of the things we should consider is how we chose the games and formats. Evaluation isn’t a fun part for anyone, and neither is data construction, but I believe talking about it gives us more insight into the results we’re presenting here.
+Now that we’ve looked at the results, let’s look at how we came to select the games and the prompt and answer formats. Defining the games and constructing the data are usually seen as less enjoyable parts of the study. But one reason to spend time on them is that the methodological choices we make here help us interpret the results.
 
-We started with small games to check the prompts, rules, and graders. We realized that the models were already good at some games, such as small Sudoku puzzles. So we moved to harder generated variants and challenge boards where merely making a legal move isn’t good enough to win. We then locked down the prompts, rules, and graders before running the depth sweep.
+We started with small games, like Sudoku and Wordle. The models seemed to be already good at these tasks, possibly from training, so we hit a ceiling pretty quickly. We changed our philosophy and moved to tougher generated variants and challenge boards, where a legal move might not be enough to win. Based on those results, we froze the prompts, rules, and graders before comparing the model depths across the puzzle experiments.
 
-Two quick definitions for what follows: *thinking effort* is a generation parameter, and for any response that reaches its closing thinking delimiter, we call the number of reasoning tokens before that delimiter the *closed thinking length*.
+By the way, you can think of *thinking effort* as a generation setting. The output-token cap limits how many tokens the model can generate, including when it gets stuck repeating itself or keeps thinking. When a response reaches its closing thinking delimiter, we call the number of reasoning tokens before that delimiter the *closed thinking length*.
 
-We also tested higher effort settings in a [separate comparison](#thinking-effort-comparison). We saw a regression on Mini when moving from 0.5 to 0.7, while VarLoop solved more when moving from 0.5 to 0.9.
+We also ran a [separate comparison](#thinking-effort-comparison) with different thinking effort settings. When we moved from 0.5 to 0.7, Mini solved fewer cases. When we moved from 0.5 to 0.9, VarLoop solved more cases and hit the cap more often. The output-token count includes the thinking trace and its delimiters as well as the final answer.
 
-All native experiments used published checkpoints, while hosted Mini runs went through Thinking Machines' Tinker service. For every uncapped response, we extracted the native final channel, validated its format, and graded it against the game rules—you can inspect the exact pipeline in the [gallery](#fifteen-puzzles-and-what-they-test) and [saved responses](#saved-varloop-cases). <d-cite key="tml2026varloop,tml2026inkling"></d-cite>
+To score each uncapped response, we extracted the final channel, parsed the format, and checked the game rules. You can see examples in the [gallery](#fifteen-puzzles-and-what-they-test) and [saved responses](#saved-varloop-cases). We used the native VarLoop checkpoint for the depth and serving runs. For Mini, we used frozen Mini on Tinker Free and the released tokenizer for local checks. For the Mini adapters, we used rank-16 LoRA on the Tinker Free PEFT model with a 65,536-token context. <d-cite key="tml2026varloop,tml2026inkling"></d-cite>
 
 <details class="looped-figure-details">
   <summary id="checkpoint-revisions-backends-and-training-access-caption">Checkpoint revisions, backends and training access</summary>
@@ -604,7 +604,7 @@ We decided to score the models with a general 60K-token limit. But what if you n
 
 </details>
 
-To test what actually happens when you cut the thinking short, we took 10 held-out boards each from Rule Tiles, Stacking Tactics, Loop Grid, and Fence Puzzle. We sliced saved P1 and P3 prefixes at two [layer-work cutoffs](#compare-token-compute-and-time-budgets), equivalent to producing 16K or 30K tokens at P1. Whenever a trace was still thinking at the cutoff, we kept its prefix and injected VarLoop’s native delimiters to close the thinking and let it continue in the final-answer channel. Everything counted toward the 60K-token cap, and none of the forced continuations hit it.
+To test what happens when we cut the thinking short, we took 10 held-out boards from each of Rule Tiles, Stacking Tactics, Loop Grid, and Fence Puzzle and sliced the saved P1 and P3 prefixes at two [layer-work cutoffs](#compare-token-compute-and-time-budgets). These were equivalent to producing 16K or 30K output tokens at P1. Whenever a trace was still thinking at the cutoff, we kept its prefix, inserted VarLoop’s native delimiters to close the thinking, and let generation continue in the final-answer channel. Both the thinking and the answer tokens count against the output-token cap, and generation stops once it reaches the cap.
 
 <figure class="looped-results">
   <figcaption id="varloop-forced-final-caption">In each row, solve counts cover only the responses still thinking at that cutoff. We compare how the original responses eventually finished with what happened when we forced those same responses to answer.</figcaption>
@@ -660,18 +660,18 @@ To test what actually happens when you cut the thinking short, we took 10 held-o
 
 This flipped completely between depths. Forcing an early final helped P1 and hurt P3 at both cutoffs.
 
-Individual traces also make the trade-off more apparent. On one Rule Tiles board, P3 had already worked out a winning route (`URULDLUDRRRRR`) in its thinking. Forcing it to answer at the earlier cutoff yielded an unparseable move string. On a Loop Grid board, the later continuation landed on the right yes-or-no answer even while still misreading the clue right next to the marked edge.
+If we look at individual traces, we can see the differences more clearly than in the aggregate numbers. For example, on a Rule Tiles board, P3 had already found the winning route (`URULDLUDRRRRR`) in its thinking trace. When we forced an answer at the earlier cutoff, it gave a move string we couldn’t parse. On a Loop Grid board, it still got the yes-or-no answer right at the later cutoff even though it misread the clue next to the marked edge.
 
-On another Rule Tiles board where all three plans were replayable, P1 emitted `UUUUD` in `9,694` tokens and P2 emitted `UULLL` in `11,910` tokens. Both lost. P3 won with `LLLDDRDRUUURULLLLDLUDDDRRRRD` in `15,891` tokens. This shows how the raw token count can still increase even though three passes already increase the compute per token.
+On another Rule Tiles board where all three plans were replayable, P1 emitted `UUUUD` in `9,694` tokens and P2 emitted `UULLL` in `11,910` tokens, and both lost. P3 won with `LLLDDRDRUUURULLLLDLUDDDRRRRD` in `15,891` tokens. The raw token count went up even though three passes already cost more per token.
 {: #rule-tiles-plan}
 
 ### Compare token, compute and time budgets
 
-And this brings us to the central question. Which depth actually wins when you have a fixed budget? It turns out the answer depends entirely on which budget you care about. The Rule Tiles win above fit inside 16K output tokens. To compare it fairly against a one-pass answer, we can count the total layer applications with equal weight per layer. For a prompt of length $L$ and a response of $T$ emitted tokens, that’s $\ell_r(L+T-1)$ layer applications, where $\ell_r$ is the applied depth at $r$ passes. Prefill produces the first output token, and the last emitted token needs no further forward pass. A budget of $w$ P1-equivalent output tokens corresponds to $24(L+w-1)$ layer applications, including the prompt. Here, we can filter the original 60K-token runs to see which correct answers fit inside each of our budget definitions.
+One way to think about this is to ask how we count passes against a budget, and what we mean by a budget here. For example, the Rule Tiles win fit within 16K output tokens. Is the number of output tokens the budget we want to use? It depends on how we want to count the work. One option is to give each layer the same cost. For a prompt of length $L$ and a response of $T$ emitted tokens, that’s $\ell_r(L+T-1)$ layer applications, where $\ell_r$ is the applied depth at $r$ passes. The minus one is there because prefill produces the first output token, and the last output token needs no further forward pass. If we include the prompt, a budget of $w$ P1-equivalent output tokens corresponds to $24(L+w-1)$ VarLoop layer applications.
 
 If we plug in the numbers for our experiment, a `1,000`-token prompt and a `16,000`-token P1-equivalent budget give us $24(1{,}000+16{,}000-1)=407{,}976$ layer applications. At 48 layers per position, P3 only gets room for at most `7,500` output tokens once you account for the prompt.
 
-The layer count applies the same cost to every block. VarLoop’s [prelude and coda run once per position](#shared-weights-and-extra-computation), so we count six prelude blocks, 12 per core pass, and six coda blocks. That gives us 24 at P1 and 48 at P3. If we weight the work by the parameters used at each position, we count the experts selected for the token as well as weights outside the loop, such as the output head. Only the core’s active weights count again when we increase the pass count. VarLoop’s [model card](#train-the-shared-core) puts the first pass at `3.4B` effective active parameters and adds about `1.0B` per core pass after that. P3 costs about `1.6×` as much as P1 per position. Both estimates include the prompt. You can see the results in the table below.
+VarLoop’s [prelude and coda run once per position](#shared-weights-and-extra-computation). With an equal cost for each block, we count six prelude blocks, 12 core blocks per pass, and six coda blocks, for a total of 24 at P1 and 48 at P3. If we weight the work by the parameters used at each position, we count the experts selected for the token as well as the weights outside the loop. Only the core’s active weights count again on extra passes. VarLoop’s [model card](#train-the-shared-core) puts P1 at `3.4B` effective active parameters and adds about `1.0B` per core pass after that. So P3 costs about `1.6×` as much as P1 per position. We include the prompt in both the layer count and the parameter-weighted estimates.
 
 <figure class="looped-results">
   <figcaption id="varloop-budget-caption">Correct VarLoop finals in P1 / P2 / P3 order. The work columns use P1-equivalent output-token cutoffs. With per-position weight <var>a</var><sub><var>r</var></sub>, an answer fits when <var>a</var><sub><var>r</var></sub>(<var>L</var> + <var>T</var> − 1) ≤ <var>a</var><sub>1</sub>(<var>L</var> + <var>w</var> − 1).</figcaption>
@@ -709,7 +709,7 @@ The layer count applies the same cost to every block. VarLoop’s [prelude and c
   </div>
 </figure>
 
-The winner shifts across the columns based on what we count as our budget. With effective active parameters as weights, P3 leads at all three cutoffs. With equal layer costs, P1 leads at 16K and P2 at 30K.
+As we can see from the table, the winning depth changes from column to column. It depends on how we define the budget. If we weight by effective active parameters, P3 leads at all three cutoffs. If we give each layer the same cost, P1 leads at the 16K cutoff and P2 leads at the 30K cutoff.
 
 These gaps can actually be pretty small. With equal layer costs, counting decode work alone turns P1’s 16K lead into a tie (`33 / 33 / 33`).
 
@@ -734,11 +734,11 @@ On native VarLoop, effort pulled in the opposite direction. On 150 held-out puzz
 
 ## Training looped models
 
-Up to this point, we have treated the weights of these models as fixed and varied the inference settings, pass count and thinking effort. Now we can take a look at the training side. How do you actually build or adapt a looped model? You can train repeated layers from scratch, loop frozen layers at test time, or convert an existing checkpoint with continued training.
+Up to now, we’ve been looking at what happens when we run inference at different depths with the weights fixed. Let’s shift our focus to training. We’ll look at three ways to get a looped model, as well as what happens when we train adapters on a frozen checkpoint at fixed depth. We can train a model to loop from the start, repeat some of its layers at inference time (*test-time looping*), or convert an existing model through continued training.
 
 ### Boundaries, inputs and state updates
 
-The first design question is where you draw the loop. How many layers should it cover, and what information should carry across passes? In *Part I* of the topology study, Huang et al. compared two 730M models with identical budgets. Both stored 28 blocks, applied 112 blocks per position, and trained on 336B tokens. Looping the entire 28-block stack four times was less effective on MATH500 than sandwiching a 12-block core repeated eight times between an 8-block prelude and an 8-block coda. <d-cite key="huang2026topology"></d-cite>
+One of the biggest design decisions is how and where we put the loop in the architecture. A second, closely related decision is how many layers it spans and what information it carries from one pass to the next. In *Part I* of the topology study, Huang et al. compared two 730M models with identical budgets. Both stored 28 blocks, applied 112 blocks per position, and trained on 336B tokens. Looping the entire 28-block stack four times was less effective on MATH500 than sandwiching a 12-block core repeated eight times between an 8-block prelude and an 8-block coda. <d-cite key="huang2026topology"></d-cite>
 
 <div class="l-page">
   <iframe class="looped-figure" src="{{ 'assets/html/2027-04-30-puzzled-by-loops/puzzled-by-loops-figures.html' | relative_url }}?embed=1#scene=recurrence" title="One core, several passes" loading="lazy" width="100%" height="760"></iframe>
@@ -746,7 +746,7 @@ The first design question is where you draw the loop. How many layers should it 
 
 <div class="caption">Step across the boundaries of the shared core and inspect the state at each pass.</div>
 
-Another key choice is whether to inject the original input representation $e$ back into every pass, writing the update as $h_{\mathrm{next}}=F(h,e)$ so the core still has the token input it started from. In that same study, input injection boosted BBH-CoT scores by `6.63` points while dropping MATH500 scores by `3.60` points. There are other ways to gate the state update. For example, GLM-5.4 applies a gated residual update across two passes through 28 layers, while Mini restarts each of its three core passes from the prelude representation and adds gated messages from the previous pass. In a scalar update like $h+g\Delta$, setting the gate $g$ to zero leaves $h$ untouched even though you have already paid to compute $\Delta$. <d-cite key="huang2026topology,zai2026glm54,tml2026inkling"></d-cite>
+We can use the original input representation $e$ in every pass, with the update $h_{\mathrm{next}}=F(h,e)$. This way, the core keeps access to the starting input for the original token. In the same study, input injection increased BBH-CoT scores by `6.63` points and reduced MATH500 scores by `3.60` points. GLM-5.4 uses a gated residual update over two passes through 28 layers. Mini restarts each pass from the prelude representation and, starting with pass two, adds a gated message from the previous pass. In a scalar update like $h+g\Delta$, setting the gate $g$ to zero leaves $h$ untouched even though you have already paid to compute $\Delta$. <d-cite key="huang2026topology,zai2026glm54,tml2026inkling"></d-cite>
 
 The figure above shows which layers repeat and what state each pass receives. The figure below lets you compare how different models implement the loop.
 
@@ -756,7 +756,7 @@ The figure above shows which layers repeat and what state each pass receives. Th
 
 <div class="caption">Choose the token, layer and pass and inspect what the selected architecture reads.</div>
 
-Another thing to consider is that a pass can read from the preceding step, earlier layers at the same token, or earlier tokens in the sequence. LoopRes looks back across residuals at the current position. Mixture-of-Loops Transformer (MoLT) designs let later passes or a separate decoder attend to the earlier token states. <d-cite key="zhao2026loopres,zhu2026molt"></d-cite>
+A pass can read from the preceding step. It can also pull from earlier layers at the same token or from earlier tokens in the sequence. LoopRes looks back across residuals at the current position. Mixture-of-Loops Transformer (MoLT) designs let later passes or a separate decoder attend to the earlier token states. <d-cite key="zhao2026loopres,zhu2026molt"></d-cite>
 
 The exact architecture and composition vary across models. LoopRes learns weights over same-position residuals within a one-loop lookback. MoLT-KV restarts from the token embedding and attends strictly to earlier positions ($j<t$). MoLA puts same-position depth keys and values and sequence keys and values inside the same attention softmax. U-MoLT pairs the encoder with a separate decoder that cross-attends to the encoder memory up to and including the current position ($j\leq t$).
 
@@ -805,9 +805,9 @@ In terms of scale, Mini and VarLoop share the same stored weight footprint and f
 
 </details>
 
-Reusing the same weights across passes complicates the backward pass. Each pass contributes to the weight gradients. What you keep in memory between passes affects the training cost.
+If we reuse the same weights across passes, that also complicates the backward pass. Each pass contributes to the weight gradients. What we decide to keep in memory between passes affects the training cost.
 
-In a three-pass model, full backpropagation flows both into the shared weights at each pass and backward through the hidden state connecting the passes. Detaching the state between passes truncates that cross-pass gradient to save memory. Activation checkpointing can preserve the exact gradient by discarding intermediate activations and recomputing them during backpropagation. One published recipe samples a single recurrence depth per microbatch from a learned distribution and projects the carried state off the input direction before re-injecting the input. <d-cite key="huang2026fixedpoints"></d-cite>
+In a three-pass model, full backpropagation flows both into the shared weights at each pass and backward through the hidden state connecting the passes. If we detach the state between passes, we truncate that cross-pass gradient to save memory. With activation checkpointing, we can preserve the exact gradient by discarding intermediate activations and then recomputing them during backpropagation. One published recipe samples a single recurrence depth per microbatch from a learned distribution and projects the carried state off the input direction before re-injecting the input. <d-cite key="huang2026fixedpoints"></d-cite>
 
 <details class="looped-figure-details">
   <summary>Gradient paths through a shared core</summary>
@@ -944,17 +944,17 @@ For example, on one Loop Grid puzzle, the P1-target student reasoned its way to 
 
 ### Fine-tuning Mini at a fixed depth
 
-The depth sweeps up to now have asked what we get from spending more passes at inference. Write-back asks how much a student can bring over from a teacher while running at one pass. Mini already runs at three passes. What can we learn from training alone in this case? We tried transferring skills across operations and games, with and without explanations. We looked at which answers were valid and which were correct.
+Up to now, we’ve been asking what we get from spending more passes at inference. Write-back asks how much a student can bring over from a teacher while running at one pass. Mini already runs at three passes. What can we learn from training alone in this case? We tried transferring skills across operations and games, with and without explanations. We looked at which answers were valid and which were correct.
 
 #### Transfer across operations and games
 
-All transfer experiments used rank-16 LoRA on the hosted Mini checkpoint, evaluated at effort 0.5, temperature 1, and a 60K output cap.
+We used rank-16 LoRA on the hosted Mini checkpoint for all transfer experiments. We evaluated at effort 0.5 and temperature 1 with a 60K output cap.
 
 We fine-tuned Mini for 16 updates on 256 instruction-following targets. On held-out filter-and-sort prompts, the solve count barely moved. On the 750 puzzles, solves dropped from `235` to `205`, mostly because Mini produced fewer valid outputs.
 
 Next, we tested compositional generalization on table operations. We trained on pairs of operations and checked whether the model could compose them in unseen orders. In this case, the order matters. Sorting before taking the top row changes which row gets selected. Each adapter trained on 256 examples with matched counts of each operation at each position. One saw other operation pairs, while the other trained directly on the two target orders.
 
-The example below shows where things broke down. Three records tied on score, and the tiebreaker sorts by record ID to give `D, E, I`. The other-pairs adapter wrote `I, E, D` and carried that reverse order through the remap. Yet when we gave it the correct sorted order as an intermediate result, it remapped the records cleanly. In this case, the failure was already locked in after the first step.
+The example below shows where things broke down. Three records tied on score, and the tiebreaker sorts by record ID to give `D, E, I`. The other-pairs adapter wrote `I, E, D` and carried that reverse order through the remap. When we told it the correct sorted order as an intermediate result, it remapped the records cleanly. The failure was already locked in after the first step.
 
 Frozen Mini got both orders right on `47/50` tables, whereas the other-pairs adapter fell to `23/50` and the target-pairs adapter got `30/50`. Across 100 single-order prompts, feeding the other-pairs adapter the right intermediate result rescued `24` of its `32` failures. On those cases, it could execute the second operation once the first was fixed.
 
@@ -1005,7 +1005,7 @@ The other thing we considered was training Mini to respond sooner with fewer rea
 
 To build the targets, we first took general instructions and reference answers from NVIDIA’s Nemotron dataset, then asked DeepSeek V4.1 Flash to write concise worked explanations. We fine-tuned Mini to put the short explanation in its thinking channel before giving the original final answer. The matched control used the same instructions and answers with Nemotron’s original reasoning. We ran the same paired experiment using short explanations from Sol 6.2. <d-cite key="nvidia2026nemotronchat"></d-cite>
 
-We also included a Direct DeepSeek recipe. We gave DeepSeek only the instruction and trained Mini on both the reasoning and the final answer DeepSeek produced on its own. Frozen Mini was our unadapted baseline. You can see the training setup below.
+We also included a Direct DeepSeek recipe, giving DeepSeek only the instruction and training Mini on both the reasoning and the final answer DeepSeek produced on its own. We compared it with frozen Mini as the unadapted baseline. You can see the training setup below.
 
 <figure class="looped-results">
   <figcaption id="mini-worksheet-design">Mini training recipes. Every row was evaluated on the same 750 held-out puzzles.</figcaption>
@@ -1082,13 +1082,13 @@ If you step back from these fixed-depth Mini runs, the recurring theme is that n
 
 ## Follow a token through the server
 
-We can change latency and memory requirements by changing how we serve the model, even if the weights are frozen. We’ll start with the cache and sample puzzle answers to see what changes under native terminal KV. Then we’ll measure throughput and greedy outputs under CUDA-graph batching and look at prefill schedules, contrastive decoding, and speculative verification.
+One way we can change latency and memory requirements is by changing how we serve the model, even if the weights are frozen. We’ll start with the cache and sample puzzle answers to see what changes when we use native terminal KV. Then we’ll measure throughput and greedy outputs under CUDA-graph batching and get into prefill schedules, contrastive decoding, and speculative verification.
 
 ### Cache state across passes
 
-Let’s start with the KV cache. As the [attention history table](#causal-cache-caption) illustrates, an earlier token can have different keys and values at different passes through the same layer. The layer can receive a different hidden state each time. In our [Rule Tiles request](#rule-tiles-plan), the engine processes the prompt and writes the history during prefill so the last prompt token emits the first output token. During decode, each new thinking or answer token adds its keys and values to the cache. A looped model server has to pick which passes write to the cache and which ones just read it. In the benchmarks below, time to first token tracks the initial wait within the stated serving boundary, and aggregate throughput counts the tokens produced per second across concurrent requests.
+Let’s start with the KV cache. As the [attention history table](#causal-cache-caption) illustrates, an earlier token can have different keys and values at different passes through the same layer. The layer can receive a different hidden state each time. In our [Rule Tiles request](#rule-tiles-plan), the engine processes the prompt and writes the history during prefill so the last prompt token emits the first output token. During decode, each newly generated thinking or answer token adds its keys and values to the cache. A looped model server has to pick a cache policy that determines which passes write and which ones just read. In the benchmarks below, time to first token tracks the initial wait within the stated serving boundary, and aggregate throughput counts the tokens produced per second across concurrent requests.
 
-For full context retention, the memory math is pretty straightforward. Multiply batch size, context length, KV heads, head width, bytes per element, and the number of cached attention applications. Then double that for the keys and values. A single request at 2,048 tokens with four KV heads of width 64 in 2-byte precision takes 2 MiB per attention application, or 32 MiB across sixteen. Sliding-window attention trims that footprint to a shorter horizon. Short-convolution and recurrent states live in separate buffers.
+For full context retention, the memory math is pretty straightforward. We can multiply batch size, context length, KV heads, head width, bytes per element, and the number of cached attention applications, then double that for the keys and values. A single request at 2,048 tokens with four KV heads of width 64 in 2-byte precision takes 2 MiB per attention application, or 32 MiB across sixteen attention applications. We can use sliding-window attention to trim that footprint to a shorter horizon. Short-convolution and recurrent states live in their own separate buffers.
 
 <div class="l-page">
   <iframe class="looped-figure" src="{{ 'assets/html/2027-04-30-puzzled-by-loops/puzzled-by-loops-figures.html' | relative_url }}?embed=1#scene=e07" title="Which pass writes and reads the cache?" loading="lazy" width="100%" height="760"></iframe>
@@ -1098,11 +1098,11 @@ For full context retention, the memory math is pretty straightforward. Multiply 
 
 In the *full history* case, every core layer keeps a separate KV cache for every pass. To save memory, we can let later passes read the first pass’s attention and convolution history. With *native terminal KV*, passes share the *final* pass’s attention history, with separate short-convolution states per pass. In the literature, KV Replay reads keys and values from a chosen pass, while the Looped Prediction Transformer trains end-to-end with a shared memory bank and an explicit read/write schedule. <d-cite key="licakova2026kvreplay,monea2026sharedmemory"></d-cite>
 
-The other question is whether shrinking the cache preserves accuracy. In *Part II* of their fixed-point paper, Huang et al. give conditions for equivalence in the limit involving stable prefix KV states and a contractive update at the current token. On two 1.6B five-pass models, cutting the cache from twelve banks to four barely reduced GSM8K accuracy for the model trained with a learned depth prior. It reduced accuracy substantially for the model trained at a fixed depth. <d-cite key="huang2026fixedpoints"></d-cite>
+Does shrinking the cache preserve accuracy? In *Part II* of their fixed-point paper, Huang et al. give conditions for equivalence in the limit involving stable prefix KV states and a contractive update at the current token. On two 1.6B five-pass models, cutting the cache from twelve banks to four barely reduced GSM8K accuracy for the model trained with a learned depth prior. It reduced accuracy substantially for the model trained at a fixed depth. <d-cite key="huang2026fixedpoints"></d-cite>
 
 In our case, we tested native terminal KV by sampling each policy at temperature 1 on the same 120 held-out VarLoop P3 puzzles. We used the same eight cases per game as in write-back and generated a fresh full-history control. Full history got `34` solves out of `100` valid finals, and terminal KV got `30` solves. Terminal KV gained ten solves and lost fourteen.
 
-On one Loop Grid board, full history got the right answer, `no`, with a quick vertex-degree argument, whereas terminal KV spent over four times as many tokens working through global connectivity.
+On one Loop Grid board, full history got `no` right using a quick vertex-degree argument. Terminal KV spent over four times as many tokens working through global connectivity.
 
 With four concurrent requests, terminal KV roughly halved logical attention cache memory, and decode throughput went from `820.8` to `816.1` produced tokens per second. In another timing check, we processed the same 60,904-token prompt from scratch. Time to first output token went from `1.74` seconds with full history to `0.64` with terminal KV.
 
@@ -1135,7 +1135,7 @@ We saw higher throughput on the 32-request puzzle workloads too, but the workloa
 
 The other thing to consider is how you schedule *prefill*. That changes both time to first token and the downstream answers. In Zhu et al.’s U-MoLT paper, pure Mixture-of-Loops (MoL) starts with empty caches and goes through the tokens sequentially, so each position reads settled memory from earlier ones. Hybrid-2 instead runs two parallel prefill passes across the prompt to seed the memory, then decodes with one traversal per token. On an H20, this cut total time for 128 prompt tokens and 64 decode steps from `2.39` to `0.99` seconds. <d-cite key="zhu2026molt"></d-cite>
 
-In *Part II* of their study, Huang et al. tried another prefill shortcut. They swapped in a distilled model for prefill while keeping the teacher decoder. At batch 8 and 8K prompt tokens, prefill latency dropped from `1,482` to `830` ms, and mean downstream accuracy dropped from `60.00%` to `55.53%`. <d-cite key="huang2026fixedpoints"></d-cite>
+Huang et al. tried another prefill shortcut in *Part II* of their study. They swapped in a distilled model for prefill and kept the teacher decoder. At batch 8 and 8K prompt tokens, prefill latency dropped from `1,482` to `830` ms, and mean downstream accuracy dropped from `60.00%` to `55.53%`. <d-cite key="huang2026fixedpoints"></d-cite>
 
 We tried a simple training-free version on VarLoop. We populated the later-pass prompt caches with first-pass prompt history while still running all three passes on the final prompt position and each decoded token. Across 15 matched greedy requests, every sequence diverged. The shortcut nudged solves up from `1/15` to `2/15`, tripled valid finals from `2/15` to `6/15`, and cut capped outputs from `13/15` to `9/15`. Median time to first token fell from `2.26` to `1.72` seconds, but median total time barely moved.
 {: #varloop-shallower-prefill}
@@ -1152,7 +1152,7 @@ One of the other things to consider is when to do the readout. A looped model ge
 
 Does this extra readout help VarLoop finish more answers? On Two-Tone Regions, LoopCD cut caps from seven to two in the first draw and from five to three in the second. Neither method solved a board in either draw.
 
-We ran two independent 120-case draws comparing standard P3 against LoopCD at effort 0.9, temperature 1, and a 60K cap. Solves increased from `36` to `43` in the first draw and from `35` to `37` in the second, and caps fell from `45` to `25` and from `42` to `30`. The median paired reduction in closed thinking length was `4,429` and `3,417` tokens, respectively. Median service time fell from `262.1` to `248.6` seconds in the first draw, but increased from `251.5` to `276.8` seconds in the second. You can look at the results below.
+We ran two independent 120-case draws comparing standard P3 against LoopCD at effort 0.9, temperature 1, and a 60K cap. Solves increased from `36` to `43` in the first draw and from `35` to `37` in the second, and caps fell from `45` to `25` and from `42` to `30`. The median paired reduction in closed thinking length was `4,429` and `3,417` tokens, respectively. Even with fewer thinking tokens, median service time fell from `262.1` to `248.6` seconds in the first draw and increased from `251.5` to `276.8` seconds in the second. You can look at the results below.
 
 <details class="looped-figure-details">
   <summary>Compare both LoopCD draws</summary>
@@ -1217,7 +1217,7 @@ Early exiting can only save compute if the engine can skip the remaining passes 
 
 Stepping back across everything we tested, looping is more subtle than “more passes equals a smarter model.” We started with a hand-built dictionary that followed pointers by construction. With a fixed learning rate, our small toy models got no reliable benefit from repeating the block. In a separate study, Sesodia et al. found that equally deep untied models could learn graph traversal with a lower learning rate. <d-cite key="sesodia2026permutation"></d-cite>
 
-In the VarLoop sweep, extra passes sometimes gave us an answer we’d consider valid even if it was incorrect. On other puzzles, they sometimes turned a valid wrong answer into a correct one. The effect varied from puzzle to puzzle, and how often the checkpoint saw different pass counts may also have played a role. That’s why I included different kinds of puzzles in the same experiment, so we could look at differences like these.
+In the VarLoop sweep, extra passes sometimes gave us an answer we’d consider valid even if it was incorrect. On other puzzles, they sometimes turned a valid wrong answer into a correct one. The effect varied from puzzle to puzzle, and how often the checkpoint saw different pass counts may also have played a role. That’s why we included different kinds of puzzles in the same experiment, so we could look at differences like these.
 
 For example, looking past the binary scores often mattered. A model can name a winning move in its thinking trace and still play a losing move. Or it can build a valid fence but earn no credit for missing the optimum. Inspecting the board state often showed progress that exact-match scores missed.
 
