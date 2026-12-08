@@ -299,7 +299,7 @@ html[data-theme="dark"] .valid-draft .vd-fixed { background: rgba(224, 129, 79, 
 -- is biased for some posterior s.</span>
 <span class="o">∃</span> <span class="n">p</span>, <span class="o">∀</span> <span class="n">M</span> <span class="n">T</span>, <span class="o">∃</span> <span class="n">s</span> <span class="err">∈</span> <span class="n">Set</span><span class="o">.</span><span class="n">Ioo</span> <span class="mi">0</span> <span class="mi">1</span>,
   <span class="err">∫</span> <span class="n">x</span>, <span class="n">T</span> <span class="n">x</span> <span class="err">∂</span>(<span class="n">hypDraws</span> <span class="n">s</span> <span class="n">M</span>) <span class="o">≠</span> <span class="n">hpEpigTrue</span> (<span class="n">twoPoint</span> <span class="n">s</span>) <span class="n">p</span>
-</code></pre></div> </div> </div> <p>Here <code class="language-plaintext highlighter-rouge">twoPoint s</code> is a posterior over two hypotheses that gives the first one probability <code class="language-plaintext highlighter-rouge">s</code>, <code class="language-plaintext highlighter-rouge">hypDraws s M</code> draws <code class="language-plaintext highlighter-rouge">M</code> hypotheses from it, and the integral is the average of the estimator <code class="language-plaintext highlighter-rouge">T</code> over these draws. Unlike the first two statements, this one is not a requirement on our estimator. It holds for every possible estimator, however that estimator computes the rest of the score.</p> <p class="valid-part">Method</p> <p>We model the drug response with a Gaussian process, which gives both a prediction and an uncertainty for every pair of doses. The choice of kernel controls whether the effects add up or interact, and it is one of the model’s hyperparameters. When we fix the hyperparameters, the model’s predictions are Gaussian, and we can compute EPIG exactly with a simple formula. θ-averaged EPIG only averages such scores, so we can compute it exactly too. HA-EPIG instead averages the predictions themselves and then scores the result. The averaged predictions are a mixture of Gaussians, for which no such formula exists. Our estimator therefore computes the score numerically, with Gauss–Hermite quadrature. As in the other demonstrations, the model and the active learning loop stay in Python, and the Python code calls the estimator in Lean at every step, so the experiment runs exactly the code that the specification is about.</p> <p class="valid-part">Proof</p> <p>We give a coding agent the specification and the estimator, and ask it to prove the specification. Lean’s kernel checks every step of the agent’s proof, so we can rely on all three statements without reading the proof, and we did not have to write it ourselves.</p> <p>The proof also shows where the approximation enters: the estimator’s score is exactly θ-averaged EPIG plus an approximation of the additional term. The third statement holds for a simple reason. The average of any estimator that sees \(M\) samples can depend on the hypothesis probabilities only as a polynomial of degree at most \(M\), whereas HA-EPIG contains terms of the form \(x \log x\), which no such polynomial matches everywhere.</p> <p class="valid-part">Experiment</p> <p>We evaluate HA-EPIG on a synthetic version of the two-drug problem in which the true effects are additive. The model considers six hypotheses: an additive or a joint kernel, each with one of three lengthscales. With so few hypotheses, we can compute their posterior weights exactly, so we sample nothing, and the only approximation left is in the score itself. Each run starts from seven observations on the diagonal and then makes 15 queries. We compare HA-EPIG against MAP EPIG, θ-averaged EPIG and random selection over 40 random seeds.</p> <div class="l-page"> <figure class="valid-epig"> <picture class="only-light"> <source media="(max-width: 600px)" srcset="/2027/assets/img/2027-04-30-theorem-driven-development/epig-results-light-narrow.svg"></source> <img src="/2027/assets/img/2027-04-30-theorem-driven-development/epig-results-light.svg" alt="Two line charts and a bar chart, query by query, mean plus or minus one standard error over 40 seeds, comparing HA-EPIG, θ-averaged EPIG, MAP EPIG and random selection. Left: error on the target region, which falls far lower for HA-EPIG than for the others. Middle: posterior belief that the function is additive, which HA-EPIG drives towards 1. Right: share of seeds whose query is a probe, which peaks at query 8 for HA-EPIG and is zero throughout for θ-averaged EPIG and MAP EPIG."> </picture> <picture class="only-dark"> <source media="(max-width: 600px)" srcset="/2027/assets/img/2027-04-30-theorem-driven-development/epig-results-dark-narrow.svg"></source> <img src="/2027/assets/img/2027-04-30-theorem-driven-development/epig-results-dark.svg" alt="Two line charts and a bar chart, query by query, mean plus or minus one standard error over 40 seeds, comparing HA-EPIG, θ-averaged EPIG, MAP EPIG and random selection. Left: error on the target region, which falls far lower for HA-EPIG than for the others. Middle: posterior belief that the function is additive, which HA-EPIG drives towards 1. Right: share of seeds whose query is a probe, which peaks at query 8 for HA-EPIG and is zero throughout for θ-averaged EPIG and MAP EPIG."> </picture> <div class="caption">The results over 40 seeds, as mean ± one standard error. Left: the prediction error on the target region. Middle: the posterior probability that the effects are additive, which is the case here. Right: the share of seeds in which the query is a probe. θ-averaged EPIG and MAP EPIG never select a probe, whereas HA-EPIG does so mostly at queries 7 to 9, after which its belief in the additive structure rises and its error falls.</div> </figure> </div> <p>After 15 queries, HA-EPIG achieves by far the lowest error on the target region. Its error is less than a third of that of the two EPIG baselines, and well below that of random selection. It does so by behaving as we intended: it spends about two queries per run on probes, which resolves the ambiguity and leaves it nearly certain that the effects are additive. MAP EPIG and θ-averaged EPIG never select a probe, so they never learn this. Random selection runs probes only by chance, which is why it does better than both of them.</p> <p>In summary, in this demonstration the human researcher wrote the specification and designed the method, while the agent wrote the proof. Without reading the implementation or the proof, we learn three things from the checked statements: the estimator’s score converges to the intended score as its approximation becomes finer, the standard baseline can miss what makes a probe valuable, and no estimator can be unbiased once we can only sample the hypotheses. Knowing which guarantees cannot exist saves both human researchers and agents from searching for them.</p> <h2 id="tooling">Tooling</h2> <p>Theorem-Driven Development relies on running verified code, that is, on executing the same Lean code that the proofs are about. During our experimentation, we encountered difficulties with tooling which we want to highlight as pain points. These could be solved with engineering effort, and are distinct from the workflow itself. Tooling encompasses the libraries, compilers/interpreters, and agent tools used to implement the machine learning pipelines demonstrated above.</p> <p>Our frictions with existing tools fell roughly into the following two categories:</p> <ol> <li>frictions with having a half-Python half-Lean codebase</li> <li>frictions with doing heavy computation in Lean which does not have Python’s rich ecosystem.</li> </ol> <h3 id="python-lean-interoperability">Python-Lean Interoperability</h3> <p>In research, we are always building on top of other people’s work, and in the domain of machine learning this means building on top of other people’s Python. When building new research implemented in Lean, it is often neccesary to call Python functions from Lean and visa versa. As an example of this: in the speculative decoding demo we were asking agents to write the speculative decoder in Lean so we could make sure the speculation had no effect on output quality, but we kept the LLM forward passes in Python because we were using off the shelf LLMs other people had already implemented in Python.</p> <p>The alternative of course would be to “just rewrite everything you depend on in Lean”. Maybe this would be possible in a future where Lean was adopted more broadly in machinne learning, or perhaps it is just a matter of throwing enough tokens at the problem, but for now we deem this out of scope. Additionally machine learning in Lean has outstanding weaknesses which would need to be addressed in parallel with any rewriting efforts (as discussed below).</p> <p>One technique for inter-language communication stood out to us as superior (bridge #1 below), but we consider other techniques also:</p> <table class="valid-bridge"> <thead> <tr> <th scope="col">Bridge Type</th> <th scope="col">Performance</th> <th scope="col">Complexity/Reliability</th> </tr> </thead> <tbody> <tr> <th scope="row"> <b>Bridge #1</b>: Interprocess communication between Lean and Python, copy request/response data between via stdin/stdout</th> <td>Slow: data crossing the boundary must be copied at least once.</td> <td>Simplest/most reliable: both languages have robust support for subprocess communication. This bridge leaves a very small region of unverified code (stdin stream parsers/stdout printers) which is easy to test.</td> </tr> <tr> <th scope="row"> <b>Bridge #2</b>: FFI (foreign function interface). Compile the Lean down to C, and call them from a set of “shim” functions defined in C which are in a format the Python interpreter can import and call.</th> <td>Fast: no need to copy data between processes (Lean and Python are sharing memory).</td> <td>Medium complexity/reliability: must write C functions which act like Lean/Python functions and wrap/unwrap data across the boundary. FFI code can be large and tricky to get right, but it is very easy to test thoroughly and LLMs are very good at this kind of boilerplate.</td> </tr> <tr> <th scope="row"> <b>Bridge #3</b>: Implement research in <i>both</i> Lean and Python. Run experiments on the Python, prove properties about the Lean.</th> <td>Best: the machine learning research remains in Python, a language with highly performance tuned libraries for machine learning.</td> <td>Lowest complexity since you can just ask a coding agent to perform the translation, but also produces the <b>least</b> reliability because now you have to trust the agent to have done the translation correctly.</td> </tr> </tbody> </table> <p>Our bridge of choice for all of the above demos was Bridge #1: interprocess communication. We found that the amount of data being sent between the processes was sufficiently small and infrequent that the stdin/stdout copying did not measureably effect performance. This is even the case for demos where the whole point of the technique under investigation was a performance optimisation: speculative decoding.</p> <p>Interprocess communication works by the host language (typically Python) and having it start a Lean subprocess which responds to queries. For example in the EPIG study the Python might write a request to the Lean subprocess’ stdin stream which represents “Please compute the score of &lt;this&gt; candidate”, then the Lean process responds by writing the score to stdout.</p> <h3 id="the-lean-machine-learning-ecosystem">The Lean Machine Learning Ecosystem</h3> <p>An inter-language bridge allows us to minimise how much of our research we do in Lean, but it still leaves a significant amount of Lean. In Python, heavy computations (like GPU-accelerated forward passes) are done via numerical methods libraries like PyTorch and Numpy. The Lean equivalents of these libraries exist but have their weaknesses</p> <p>TorchLean<d-cite key="george2026torchlean"></d-cite> - a tensor computation library in Lean. Under the hood, PyTorch<d-cite key="paszke2019pytorch"></d-cite> is a wrapper around a few pure C++ libraries<d-cite key="pytorch2026cppdocs"></d-cite> (collectively known as LibTorch). Since Lean compiles to C, and C has very good interopability with C++, it is possible to make a <em>Lean</em> version of PyTorch which uses all the same optimised CUDA kernels that make PyTorch so fast. While TorchLean is plenty fast where it has feature coverage, it still falls behind PyTorch on a few fronts. During the experimentation behind this blog post we found the following two features missing, which are illustrative of where the project stands relative to PyTorch:</p> <ul> <li>TorchLean does not support forward gradient computation<d-cite key="pytorch2026forwardad"></d-cite>, which came up while developing a potential demo, instead we had to fall back to Lean4-MLIR (covered below). This is likely because TorchLean uses ATen (PyTorch’s tensor operation library) but not Autograd (PyTorch’s automatic differentiation library).</li> <li>TorchLean does not have a fast CPU backend. While Lean is a surprisingly fast language<d-cite key="ullrich2019counting"></d-cite>, it is not as fast as optimised SIMD instructions that numerical computation libraries like PyTorch/Numpy/OpenBLAS utilise. This can make prototyping machine learning pipelines before putting them on a GPU harder. Claude managed to quickly put together <a href="https://anonymous.4open.science/r/TorchLean-2ACB/" rel="external nofollow noopener" target="_blank">a CPU backend</a> for the features we needed, but this is not the same as having a central mature library with a wide userbase.</li> </ul> <p>Lean4-MLIR<d-cite key="koonce2026lean4mlir"></d-cite> - a Lean library that compiles neural networks to GPU code rather than executing them operation by operation. Where TorchLean works like PyTorch, running operations one at a time and recording them on a tape to differentiate later, Lean4-MLIR works more like JAX’s <code class="language-plaintext highlighter-rouge">jit</code><d-cite key="bradbury2018jax"></d-cite>: you declare a network in Lean, and it emits a single StableHLO<d-cite key="openxla2022stablehlo"></d-cite> graph containing the forward pass, loss, backward pass and optimiser step, which XLA<d-cite key="openxla2022xla"></d-cite> then compiles for various backends. Compared to TorchLean:</p> <ul> <li>Models are assembled from a fixed menu of layers rather than written with tensor operations. A network is a list of entries such as <code class="language-plaintext highlighter-rouge">.conv2d</code>, <code class="language-plaintext highlighter-rouge">.residualBlock</code> or <code class="language-plaintext highlighter-rouge">.transformerEncoder</code> - if you need an entry not on the menu you need to build it yourself which is a much harder task in Lean4-MLIR than it would be with TorchLean/PyTorch. Even the library’s own definition of BERT approximates the token embedding with a dense layer because there is no lookup layer instead of defining precisely.</li> <li>It is theoretically faster because it can combine/fuse kernels, much like how Jax can theoretically be faster than PyTorch.</li> </ul> <h2 id="related-work">Related Work</h2> <p>Several recent works use AI agents for autonomous theoretical research, with Lean providing formal verification of the results. Lehre<d-cite key="lehre2026agentic"></d-cite> uses agents to discover optimisation algorithms and establish bounds on their expected runtime. Similarly, Kim et al.<d-cite key="kim2026autoopt"></d-cite> and Tyurin et al.<d-cite key="tyurin2026longtails"></d-cite> develop new optimisation methods alongside formal proofs of their convergence guarantees. These works differ from ours by focusing entirely on theoretical research, where methods are assessed by their mathematical guarantees rather than their empirical performance. We consider a mixture of empirical performance and mathematical properties.</p> <p>Closer to our workflow is AutoAssumption<d-cite key="sadalski2026autoassumption"></d-cite>, which incorporates Lean into automated method development, though primarily as a tool for guiding the search rather than for retaining human insight and control. In their framework, agents systematically explore the space of possible methods by varying mathematical assumptions and deriving proofs for the resulting algorithms. The primary difference between AutoAssumption and our approach is that in AutoAssumption the agents are proving properties about Lean code which is never executed - instead opting to translate the Lean to Python (via agents) - whereas in our workflow the Lean being reasoned about in the proofs is the code being executed at runtime. AutoAssumption’s agentic translation approach introduces the opportunity for this translation to not be an honest one and increases the review surface area for the human reviewers, but overall is still a huge step up from the Python-only approach which is commonplace today.</p> <h2 id="conclusion-and-outlook">Conclusion and Outlook</h2> <p>Misalignments between expected mathematical properties, their handwritten proofs and the actual implementation have always existed. So has the demand for formalisations, which have historically been infeasible due to the significant engineering workload. With the arrival of agentic workflows and automated research, this demand has skyrocketed. Implementations evolve at a faster pace than humans can reasonably review, creating a gap in understanding usually bridged only with blind trust. However, we can realise that the shift that fuels the demand for formal verification also makes it feasible.</p> <p>We have outlined Theorem-Driven Development, a versatile workflow that integrates formal verification into the machine learning research process and achieves three things:</p> <ol> <li>Guaranteed mathematical properties enable continued insight into the results produced in an increasingly automated process.</li> <li>Specifying non-negotiable properties of any agent-proposed solution allows us to control the automated research process.</li> <li>We gain trust in the generated method, since a proof about its exact implementation is delivered alongside it.</li> </ol> <p>In our demonstrations we observed that the workflow is applicable in a wide range of subject areas, from geometric deep learning and architecture development, over inference acceleration to active learning, and that it provides benefits in varying stages of research: rederiving existing results from first principles, combining existing ideas in a new context with full guarantee of correctness and gaining insight into novel methodologies developed outside the generative workflow. It not only enhances the discovery process, but also produces a code base with accopanying proofs. These provide structure that aids agent-enhanced navigation of the project as well as enhances further research.</p> <p>To achieve full and seamless integration, there is more engineering work to be done. The interaction between, in our case python and Lean, but more generally established languages for experimentation and formal languages expressive enough for mathematical guarantees is a bottleneck in performance-critical experiments. Nevertheless even without perfect performance the outlined process provides benefits to automated research pipelines. Our hope is that workflows similar to ours create demand for and justify development of the required tooling.</p> <p>As a result the focus of human-directed research sharpens. Instead of investigating whether certain properties hold, we can instead think about when they hold and crystallise assumptions, understand more deeply why certain properties are desirable and how they impact empirical results, and evaluate their relevance and application in the real world. In this way, Theorem-Driven Development does not replace human ideas and judgement, but elevates them by providing insight into results, control of the process and trust in generated code.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-theorem-driven-development.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-short-helps-long/">Why do short windows help at long contexts? A mechanistic perspective</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-should-ai-for-chemistry-work-on/">What Should AI for Chemistry Work On?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+</code></pre></div> </div> </div> <p>Here <code class="language-plaintext highlighter-rouge">twoPoint s</code> is a posterior over two hypotheses that gives the first one probability <code class="language-plaintext highlighter-rouge">s</code>, <code class="language-plaintext highlighter-rouge">hypDraws s M</code> draws <code class="language-plaintext highlighter-rouge">M</code> hypotheses from it, and the integral is the average of the estimator <code class="language-plaintext highlighter-rouge">T</code> over these draws. Unlike the first two statements, this one is not a requirement on our estimator. It holds for every possible estimator, however that estimator computes the rest of the score.</p> <p class="valid-part">Method</p> <p>We model the drug response with a Gaussian process, which gives both a prediction and an uncertainty for every pair of doses. The choice of kernel controls whether the effects add up or interact, and it is one of the model’s hyperparameters. When we fix the hyperparameters, the model’s predictions are Gaussian, and we can compute EPIG exactly with a simple formula. θ-averaged EPIG only averages such scores, so we can compute it exactly too. HA-EPIG instead averages the predictions themselves and then scores the result. The averaged predictions are a mixture of Gaussians, for which no such formula exists. Our estimator therefore computes the score numerically, with Gauss–Hermite quadrature. As in the other demonstrations, the model and the active learning loop stay in Python, and the Python code calls the estimator in Lean at every step, so the experiment runs exactly the code that the specification is about.</p> <p class="valid-part">Proof</p> <p>We give a coding agent the specification and the estimator, and ask it to prove the specification. Lean’s kernel checks every step of the agent’s proof, so we can rely on all three statements without reading the proof, and we did not have to write it ourselves.</p> <p>The proof also shows where the approximation enters: the estimator’s score is exactly θ-averaged EPIG plus an approximation of the additional term. The third statement holds for a simple reason. The average of any estimator that sees \(M\) samples can depend on the hypothesis probabilities only as a polynomial of degree at most \(M\), whereas HA-EPIG contains terms of the form \(x \log x\), which no such polynomial matches everywhere.</p> <p class="valid-part">Experiment</p> <p>We evaluate HA-EPIG on a synthetic version of the two-drug problem in which the true effects are additive. The model considers six hypotheses: an additive or a joint kernel, each with one of three lengthscales. With so few hypotheses, we can compute their posterior weights exactly, so we sample nothing, and the only approximation left is in the score itself. Each run starts from seven observations on the diagonal and then makes 15 queries. We compare HA-EPIG against MAP EPIG, θ-averaged EPIG and random selection over 40 random seeds.</p> <div class="l-page"> <figure class="valid-epig"> <picture class="only-light"> <source media="(max-width: 600px)" srcset="/2027/assets/img/2027-04-30-theorem-driven-development/epig-results-light-narrow.svg"></source> <img src="/2027/assets/img/2027-04-30-theorem-driven-development/epig-results-light.svg" alt="Two line charts and a bar chart, query by query, mean plus or minus one standard error over 40 seeds, comparing HA-EPIG, θ-averaged EPIG, MAP EPIG and random selection. Left: error on the target region, which falls far lower for HA-EPIG than for the others. Middle: posterior belief that the function is additive, which HA-EPIG drives towards 1. Right: share of seeds whose query is a probe, which peaks at query 8 for HA-EPIG and is zero throughout for θ-averaged EPIG and MAP EPIG."> </picture> <picture class="only-dark"> <source media="(max-width: 600px)" srcset="/2027/assets/img/2027-04-30-theorem-driven-development/epig-results-dark-narrow.svg"></source> <img src="/2027/assets/img/2027-04-30-theorem-driven-development/epig-results-dark.svg" alt="Two line charts and a bar chart, query by query, mean plus or minus one standard error over 40 seeds, comparing HA-EPIG, θ-averaged EPIG, MAP EPIG and random selection. Left: error on the target region, which falls far lower for HA-EPIG than for the others. Middle: posterior belief that the function is additive, which HA-EPIG drives towards 1. Right: share of seeds whose query is a probe, which peaks at query 8 for HA-EPIG and is zero throughout for θ-averaged EPIG and MAP EPIG."> </picture> <div class="caption">The results over 40 seeds, as mean ± one standard error. Left: the prediction error on the target region. Middle: the posterior probability that the effects are additive, which is the case here. Right: the share of seeds in which the query is a probe. θ-averaged EPIG and MAP EPIG never select a probe, whereas HA-EPIG does so mostly at queries 7 to 9, after which its belief in the additive structure rises and its error falls.</div> </figure> </div> <p>After 15 queries, HA-EPIG achieves by far the lowest error on the target region. Its error is less than a third of that of the two EPIG baselines, and well below that of random selection. It does so by behaving as we intended: it spends about two queries per run on probes, which resolves the ambiguity and leaves it nearly certain that the effects are additive. MAP EPIG and θ-averaged EPIG never select a probe, so they never learn this. Random selection runs probes only by chance, which is why it does better than both of them.</p> <p>In summary, in this demonstration the human researcher wrote the specification and designed the method, while the agent wrote the proof. Without reading the implementation or the proof, we learn three things from the checked statements: the estimator’s score converges to the intended score as its approximation becomes finer, the standard baseline can miss what makes a probe valuable, and no estimator can be unbiased once we can only sample the hypotheses. Knowing which guarantees cannot exist saves both human researchers and agents from searching for them.</p> <h2 id="tooling">Tooling</h2> <p>Theorem-Driven Development relies on running verified code, that is, on executing the same Lean code that the proofs are about. During our experimentation, we encountered difficulties with tooling which we want to highlight as pain points. These could be solved with engineering effort, and are distinct from the workflow itself. Tooling encompasses the libraries, compilers/interpreters, and agent tools used to implement the machine learning pipelines demonstrated above.</p> <p>Our frictions with existing tools fell roughly into the following two categories:</p> <ol> <li>frictions with having a half-Python half-Lean codebase</li> <li>frictions with doing heavy computation in Lean which does not have Python’s rich ecosystem.</li> </ol> <h3 id="python-lean-interoperability">Python-Lean Interoperability</h3> <p>In research, we are always building on top of other people’s work, and in the domain of machine learning this means building on top of other people’s Python. When building new research implemented in Lean, it is often neccesary to call Python functions from Lean and visa versa. As an example of this: in the speculative decoding demo we were asking agents to write the speculative decoder in Lean so we could make sure the speculation had no effect on output quality, but we kept the LLM forward passes in Python because we were using off the shelf LLMs other people had already implemented in Python.</p> <p>The alternative of course would be to “just rewrite everything you depend on in Lean”. Maybe this would be possible in a future where Lean was adopted more broadly in machinne learning, or perhaps it is just a matter of throwing enough tokens at the problem, but for now we deem this out of scope. Additionally machine learning in Lean has outstanding weaknesses which would need to be addressed in parallel with any rewriting efforts (as discussed below).</p> <p>One technique for inter-language communication stood out to us as superior (bridge #1 below), but we consider other techniques also:</p> <table class="valid-bridge"> <thead> <tr> <th scope="col">Bridge Type</th> <th scope="col">Performance</th> <th scope="col">Complexity/Reliability</th> </tr> </thead> <tbody> <tr> <th scope="row"> <b>Bridge #1</b>: Interprocess communication between Lean and Python, copy request/response data between via stdin/stdout</th> <td>Slow: data crossing the boundary must be copied at least once.</td> <td>Simplest/most reliable: both languages have robust support for subprocess communication. This bridge leaves a very small region of unverified code (stdin stream parsers/stdout printers) which is easy to test.</td> </tr> <tr> <th scope="row"> <b>Bridge #2</b>: FFI (foreign function interface). Compile the Lean down to C, and call them from a set of “shim” functions defined in C which are in a format the Python interpreter can import and call.</th> <td>Fast: no need to copy data between processes (Lean and Python are sharing memory).</td> <td>Medium complexity/reliability: must write C functions which act like Lean/Python functions and wrap/unwrap data across the boundary. FFI code can be large and tricky to get right, but it is very easy to test thoroughly and LLMs are very good at this kind of boilerplate.</td> </tr> <tr> <th scope="row"> <b>Bridge #3</b>: Implement research in <i>both</i> Lean and Python. Run experiments on the Python, prove properties about the Lean.</th> <td>Best: the machine learning research remains in Python, a language with highly performance tuned libraries for machine learning.</td> <td>Lowest complexity since you can just ask a coding agent to perform the translation, but also produces the <b>least</b> reliability because now you have to trust the agent to have done the translation correctly.</td> </tr> </tbody> </table> <p>Our bridge of choice for all of the above demos was Bridge #1: interprocess communication. We found that the amount of data being sent between the processes was sufficiently small and infrequent that the stdin/stdout copying did not measureably effect performance. This is even the case for demos where the whole point of the technique under investigation was a performance optimisation: speculative decoding.</p> <p>Interprocess communication works by the host language (typically Python) and having it start a Lean subprocess which responds to queries. For example in the EPIG study the Python might write a request to the Lean subprocess’ stdin stream which represents “Please compute the score of &lt;this&gt; candidate”, then the Lean process responds by writing the score to stdout.</p> <h3 id="the-lean-machine-learning-ecosystem">The Lean Machine Learning Ecosystem</h3> <p>An inter-language bridge allows us to minimise how much of our research we do in Lean, but it still leaves a significant amount of Lean. In Python, heavy computations (like GPU-accelerated forward passes) are done via numerical methods libraries like PyTorch and Numpy. The Lean equivalents of these libraries exist but have their weaknesses</p> <p>TorchLean<d-cite key="george2026torchlean"></d-cite> - a tensor computation library in Lean. Under the hood, PyTorch<d-cite key="paszke2019pytorch"></d-cite> is a wrapper around a few pure C++ libraries<d-cite key="pytorch2026cppdocs"></d-cite> (collectively known as LibTorch). Since Lean compiles to C, and C has very good interopability with C++, it is possible to make a <em>Lean</em> version of PyTorch which uses all the same optimised CUDA kernels that make PyTorch so fast. While TorchLean is plenty fast where it has feature coverage, it still falls behind PyTorch on a few fronts. During the experimentation behind this blog post we found the following two features missing, which are illustrative of where the project stands relative to PyTorch:</p> <ul> <li>TorchLean does not support forward gradient computation<d-cite key="pytorch2026forwardad"></d-cite>, which came up while developing a potential demo, instead we had to fall back to Lean4-MLIR (covered below). This is likely because TorchLean uses ATen (PyTorch’s tensor operation library) but not Autograd (PyTorch’s automatic differentiation library).</li> <li>TorchLean does not have a fast CPU backend. While Lean is a surprisingly fast language<d-cite key="ullrich2019counting"></d-cite>, it is not as fast as optimised SIMD instructions that numerical computation libraries like PyTorch/Numpy/OpenBLAS utilise. This can make prototyping machine learning pipelines before putting them on a GPU harder. Claude managed to quickly put together <a href="https://anonymous.4open.science/r/TorchLean-2ACB/" rel="external nofollow noopener" target="_blank">a CPU backend</a> for the features we needed, but this is not the same as having a central mature library with a wide userbase.</li> </ul> <p>Lean4-MLIR<d-cite key="koonce2026lean4mlir"></d-cite> - a Lean library that compiles neural networks to GPU code rather than executing them operation by operation. Where TorchLean works like PyTorch, running operations one at a time and recording them on a tape to differentiate later, Lean4-MLIR works more like JAX’s <code class="language-plaintext highlighter-rouge">jit</code><d-cite key="bradbury2018jax"></d-cite>: you declare a network in Lean, and it emits a single StableHLO<d-cite key="openxla2022stablehlo"></d-cite> graph containing the forward pass, loss, backward pass and optimiser step, which XLA<d-cite key="openxla2022xla"></d-cite> then compiles for various backends. Compared to TorchLean:</p> <ul> <li>Models are assembled from a fixed menu of layers rather than written with tensor operations. A network is a list of entries such as <code class="language-plaintext highlighter-rouge">.conv2d</code>, <code class="language-plaintext highlighter-rouge">.residualBlock</code> or <code class="language-plaintext highlighter-rouge">.transformerEncoder</code> - if you need an entry not on the menu you need to build it yourself which is a much harder task in Lean4-MLIR than it would be with TorchLean/PyTorch. Even the library’s own definition of BERT approximates the token embedding with a dense layer because there is no lookup layer instead of defining precisely.</li> <li>It is theoretically faster because it can combine/fuse kernels, much like how Jax can theoretically be faster than PyTorch.</li> </ul> <h2 id="related-work">Related Work</h2> <p>Several recent works use AI agents for autonomous theoretical research, with Lean providing formal verification of the results. Lehre<d-cite key="lehre2026agentic"></d-cite> uses agents to discover optimisation algorithms and establish bounds on their expected runtime. Similarly, Kim et al.<d-cite key="kim2026autoopt"></d-cite> and Tyurin et al.<d-cite key="tyurin2026longtails"></d-cite> develop new optimisation methods alongside formal proofs of their convergence guarantees. These works differ from ours by focusing entirely on theoretical research, where methods are assessed by their mathematical guarantees rather than their empirical performance. We consider a mixture of empirical performance and mathematical properties.</p> <p>Closer to our workflow is AutoAssumption<d-cite key="sadalski2026autoassumption"></d-cite>, which incorporates Lean into automated method development, though primarily as a tool for guiding the search rather than for retaining human insight and control. In their framework, agents systematically explore the space of possible methods by varying mathematical assumptions and deriving proofs for the resulting algorithms. The primary difference between AutoAssumption and our approach is that in AutoAssumption the agents are proving properties about Lean code which is never executed - instead opting to translate the Lean to Python (via agents) - whereas in our workflow the Lean being reasoned about in the proofs is the code being executed at runtime. AutoAssumption’s agentic translation approach introduces the opportunity for this translation to not be an honest one and increases the review surface area for the human reviewers, but overall is still a huge step up from the Python-only approach which is commonplace today.</p> <h2 id="conclusion-and-outlook">Conclusion and Outlook</h2> <p>Misalignments between expected mathematical properties, their handwritten proofs and the actual implementation have always existed. So has the demand for formalisations, which have historically been infeasible due to the significant engineering workload. With the arrival of agentic workflows and automated research, this demand has skyrocketed. Implementations evolve at a faster pace than humans can reasonably review, creating a gap in understanding usually bridged only with blind trust. However, we can realise that the shift that fuels the demand for formal verification also makes it feasible.</p> <p>We have outlined Theorem-Driven Development, a versatile workflow that integrates formal verification into the machine learning research process and achieves three things:</p> <ol> <li>Guaranteed mathematical properties enable continued insight into the results produced in an increasingly automated process.</li> <li>Specifying non-negotiable properties of any agent-proposed solution allows us to control the automated research process.</li> <li>We gain trust in the generated method, since a proof about its exact implementation is delivered alongside it.</li> </ol> <p>In our demonstrations we observed that the workflow is applicable in a wide range of subject areas, from geometric deep learning and architecture development, over inference acceleration to active learning, and that it provides benefits in varying stages of research: rederiving existing results from first principles, combining existing ideas in a new context with full guarantee of correctness and gaining insight into novel methodologies developed outside the generative workflow. It not only enhances the discovery process, but also produces a code base with accopanying proofs. These provide structure that aids agent-enhanced navigation of the project as well as enhances further research.</p> <p>To achieve full and seamless integration, there is more engineering work to be done. The interaction between, in our case python and Lean, but more generally established languages for experimentation and formal languages expressive enough for mathematical guarantees is a bottleneck in performance-critical experiments. Nevertheless even without perfect performance the outlined process provides benefits to automated research pipelines. Our hope is that workflows similar to ours create demand for and justify development of the required tooling.</p> <p>As a result the focus of human-directed research sharpens. Instead of investigating whether certain properties hold, we can instead think about when they hold and crystallise assumptions, understand more deeply why certain properties are desirable and how they impact empirical results, and evaluate their relevance and application in the real world. In this way, Theorem-Driven Development does not replace human ideas and judgement, but elevates them by providing insight into results, control of the process and trust in generated code.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-theorem-driven-development.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-should-ai-for-chemistry-work-on/">What Should AI for Chemistry Work On?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
   window.alFolio = {
     compatBootstrap: false
   };
@@ -420,17 +420,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/why-world-models-need-causality/";
           
         },
-      },{id: "post-why-do-short-windows-help-at-long-contexts-a-mechanistic-perspective",
-        
-          title: "Why do short windows help at long contexts? A mechanistic perspective",
-        
-        description: "Counterintuitively, shorter sliding windows lead to better long-context performance in hybrids of sliding window and full attention. We try to understand this phenomenon mechanistically, by looking at where attention heads, responsible for a crucial long-context modeling ability (i.e. in-context recall), emerge during pretraining.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/why-short-helps-long/";
-          
-        },
       },{id: "post-why-don-39-t-jepas-collapse",
         
           title: "Why don't JEPAs collapse?",
@@ -475,6 +464,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/when-will-my-job-start/";
           
         },
+      },{id: "post-when-an-llm-hesitates-should-you-intervene",
+        
+          title: "When an LLM Hesitates, Should You Intervene?",
+        
+        description: "Average next-token uncertainty (entropy) helps rank finished answers for review, but should we edit a step when its entropy and the change in next-token probabilities since the previous step add up to a high score? In 1,171 replays limited to the length of each original continuation, the wording changed nearly half the time after one edit and fewer answers earned credit overall. Before acting on a flag, compare what the model writes from the same words with and without the edit, under the same token limit and scorer.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-an-llm-hesitates/";
+          
+        },
       },{id: "post-what-should-ai-for-chemistry-work-on",
         
           title: "What Should AI for Chemistry Work On?",
@@ -506,6 +506,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/what-is-agent-memory-a-memory-of/";
+          
+        },
+      },{id: "post-what-grpo-dr-grpo-dapo-and-gspo-actually-change",
+        
+          title: "What GRPO, Dr. GRPO, DAPO, and GSPO Actually Change",
+        
+        description: "Recent papers on reasoning post-training introduce many named RL objectives, but they all share one clipped surrogate. We write GRPO, Dr. GRPO, DAPO, and GSPO as changes to a small set of cells in that surrogate. Doing this shows that some pairs that look like the same fix are actually different equations.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-grpo-dapo-gspo-change/";
           
         },
       },{id: "post-how-big-an-effect-can-an-average-hide-three-checks-for-cheap-stand-ins-in-llm-social-simulations",
@@ -563,17 +574,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/video-models-as-renderers/";
           
         },
-      },{id: "post-reality-check-the-path-towards-a-verifiable-physical-world",
-        
-          title: "Reality Check: The Path Towards a Verifiable Physical World",
-        
-        description: "In domains such as chip design, drug discovery, and robotics, the ultimate measure of success is not a correct answer but an outcome in reality. In this post, we introduce a five-level framework for understanding verifiability in reality-oriented tasks, defined by the source of verification evidence, from formal verification to real-world experiments and long-term outcomes. We argue that turning physical outcomes into reliable feedback may be one of the most important challenges for the next generation of AI.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/verification-bottleneck/";
-          
-        },
       },{id: "post-machine-learning-conferences-should-operate-their-own-ai-checks-for-errors",
         
           title: "Machine Learning Conferences Should Operate Their Own AI Checks for Errors",
@@ -583,17 +583,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/venue-verification/";
-          
-        },
-      },{id: "post-how-to-compute-vector-hessian-vector-products",
-        
-          title: "How to compute vector-Hessian-vector products?",
-        
-        description: "A previous blog post in this series showed that machine learning libraries can multiply the Hessian onto a vector at 2–4 times the run time of a gradient, using 2–3 times the memory. This may still be impractical for large language models (LLMs), whose gradients operate close to a GPU's available memory, so we ask whether we can access the Hessian with less memory than a gradient if we settle for its quadratic form, a vector-Hessian-vector product (VHVP). We explain how to compute such VHVPs using classical automatic differentiation (AD) techniques and find that, once compiled, they cost less than a Hessian-vector product (HVP) in time, and less than a gradient in memory, allowing us to efficiently work with the Hessian at language model scale.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/vector-hessian-vector-products/";
           
         },
       },{id: "post-variational-bayesian-experimental-design-with-normalizing-flows-and-diffusion",
@@ -616,6 +605,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/understanding-local-learning-coefficient/";
+          
+        },
+      },{id: "post-the-fundamental-role-of-schur-convexity-in-uncertainty-estimation",
+        
+          title: "The Fundamental Role of Schur Convexity in Uncertainty Estimation",
+        
+        description: "We discuss how Schur convexity is a fundamental property of many confidences scores used for selective prediction in deep learning. We provide an intuitive introduction centred around the idea that confidence should decrease after a “Robin Hood” transfer that decreases inequality between softmax probabilities. We then discuss the quiet prevalence of Schur convexity in the confidence score literature, as well as the limits of the extent to which it characterises confidence score behaviour.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/uncertainty-schur-convexity/";
           
         },
       },{id: "post-trust-that-moves-agents-that-don-39-t-why-dynamic-personas-don-39-t-make-simulated-conversations-derail",
@@ -860,6 +860,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/science-of-eval-awareness/";
           
         },
+      },{id: "post-scaling-laws-for-marketing-ai",
+        
+          title: "Scaling Laws for Marketing AI",
+        
+        description: "How does a transformer's loss on next-basket prediction scale with the number of households, model size, compute, and the length of each household's purchase history? We train seven decoder-only transformers across seven data sizes on a year of household grocery purchases spanning 1,460 product categories, and fit scaling laws to the results. Customers turn out to be the scarce resource, data should grow faster than the model, and breadth beats depth.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scaling-laws-for-marketing-ai/";
+          
+        },
       },{id: "post-a-path-towards-scalable-ai-control",
         
           title: "A Path Towards Scalable AI Control",
@@ -948,6 +959,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/reproducing-interpretability/";
           
         },
+      },{id: "post-what-changes-the-reliability-exponent",
+        
+          title: "What Changes the Reliability Exponent",
+        
+        description: "Under independent step errors, the chance of finishing a task is the per-step reliability raised to the horizon, a product that Sinha et al. published at ICLR 2026 along with the horizon it implies. A planner that leaves both of those fixed does not appear in the formula, while verification and per-step search change the base. We extend the product to a verifier ratio and a per-step search curve with its sample budget, and use the three curves to read the end-to-end success rates that OSWorld and WebArena report.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/reliability-exponent/";
+          
+        },
       },{id: "post-what-do-world-action-models-read-from-imagined-futures",
         
           title: "What do world action models read from imagined futures?",
@@ -1001,6 +1023,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/probe-shelf-life/";
+          
+        },
+      },{id: "post-the-price-of-patience-what-batch-inference-can-promise-the-grid",
+        
+          title: "The Price of Patience: What Batch Inference Can Promise the Grid",
+        
+        description: "A batch discount rewards buyers for accepting a longer turnaround window, but it does not tell a utility how much demand a data centre can shed, when, or for how long. In a worked example with two jobs and four hours of curtailment, both jobs finish on time with one long interruption, while neither finishes with four short ones if the jobs can’t resume between slots. This distinction matters particularly when downstream tasks depend on those results and the utility needs a reliable commitment at the meter.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/price-of-patience/";
           
         },
       },{id: "post-why-latent-world-models-learn-maps-not-physical-laws",
@@ -1179,26 +1212,15 @@ ninja.data = [{
             window.location.href = "/2027/blog/memory-creativity-denoising/";
           
         },
-      },{id: "post-reusing-a-text-llm-megakernel-for-streaming-tts-what-transferred-and-what-broke",
+      },{id: "post-mathematical-intuitions-behind-long-context-attention",
         
-          title: "Reusing a Text-LLM Megakernel for Streaming TTS: What Transferred and What Broke",
+          title: "Mathematical Intuitions Behind Long-Context Attention",
         
-        description: "Persistent megakernels make batch-one LLM decoding fast by removing launch overhead. I took one written for a 0.6B text model and ran both transformer stages of a streaming codec-language-model TTS system through it, with a 20-line kernel diff. The latency numbers mostly landed, but quality did not: every clip gains a spurious syllable, and the model never stops on its own.",
+        description: "Long-context transformers must preserve useful information from the past and read it efficiently. This article uses attention as an expectation and the cache as a memory representation to explain the costs and failure modes of representative approaches.",
         section: "Posts",
         handler: () => {
           
-            window.location.href = "/2027/blog/megakernel-reuse-streaming-tts/";
-          
-        },
-      },{id: "post-where-does-the-ruler-come-from-measuring-ai-progress-over-time",
-        
-          title: "Where Does the Ruler Come From? Measuring AI Progress Over Time",
-        
-        description: "We compare how METR, Epoch, Artificial Analysis, and Arena measure AI progress over time. Stress tests on historical ECI and METR show a stable broad rise but sensitive acceleration multipliers. Anchors do not drive that sensitivity, and METR’s temporal acceleration remains less settled.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/measuring-ai-progress/";
+            window.location.href = "/2027/blog/mathematical-intuitions-behind-long-context-attention/";
           
         },
       },{id: "post-when-a-lossless-table-split-changes-a-prediction",
@@ -1276,6 +1298,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/language-models-never-forget/";
+          
+        },
+      },{id: "post-the-jungle-of-priors-in-tabular-foundation-models",
+        
+          title: "The Jungle of Priors in Tabular Foundation Models",
+        
+        description: "The post is for everyone who wants to make sense of synthetic data generators used to train tabular foundation models. Like us, if you are also struggling to compare and comprehend what goes into these prior generators, we hope that reading this will help you, just like writing it helped us get a sense of the Jungle.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/jungle-of-priors/";
           
         },
       },{id: "post-do-indirect-prompt-injection-defenses-hold-up-against-human-red-teamers",
@@ -1397,6 +1430,28 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/gpt2-global-workspace/";
+          
+        },
+      },{id: "post-designing-agents-for-language-based-economic-games-lessons-from-the-glee-competition",
+        
+          title: "Designing Agents for Language-based Economic Games: Lessons from the GLEE Competition",
+        
+        description: "How can we build an autonomous agent that operates in a strategic environment and communicates with humans and other agents in natural language? To study this question, we organized the GLEE competition. Participants could play bargaining, negotiation, and persuasion games themselves or build their own agents and refine them between games. During the 29 days of the competition, 542 agents and 315 human players played a total of 8.6 million games. We analyze 35 papers submitted by participants to understand how teams built their agents.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/glee-competition-lessons/";
+          
+        },
+      },{id: "post-why-genomics-can-39-t-do-lean-style-rlvr-and-needs-multi-fidelity-active-verification-instead",
+        
+          title: "Why Genomics Can't Do Lean-Style RLVR (and Needs Multi-Fidelity Active Verification Instead)",
+        
+        description: "Genomic sequence models achieve high correlations across genes on the human reference genome yet collapse near zero when predicting counterfactual variant effects across real people. We show why reference pretraining and confounded negative controls mask this gap, why wet-lab assays act as biased or noisy reward channels, and how multi-fidelity active verification with overoptimization guardrails can replace brute-force RL rollouts.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/genomics-active-verification/";
           
         },
       },{id: "post-generative-frontiers-why-evaluation-matters-for-diffusion-language-models",
@@ -1575,17 +1630,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/deep-drums/";
           
         },
-      },{id: "post-dark-intelligence-scaling-beyond-language-modeling",
-        
-          title: "Dark intelligence scaling beyond language modeling",
-        
-        description: "From a new angle, we challenge the notion that intelligence of large language models (LLMs) arises from their language modeling abilities. By a systematic meta-analysis, here we show that capable LLMs are actually not good language models at their scale. Further, we characterize quantitative scaling relationships that explain the variance in downstream task performances which their language modeling behavior alone fails to account for.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/dark-scaling/";
-          
-        },
       },{id: "post-coverage-is-not-reasoning",
         
           title: "Coverage Is Not Reasoning",
@@ -1617,6 +1661,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/concept-shapes-features/";
+          
+        },
+      },{id: "post-can-a-coding-agent-judge-its-own-patch",
+        
+          title: "Can a Coding Agent Judge Its Own Patch?",
+        
+        description: "Can a coding agent tell which of its own patches actually works? Huang et al. (2024) found that language models cannot reliably fix their own reasoning answers without outside feedback, and this post tests that on a coding agent. I ran a 4-bit Gemma 4 31B coding agent four times on each of 96 GitHub issues. On 52 issues (54.2%), at least one attempt passed, but voting reached only 40.9%, and Gemma's own review wasn't reliably better than a random pick. Revising without feedback didn't help either. On a separate review set, a review score pooled across issues reached 0.73 AUC, but only 1 of its 722 pass–fail pairs compared patches for the same issue, so it says little about picking the right patch for one issue.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/coding-agent-self-judge/";
           
         },
       },{id: "post-encoding-the-tsp-solution-on-a-circle",
@@ -1784,6 +1839,28 @@ ninja.data = [{
             window.location.href = "/2027/blog/amplify-the-small-dampen-the-large/";
           
         },
+      },{id: "post-from-amortized-solvers-to-world-substrates-feed-forward-3d-models",
+        
+          title: "From Amortized Solvers to World Substrates: Feed-Forward 3D Models",
+        
+        description: "Feed-forward 3D networks have moved from calibrated sparse-view novel-view regressors to multi-view geometry transformers that predict cameras, depth, pointmaps, and Gaussians in a single pass. Sub-second inference alone does not produce a general 3D foundation model: current architectures still struggle with pixel-bound memory growth on long streams, conditional-mean blur under occlusion, and mismatches between rendering primitives, programmatic CAD structure, and simulation-ready meshes. Tracing feed-forward systems across geometry estimation, scene representations, programmatic reconstruction, streaming memory, 4D tracking, and robotic control shows where view-synthesis metrics miss deployment failures and how feed-forward 3D backbones are combining with generative priors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/amortized-solvers-to-world-substrates/";
+          
+        },
+      },{id: "post-aligning-vdms-and-mdms-through-maths-and-code",
+        
+          title: "Aligning VDMs and MDMs through Maths and Code",
+        
+        description: "Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/aligning-vdm-and-mdm/";
+          
+        },
       },{id: "post-ai-safety-should-include-what-happens-outside-the-chat",
         
           title: "AI Safety Should Include What Happens Outside the Chat",
@@ -1793,6 +1870,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/ai-safety-should-include-what-happens-outside-the-chat/";
+          
+        },
+      },{id: "post-is-holm-correction-the-new-delve-tracing-ai-influence-on-research-design-in-iclr-submissions",
+        
+          title: "Is Holm Correction the New “Delve”? Tracing AI Influence on Research Design in...",
+        
+        description: "LLMs are now involved in every stage of AI research, often supporting ideation, implementation, writing, and searching for relevant literature. Today, even a fully automated AI scientist seems only months away. But to what extent does LLM assistance shape researchers' choices? We analyzed all papers submitted to ICLR in the last 10 years and extracted the elements that make up each paper's research idea. Inspecting the toolkit AI researchers use to solve technical challenges, we find that seemingly niche statistical methods such as Holm correction spiked this year — a surge comparable to recent breakthroughs like on-policy distillation. Unlike breakthroughs, however, these techniques cannot be traced to a citation that popularized them, suggesting that LLMs have recommended them in the first place.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-influence-on-iclr-submissions/";
           
         },
       },{id: "post-can-one-ai-plant-a-semantic-backdoor-in-another",
@@ -1828,6 +1916,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/agent-harness-optimization/";
           
         },
+      },{id: "post-the-age-of-understanding",
+        
+          title: "The Age of Understanding",
+        
+        description: "AI, AI safety and mech interp research have all largely given up on gaining any deep understanding of large language models and converged on optimizing benchmarks and proxy metrics. That has given us models that are more capable than anyone could have dreamed and, for now, mostly safe, but our extremely shallow understanding of them is causing a growing number of problems as they become more capable and more widely deployed. In this blogpost/essay, I argue it's time for AI research as a whole to stop chasing benchmarks and make deep understanding its main goal, which will mean changing our institutions and culture and shedding a deeply ingrained preconception: that neural networks are black boxes we can't understand.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/age-of-understanding/";
+          
+        },
       },{id: "post-after-the-proof-checks-what-counts-as-progress",
         
           title: "After the Proof Checks, What Counts as Progress?",
@@ -1848,28 +1947,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/adaptive-inference/";
-          
-        },
-      },{id: "post-a-pass-is-not-a-guard",
-        
-          title: "A Pass Is Not a Guard",
-        
-        description: "A truncated tool call wrote a 16-line file while the agent reported success. Building a conformance suite around that case exposed a harder problem: nine ways our own measurement produced a confident wrong answer, and the rules we added to stop it.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/a-pass-is-not-a-guard/";
-          
-        },
-      },{id: "post-a-defense-of-academic-gatekeeping",
-        
-          title: "A Defense of Academic Gatekeeping",
-        
-        description: "We rely on academic gatekeepers to help us find truth. And so the gatekeepers must innovate. We need mechanisms that check whether someone understands the work that they are submitting, hold people accountable for what they have submitted, and reward gatekeepers (reviewers, ACs, PCs) as much as authors.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/a-defense-of-academic-gatekeeping/";
           
         },
       },{id: "post-what-matters-for-4-bit-rollouts-in-rl-post-training",

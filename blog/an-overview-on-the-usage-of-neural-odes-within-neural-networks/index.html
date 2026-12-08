@@ -42,7 +42,7 @@
             }
           }
     </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>An Overview on the Usage of Neural ODEs within Neural Networks</h1> <p>Neural Ordinary Differential Equations (NODEs) replace discrete stacks of hidden layers with continuous-time dynamics parameterized by neural networks. This blog post introduces some basic types of NODEs and looks at GREAD as an example of incorporating NODE dynamics into graph neural networks. Selected GREAD node-classification experiments are reproduced to compare and validate performance, followed by a discussion of practical limitations involving numerical solvers, stochastic dynamics, and stiffness.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#introduction">Introduction</a> </div> <div> <a href="#what-are-neural-odes">What are Neural ODEs?</a> </div> <div> <a href="#what-are-some-existing-neural-odes">What are some existing Neural ODEs?</a> </div> <ul> <li> <a href="#augmented-odes">Augmented ODEs</a> </li> <li> <a href="#latent-odes">Latent ODEs</a> </li> </ul> <div> <a href="#what-models-use-nodes">What Models use NODEs?</a> </div> <div> <a href="#graph-neural-reaction-diffusion-network-gread">Graph Neural Reaction-Diffusion Network (GREAD)</a> </div> <ul> <li> <a href="#results">Results</a> </li> </ul> <div> <a href="#limitations">Limitations</a> </div> <div> <a href="#conclusion">Conclusion</a> </div> </nav> </d-contents> <h1 id="introduction">Introduction</h1> <p>Many neural networks, such as ResNet, VGG, and DenseNet</p> <d-cite key="he2016deep,simonyan2015very,huang2017densely"></d-cite> <p>, are composed of many stacked hidden layers on top of one another in hopes of ensuring that the model learns rich and complex dynamics within the task at hand. This naturally leads to large amounts of computational cost, which may or may not lead to substantial rewards in terms of accuracy and/or generalizability. That said, by introducing ODEs into the learning process, convergence may be achieved significantly faster. Neural ODEs (NODEs) are a way of replacing stacks of hidden layers with a parameterizable differential equation, fundamentally changing how a network’s hidden state evolves over time, both in speed and memory cost</p> <d-cite key="chen2018neural"></d-cite> <p>.</p> <p>In this blog post, a survey of existing methods will be explored, and the following questions will be addressed: 1. What are NODEs and how are they implemented into models? 2. How can NODEs be adapted to fit various use cases based on prior knowledge of the task at hand? 3. How do models leverage the properties of NODEs to create new architectures?</p> <h1 id="what-are-neural-odes">What are Neural ODEs?</h1> <p>The general formulation for gradient descent is commonly known to be:</p> \[h(t+1) = h(t) - \alpha(\nabla J(\theta_n)),\] <p>where $h(\cdot)$ is a parameter at time $t$, $\alpha$ is the learning rate, and $\nabla J(\theta_n)$ is the gradient of the loss function $J$. While this specific formula may not be used for all models, the form the equation takes generally stays consistent. For example, in ResNet, the update function can be seen as follows:</p> \[h(t+1) = h(t) + f(h(t),\theta(t)).\] <p>Notice how the only parameter that changes is the final term $f(h(t),\theta(t))$ that represents the change you want to make to the hidden state of the system. A natural extension of this can be surmised as \(h(t+1) = h(t) + \frac{dh}{dt},\) where once again the last term $\frac{dh}{dt}$ represents some change made to the system. This generalization thus gives way to the interpretation that the output of the network can be solved directly through the solution of an initial value problem via an ODE solver. This is the <em>essence</em> of a NODE.</p> <p>You may now be asking “Why should we go through this process instead of just using some simpler update function! Isn’t this just the same thing as before?” And this is natural, given this general formula doesn’t really do much. However, by allowing this form, it grants us access to a number of existing tools and theoretical properties such as</p> <d-cite key="chen2018neural"></d-cite> <p>:</p> <ul> <li> <p><strong>Memory efficiency</strong>: Instead of storing every intermediate activation, the ODE can be solved directly for the gradient, thus bypassing growing memory costs with model depth</p> </li> <li> <p><strong>Adaptive computation</strong> There are countless ways to solve for ODEs all with their own errors. Depending on the model, different solvers can be used to prioritize speed of computation over accuracy, depending on the number of function evaluations (NFE) you wish to permit.</p> </li> <li> <p><strong>Parameter efficiency</strong> The same parameterized dynamics $f_\theta$ can be evaluated throughout the continuous-depth transformation, so increasing the number of solver steps does not necessarily introduce additional model parameters.</p> </li> </ul> <h1 id="what-are-some-existing-neural-odes">What are some existing Neural ODEs?</h1> <p>With the basic NODE as a starting point, let’s explore some existing techniques that are used to introduce unique properties into our update functions.</p> <h2 id="augmented-odes">Augmented ODEs</h2> <div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>![picture of Node and ANODE trajectories](NODEvANODE.png)   -------------------------------------------------------------    *Fig 1. The difference between NODE and ANODE trajectories*
-</code></pre></div></div> <p>Continuous gradient descent tends to follow a relatively natural intuition, where all weight updates flow towards a local minimum. However, this approach includes a geometric restriction. Let’s suppose during training that there are two different inputs being used, input A and input B. Both inputs follow their natural trajectory towards the local minimum of the dataset as the model learns. Since this process is continuous, <strong>the two trajectories of input A and B can never cross each other</strong> (interestingly, in discrete cases, this actually turns out to be false, but for the purposes of this blog post, we will only consider continuous processes) <d-cite key="dupont2019augmented"></d-cite>.</p> <p>Augmented NODEs solve this issue by changing the number of dimensions used to converge to the solution. This can be seen in the following equation:</p> \[\frac{d}{dt}\begin{bmatrix} h(t) \\ a(t) \end{bmatrix} = f\left(\begin{bmatrix} h(t) \\ a(t) \end{bmatrix}, t\right), \qquad \begin{bmatrix} h(0) \\ a(0) \end{bmatrix} = \begin{bmatrix} x \\ 0 \end{bmatrix},\] <p>where $a(t)$ is initialized as a zero vector with $p$ extra dimensions. By adding these extra dimensions, the trajectories of flow can now bypass each other, increasing overall speed of convergence for the model</p> <d-cite key="dupont2019augmented"></d-cite> <p>.</p> <p>As a side note, in real-world scenarios we generally do not know what the expected trajectory of updates is going to be; As such if we introduce these extra dimensions into the model, while there is a chance that it might speed up convergence, it could also just end up bloating the model. An area of interest could be figuring out what is the minimum number of dimensions to add to the NODEs to minimize the number of functional evaluations (NFE) that the model needs to conduct for a given task.</p> <h2 id="latent-odes">Latent ODEs</h2> <p><img src="Latent_ODE.png" alt="Latent ODE pipeline"> —————————————- <em>Fig 2. Latent ODE pipeline</em></p> <p>While standard Neural ODEs directly evolve a hidden state through continuous time, Latent ODEs instead model a trajectory through an underlying latent space. A sequence of observations is first encoded into a distribution over an initial latent state $z_0$. After sampling $z_0$, its evolution is governed by a Neural ODE,</p> \[\frac{dz(t)}{dt}=f_\theta(z(t),t),\] <p>which produces a continuous latent trajectory $z(t)$. The latent states can then be decoded back into the observation space at any desired time</p> <d-cite key="rubanova2019latent"></d-cite> <p>. This creates an encoder-ODE-decoder architecture in which the ODE explicitly represents the underlying continuous-time dynamics, while the encoder determines the initial condition from the available observations (see Fig. 2).</p> <p>Unlike a standard Neural ODE, the initial state is therefore not simply an observed input but a latent random variable inferred from the data. This gives the model a distribution over possible trajectories and allows uncertainty about the underlying state to be represented explicitly. Because the ODE defines $z(t)$ continuously, the model can also evaluate the latent state at arbitrary times, making Latent ODEs particularly natural for irregularly sampled time-series data where observations may occur at unequal intervals <d-cite key="rubanova2019latent"></d-cite>.</p> <h1 id="what-models-use-nodes">What Models use NODEs?</h1> <p>There are a number of ML models that implement NODEs, such as GREAD</p> <d-cite key="choi2023gread"></d-cite> <p>, FFJORD <d-cite key="grathwohl2019ffjord"></d-cite>, and ODE-RNNs</p> <d-cite key="rubanova2019latent"></d-cite> <p>. For the purposes of this post, we will go over only GREAD, but I encourage readers to look into the other models as they have some fun intuitive interpretations.</p> <h2 id="graph-neural-reaction-diffusion-network-gread">Graph Neural Reaction-Diffusion Network (GREAD)</h2> <p>The primary motivation behind GREAD is to prevent <strong>oversmoothing</strong>, where repeated diffusion causes the representations of neighboring nodes to become increasingly similar. This is done by adding a reaction component $\mathbf r(\mathbf H(t))$ to our ODE via:</p> \[\mathbf H(T) = \mathbf H(0) + \int_0^T f(\mathbf H(t)) dt,\] <p>where $f(\mathbf H(t)) := \frac {d\mathbf H(t)}{dt} = -\alpha \mathbf{LH}(t) + \beta \mathbf r(\mathbf H(t))$ and $\alpha, \beta$ are learnable parameters <d-cite key="choi2023gread"></d-cite>.</p> <p>To test whether the addition of a reaction term addresses this problem, Choi et al. construct a synthetic graph using a contextual stochastic block model (cSBM) containing 100 nodes and evaluate GNNs with up to 40 layers <d-cite key="choi2023gread"></d-cite>.</p> <p>The amount of oversmoothing is measured using the <strong>Dirichlet energy</strong> of the node representations,</p> \[E(\mathbf{H},\mathbf{A}) = \frac{1}{N}\sum_{i}\sum_{j\in\mathcal{N}_i} \|\mathbf{H}_i-\mathbf{H}_j\|_2^2.\] <p>This quantity measures how different the representations of connected nodes remain. If diffusion causes all node representations to converge toward the same value, then</p> \[E(\mathbf{H},\mathbf{A})\rightarrow 0,\] <p>providing a direct indication of oversmoothing.</p> <p><img src="dirichlet_kernel.png" alt="Dirichlet energy on synthetic data"> ————————————————————– <em>Fig 3. Evolution of the Dirichlet energy on synthetic data</em></p> <p>Figure 3 compares the Dirichlet energy as the network depth increases. Conventional diffusion-based GNNs such as GCN and GAT rapidly lose energy, with their Dirichlet energy approaching zero within the first few layers. GREAD, on the other hand, prevents the representations from collapsing in this manner due to the reaction component, allowing the Dirichlet energy to remain bounded as the effective depth increases</p> <d-cite key="choi2023gread"></d-cite> <p>.</p> <p>This experiment demonstrates the purpose of the reaction term in GREAD particularly clearly. <strong>Diffusion encourages neighboring representations to become similar, while reaction can counteract this process and preserve differences between nodes.</strong> The reaction-diffusion formulation therefore allows a continuous-depth graph network to propagate information through the graph without necessarily forcing all node representations toward the same state.</p> <h2 id="results">Results</h2> <p>The Dirichlet energy experiment shows that the reaction term keeps node representations from collapsing. The more practical question is whether this actually improves accuracy on real graphs. In this section, we go through the paper’s node-classification results and check them against a re-run of the authors’ released code.</p> <p><strong>Scope of our validation.</strong> The paper evaluates GREAD on nine benchmarks <d-cite key="choi2023gread"></d-cite>. We re-ran only the three smallest ones: Texas, Wisconsin, and Cornell (all from the WebKB collection, all heterophilic). The other six (Film, Squirrel, Chameleon, Cora, Citeseer and PubMed) were not re-run, because training would take too long on the CPU we had available. Everything about those six datasets in this post is therefore taken from the paper and is <strong>not independently verified</strong>. In particular, we did <strong>not</strong> re-run any homophilic dataset, so our validation says nothing about the paper’s homophilic results.</p> <h3 id="experimental-setup">Experimental Setup</h3> <p>The datasets are usually split by their <strong>homophily ratio</strong>: the fraction of edges that connect two nodes with the same label. On <em>homophilic</em> graphs (high ratio), neighbors tend to share a label, so smoothing features across edges helps. On <em>heterophilic</em> graphs (low ratio), neighbors usually have <em>different</em> labels, so a purely diffusive model mixes together exactly the information it needs to keep apart. These graphs are where we would expect the reaction term to matter most</p> <d-cite key="choi2023gread,pei2020geomgcn"></d-cite> <p>.</p> <table> <thead> <tr> <th style="text-align: left">Dataset</th> <th style="text-align: left">Type</th> <th style="text-align: right">Nodes</th> <th style="text-align: right">Edges</th> <th style="text-align: right">Classes</th> <th style="text-align: right">Homophily ratio</th> </tr> </thead> <tbody> <tr> <td style="text-align: left">Texas</td> <td style="text-align: left">Heterophilic</td> <td style="text-align: right">183</td> <td style="text-align: right">279</td> <td style="text-align: right">5</td> <td style="text-align: right">0.11</td> </tr> <tr> <td style="text-align: left">Wisconsin</td> <td style="text-align: left">Heterophilic</td> <td style="text-align: right">251</td> <td style="text-align: right">466</td> <td style="text-align: right">5</td> <td style="text-align: right">0.21</td> </tr> <tr> <td style="text-align: left">Cornell</td> <td style="text-align: left">Heterophilic</td> <td style="text-align: right">183</td> <td style="text-align: right">277</td> <td style="text-align: right">5</td> <td style="text-align: right">0.30</td> </tr> </tbody> </table> <p><em>Table 1. Statistics of the three datasets used for validation (a subset of Table 3 of the paper) <d-cite key="choi2023gread"></d-cite>.</em></p> <p>Following the paper, every model is trained for 200 epochs with Adam on the 10 fixed 48%/32%/20% train/validation/test splits of Pei et al.</p> <d-cite key="pei2020geomgcn,choi2023gread"></d-cite> <p>. For each split, we report the test accuracy at the epoch with the best validation accuracy. Results are given as the mean ± standard deviation over the 10 splits.</p> <p>We reran the experiment using the authors’ published code for GREAD to see if we could validate their results <d-cite key="greadgithub"></d-cite>. The model was run using the best hyperparameters, though some changes had to be made to the script to ensure compatibility of the PyTorch/PyTorch Geometric libraries with CPU. That said, the model’s code itself was not changed.</p> <h3 id="classification-accuracy">Classification Accuracy</h3> <p>We mainly focus on the reaction-diffusion variant introduced by the paper, <strong>GREAD-BS</strong> (blurring-sharpening) and compare it against the strongest baselines in the paper. Something to note is that the baseline rows are copied from the paper and were not re-run for validation <d-cite key="choi2023gread"></d-cite>.</p> <hr> <p>| Method | Texas | Wisconsin | Cornell | | :— | :—: | :—: | :—: | | GRAND (diffusion only) | 75.68±7.25 | 79.41±3.64 | 82.16±7.09 | | GloGNN | 84.32±4.15 | 87.06±3.53 | 83.51±4.26 | | ACM-GCN | 87.84±4.40 | 88.43±3.22 | 85.14±6.07 | | Sheaf | 85.05±5.51 | 89.41±4.74 | 84.86±4.71 | | GRAFF | 88.38±4.53 | 87.45±2.94 | 83.24±6.49 | | <strong>GREAD-BS (paper)</strong> | <strong>88.92±3.72</strong> | <strong>89.41±3.30</strong> | <strong>86.49±7.15</strong> | | GREAD-BS (validation run) | 83.78±5.27 | 83.53±5.56 | 74.59±4.05 |</p> <p><em>Table 2. Mean ± std. test accuracy (%) over 10 splits. Baselines were provided by the paper <d-cite key="choi2023gread"></d-cite>.</em></p> <p>Across all nine datasets of the original paper (including the 3 tested in Table 2), GREAD-BS is reported to have the best average rank of the 28 baselines (1.56; the next best, GloGNN, is at 8.17) and the highest average accuracy (76.64%). What makes GREAD-BS notable is that it does this consistently. GCNII, for instance, is essentially tied with GREAD-BS on the homophilic graphs (88.37 vs. 88.57 on Cora, 90.15 vs. 90.23 on PubMed) but falls well behind on the heterophilic ones (77.57 vs. 88.92 on Texas and 77.86 vs. 86.49 on Cornell; on Squirrel the gap is 38.47 vs. 59.22). GREAD-BS stays at or near the top on both kinds of graph <d-cite key="choi2023gread"></d-cite>.</p> <h3 id="results-validation">Results Validation</h3> <p>Our re-run reproduces the paper’s qualitative picture only partially: GREAD-BS beats the diffusion-only GRAND on Texas and Wisconsin, but not on Cornell, and its accuracy is below the paper’s on all three datasets.</p> <ul> <li> <strong>Gaps:</strong> On the three WebKB graphs, our mean accuracy is below the paper’s by 5.1 (Texas), 5.9 (Wisconsin) and 11.9 (Cornell) points, which are relatively large discrepancies. That said, there could be a few explanations for these differences.</li> <li> <strong>Possible reasons</strong>: <ul> <li>The released code does not set a random seed, and the WebKB test sets are tiny (37–51 nodes), so a single node changes accuracy by about 2–3 points.</li> <li>Some of the hyperparameters hard-coded in the repository differ from the paper’s best-hyperparameter table (Table 13) <d-cite key="choi2023gread,greadgithub"></d-cite> <p>, for example the Texas learning rate and the Wisconsin integration time $T$. We used the values hard-coded in the repository’s <code class="language-plaintext highlighter-rouge">best_params_dict</code> (run with <code class="language-plaintext highlighter-rouge">--use_best_params</code>), not the values printed in the paper’s table. For the three datasets we ran, the two sources agree on Cornell, differ on the learning rate for Texas (0.0188 in the code vs. 0.0100 in the paper), and differ on $T$ for Wisconsin (1.75 in the code vs. 0.75 in the paper).</p> </li> <li>Software versions differ (current PyTorch / PyTorch Geometric vs. the PyTorch 1.11 / PyG 2.0.4 the paper used), and we replaced the compiled <code class="language-plaintext highlighter-rouge">torch_sparse</code> / <code class="language-plaintext highlighter-rouge">torch_scatter</code> libraries with equivalent pure-PyTorch code.</li> <li>Hardware differs (CPU vs. RTX 3090).</li> </ul> </li> </ul> <p>Overall, our re-run supports the paper’s central idea only in part. On two of the three heterophilic graphs we tested (Texas and Wisconsin), reaction-diffusion clearly beat the diffusion-only GRAND, which is consistent with the claim that a reaction term helps where diffusion fails. We could not reproduce the paper’s reported accuracies, though, and on Cornell our result fell below the diffusion-only baseline. We also did not test any homophilic graph. A fair summary is that the qualitative trend is plausible on small heterophilic graphs, but the exact numbers should be treated with caution.</p> <h1 id="limitations">Limitations</h1> <p>NODEs make the assumption that the modeled hidden state that you work with contains a continuous and smooth flow that may go towards convergence, however this is not the case for all problems. For example, presume the task you are working on requires stochastic analysis. Since NODEs tend to be deterministic processes, this could lead to increased difficulty during training <d-cite key="kidger2021neuralsde"></d-cite>. Additionally, as the complexity of the dataset’s vector field increases, the reduction in computational cost becomes marginal compared to simpler methods. Specifically, it has been found that stiffness within vector fields can force the solver to take smaller steps toward convergence, increasing the overall computational cost of training a model</p> <d-cite key="kim2021stiff,kelly2020easy"></d-cite> <p>.</p> <h1 id="conclusion">Conclusion</h1> <p>Neural ODEs take a relatively simple and commonly used update function and turn it into an incredibly flexible tool, allowing for model architectures to be designed to evolve based off of surrounding theoretical knowledge of the problem at hand. That said, they are not a solution without drawbacks, as including NODEs also means that the model’s architecture needs to be designed around the settings of the ODE solver being used. Overall, by introducing NODEs into a model, it allows the user to choose variants that best suit the user’s needs based solely on data structure and intuitive data interaction, which may help in the process of creating newer models.</p> <p>Future work could include further exploration of stochastic-process methods and improvements in computational stability</p> <d-cite key="kidger2021neuralsde,kim2021stiff"></d-cite> <p>.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-an-overview-on-the-usage-of-neural-odes-within-neural-networks.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-short-helps-long/">Why do short windows help at long contexts? A mechanistic perspective</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-should-ai-for-chemistry-work-on/">What Should AI for Chemistry Work On?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+</code></pre></div></div> <p>Continuous gradient descent tends to follow a relatively natural intuition, where all weight updates flow towards a local minimum. However, this approach includes a geometric restriction. Let’s suppose during training that there are two different inputs being used, input A and input B. Both inputs follow their natural trajectory towards the local minimum of the dataset as the model learns. Since this process is continuous, <strong>the two trajectories of input A and B can never cross each other</strong> (interestingly, in discrete cases, this actually turns out to be false, but for the purposes of this blog post, we will only consider continuous processes) <d-cite key="dupont2019augmented"></d-cite>.</p> <p>Augmented NODEs solve this issue by changing the number of dimensions used to converge to the solution. This can be seen in the following equation:</p> \[\frac{d}{dt}\begin{bmatrix} h(t) \\ a(t) \end{bmatrix} = f\left(\begin{bmatrix} h(t) \\ a(t) \end{bmatrix}, t\right), \qquad \begin{bmatrix} h(0) \\ a(0) \end{bmatrix} = \begin{bmatrix} x \\ 0 \end{bmatrix},\] <p>where $a(t)$ is initialized as a zero vector with $p$ extra dimensions. By adding these extra dimensions, the trajectories of flow can now bypass each other, increasing overall speed of convergence for the model</p> <d-cite key="dupont2019augmented"></d-cite> <p>.</p> <p>As a side note, in real-world scenarios we generally do not know what the expected trajectory of updates is going to be; As such if we introduce these extra dimensions into the model, while there is a chance that it might speed up convergence, it could also just end up bloating the model. An area of interest could be figuring out what is the minimum number of dimensions to add to the NODEs to minimize the number of functional evaluations (NFE) that the model needs to conduct for a given task.</p> <h2 id="latent-odes">Latent ODEs</h2> <p><img src="Latent_ODE.png" alt="Latent ODE pipeline"> —————————————- <em>Fig 2. Latent ODE pipeline</em></p> <p>While standard Neural ODEs directly evolve a hidden state through continuous time, Latent ODEs instead model a trajectory through an underlying latent space. A sequence of observations is first encoded into a distribution over an initial latent state $z_0$. After sampling $z_0$, its evolution is governed by a Neural ODE,</p> \[\frac{dz(t)}{dt}=f_\theta(z(t),t),\] <p>which produces a continuous latent trajectory $z(t)$. The latent states can then be decoded back into the observation space at any desired time</p> <d-cite key="rubanova2019latent"></d-cite> <p>. This creates an encoder-ODE-decoder architecture in which the ODE explicitly represents the underlying continuous-time dynamics, while the encoder determines the initial condition from the available observations (see Fig. 2).</p> <p>Unlike a standard Neural ODE, the initial state is therefore not simply an observed input but a latent random variable inferred from the data. This gives the model a distribution over possible trajectories and allows uncertainty about the underlying state to be represented explicitly. Because the ODE defines $z(t)$ continuously, the model can also evaluate the latent state at arbitrary times, making Latent ODEs particularly natural for irregularly sampled time-series data where observations may occur at unequal intervals <d-cite key="rubanova2019latent"></d-cite>.</p> <h1 id="what-models-use-nodes">What Models use NODEs?</h1> <p>There are a number of ML models that implement NODEs, such as GREAD</p> <d-cite key="choi2023gread"></d-cite> <p>, FFJORD <d-cite key="grathwohl2019ffjord"></d-cite>, and ODE-RNNs</p> <d-cite key="rubanova2019latent"></d-cite> <p>. For the purposes of this post, we will go over only GREAD, but I encourage readers to look into the other models as they have some fun intuitive interpretations.</p> <h2 id="graph-neural-reaction-diffusion-network-gread">Graph Neural Reaction-Diffusion Network (GREAD)</h2> <p>The primary motivation behind GREAD is to prevent <strong>oversmoothing</strong>, where repeated diffusion causes the representations of neighboring nodes to become increasingly similar. This is done by adding a reaction component $\mathbf r(\mathbf H(t))$ to our ODE via:</p> \[\mathbf H(T) = \mathbf H(0) + \int_0^T f(\mathbf H(t)) dt,\] <p>where $f(\mathbf H(t)) := \frac {d\mathbf H(t)}{dt} = -\alpha \mathbf{LH}(t) + \beta \mathbf r(\mathbf H(t))$ and $\alpha, \beta$ are learnable parameters <d-cite key="choi2023gread"></d-cite>.</p> <p>To test whether the addition of a reaction term addresses this problem, Choi et al. construct a synthetic graph using a contextual stochastic block model (cSBM) containing 100 nodes and evaluate GNNs with up to 40 layers <d-cite key="choi2023gread"></d-cite>.</p> <p>The amount of oversmoothing is measured using the <strong>Dirichlet energy</strong> of the node representations,</p> \[E(\mathbf{H},\mathbf{A}) = \frac{1}{N}\sum_{i}\sum_{j\in\mathcal{N}_i} \|\mathbf{H}_i-\mathbf{H}_j\|_2^2.\] <p>This quantity measures how different the representations of connected nodes remain. If diffusion causes all node representations to converge toward the same value, then</p> \[E(\mathbf{H},\mathbf{A})\rightarrow 0,\] <p>providing a direct indication of oversmoothing.</p> <p><img src="dirichlet_kernel.png" alt="Dirichlet energy on synthetic data"> ————————————————————– <em>Fig 3. Evolution of the Dirichlet energy on synthetic data</em></p> <p>Figure 3 compares the Dirichlet energy as the network depth increases. Conventional diffusion-based GNNs such as GCN and GAT rapidly lose energy, with their Dirichlet energy approaching zero within the first few layers. GREAD, on the other hand, prevents the representations from collapsing in this manner due to the reaction component, allowing the Dirichlet energy to remain bounded as the effective depth increases</p> <d-cite key="choi2023gread"></d-cite> <p>.</p> <p>This experiment demonstrates the purpose of the reaction term in GREAD particularly clearly. <strong>Diffusion encourages neighboring representations to become similar, while reaction can counteract this process and preserve differences between nodes.</strong> The reaction-diffusion formulation therefore allows a continuous-depth graph network to propagate information through the graph without necessarily forcing all node representations toward the same state.</p> <h2 id="results">Results</h2> <p>The Dirichlet energy experiment shows that the reaction term keeps node representations from collapsing. The more practical question is whether this actually improves accuracy on real graphs. In this section, we go through the paper’s node-classification results and check them against a re-run of the authors’ released code.</p> <p><strong>Scope of our validation.</strong> The paper evaluates GREAD on nine benchmarks <d-cite key="choi2023gread"></d-cite>. We re-ran only the three smallest ones: Texas, Wisconsin, and Cornell (all from the WebKB collection, all heterophilic). The other six (Film, Squirrel, Chameleon, Cora, Citeseer and PubMed) were not re-run, because training would take too long on the CPU we had available. Everything about those six datasets in this post is therefore taken from the paper and is <strong>not independently verified</strong>. In particular, we did <strong>not</strong> re-run any homophilic dataset, so our validation says nothing about the paper’s homophilic results.</p> <h3 id="experimental-setup">Experimental Setup</h3> <p>The datasets are usually split by their <strong>homophily ratio</strong>: the fraction of edges that connect two nodes with the same label. On <em>homophilic</em> graphs (high ratio), neighbors tend to share a label, so smoothing features across edges helps. On <em>heterophilic</em> graphs (low ratio), neighbors usually have <em>different</em> labels, so a purely diffusive model mixes together exactly the information it needs to keep apart. These graphs are where we would expect the reaction term to matter most</p> <d-cite key="choi2023gread,pei2020geomgcn"></d-cite> <p>.</p> <table> <thead> <tr> <th style="text-align: left">Dataset</th> <th style="text-align: left">Type</th> <th style="text-align: right">Nodes</th> <th style="text-align: right">Edges</th> <th style="text-align: right">Classes</th> <th style="text-align: right">Homophily ratio</th> </tr> </thead> <tbody> <tr> <td style="text-align: left">Texas</td> <td style="text-align: left">Heterophilic</td> <td style="text-align: right">183</td> <td style="text-align: right">279</td> <td style="text-align: right">5</td> <td style="text-align: right">0.11</td> </tr> <tr> <td style="text-align: left">Wisconsin</td> <td style="text-align: left">Heterophilic</td> <td style="text-align: right">251</td> <td style="text-align: right">466</td> <td style="text-align: right">5</td> <td style="text-align: right">0.21</td> </tr> <tr> <td style="text-align: left">Cornell</td> <td style="text-align: left">Heterophilic</td> <td style="text-align: right">183</td> <td style="text-align: right">277</td> <td style="text-align: right">5</td> <td style="text-align: right">0.30</td> </tr> </tbody> </table> <p><em>Table 1. Statistics of the three datasets used for validation (a subset of Table 3 of the paper) <d-cite key="choi2023gread"></d-cite>.</em></p> <p>Following the paper, every model is trained for 200 epochs with Adam on the 10 fixed 48%/32%/20% train/validation/test splits of Pei et al.</p> <d-cite key="pei2020geomgcn,choi2023gread"></d-cite> <p>. For each split, we report the test accuracy at the epoch with the best validation accuracy. Results are given as the mean ± standard deviation over the 10 splits.</p> <p>We reran the experiment using the authors’ published code for GREAD to see if we could validate their results <d-cite key="greadgithub"></d-cite>. The model was run using the best hyperparameters, though some changes had to be made to the script to ensure compatibility of the PyTorch/PyTorch Geometric libraries with CPU. That said, the model’s code itself was not changed.</p> <h3 id="classification-accuracy">Classification Accuracy</h3> <p>We mainly focus on the reaction-diffusion variant introduced by the paper, <strong>GREAD-BS</strong> (blurring-sharpening) and compare it against the strongest baselines in the paper. Something to note is that the baseline rows are copied from the paper and were not re-run for validation <d-cite key="choi2023gread"></d-cite>.</p> <hr> <p>| Method | Texas | Wisconsin | Cornell | | :— | :—: | :—: | :—: | | GRAND (diffusion only) | 75.68±7.25 | 79.41±3.64 | 82.16±7.09 | | GloGNN | 84.32±4.15 | 87.06±3.53 | 83.51±4.26 | | ACM-GCN | 87.84±4.40 | 88.43±3.22 | 85.14±6.07 | | Sheaf | 85.05±5.51 | 89.41±4.74 | 84.86±4.71 | | GRAFF | 88.38±4.53 | 87.45±2.94 | 83.24±6.49 | | <strong>GREAD-BS (paper)</strong> | <strong>88.92±3.72</strong> | <strong>89.41±3.30</strong> | <strong>86.49±7.15</strong> | | GREAD-BS (validation run) | 83.78±5.27 | 83.53±5.56 | 74.59±4.05 |</p> <p><em>Table 2. Mean ± std. test accuracy (%) over 10 splits. Baselines were provided by the paper <d-cite key="choi2023gread"></d-cite>.</em></p> <p>Across all nine datasets of the original paper (including the 3 tested in Table 2), GREAD-BS is reported to have the best average rank of the 28 baselines (1.56; the next best, GloGNN, is at 8.17) and the highest average accuracy (76.64%). What makes GREAD-BS notable is that it does this consistently. GCNII, for instance, is essentially tied with GREAD-BS on the homophilic graphs (88.37 vs. 88.57 on Cora, 90.15 vs. 90.23 on PubMed) but falls well behind on the heterophilic ones (77.57 vs. 88.92 on Texas and 77.86 vs. 86.49 on Cornell; on Squirrel the gap is 38.47 vs. 59.22). GREAD-BS stays at or near the top on both kinds of graph <d-cite key="choi2023gread"></d-cite>.</p> <h3 id="results-validation">Results Validation</h3> <p>Our re-run reproduces the paper’s qualitative picture only partially: GREAD-BS beats the diffusion-only GRAND on Texas and Wisconsin, but not on Cornell, and its accuracy is below the paper’s on all three datasets.</p> <ul> <li> <strong>Gaps:</strong> On the three WebKB graphs, our mean accuracy is below the paper’s by 5.1 (Texas), 5.9 (Wisconsin) and 11.9 (Cornell) points, which are relatively large discrepancies. That said, there could be a few explanations for these differences.</li> <li> <strong>Possible reasons</strong>: <ul> <li>The released code does not set a random seed, and the WebKB test sets are tiny (37–51 nodes), so a single node changes accuracy by about 2–3 points.</li> <li>Some of the hyperparameters hard-coded in the repository differ from the paper’s best-hyperparameter table (Table 13) <d-cite key="choi2023gread,greadgithub"></d-cite> <p>, for example the Texas learning rate and the Wisconsin integration time $T$. We used the values hard-coded in the repository’s <code class="language-plaintext highlighter-rouge">best_params_dict</code> (run with <code class="language-plaintext highlighter-rouge">--use_best_params</code>), not the values printed in the paper’s table. For the three datasets we ran, the two sources agree on Cornell, differ on the learning rate for Texas (0.0188 in the code vs. 0.0100 in the paper), and differ on $T$ for Wisconsin (1.75 in the code vs. 0.75 in the paper).</p> </li> <li>Software versions differ (current PyTorch / PyTorch Geometric vs. the PyTorch 1.11 / PyG 2.0.4 the paper used), and we replaced the compiled <code class="language-plaintext highlighter-rouge">torch_sparse</code> / <code class="language-plaintext highlighter-rouge">torch_scatter</code> libraries with equivalent pure-PyTorch code.</li> <li>Hardware differs (CPU vs. RTX 3090).</li> </ul> </li> </ul> <p>Overall, our re-run supports the paper’s central idea only in part. On two of the three heterophilic graphs we tested (Texas and Wisconsin), reaction-diffusion clearly beat the diffusion-only GRAND, which is consistent with the claim that a reaction term helps where diffusion fails. We could not reproduce the paper’s reported accuracies, though, and on Cornell our result fell below the diffusion-only baseline. We also did not test any homophilic graph. A fair summary is that the qualitative trend is plausible on small heterophilic graphs, but the exact numbers should be treated with caution.</p> <h1 id="limitations">Limitations</h1> <p>NODEs make the assumption that the modeled hidden state that you work with contains a continuous and smooth flow that may go towards convergence, however this is not the case for all problems. For example, presume the task you are working on requires stochastic analysis. Since NODEs tend to be deterministic processes, this could lead to increased difficulty during training <d-cite key="kidger2021neuralsde"></d-cite>. Additionally, as the complexity of the dataset’s vector field increases, the reduction in computational cost becomes marginal compared to simpler methods. Specifically, it has been found that stiffness within vector fields can force the solver to take smaller steps toward convergence, increasing the overall computational cost of training a model</p> <d-cite key="kim2021stiff,kelly2020easy"></d-cite> <p>.</p> <h1 id="conclusion">Conclusion</h1> <p>Neural ODEs take a relatively simple and commonly used update function and turn it into an incredibly flexible tool, allowing for model architectures to be designed to evolve based off of surrounding theoretical knowledge of the problem at hand. That said, they are not a solution without drawbacks, as including NODEs also means that the model’s architecture needs to be designed around the settings of the ODE solver being used. Overall, by introducing NODEs into a model, it allows the user to choose variants that best suit the user’s needs based solely on data structure and intuitive data interaction, which may help in the process of creating newer models.</p> <p>Future work could include further exploration of stochastic-process methods and improvements in computational stability</p> <d-cite key="kidger2021neuralsde,kim2021stiff"></d-cite> <p>.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-an-overview-on-the-usage-of-neural-odes-within-neural-networks.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-should-ai-for-chemistry-work-on/">What Should AI for Chemistry Work On?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
   window.alFolio = {
     compatBootstrap: false
   };
@@ -163,17 +163,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/why-world-models-need-causality/";
           
         },
-      },{id: "post-why-do-short-windows-help-at-long-contexts-a-mechanistic-perspective",
-        
-          title: "Why do short windows help at long contexts? A mechanistic perspective",
-        
-        description: "Counterintuitively, shorter sliding windows lead to better long-context performance in hybrids of sliding window and full attention. We try to understand this phenomenon mechanistically, by looking at where attention heads, responsible for a crucial long-context modeling ability (i.e. in-context recall), emerge during pretraining.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/why-short-helps-long/";
-          
-        },
       },{id: "post-why-don-39-t-jepas-collapse",
         
           title: "Why don't JEPAs collapse?",
@@ -218,6 +207,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/when-will-my-job-start/";
           
         },
+      },{id: "post-when-an-llm-hesitates-should-you-intervene",
+        
+          title: "When an LLM Hesitates, Should You Intervene?",
+        
+        description: "Average next-token uncertainty (entropy) helps rank finished answers for review, but should we edit a step when its entropy and the change in next-token probabilities since the previous step add up to a high score? In 1,171 replays limited to the length of each original continuation, the wording changed nearly half the time after one edit and fewer answers earned credit overall. Before acting on a flag, compare what the model writes from the same words with and without the edit, under the same token limit and scorer.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-an-llm-hesitates/";
+          
+        },
       },{id: "post-what-should-ai-for-chemistry-work-on",
         
           title: "What Should AI for Chemistry Work On?",
@@ -249,6 +249,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/what-is-agent-memory-a-memory-of/";
+          
+        },
+      },{id: "post-what-grpo-dr-grpo-dapo-and-gspo-actually-change",
+        
+          title: "What GRPO, Dr. GRPO, DAPO, and GSPO Actually Change",
+        
+        description: "Recent papers on reasoning post-training introduce many named RL objectives, but they all share one clipped surrogate. We write GRPO, Dr. GRPO, DAPO, and GSPO as changes to a small set of cells in that surrogate. Doing this shows that some pairs that look like the same fix are actually different equations.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-grpo-dapo-gspo-change/";
           
         },
       },{id: "post-how-big-an-effect-can-an-average-hide-three-checks-for-cheap-stand-ins-in-llm-social-simulations",
@@ -306,17 +317,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/video-models-as-renderers/";
           
         },
-      },{id: "post-reality-check-the-path-towards-a-verifiable-physical-world",
-        
-          title: "Reality Check: The Path Towards a Verifiable Physical World",
-        
-        description: "In domains such as chip design, drug discovery, and robotics, the ultimate measure of success is not a correct answer but an outcome in reality. In this post, we introduce a five-level framework for understanding verifiability in reality-oriented tasks, defined by the source of verification evidence, from formal verification to real-world experiments and long-term outcomes. We argue that turning physical outcomes into reliable feedback may be one of the most important challenges for the next generation of AI.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/verification-bottleneck/";
-          
-        },
       },{id: "post-machine-learning-conferences-should-operate-their-own-ai-checks-for-errors",
         
           title: "Machine Learning Conferences Should Operate Their Own AI Checks for Errors",
@@ -326,17 +326,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/venue-verification/";
-          
-        },
-      },{id: "post-how-to-compute-vector-hessian-vector-products",
-        
-          title: "How to compute vector-Hessian-vector products?",
-        
-        description: "A previous blog post in this series showed that machine learning libraries can multiply the Hessian onto a vector at 2–4 times the run time of a gradient, using 2–3 times the memory. This may still be impractical for large language models (LLMs), whose gradients operate close to a GPU's available memory, so we ask whether we can access the Hessian with less memory than a gradient if we settle for its quadratic form, a vector-Hessian-vector product (VHVP). We explain how to compute such VHVPs using classical automatic differentiation (AD) techniques and find that, once compiled, they cost less than a Hessian-vector product (HVP) in time, and less than a gradient in memory, allowing us to efficiently work with the Hessian at language model scale.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/vector-hessian-vector-products/";
           
         },
       },{id: "post-variational-bayesian-experimental-design-with-normalizing-flows-and-diffusion",
@@ -359,6 +348,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/understanding-local-learning-coefficient/";
+          
+        },
+      },{id: "post-the-fundamental-role-of-schur-convexity-in-uncertainty-estimation",
+        
+          title: "The Fundamental Role of Schur Convexity in Uncertainty Estimation",
+        
+        description: "We discuss how Schur convexity is a fundamental property of many confidences scores used for selective prediction in deep learning. We provide an intuitive introduction centred around the idea that confidence should decrease after a “Robin Hood” transfer that decreases inequality between softmax probabilities. We then discuss the quiet prevalence of Schur convexity in the confidence score literature, as well as the limits of the extent to which it characterises confidence score behaviour.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/uncertainty-schur-convexity/";
           
         },
       },{id: "post-trust-that-moves-agents-that-don-39-t-why-dynamic-personas-don-39-t-make-simulated-conversations-derail",
@@ -603,6 +603,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/science-of-eval-awareness/";
           
         },
+      },{id: "post-scaling-laws-for-marketing-ai",
+        
+          title: "Scaling Laws for Marketing AI",
+        
+        description: "How does a transformer's loss on next-basket prediction scale with the number of households, model size, compute, and the length of each household's purchase history? We train seven decoder-only transformers across seven data sizes on a year of household grocery purchases spanning 1,460 product categories, and fit scaling laws to the results. Customers turn out to be the scarce resource, data should grow faster than the model, and breadth beats depth.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scaling-laws-for-marketing-ai/";
+          
+        },
       },{id: "post-a-path-towards-scalable-ai-control",
         
           title: "A Path Towards Scalable AI Control",
@@ -691,6 +702,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/reproducing-interpretability/";
           
         },
+      },{id: "post-what-changes-the-reliability-exponent",
+        
+          title: "What Changes the Reliability Exponent",
+        
+        description: "Under independent step errors, the chance of finishing a task is the per-step reliability raised to the horizon, a product that Sinha et al. published at ICLR 2026 along with the horizon it implies. A planner that leaves both of those fixed does not appear in the formula, while verification and per-step search change the base. We extend the product to a verifier ratio and a per-step search curve with its sample budget, and use the three curves to read the end-to-end success rates that OSWorld and WebArena report.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/reliability-exponent/";
+          
+        },
       },{id: "post-what-do-world-action-models-read-from-imagined-futures",
         
           title: "What do world action models read from imagined futures?",
@@ -744,6 +766,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/probe-shelf-life/";
+          
+        },
+      },{id: "post-the-price-of-patience-what-batch-inference-can-promise-the-grid",
+        
+          title: "The Price of Patience: What Batch Inference Can Promise the Grid",
+        
+        description: "A batch discount rewards buyers for accepting a longer turnaround window, but it does not tell a utility how much demand a data centre can shed, when, or for how long. In a worked example with two jobs and four hours of curtailment, both jobs finish on time with one long interruption, while neither finishes with four short ones if the jobs can’t resume between slots. This distinction matters particularly when downstream tasks depend on those results and the utility needs a reliable commitment at the meter.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/price-of-patience/";
           
         },
       },{id: "post-why-latent-world-models-learn-maps-not-physical-laws",
@@ -922,26 +955,15 @@ ninja.data = [{
             window.location.href = "/2027/blog/memory-creativity-denoising/";
           
         },
-      },{id: "post-reusing-a-text-llm-megakernel-for-streaming-tts-what-transferred-and-what-broke",
+      },{id: "post-mathematical-intuitions-behind-long-context-attention",
         
-          title: "Reusing a Text-LLM Megakernel for Streaming TTS: What Transferred and What Broke",
+          title: "Mathematical Intuitions Behind Long-Context Attention",
         
-        description: "Persistent megakernels make batch-one LLM decoding fast by removing launch overhead. I took one written for a 0.6B text model and ran both transformer stages of a streaming codec-language-model TTS system through it, with a 20-line kernel diff. The latency numbers mostly landed, but quality did not: every clip gains a spurious syllable, and the model never stops on its own.",
+        description: "Long-context transformers must preserve useful information from the past and read it efficiently. This article uses attention as an expectation and the cache as a memory representation to explain the costs and failure modes of representative approaches.",
         section: "Posts",
         handler: () => {
           
-            window.location.href = "/2027/blog/megakernel-reuse-streaming-tts/";
-          
-        },
-      },{id: "post-where-does-the-ruler-come-from-measuring-ai-progress-over-time",
-        
-          title: "Where Does the Ruler Come From? Measuring AI Progress Over Time",
-        
-        description: "We compare how METR, Epoch, Artificial Analysis, and Arena measure AI progress over time. Stress tests on historical ECI and METR show a stable broad rise but sensitive acceleration multipliers. Anchors do not drive that sensitivity, and METR’s temporal acceleration remains less settled.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/measuring-ai-progress/";
+            window.location.href = "/2027/blog/mathematical-intuitions-behind-long-context-attention/";
           
         },
       },{id: "post-when-a-lossless-table-split-changes-a-prediction",
@@ -1019,6 +1041,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/language-models-never-forget/";
+          
+        },
+      },{id: "post-the-jungle-of-priors-in-tabular-foundation-models",
+        
+          title: "The Jungle of Priors in Tabular Foundation Models",
+        
+        description: "The post is for everyone who wants to make sense of synthetic data generators used to train tabular foundation models. Like us, if you are also struggling to compare and comprehend what goes into these prior generators, we hope that reading this will help you, just like writing it helped us get a sense of the Jungle.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/jungle-of-priors/";
           
         },
       },{id: "post-do-indirect-prompt-injection-defenses-hold-up-against-human-red-teamers",
@@ -1140,6 +1173,28 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/gpt2-global-workspace/";
+          
+        },
+      },{id: "post-designing-agents-for-language-based-economic-games-lessons-from-the-glee-competition",
+        
+          title: "Designing Agents for Language-based Economic Games: Lessons from the GLEE Competition",
+        
+        description: "How can we build an autonomous agent that operates in a strategic environment and communicates with humans and other agents in natural language? To study this question, we organized the GLEE competition. Participants could play bargaining, negotiation, and persuasion games themselves or build their own agents and refine them between games. During the 29 days of the competition, 542 agents and 315 human players played a total of 8.6 million games. We analyze 35 papers submitted by participants to understand how teams built their agents.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/glee-competition-lessons/";
+          
+        },
+      },{id: "post-why-genomics-can-39-t-do-lean-style-rlvr-and-needs-multi-fidelity-active-verification-instead",
+        
+          title: "Why Genomics Can't Do Lean-Style RLVR (and Needs Multi-Fidelity Active Verification Instead)",
+        
+        description: "Genomic sequence models achieve high correlations across genes on the human reference genome yet collapse near zero when predicting counterfactual variant effects across real people. We show why reference pretraining and confounded negative controls mask this gap, why wet-lab assays act as biased or noisy reward channels, and how multi-fidelity active verification with overoptimization guardrails can replace brute-force RL rollouts.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/genomics-active-verification/";
           
         },
       },{id: "post-generative-frontiers-why-evaluation-matters-for-diffusion-language-models",
@@ -1318,17 +1373,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/deep-drums/";
           
         },
-      },{id: "post-dark-intelligence-scaling-beyond-language-modeling",
-        
-          title: "Dark intelligence scaling beyond language modeling",
-        
-        description: "From a new angle, we challenge the notion that intelligence of large language models (LLMs) arises from their language modeling abilities. By a systematic meta-analysis, here we show that capable LLMs are actually not good language models at their scale. Further, we characterize quantitative scaling relationships that explain the variance in downstream task performances which their language modeling behavior alone fails to account for.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/dark-scaling/";
-          
-        },
       },{id: "post-coverage-is-not-reasoning",
         
           title: "Coverage Is Not Reasoning",
@@ -1360,6 +1404,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/concept-shapes-features/";
+          
+        },
+      },{id: "post-can-a-coding-agent-judge-its-own-patch",
+        
+          title: "Can a Coding Agent Judge Its Own Patch?",
+        
+        description: "Can a coding agent tell which of its own patches actually works? Huang et al. (2024) found that language models cannot reliably fix their own reasoning answers without outside feedback, and this post tests that on a coding agent. I ran a 4-bit Gemma 4 31B coding agent four times on each of 96 GitHub issues. On 52 issues (54.2%), at least one attempt passed, but voting reached only 40.9%, and Gemma's own review wasn't reliably better than a random pick. Revising without feedback didn't help either. On a separate review set, a review score pooled across issues reached 0.73 AUC, but only 1 of its 722 pass–fail pairs compared patches for the same issue, so it says little about picking the right patch for one issue.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/coding-agent-self-judge/";
           
         },
       },{id: "post-encoding-the-tsp-solution-on-a-circle",
@@ -1527,6 +1582,28 @@ ninja.data = [{
             window.location.href = "/2027/blog/amplify-the-small-dampen-the-large/";
           
         },
+      },{id: "post-from-amortized-solvers-to-world-substrates-feed-forward-3d-models",
+        
+          title: "From Amortized Solvers to World Substrates: Feed-Forward 3D Models",
+        
+        description: "Feed-forward 3D networks have moved from calibrated sparse-view novel-view regressors to multi-view geometry transformers that predict cameras, depth, pointmaps, and Gaussians in a single pass. Sub-second inference alone does not produce a general 3D foundation model: current architectures still struggle with pixel-bound memory growth on long streams, conditional-mean blur under occlusion, and mismatches between rendering primitives, programmatic CAD structure, and simulation-ready meshes. Tracing feed-forward systems across geometry estimation, scene representations, programmatic reconstruction, streaming memory, 4D tracking, and robotic control shows where view-synthesis metrics miss deployment failures and how feed-forward 3D backbones are combining with generative priors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/amortized-solvers-to-world-substrates/";
+          
+        },
+      },{id: "post-aligning-vdms-and-mdms-through-maths-and-code",
+        
+          title: "Aligning VDMs and MDMs through Maths and Code",
+        
+        description: "Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/aligning-vdm-and-mdm/";
+          
+        },
       },{id: "post-ai-safety-should-include-what-happens-outside-the-chat",
         
           title: "AI Safety Should Include What Happens Outside the Chat",
@@ -1536,6 +1613,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/ai-safety-should-include-what-happens-outside-the-chat/";
+          
+        },
+      },{id: "post-is-holm-correction-the-new-delve-tracing-ai-influence-on-research-design-in-iclr-submissions",
+        
+          title: "Is Holm Correction the New “Delve”? Tracing AI Influence on Research Design in...",
+        
+        description: "LLMs are now involved in every stage of AI research, often supporting ideation, implementation, writing, and searching for relevant literature. Today, even a fully automated AI scientist seems only months away. But to what extent does LLM assistance shape researchers' choices? We analyzed all papers submitted to ICLR in the last 10 years and extracted the elements that make up each paper's research idea. Inspecting the toolkit AI researchers use to solve technical challenges, we find that seemingly niche statistical methods such as Holm correction spiked this year — a surge comparable to recent breakthroughs like on-policy distillation. Unlike breakthroughs, however, these techniques cannot be traced to a citation that popularized them, suggesting that LLMs have recommended them in the first place.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-influence-on-iclr-submissions/";
           
         },
       },{id: "post-can-one-ai-plant-a-semantic-backdoor-in-another",
@@ -1571,6 +1659,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/agent-harness-optimization/";
           
         },
+      },{id: "post-the-age-of-understanding",
+        
+          title: "The Age of Understanding",
+        
+        description: "AI, AI safety and mech interp research have all largely given up on gaining any deep understanding of large language models and converged on optimizing benchmarks and proxy metrics. That has given us models that are more capable than anyone could have dreamed and, for now, mostly safe, but our extremely shallow understanding of them is causing a growing number of problems as they become more capable and more widely deployed. In this blogpost/essay, I argue it's time for AI research as a whole to stop chasing benchmarks and make deep understanding its main goal, which will mean changing our institutions and culture and shedding a deeply ingrained preconception: that neural networks are black boxes we can't understand.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/age-of-understanding/";
+          
+        },
       },{id: "post-after-the-proof-checks-what-counts-as-progress",
         
           title: "After the Proof Checks, What Counts as Progress?",
@@ -1591,28 +1690,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/adaptive-inference/";
-          
-        },
-      },{id: "post-a-pass-is-not-a-guard",
-        
-          title: "A Pass Is Not a Guard",
-        
-        description: "A truncated tool call wrote a 16-line file while the agent reported success. Building a conformance suite around that case exposed a harder problem: nine ways our own measurement produced a confident wrong answer, and the rules we added to stop it.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/a-pass-is-not-a-guard/";
-          
-        },
-      },{id: "post-a-defense-of-academic-gatekeeping",
-        
-          title: "A Defense of Academic Gatekeeping",
-        
-        description: "We rely on academic gatekeepers to help us find truth. And so the gatekeepers must innovate. We need mechanisms that check whether someone understands the work that they are submitting, hold people accountable for what they have submitted, and reward gatekeepers (reviewers, ACs, PCs) as much as authors.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/a-defense-of-academic-gatekeeping/";
           
         },
       },{id: "post-what-matters-for-4-bit-rollouts-in-rl-post-training",
