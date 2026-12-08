@@ -39,6 +39,13 @@ _styles: >
   .tldr-tag { margin-right: 7px; font-weight: 700; font-size: 13.5px; text-decoration: none; border-bottom: 0 !important; }
   .tldr-tag:hover { text-decoration: underline; }
   .tldr .tldr-tag.t1 { color: #1e5ea8 !important; } .tldr .tldr-tag.t2 { color: #b82940 !important; } .tldr .tldr-tag.t3 { color: #157a6e !important; } .tldr .tldr-tag.t4 { color: #6b7280 !important; }
+  html[data-theme="dark"] .tldr, .dark .tldr { background: #23262b; border-color: #3a3f47; border-left-color: #c9d1d9; color: #d7dbe0; }
+  html[data-theme="dark"] .tldr-title, .dark .tldr-title { color: #eef1f4; }
+  html[data-theme="dark"] .tldr-list li, .dark .tldr-list li { border-top-color: #383d45; }
+  html[data-theme="dark"] .tldr .tldr-tag.t1, .dark .tldr .tldr-tag.t1 { color: #7fb0f0 !important; } html[data-theme="dark"] .tldr .tldr-tag.t2, .dark .tldr .tldr-tag.t2 { color: #f08a9c !important; } html[data-theme="dark"] .tldr .tldr-tag.t3, .dark .tldr .tldr-tag.t3 { color: #4fc7b5 !important; } html[data-theme="dark"] .tldr .tldr-tag.t4, .dark .tldr .tldr-tag.t4 { color: #a0a7b2 !important; }
+  html[data-theme="dark"] .thesis-box, .dark .thesis-box { background: #232a33; border-color: #45526a; color: #dde3ea; }
+  html[data-theme="dark"] .thesis-label, .dark .thesis-label { color: #eef1f4; }
+  html[data-theme="dark"] .fig-caption, .dark .fig-caption { color: #a7adb5; }
 ---
 
 <div class="tldr">
@@ -291,3 +298,32 @@ Human institutions face a milder version of the problem, since officials pursue 
 Human institutions keep millions of people in check without the need for creating an all-knowing Big Brother <d-cite key="orwell1949nineteen"></d-cite>, and multi-agent AI control needs similar ideas to scale.
 We proposed three ideas from economics and political science to achieve this goal: networks of mutual-monitoring guards with the correct incentives, powers separated to achieve credible commitment to certain actions, and rules for changing the rules, so that the organisation can grow by always limiting the path to harm. We believe each solution is necessary and useful in bounding harm independently of the number of agents in the swarm. We hope such a post brings fresh perspectives onto this problem and fosters additional collaboration to work towards this goal of scalable AI control.
 
+<script>
+// On phones the figures stack their panels into one column; grow each figure's frame to fit it.
+(function () {
+  var phone = window.matchMedia('(max-width: 700px)');
+  function fit(f) {
+    if (!f.dataset.h) f.dataset.h = f.getAttribute('height');
+    var d; try { d = f.contentDocument; } catch (e) { return; }
+    if (!phone.matches || !d || !d.body) { f.style.height = ''; return; }
+    var bottom = 0;
+    Array.prototype.forEach.call(d.body.children, function (el) { bottom = Math.max(bottom, el.getBoundingClientRect().bottom); });
+    if (bottom > 0) f.style.height = Math.ceil(bottom + 2) + 'px';
+  }
+  function watch(f) {
+    fit(f);
+    var d; try { d = f.contentDocument; } catch (e) { return; }
+    if (d && d.body && d.defaultView.ResizeObserver && !f.dataset.watched) {
+      f.dataset.watched = '1';
+      var ro = new d.defaultView.ResizeObserver(function () { fit(f); });
+      Array.prototype.forEach.call(d.body.children, function (el) { ro.observe(el); });
+    }
+  }
+  var frames = document.querySelectorAll('.l-page iframe');
+  Array.prototype.forEach.call(frames, function (f) {
+    f.addEventListener('load', function () { watch(f); });
+    if (f.contentDocument && f.contentDocument.readyState === 'complete') watch(f);
+  });
+  window.addEventListener('resize', function () { Array.prototype.forEach.call(frames, fit); });
+})();
+</script>
