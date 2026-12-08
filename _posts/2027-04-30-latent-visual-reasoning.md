@@ -611,11 +611,11 @@ Since Coconut and a discrete "perception token"-based visual precursor to LVR, A
 
 | Method<br>[Date available on arxiv]<br>Venue published at | Supervision Target                                                                                                       | SFT: latent loss → kept to end? \*\*                                                             | RL                                                                   | benchmarks                                                                                        |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Mirage<br>[Jun'25]<br>CVPR'26                             | Manually made helper image                                                                                               | cosine to helper-image features → **no** (final stage CE-only, self-generated latents fed back) | Text supervision only, accuracy+format rewards (GRPO)                | BLINK-Jigsaw, VSP, SAT, COMT                                                                      |
-| LVR<br>[Sep'25]<br>ICLR'26                                | ROI crop of the input                                                                                                    | MSE to ROI embeddings → **yes** (single stage)                                                   | Text supervision only, accuracy+format rewards (GRPO\_latent)        | V\*, MMVP, BLINK                                                                                  |
-| Monet<br>[Nov'25]<br>CVPR'26                              | Hidden states of a teacher that _sees_ auxiliary images                                                                  | cosine to teacher hidden states, then to own stage-2 latents → **yes**                           | Latents directly optimized, accuracy+format VLPO                     | V\*, HRBench-4K/8K, MME-RealWorld-Lite, VisualPuzzles (OOD)                                       |
-| CoVT<br>[Nov'25]<br>ECCV'26                               | Outputs of light-weight vision experts (e.g. segmentation, depth, edge detector, etc) \*                                 | expert decoder losses (Dice/focal, L1, MSE) → **no** (last ~20% of steps CE-only)                | None                                                                 | V\*, MMVP, BLINK, HRBench, CV-Bench, MME-RW, RealWorldQA, MMStar-P, + 8 non-vision-centric        |
-| ILVR<br>[Dec'25]<br>ACL'26                                | Helper-image patch features, top-K **selected at each step by a momentum teacher**; interleaved with text                | cosine to teacher-selected helper features → **no**                                              | None                                                                 | COMT, VSP (IID), EMMA, VisuLogic, Zebra-CoT (OOD)                                                 |
+| Mirage<d-cite key="yang2026machine"></d-cite><br>[Jun'25]<br>CVPR'26                             | Manually made helper image                                                                                               | cosine to helper-image features → **no** (final stage CE-only, self-generated latents fed back) | Text supervision only, accuracy+format rewards (GRPO)                | BLINK-Jigsaw, VSP, SAT, COMT                                                                      |
+| LVR<d-cite key="li2026latent"></d-cite><br>[Sep'25]<br>ICLR'26                                | ROI crop of the input                                                                                                    | MSE to ROI embeddings → **yes** (single stage)                                                   | Text supervision only, accuracy+format rewards (GRPO\_latent)        | V\*, MMVP, BLINK                                                                                  |
+| Monet<d-cite key="wang2026monet"></d-cite><br>[Nov'25]<br>CVPR'26                              | Hidden states of a teacher that _sees_ auxiliary images                                                                  | cosine to teacher hidden states, then to own stage-2 latents → **yes**                           | Latents directly optimized, accuracy+format VLPO                     | V\*, HRBench-4K/8K, MME-RealWorld-Lite, VisualPuzzles (OOD)                                       |
+| CoVT<d-cite key="qin2026chain"></d-cite><br>[Nov'25]<br>ECCV'26                               | Outputs of light-weight vision experts (e.g. segmentation, depth, edge detector, etc) \*                                 | expert decoder losses (Dice/focal, L1, MSE) → **no** (last ~20% of steps CE-only)                | None                                                                 | V\*, MMVP, BLINK, HRBench, CV-Bench, MME-RW, RealWorldQA, MMStar-P, + 8 non-vision-centric        |
+| ILVR<d-cite key="dong2026interleaved"></d-cite><br>[Dec'25]<br>ACL'26                                | Helper-image patch features, top-K **selected at each step by a momentum teacher**; interleaved with text                | cosine to teacher-selected helper features → **no**                                              | None                                                                 | COMT, VSP (IID), EMMA, VisuLogic, Zebra-CoT (OOD)                                                 |
 {: .lvr-table}
 
 \* CoVT: The latents are not fed back as input<br>
@@ -665,7 +665,7 @@ Despite these sobering results, the incentive to use LVR remains if it satisfies
   <tbody>
     <tr>
       <td>1.</td>
-      <td><a href="https://arxiv.org/abs/2602.22766">Imagination Helps Visual Reasoning, But Not Yet in Latent Space</a> (ICML'26) [Feb'26],</td>
+      <td><a href="https://arxiv.org/abs/2602.22766">Imagination Helps Visual Reasoning, But Not Yet in Latent Space</a><d-cite key="li2026imagination"></d-cite> (ICML'26) [Feb'26],</td>
       <td><ul>
         <li><span class="c-green">X no effect on Z</span></li>
         <li><span class="c-orange">Z no effect on Y</span> (accuracy)</li>
@@ -678,7 +678,7 @@ Despite these sobering results, the incentive to use LVR remains if it satisfies
     </tr>
     <tr>
       <td>2.</td>
-      <td><a href="https://arxiv.org/abs/2605.18445">What's Holding Back LVR</a>? (NeurIPS'26) [May'26]</td>
+      <td><a href="https://arxiv.org/abs/2605.18445">What's Holding Back LVR</a><d-cite key="viveiros2026s"></d-cite>? (NeurIPS'26) [May'26]</td>
       <td><ul>
         <li><span class="c-orange">Z no effect on Y</span> (accuracy)</li>
         <li>Even oracle Z has ~no effect on Y</li>
@@ -692,7 +692,7 @@ Despite these sobering results, the incentive to use LVR remains if it satisfies
     </tr>
     <tr>
       <td>3.</td>
-      <td><a href="https://arxiv.org/html/2606.01287v1">Beyond Visual Memory</a> (EMNLP'26 oral) [May'26]</td>
+      <td><a href="https://arxiv.org/html/2606.01287v1">Beyond Visual Memory</a><d-cite key="guo2026beyond"></d-cite> (EMNLP'26 oral) [May'26]</td>
       <td><ul>
         <li><span class="c-orange">Z contents have ~no effect on Y</span> (perturb, swap, image-free injection)</li>
         <li>MVH and ILVR-s1 show <span class="c-magenta">diversity of Z</span></li>
@@ -707,7 +707,7 @@ Despite these sobering results, the incentive to use LVR remains if it satisfies
     </tr>
     <tr>
       <td>4.</td>
-      <td><a href="https://arxiv.org/abs/2605.02735">Visual Latents Know More Than They Say</a> (NeurIPS'26) [May'26]</td>
+      <td><a href="https://arxiv.org/abs/2605.02735">Visual Latents Know More Than They Say</a><d-cite key="zhang2026visual"></d-cite> (NeurIPS'26) [May'26]</td>
       <td><ul>
         <li>During training Z aligns better with its targets (circular obs), but <span class="c-orange">Z's effect on Y shrinks</span> ("silenced")</li>
         <li>Z from later checkpoints improves the <i>base</i> model monotonically(analysis details not clear)</li>
@@ -720,7 +720,7 @@ Despite these sobering results, the incentive to use LVR remains if it satisfies
     </tr>
     <tr>
       <td>5.</td>
-      <td><a href="https://arxiv.org/pdf/2605.12374">Fill the Gap</a> (NeurIPS'26) [May'26]</td>
+      <td><a href="https://arxiv.org/pdf/2605.12374">Fill the Gap</a><d-cite key="miao2026fill"></d-cite> (NeurIPS'26) [May'26]</td>
       <td><ul>
         <li>Z fed back as input has the wrong norm/subspace</li>
         <li>Rescaling Z's norm alone helps Monet</li>
@@ -734,7 +734,7 @@ Despite these sobering results, the incentive to use LVR remains if it satisfies
     </tr>
     <tr>
       <td>6.</td>
-      <td><a href="https://arxiv.org/pdf/2605.18641">Leveraging Latent Visual Reasoning in Silence</a> (NeurIPS'26) [Sep'26]</td>
+      <td><a href="https://arxiv.org/pdf/2605.18641">Leveraging Latent Visual Reasoning in Silence</a><d-cite key="zhu2026leveraging"></d-cite> (NeurIPS'26) [Sep'26]</td>
       <td><ul>
         <li><span class="c-orange">Replacing Z with noise or removing it barely changes Y</span> (LVR, Monet SFT checkpoints)</li>
         <li>RL drives latent generation toward zero; a "necessity reward" (positive only if the latent response beats the no-latent one) removes latents even faster</li>
@@ -750,7 +750,7 @@ Despite these sobering results, the incentive to use LVR remains if it satisfies
     </tr>
     <tr>
       <td>7.</td>
-      <td><a href="https://www.alphaxiv.org/pdf/2609.34563">Rethinking LVR</a> ReaLVR (Preprint) [Sep'26]</td>
+      <td><a href="https://www.alphaxiv.org/pdf/2609.34563">Rethinking LVR</a><d-cite key="xiao2026rethinking"></d-cite> ReaLVR (Preprint) [Sep'26]</td>
       <td><ul>
         <li><span class="c-green">X barely affects Z</span>: image edits don't change latents;</li>
         <li><span class="c-magenta">Z near-collapsed, very low-rank</span></li>
@@ -767,7 +767,7 @@ Despite these sobering results, the incentive to use LVR remains if it satisfies
   </tbody>
 </table>
 
-Apart from \cite{[Imagination Helps Visual Reasoning, But Not Yet in Latent Space](https://arxiv.org/abs/2602.22766)}, which rejects latent visual imagination in favor of textual imagination, most remaining methods propose a fix to existing methodologies. However, they disagree on the causes of the issue: the latent medium itself [1], the data [2], format and markers as control signals [3], optimization suppressing Z [4], norm/subspace geometry [5], and RL not rewarding latent use [6, 7]. The following table summarizes the papers based on the main claims:
+Apart from [Imagination Helps Visual Reasoning, But Not Yet in Latent Space](https://arxiv.org/abs/2602.22766)<d-cite key="li2026imagination"></d-cite>, which rejects latent visual imagination in favor of textual imagination, most remaining methods propose a fix to existing methodologies. However, they disagree on the causes of the issue: the latent medium itself [1], the data [2], format and markers as control signals [3], optimization suppressing Z [4], norm/subspace geometry [5], and RL not rewarding latent use [6, 7]. The following table summarizes the papers based on the main claims:
 
 | Claim                            | Supports                            | Contradicts                                  |
 | -------------------------------- | ----------------------------------- | -------------------------------------------- |
@@ -812,7 +812,7 @@ A compilation across common benchmarks as reported by the LVR method papers (sam
 
 Broadly, No.
 
-- "What's holding back lvr" main claim is that LVR suffers because oracle latents which re-encode the input (e.g., crops) carry nothing beyond it. Hence the models have little incentive to use these latents other than for some form of attention rerouting to ROI \cite{3}.
+- "What's holding back lvr" main claim is that LVR suffers because oracle latents which re-encode the input (e.g., crops) carry nothing beyond it. Hence the models have little incentive to use these latents other than for some form of attention rerouting to ROI<d-cite key="guo2026beyond"></d-cite>.
 - Mentis Oculi argues that mental imagination should be more about "reasoning visually" than "reasoning about visual information". In the technical reports we reviewed (Qwen2.5-VL, Qwen3-VL, Gemma, and the available closed-model reports), we found no mention of training data targeting such problems.
 - ..concludes that imagination helps, only not in the latent but in the textual space. This is reinforced by mentis oculi (section 4.3 in<d-cite key="zeller2026mentisoculi"></d-cite>). This exposes these underlying model's tendency to fall back on "linguistics" as the preferred reasoning channel. Qwen2.5VL<d-cite key="bai2025qwen25vl"></d-cite> reports explicitly note that reasoning is treated predominantly as a linguistic task as opposed to perception. We think there is evidence that these models have such a textual bias due its training data and objectives.
 - Do latents resemble visual tokens? Mirage's t-SNE shows them near the visual cluster but outside it (UniVLR's RQ2 asks the same question).
