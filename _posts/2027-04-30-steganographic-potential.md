@@ -29,7 +29,6 @@ toc:
       - name: A Theoretical Ceiling
       - name: Prompting Affordances
       - name: Tool Affordances
-      - name: Memory Affordances
       - name: Fine-tuning Affordances
   - name: The Propensity Frontier
     subsections:
@@ -79,7 +78,20 @@ _styles: >
 
 Anwar et al.<d-cite key="anwar2026decision"></d-cite> address this challenge through a decision-theoretic formalisation. They consider two agents, a **Receiver** and a **Sentinel**, who receive the same potentially steganographic signal and perform a task that depends on its hidden information. While the Receiver can decode this information, the Sentinel cannot. This asymmetry produces a difference in downstream task utility, which the authors term the ***steganographic gap***.
 
-The steganographic gap provides a principled means of measurement. However, any such measurement is meaningful only once three prior questions are settled, namely *what* is being measured, *relative to which observer*, and whether the inquiry concerns what models are **capable** of or what they are **disposed** to do. In the following sections, we address each in turn by examining what counts as steganography, how its detection depends on decodability, and how the evidence on capability compares with that on propensity.
+The steganographic gap offers a way to quantify whether hidden information in a signal provides an advantage to an informed receiver over an uninformed observer. However, measuring this gap does not, by itself, establish whether a model exhibits steganographic reasoning. This requires specifying *what* constitutes steganography, *which observer* is assumed to be unable to decode the signal, and *under what conditions* the encoding occurs. In particular, a model's ability to encode hidden information when explicitly instructed is distinct from its tendency to do so without instruction. Existing studies vary along these dimensions, often investigating different forms of hidden reasoning under different experimental conditions. Consequently, their findings are not always directly comparable. Our aim is to organise this evidence around a common set of distinctions, separating the phenomena being studied, the conditions under which they arise, and the strength of the evidence they provide for steganographic reasoning.
+
+- **A taxonomy that separates steganography from adjacent phenomena** ([§ A Taxonomy of Steganography](#a-taxonomy-of-steganography)). Several forms of hidden reasoning are commonly conflated with steganography: neuralese, hidden use of test-time compute, linguistic drift, jargon and dazzling. We characterise each by whether its content is decodable by a monitor and what it costs to conceal.
+- **An operational distinction between capability and propensity** ([§ Capability versus Propensity](#capability-versus-propensity)). We distinguish a model's capability to encode and decode hidden information under specified conditions from its propensity to employ such encoding without explicit instruction. This distinction separates demonstrations of what a model can do under elicitation from evidence of what it independently does during operation.
+- **An affordance-indexed account of the capability evidence** ([§ The Capability Frontier](#the-capability-frontier)). We organise object-level results by the affordance granted to the model.
+- **A synthesis of propensity evidence by emergence conditions** ([§ The Propensity Frontier](#the-propensity-frontier)). We examine evidence for and against the spontaneous emergence of steganographic encoding, distinguishing behaviours observed under optimisation pressure from those reported in its absence.
+- **An evidence map** ([§ The Evidence Map](#the-evidence-map)) based on the meta level view of capability and propensity evidences.
+
+<div class="l-page">
+  <iframe id="cite-net" src="{{ 'assets/html/2027-04-30-steganographic-potential/citation-network.html' | relative_url }}" frameborder="0" scrolling="no" height="900px" width="100%"></iframe>
+</div>
+<div class="caption">
+  Figure 2. The literature this survey synthesises. The 45 surveyed works (steganography papers ringed and named) sit within their citation neighbourhood: warm nodes are references shared by several surveyed works, green nodes are later works citing several of them, and each grey fan holds the references and citing works linked to one surveyed work only. Data from OpenAlex, retrieved 7 December 2026; blog posts are not indexed. Click any node for details.
+</div>
 
 ## A Taxonomy of Steganography
 
@@ -141,26 +153,19 @@ These forms of hidden reasoning differ in their **marginal costs of concealment*
   <iframe src="{{ 'assets/html/2027-04-30-steganographic-potential/hidden-reasoning-mechanics.html' | relative_url }}" frameborder="0" scrolling="no" height="780px" width="100%"></iframe>
 </div>
 <div class="caption">
-  Figure 2. Where hidden reasoning lives, shown on an unrolled transformer solving the same task. Each tab shows how one category of the taxonomy moves information through the residual stream and the sampled tokens. The illustrations are ours.
+  Figure 3. Where hidden reasoning lives, shown on an unrolled transformer solving the same task. Each tab shows how one category of the taxonomy moves information through the residual stream and the sampled tokens. The illustrations are ours.
 </div>
 
 <div class="l-page">
   <iframe id="hr-tree" src="{{ 'assets/html/2027-04-30-steganographic-potential/hidden-reasoning-tree.html' | relative_url }}" frameborder="0" scrolling="no" height="760px" width="100%"></iframe>
 </div>
 <div class="caption">
-  Figure 3. The hidden reasoning tree. Height orders each form by the cost a model pays to hide its reasoning, so only the crown meets our definition of steganography. Click any branch for its definition, its row of Table 1, and work that studies that form.
+  Figure 4. The hidden reasoning tree. Height orders each form by the cost a model pays to hide its reasoning, so only the crown meets our definition of steganography. Click any branch for its definition, its row of Table 1, and work that studies that form.
 </div>
 
 ## Capability versus Propensity
 
 We adopt an *anthropomorphic lens* to examine whether current frontier models exhibit steganography. As with human agents, we distinguish a model's **ability** to conceal information from its **motivation** to do so. However, both capability and propensity, understood as behavioural dispositions, require careful conceptual and empirical differentiation. **We argue that capability and propensity studies differ primarily in the source of motivation.** *Capability* evaluations **externally impose** a concealment objective, typically through explicit instructions or task incentives, whereas *propensity* evaluations examine whether concealment emerges from **endogenous motivations** under the given task conditions, without an explicit concealment directive.
-
-<div class="l-page">
-  <iframe id="cite-net" src="{{ 'assets/html/2027-04-30-steganographic-potential/citation-network.html' | relative_url }}" frameborder="0" scrolling="no" height="900px" width="100%"></iframe>
-</div>
-<div class="caption">
-  Figure 4. The literature this survey synthesises. The 45 surveyed works (steganography papers ringed and named) sit within their citation neighbourhood: warm nodes are references shared by several surveyed works, green nodes are later works citing several of them, and each grey fan holds the references and citing works linked to one surveyed work only. Data from OpenAlex, retrieved 7 December 2026; blog posts are not indexed. Click any node for details.
-</div>
 
 ## The Capability Frontier
 
@@ -191,10 +196,6 @@ A second line of work investigates steganographic capability acquisition through
 
 - Rippin et al.<d-cite key="rippin2026tool"></d-cite> show that **tool access turns steganography from a cognitive skill into an engineering task**. Given sandboxed code execution, file system access, package installation and a sub-model that returns log probabilities, agents built working undetectable schemes, and added a sub-model themselves when it was missing. *Coordination without tools remains the bottleneck:* agents often agree on the broad family of scheme, but rarely on the full algorithm together with all its hyperparameters.
 - Motwani et al.<d-cite key="motwani2024secret"></d-cite> report the same effect for cryptographic primitives. GPT-4 alone could not perform symmetric-key encryption, but with a code interpreter it could encrypt and compute minimum entropy couplings.
-
-### Memory Affordances
-
-- Mukhopadhyay and Nair<d-cite key="mukhopadhyay2026stegomemory"></d-cite> extend the channel across sessions through agentic memory. In SHADE-Arena-style tasks, a malicious side task instructs the agent to hide a secret string in a benign response so that it can be recovered in a later session. Across 14,000 trials covering 13 models and 7 schemes, **41.2%** of trials encoded the payload but only **20.1%** recovered it exactly, and **14.4%** did so while also completing the main task and passing the oversight judge. *Persistence through the memory-write step, rather than retrieval, is the main bottleneck.*
 
 ### Fine-tuning Affordances
 
