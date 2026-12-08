@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "A Path Towards Scalable AI Control"
-description: "Classical AI control does not scale. The original pipeline employed trusted monitors, assumed a single coder and a human supervisor. Each of these three assumptions now is weakened by swarms of agents. In this perspective post, we present solutions to scale AI control by taking inspiration from human governance. We present the case for a network of monitorers, clear separation of power, and principles of how rules should change to keep being relevant. We conclude with an analysis of the possible limits in such approach."
+description: "Classical AI control relies on assumptions that break down for swarms of agents. Taking inspiration from human institutions, we argue for a network of mutually monitoring agents, a clear separation of powers, and principles for how rules should change safely. We conclude by discussing the path forward in this direction."
 date: 2027-04-30
 future: true
 htmlwidgets: true
