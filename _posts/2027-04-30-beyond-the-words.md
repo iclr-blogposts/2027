@@ -333,9 +333,9 @@ The reference gives the first sentence a 50% chance and each other sentence a 25
 | Sample from the reference | The dog chased the cat.<br>The cat climbed onto a roof.<br>The dog barked from the yard. | 1.17 | 1.70 |
 | Repeat the most likely sentence | The dog chased the cat.<br>The dog chased the cat.<br>The dog chased the cat. | 1.12 | 1.56 |
 
-> **Figure 10.** **Low perplexity can hide repetition.** Repeating the most likely sentence lowers both perplexity and unigram entropy.
+**Figure 10.** **Low perplexity can hide repetition.** Repeating the most likely sentence lowers both perplexity and unigram entropy.
 
-There have been many efforts to address the limitations of evaluating continuous LMs. The first is to compare curves, not points. A *generative frontier* traces one method across its sampling hyperparameters, such as the temperature, the number of steps and the injected noise, and methods are compared curve against curve or at matched entropy<d-cite key="pynadath2025candi,pynadath2026generative"></d-cite>. [Explore how temperature changes the ranking]({{ 'assets/html/2027-04-30-beyond-the-words/frontier.html' | relative_url }}).
+There have been many efforts to address the limitations of evaluating continuous LMs. The first is to compare curves, not points. A *generative frontier* traces one method across its sampling hyperparameters, such as the temperature, the number of steps and the injected noise, and methods are compared curve against curve or at matched entropy<d-cite key="pynadath2025candi,pynadath2026generative"></d-cite>.
 
 
 
@@ -343,7 +343,7 @@ However, even these frontiers have their blind spots. Samplers with no trained p
 
 This brings us back to the question FID asks for images. For text, the challenge is choosing sequence features that capture both coherence and diversity. MAUVE<d-cite key="pillutla2021mauve"></d-cite>, the gradient-moment distance<d-cite key="hoogeboom2026beyond"></d-cite>, the energy distance<d-cite key="szekely2013energy"></d-cite> and SOL<d-cite key="kornhardt2026sol"></d-cite> compare generated and real text through features of the whole sequence, usually taken from a reference model, and experiments show that several such metrics penalize parameter-free samplers<d-cite key="franca2026hacking"></d-cite>. The third approach is to evaluate the performance of text-based generators on downstream tasks, such as generated programs that are executed like in TinyGSM<d-cite key="liu2023tinygsm,kim2026stop"></d-cite> or puzzles with globally consistent solutions like Sudoku.
 
-Metrics should detect failures of coherence and diversity and yield rankings that agree with human judgments and task outcomes across sampling settings.
+An open direction is to develop metrics that detect failures of coherence and diversity and yield rankings that agree with human judgments and task outcomes across sampling settings.
 
 ## Part III: Open problems
 
