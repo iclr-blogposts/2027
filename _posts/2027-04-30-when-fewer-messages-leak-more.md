@@ -29,6 +29,15 @@ toc:
 
 ## Introduction
 
+<div class="row mt-3">
+    <div class="col-sm mt-3 mt-md-0">
+        {% include figure.liquid path="assets/img/2027-04-30-when-fewer-messages-leak-more/teaser.png" class="img-fluid rounded z-depth-1" %}
+    </div>
+</div>
+<div class="caption">
+    <strong>Figure 1.</strong> Cutting a single low-entropy coordination message in a live multi-agent protocol is a causal intervention, not a post-processing step: removing a handshake can trigger defensive fallback branches that leak protected secrets and inflate total token cost.
+</div>
+
 Consider a routine enterprise multi-agent workflow. A **Medical Triage Agent** reads a patient's clinical file and coordinates with an **HR Scheduling Agent** that only needs a single status tag—`APPROVED` for flexible start times. In another workflow, a **Finance Agent** holding a vendor's bankruptcy record talks to a **Procurement Agent** that only needs a lease tier (`TIER-B`).
 
 As LLM-based multi-agent systems (MAS) grow deeper, inter-agent traffic quickly becomes both a **token-cost bottleneck** and a **privacy liability**. The prevailing instinct across communication pruning and message attribution is to score traffic **one message at a time**:
