@@ -36,6 +36,11 @@ The answers are different in kind, and both are needed. The replay shows a clean
 
 τ²-bench models telecom troubleshooting as a decentralized partially observable decision process: agent and user each observe part of a shared world and each act on it through tools<d-cite key="barres2026tau2"></d-cite>. The agent can look up accounts, enable roaming on a line or add data. The user can toggle airplane mode, toggle roaming, check network status and run a speed test. Neither sees the other's tool outputs. Everything the agent learns about the phone arrives as the user's description of it.
 
+{% include figure.liquid path="assets/img/2027-04-30-one-toggle-two-controllers/dual-control.png" class="img-fluid" %}
+<div class="caption">
+Dual control in the telecom domain. The agent and the simulated user each hold their own tools; they share only a chat. The score reads the final state of the world. The callout is a real exchange from a released run: the phone tool reported roaming OFF, and the simulated user told the agent it was on.
+</div>
+
 The paper's central finding is that this coordination is hard: agents score substantially lower when they must guide a user than when they can operate the phone themselves<d-cite key="barres2026tau2"></d-cite>. The tasks used in this post show the same gap. On the 21 tasks we focus on below, gpt-4.1 passes 7 of 84 runs with a simulated user and 46 of 84 without one.
 
 One design choice matters for everything that follows. Telecom tasks are scored only on the final state of the environment: is mobile data working, is the speed test fast enough. Which actions were taken does not enter the score. So if the user changes the state, the score changes, regardless of what the agent did.
@@ -123,6 +128,11 @@ The natural explanation is the wording. The manual says "toggle to ensure it is 
 With a simulated user, it does the opposite. Taking the 2 agents that were run under both policies, with the same simulator: under the workflow policy, 36 of 336 runs turned roaming OFF and 8 left it OFF. Under the manual policy, 3 of 336 turned it OFF and none left it OFF. In the transcripts we read, the simulated user carries out the workflow's "verify roaming" step by toggling it, then reports what it found.
 
 Without a user, the explanation holds. When gpt-4.1 operates the phone itself, the manual policy's instruction leads to 21 runs in 168 where the toggle alone decided the score. Under the workflow policy the same agent has 1 in 168.
+
+{% include figure.liquid path="assets/img/2027-04-30-one-toggle-two-controllers/policy-wording.png" class="img-fluid" %}
+<div class="caption">
+The same two policies, opposite results depending on who holds the phone. With a simulated user, the workflow policy left roaming OFF more often (8 of 336 runs against 0 of 336). With the agent operating the phone itself, the manual policy did (29 of 168 against 1 of 168). Exposed tasks only; agents run under both policies.
+</div>
 
 So the wording that is safe depends on who holds the tool. An instruction that works when the agent acts can backfire when a simulated user interprets it, and the reverse. These are observations, not a causal estimate of the wording's effect.
 
