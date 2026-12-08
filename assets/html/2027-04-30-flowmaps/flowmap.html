@@ -84,6 +84,8 @@
   <div class="ctrl"><span id="tlabel">t = 0.80</span>
     <input id="t" type="range" min="0" max="1" step="any" value="0.8">
     <button id="play" class="on" title="Reach F(x, s, t) by following the velocity in small steps">Hide steps</button></div>
+  <div class="ctrl" style="padding-top:4px;flex-wrap:wrap;"><label style="font-size:12px;color:var(--c-text-dim);display:flex;align-items:center;gap:6px;cursor:pointer;"><input id="fixx" type="checkbox"> Fixed <span style="font-style:italic">x</span></label>
+    <span style="font-size:12px;color:var(--c-text-dim);">x =</span><input id="fixxval" type="range" min="0.8" max="3.7" step="0.01" value="2.25" style="max-width:160px;flex:0 1 160px;"><span id="fixxlab" style="font-variant-numeric:tabular-nums;min-width:3.2em;font-size:12px;">2.25</span></div>
   <div class="gen" id="gen"><span class="glabel">Generate in</span><span class="gbtns"><button data-n="1">One step</button><button data-n="2">Two steps</button><button data-n="4">Four steps</button></span></div>
 </div>
 <script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
@@ -248,8 +250,20 @@ gridHit.addEventListener('pointermove', ev => {
 gridHit.addEventListener('pointerleave', () => hovCell.setAttribute('visibility', 'hidden'));
 gridHit.style.touchAction = 'none';
 
+function bestPathAt(ks, xv) {
+  let best = null, bd = Infinity;
+  for (const path of PICKABLE) {
+    const d = Math.abs(path[ks] - xv);
+    if (d < bd) { bd = d; best = path; }
+  }
+  return best || main;
+}
 function update() {
   const s = parseFloat(sIn.value), t = parseFloat(tIn.value);
+  if (fixedXMode && fixedXVal !== null) {
+    main = integrateFrom(fixedXVal, s);
+    mainEl.setAttribute('d', pathD(main, 0, NSTEP, 2));
+  }
   set(selCell, { x: gx(Math.round(s * N)), y: gy(Math.round(t * N)) });   // the grid cell nearest the current (s, t)
   const ks = Math.round(s * NSTEP), kt = Math.round(t * NSTEP);
   const xs = stx(s), ys = sy(main[ks]), xt = stx(t), yt = sy(main[kt]);
@@ -271,6 +285,57 @@ function update() {
 // ---- picking a trajectory: the one closest (vertically, at the pointer's time) to the pointer ----
 const PICK_PX = 14;   // max distance in px from the pointer to a trajectory
 const hit = el('rect', { x: ML, y: MT, width: MR - ML, height: MB - MT, class: 'hit' });
+const fixxIn = document.getElementById('fixx');
+const fixxValIn = document.getElementById('fixxval');
+const fixxLab = document.getElementById('fixxlab');
+let fixedXMode = false;
+let fixedXVal = null;
+function integrateFrom(x0, t0) {
+  const out = new Array(NSTEP + 1);
+  const k0 = Math.round(t0 * NSTEP);
+  out[k0] = x0;
+  // forward
+  let x = x0;
+  for (let k = k0; k < NSTEP; k++) {
+    const t = k * dt;
+    const k1 = vel(x, t);
+    const k2 = vel(x + 0.5 * dt * k1, t + 0.5 * dt);
+    const k3 = vel(x + 0.5 * dt * k2, t + 0.5 * dt);
+    const k4 = vel(x + dt * k3, t + dt);
+    x += dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+    out[k + 1] = x;
+  }
+  // backward
+  x = x0;
+  for (let k = k0; k > 0; k--) {
+    const t = k * dt;
+    // step back by -dt
+    const k1 = vel(x, t);
+    const k2 = vel(x - 0.5 * dt * k1, t - 0.5 * dt);
+    const k3 = vel(x - 0.5 * dt * k2, t - 0.5 * dt);
+    const k4 = vel(x - dt * k3, t - dt);
+    x -= dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+    out[k - 1] = x;
+  }
+  return out;
+}
+fixxIn.addEventListener('change', () => {
+  fixedXMode = fixxIn.checked;
+  if (fixedXMode) {
+    fixedXVal = parseFloat(fixxValIn.value);
+  } else {
+    fixedXVal = null;
+    // restore the default highlighted trajectory
+    main = PATHS[QS.indexOf(HIGHLIGHT_Q)] || PATHS[0];
+    mainEl.setAttribute('d', pathD(main, 0, NSTEP, 2));
+  }
+  update();
+});
+fixxValIn.addEventListener('input', () => {
+  fixedXVal = parseFloat(fixxValIn.value);
+  fixxLab.textContent = fixedXVal.toFixed(2);
+  if (fixedXMode) update();
+});
 function nearest(ev) {
   const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
   const p = pt.matrixTransform(svg.getScreenCTM().inverse());
