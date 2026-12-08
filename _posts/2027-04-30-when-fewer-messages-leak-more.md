@@ -219,18 +219,20 @@ The algorithmic difficulty is not writing down this constrained objective; it is
 - **Exhaustive joint intervention** at every execution history is combinatorially prohibitive ($$2^k$$ switch configurations per checkpoint).
 - **Unconditional reuse** of intervention outcomes across states fails whenever downstream behavior depends on prior disclosures or task phase.
 
-A practical middle ground is **state-conditioned evidence reuse**:
+A practical middle ground is **state-conditioned evidence reuse**, summarized alongside our three diagnostic failure modes in Figure 2:
 
-```mermaid
-flowchart LR
-    A[Execution Checkpoint h] --> B[Joint Switch Intervention z in 0,1^k]
-    B --> C[Full Downstream Rerun in Resettable Sandbox]
-    C --> D[Measure U, Real Cost C, Full-View Leak L_C]
-    D --> E[Store Evidence W Conditioned on State Abstraction]
-    E --> F{Compatibility Check Passes?}
-    F -- Yes --> G[Reuse Evidence to Prune Search]
-    F -- No / Diverges --> H[Refine State Abstraction & Revoke Reuse]
-```
+<div class="l-page">
+  <iframe
+    src="{{ 'assets/html/2027-04-30-when-fewer-messages-leak-more/architecture_figure.html' | relative_url }}"
+    frameborder="0"
+    scrolling="auto"
+    height="760px"
+    width="100%"
+  ></iframe>
+</div>
+<div class="caption">
+    <strong>Figure 2.</strong> End-to-end overview: (a) the three structural failure modes of per-message scoring and static trace pruning, contrasted with (b) protocol-level joint intervention and state-conditioned evidence reuse with explicit discovery-cost accounting.
+</div>
 
 **A research direction: state-conditioned evidence reuse.** Suppose a workflow has $$k=4$$ communication switches (16 configurations) and we observe that disabling switch 1 (`ACK`) triggers a fallback leak under state abstraction $$q = (\text{phase}=\text{triage},\ \text{receiver\_verified}=\text{false})$$. Rather than assuming monotonicity (since Counterexamples 1 and 2 show both non-monotonic utility and non-monotonic leakage), one can record a **conditional no-good cut** excluding only the exact tested configuration $$(q, z^*)$$. When a new instance maps to $$q$$, reuse can be gated by a paired-rollout compatibility check—refining $$q$$ and revoking reuse whenever paired rollouts diverge. We emphasize that this is a *research agenda*, not yet a solved method: paired-rollout checks cannot by themselves certify privacy transfer on unobserved states without additional structural assumptions.
 
