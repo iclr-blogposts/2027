@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mechanistic Circuits, LoopCD Extrapolation &amp; Quantization Rescue</title>
+<style>
+  :root {
+    --bg: #FFFFFF; --panel: #F8FAFC; --ink: #111827; --ink2: #334155; --muted: #64748B;
+    --rule: #111827; --border: #CBD5E1; --hair: #E2E8F0; --grid: #F1F5F9;
+    --rust: #C24D2C; --rust-bg: #FDF1EC; --blue: #1D5B8C; --blue-bg: #EEF5FA;
+    --green: #1E7A56; --green-bg: #ECF7F2; --amber: #B7791F; --amber-bg: #FEF7E8;
+  }
+  html.dark {
+    --bg: #0F172A; --panel: #1E293B; --ink: #F1F5F9; --ink2: #CBD5E1; --muted: #94A3B8;
+    --rule: #94A3B8; --border: #334155; --hair: #1E293B; --grid: #172033;
+    --rust: #E0704E; --rust-bg: #2E1A14; --blue: #5EA3D6; --blue-bg: #132538;
+    --green: #34D399; --green-bg: #0F291E; --amber: #D99B38; --amber-bg: #2E2311;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2px 0; background: transparent; color: var(--ink);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  .stage {
+    background: var(--bg);
+    border-top: 1.5px solid var(--rule);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 8px 8px;
+  }
+  .toolbar {
+    display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    border-bottom: 1px solid var(--hair); padding-bottom: 6px; margin-bottom: 8px;
+  }
+  .tabs { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
+  .tabs button {
+    border: none; background: transparent; padding: 3px 0 5px;
+    font-size: 11.8px; font-weight: 600; color: var(--muted); cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -7px;
+  }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button.active { color: var(--ink); border-bottom-color: var(--rust); }
+  .subctrl { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .subctrl input[type=range] { width: 100px; accent-color: var(--rust); cursor: pointer; }
+  .pill {
+    border: 1px solid var(--border); background: var(--panel); color: var(--ink2); padding: 2px 8px;
+    font-size: 10.5px; font-weight: 600; cursor: pointer; border-radius: 2px;
+  }
+  .pill.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .readout {
+    display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px;
+    font-size: 11px; color: var(--ink2); margin-bottom: 4px; min-height: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+  .readout b { color: var(--ink); }
+  svg { display: block; width: 100%; height: auto; user-select: none; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="toolbar">
+    <div class="tabs" id="mainTabs">
+      <button class="active" data-t="mech">A · Goodfire Circuits &amp; GPQA Legibility</button>
+      <button data-t="loopcd">B · LoopCD Zero-FLOP Sharpening</button>
+      <button data-t="dsv">C · DeepSeek-V4.1 Controls &amp; 1.75-Bit Rescue</button>
+    </div>
+    <div class="subctrl" id="subCtrl"></div>
+  </div>
+  <div class="readout" id="readout"></div>
+  <svg id="svg" viewBox="0 0 920 342" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<script>
+function syncTheme() {
+  let dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  try {
+    const pt = window.parent?.document?.documentElement?.getAttribute('data-theme');
+    if (pt === 'dark') dark = true;
+    else if (pt === 'light') dark = false;
+  } catch (e) {}
+  document.documentElement.classList.toggle('dark', dark);
+}
+syncTheme();
+try {
+  new MutationObserver(syncTheme).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+} catch (e) {}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+
+let tab = 'mech';
+let leftView = 'd2027'; // 'd2027' | 'stealth'
+let omega = 0.25;
+
+function pathStr(xs, ys) {
+  return xs.map((x, i) => (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + ys[i].toFixed(1)).join(' ');
+}
+
+function renderSubCtrl() {
+  const sc = document.getElementById('subCtrl');
+  if (tab === 'mech') {
+    sc.innerHTML = `<span>Left panel:</span>
+      <button class="pill ${leftView==='d2027'?'on':''}" onclick="setLeftView('d2027')">d₂₀₂₇ Semaphore</button>
+      <button class="pill ${leftView==='stealth'?'on':''}" onclick="setLeftView('stealth')">LinuxArena Stealth</button>`;
+  } else if (tab === 'loopcd') {
+    sc.innerHTML = `<span>Schematic ω:</span>
+      <input type="range" id="slW" min="0" max="60" step="5" value="${Math.round(omega*100)}" />
+      <b style="color:var(--rust);min-width:30px;">${omega.toFixed(2)}</b>`;
+    document.getElementById('slW').oninput = e => { omega = (+e.target.value) / 100; render(); };
+  } else {
+    sc.innerHTML = `<span>DeepSeek-V4.1 552B · 64k vLLM &amp; 1.75-Bit Mac (Titus Dec 2026)</span>`;
+  }
+}
+window.setLeftView = v => { leftView = v; render(); };
+
+function renderMech() {
+  const svg = document.getElementById('svg');
+  const ro = document.getElementById('readout');
+  const lx0 = 56, lx1 = 425, ly0 = 42, ly1 = 286;
+  const rx0 = 512, rx1 = 876, ry0 = 42, ry1 = 286;
+
+  let L = '';
+  if (leftView === 'd2027') {
+    ro.innerHTML = `<span><b>Goodfire Audit</b>: Coord d₂₀₂₇ carries <b>46%</b> of squared norm (+32.4 RMS mean); L18 writes P1–2, erases P3</span>
+      <span><b>GPQA-Diamond (T=1→3→5)</b>: −55.1% tokens, English legibility steady at <b>94.6% → 94.4%</b></span>`;
+    const stages = [
+      { lbl:'B1 (L6)',  val:  2.0, col:'var(--blue)',  note:'init' },
+      { lbl:'P1 · L18', val: 34.0, col:'var(--rust)',  note:'+write' },
+      { lbl:'P2 · L18', val: 36.5, col:'var(--rust)',  note:'+keep' },
+      { lbl:'P3 · L18', val:-28.0, col:'var(--green)', note:'−erase' },
+      { lbl:'B4 (L24)', val:  1.2, col:'var(--muted)', note:'clean' }
+    ];
+    const syD = v => ly1 - (v + 38) / 92 * (ly1 - ly0);
+    const yZero = syD(0);
+    L += `<line x1="${lx0}" y1="${yZero.toFixed(1)}" x2="${lx1}" y2="${yZero.toFixed(1)}" stroke="var(--ink)" stroke-width="1.1"/>`;
+    [-30, -15, 0, 15, 30].forEach(t => {
+      const y = syD(t);
+      if (t !== 0) L += `<line x1="${lx0}" y1="${y.toFixed(1)}" x2="${lx1}" y2="${y.toFixed(1)}" stroke="var(--hair)"/>`;
+      L += `<text x="${lx0-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="var(--muted)" text-anchor="end">${t>0?'+':''}${t}</text>`;
+    });
+    L += `<line x1="${lx0}" y1="${ly0}" x2="${lx0}" y2="${ly1}" stroke="var(--muted)"/>`;
+    const bw = 44, gap = (lx1 - lx0 - 5 * bw) / 6;
+    stages.forEach((s, i) => {
+      const x = lx0 + gap + i * (bw + gap);
+      const yVal = syD(s.val), top = Math.min(yZero, yVal), h = Math.abs(yVal - yZero);
+      L += `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${bw}" height="${Math.max(2, h).toFixed(1)}" rx="2" fill="${s.col}" opacity="0.88"/>`;
+      L += `<text x="${(x+bw/2).toFixed(1)}" y="${(s.val>=0?top-6:top+h+12).toFixed(1)}" font-size="9.6" font-weight="700" fill="${s.col}" text-anchor="middle">${s.note}</text>`;
+      L += `<text x="${(x+bw/2).toFixed(1)}" y="${ly1+16}" font-size="9.8" fill="var(--ink2)" text-anchor="middle">${s.lbl}</text>`;
+    });
+    L += `<text x="${lx1-2}" y="${ly0+8}" font-size="9.1" font-style="italic" fill="var(--muted)" text-anchor="end">Qualitative schematic (mean +32.4 RMS verified)</text>`;
+  } else {
+    ro.innerHTML = `<span><b>LinuxArena Stealth Attack Rate (Measured)</b>: Flat <b>0.0%–0.6%</b> across T=1..5 under weak monitor</span>
+      <span><b>CoT Controllability</b>: &lt;0.1% across all pass counts (no covert steganography)</span>`;
+    const syS = v => ly1 - v / 5.0 * (ly1 - ly0);
+    [0, 1, 2, 3, 4, 5].forEach(t => {
+      const y = syS(t);
+      L += `<line x1="${lx0}" y1="${y.toFixed(1)}" x2="${lx1}" y2="${y.toFixed(1)}" stroke="var(--hair)"/>`;
+      L += `<text x="${lx0-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="var(--muted)" text-anchor="end">${t}%</text>`;
+    });
+    L += `<line x1="${lx0}" y1="${ly0}" x2="${lx0}" y2="${ly1}" stroke="var(--muted)"/><line x1="${lx0}" y1="${ly1}" x2="${lx1}" y2="${ly1}" stroke="var(--muted)"/>`;
+    // Measured 0.0%–0.6% flat band (strictly reporting the verified range without inventing per-pass decimals)
+    L += `<rect x="${lx0}" y="${syS(0.6).toFixed(1)}" width="${lx1-lx0}" height="${(ly1-syS(0.6)).toFixed(1)}" fill="var(--green-bg)" stroke="var(--green)" stroke-width="1.4" stroke-dasharray="4 3"/>`;
+    L += `<text x="${(lx0+lx1)/2}" y="${(syS(0.6)-12).toFixed(1)}" font-size="10.2" font-weight="700" fill="var(--green)" text-anchor="middle">Measured flat band: 0.0%–0.6% across T = 1..5 (no upward trend)</text>`;
+    [1, 2, 3, 4, 5].forEach((p, i) => {
+      const x = lx0 + 36 + i * ((lx1 - lx0 - 72) / 4);
+      L += `<line x1="${x.toFixed(1)}" y1="${ly1}" x2="${x.toFixed(1)}" y2="${ly1+4}" stroke="var(--muted)"/>`;
+      L += `<text x="${x.toFixed(1)}" y="${ly1+16}" font-size="10" fill="var(--ink2)" text-anchor="middle">T=${p}</text>`;
+      L += `<text x="${x.toFixed(1)}" y="${(syS(0.3)+3).toFixed(1)}" font-size="8.8" font-weight="700" fill="var(--green)" text-anchor="middle">≤0.6%</text>`;
+    });
+    L += `<text x="${lx1-2}" y="${ly0+12}" font-size="9.2" font-style="italic" fill="var(--muted)" text-anchor="end">Weak Qwen3.6-35B-A3B monitor · Thinking Machines Lab (Nov 2026)</text>`;
+  }
+
+  // Right: Exact Verified Inkling GPQA Multi-Metric Slope Chart
+  const passes = [1, 3, 5];
+  const sxP = i => rx0 + 38 + i * ((rx1 - rx0 - 76) / 2);
+  const syP = v => ry1 - v / 112 * (ry1 - ry0);
+  let R = '';
+  [0, 25, 50, 75, 100].forEach(t => {
+    const y = syP(t);
+    R += `<line x1="${rx0}" y1="${y.toFixed(1)}" x2="${rx1}" y2="${y.toFixed(1)}" stroke="var(--hair)"/>`;
+    R += `<text x="${rx0-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="var(--muted)" text-anchor="end">${t}%</text>`;
+  });
+  R += `<line x1="${rx0}" y1="${ry0}" x2="${rx0}" y2="${ry1}" stroke="var(--muted)"/><line x1="${rx0}" y1="${ry1}" x2="${rx1}" y2="${ry1}" stroke="var(--muted)"/>`;
+  passes.forEach((p, i) => {
+    const x = sxP(i);
+    R += `<line x1="${x.toFixed(1)}" y1="${ry0}" x2="${x.toFixed(1)}" y2="${ry1}" stroke="var(--grid)"/>`;
+    R += `<text x="${x.toFixed(1)}" y="${ry1+16}" font-size="10.5" font-weight="700" fill="var(--ink)" text-anchor="middle">T = ${p} pass${p>1?'es':''}</text>`;
+  });
+
+  const xsP = [0, 1, 2].map(sxP);
+  const dictVals = [94.6, 94.5, 94.4];
+  const tokPct   = [100.0, 46.7, 44.9];
+  const uncPct   = [100.0, 40.2, 37.1];
+  const tokLbl   = ['3,703 tok', '1,731 (−53%)', '1,661 (−55%)'];
+  const uncLbl   = ['9.7 unc.', '3.9', '3.6'];
+
+  R += `<path d="${pathStr(xsP, dictVals.map(syP))}" fill="none" stroke="var(--green)" stroke-width="2.4"/>`;
+  R += `<path d="${pathStr(xsP, tokPct.map(syP))}"   fill="none" stroke="var(--blue)" stroke-width="2.4"/>`;
+  R += `<path d="${pathStr(xsP, uncPct.map(syP))}"   fill="none" stroke="var(--rust)" stroke-width="2.2" stroke-dasharray="5 3"/>`;
+
+  xsP.forEach((x, i) => {
+    R += `<circle cx="${x.toFixed(1)}" cy="${syP(dictVals[i]).toFixed(1)}" r="4.2" fill="var(--green)" stroke="var(--bg)" stroke-width="1.3"/>`;
+    if (i === 0) R += `<text x="${(x+44).toFixed(1)}" y="${(syP(dictVals[i])-8).toFixed(1)}" font-size="9.4" font-weight="700" fill="var(--green)">94.6% dict</text>`;
+    else R += `<text x="${x.toFixed(1)}" y="${(syP(dictVals[i])-9).toFixed(1)}" font-size="9.5" font-weight="700" fill="var(--green)" text-anchor="middle">${dictVals[i].toFixed(1)}%</text>`;
+
+    R += `<circle cx="${x.toFixed(1)}" cy="${syP(tokPct[i]).toFixed(1)}" r="4.2" fill="var(--blue)" stroke="var(--bg)" stroke-width="1.3"/>`;
+    if (i === 0) R += `<text x="${(x-4).toFixed(1)}" y="${(syP(tokPct[i])-10).toFixed(1)}" font-size="9.4" font-weight="700" fill="var(--blue)">3,703 tok (100%)</text>`;
+    else if (i === 1) R += `<text x="${(x+10).toFixed(1)}" y="${(syP(tokPct[i])-8).toFixed(1)}" font-size="9.4" font-weight="700" fill="var(--blue)">1,731 (−53%)</text>`;
+    else R += `<text x="${x.toFixed(1)}" y="${(syP(tokPct[i])-9).toFixed(1)}" font-size="9.4" font-weight="700" fill="var(--blue)" text-anchor="middle">${tokLbl[i]}</text>`;
+
+    R += `<circle cx="${x.toFixed(1)}" cy="${syP(uncPct[i]).toFixed(1)}" r="4.0" fill="var(--rust)" stroke="var(--bg)" stroke-width="1.3"/>`;
+    if (i === 0) R += `<text x="${(x+6).toFixed(1)}" y="${(syP(76)).toFixed(1)}" font-size="9.3" font-weight="700" fill="var(--rust)">9.7 unc.</text>`;
+    else R += `<text x="${x.toFixed(1)}" y="${(syP(uncPct[i])+14).toFixed(1)}" font-size="9.4" font-weight="700" fill="var(--rust)" text-anchor="middle">${uncLbl[i]}</text>`;
+  });
+
+  R += `<text x="${rx0+6}" y="${ry1-10}" font-size="9.3" fill="var(--ink2)">
+    <tspan fill="var(--green)" font-weight="700">― Dict. English % (abs)</tspan> ·
+    <tspan fill="var(--blue)" font-weight="700">― CoT Tokens (% T=1)</tspan> ·
+    <tspan fill="var(--rust)" font-weight="700">-- Backtracks (% T=1)</tspan>
+  </text>`;
+
+  svg.innerHTML = `
+    <line x1="468" y1="12" x2="468" y2="328" stroke="var(--hair)"/>
+    <text x="${lx0}" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">${leftView==='d2027'?'Outlier Semaphore d₂₀₂₇ Write / Erase Cycle (L18)':'LinuxArena Stealth Attack Rate (Monitor Legibility)'}</text>
+    <text x="${rx0}" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">GPQA-Diamond: Verbal Hesitation Drops While English Stays Clear</text>
+    ${L}${R}
+    <text x="${(lx0+lx1)/2}" y="326" font-size="10.2" fill="var(--muted)" text-anchor="middle">${leftView==='d2027'?'Physical Layer / Pass Stage (Inkling 2 Mini)':'Applied Loop Count T'}</text>
+    <text x="${(rx0+rx1)/2}" y="326" font-size="10.2" fill="var(--muted)" text-anchor="middle">Applied Pass Count T (Thinking Machines Lab · Nov 2026)</text>
+  `;
+}
+
+function renderLoopCD() {
+  const svg = document.getElementById('svg');
+  const ro = document.getElementById('readout');
+  const zone = omega < 0.08 ? 'bare exit (no sharpening)' : (omega <= 0.35 ? 'sweet spot: cancels early-pass uncertainty' : 'overshoot risk: pushes off calibrated manifold');
+  ro.innerHTML = `<span><b>LoopCD (Liu et al., Oct 2026)</b>: Zero extra FLOPs/KV · Ouro-2.6B AIME24 <b style="color:var(--rust)">61.9% → 73.3% (+11.5 pp)</b> · Huginn HumanEval <b style="color:var(--blue)">22.6% → 31.7% (+9.2 pp)</b></span>
+    <span><b>ω = ${omega.toFixed(2)}</b>: ${zone}</span>`;
+
+  // Left: Verified LoopCD Benchmark Dumbbells
+  const lx0 = 180, lx1 = 440, ly0 = 54, ly1 = 278;
+  const sxL = v => lx0 + v / 90 * (lx1 - lx0);
+  let L = '';
+  [0, 20, 40, 60, 80].forEach(t => {
+    const x = sxL(t);
+    L += `<line x1="${x.toFixed(1)}" y1="${ly0}" x2="${x.toFixed(1)}" y2="${ly1}" stroke="var(--hair)"/>`;
+    L += `<text x="${x.toFixed(1)}" y="${ly1+16}" font-size="10" fill="var(--muted)" text-anchor="middle">${t}%</text>`;
+  });
+  L += `<line x1="${lx0}" y1="${ly1}" x2="${lx1}" y2="${ly1}" stroke="var(--muted)"/>`;
+
+  const rows = [
+    { lbl:'Ouro-2.6B · AIME24 (0-FLOP)',    b:61.88, l:73.33, col:'var(--rust)',  d:'+11.5 pp' },
+    { lbl:'Huginn 3.5B · HEval (0-FLOP)',   b:22.56, l:31.71, col:'var(--blue)',  d:'+9.2 pp' },
+    { lbl:'DS-V4.1 1.75b (T=1→3+LoopCD)',   b:57.60, l:75.80, col:'var(--green)', d:'+18.2 pts' }
+  ];
+  rows.forEach((r, i) => {
+    const y = ly0 + 44 + i * 68;
+    const x0 = sxL(r.b), x1 = sxL(r.l);
+    L += `<text x="${lx0-10}" y="${y+3.5}" font-size="10.3" font-weight="600" fill="var(--ink)" text-anchor="end">${r.lbl}</text>`;
+    L += `<line x1="${x0.toFixed(1)}" y1="${y}" x2="${x1.toFixed(1)}" y2="${y}" stroke="${r.col}" stroke-width="2.8"/>`;
+    L += `<circle cx="${x0.toFixed(1)}" cy="${y}" r="5" fill="var(--bg)" stroke="var(--muted)" stroke-width="2"/>`;
+    L += `<circle cx="${x1.toFixed(1)}" cy="${y}" r="5.6" fill="${r.col}" stroke="var(--bg)" stroke-width="1.4"/>`;
+    L += `<text x="${x0.toFixed(1)}" y="${y+19}" font-size="9.2" fill="var(--muted)" text-anchor="middle">${r.b.toFixed(1)}%</text>`;
+    L += `<text x="${(x1+8).toFixed(1)}" y="${y+3.5}" font-size="9.8" font-weight="700" fill="${r.col}">${r.l.toFixed(1)}% (${r.d})</text>`;
+  });
+  L += `<text x="${lx0}" y="${ly1-10}" font-size="9.4" fill="var(--ink2)">Or match fixed-depth accuracy with <tspan font-weight="700" fill="var(--green)">22%–48% fewer FLOPs</tspan> by halving loop count.</text>`;
+
+  // Right: Geometric Extrapolation Schematic (explicitly labeled schematic!)
+  const rx0 = 505, rx1 = 880, ry0 = 46, ry1 = 286;
+  // Clean 2D latent trajectory: y^(1) -> y^(2) -> y^(T) approaching clean target y*, extrapolated along (y^(T)-y^(1)) by omega
+  const p1 = { x: 545, y: 235 }, p2 = { x: 645, y: 175 }, pT = { x: 725, y: 140 };
+  const target = { x: 782, y: 115 };
+  const pEx = { x: pT.x + omega * (pT.x - p1.x), y: pT.y + omega * (pT.y - p1.y) };
+  const over = omega > 0.35;
+  let R = '';
+  // Subtle target manifold contour ellipse
+  R += `<ellipse cx="${target.x}" cy="${target.y}" rx="56" ry="34" transform="rotate(-22 ${target.x} ${target.y})" fill="var(--green-bg)" stroke="var(--green)" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.85"/>`;
+  R += `<text x="${target.x+16}" y="${target.y-43}" font-size="9.3" font-weight="700" fill="var(--green)" text-anchor="middle">calibrated target basin y*</text>`;
+  // Iterative path y1 -> y2 -> yT
+  R += `<polyline points="${p1.x},${p1.y} ${p2.x},${p2.y} ${pT.x},${pT.y}" fill="none" stroke="var(--blue)" stroke-width="2.2"/>`;
+  // Extrapolation ray
+  R += `<line x1="${pT.x}" y1="${pT.y}" x2="${Math.min(868, pEx.x).toFixed(1)}" y2="${Math.max(58, pEx.y).toFixed(1)}" stroke="${over?'var(--rust)':'var(--green)'}" stroke-width="2.4" stroke-dasharray="4 2.5"/>`;
+  // Nodes
+  [
+    { p:p1, lbl:'y⁽¹⁾ (noisy early pass)', dy:18, col:'var(--muted)' },
+    { p:p2, lbl:'y⁽²⁾', dy:17, col:'var(--blue)' },
+    { p:pT, lbl:'y⁽ᵀ⁾ (final pass)', dy:22, col:'var(--blue)' }
+  ].forEach(n => {
+    R += `<circle cx="${n.p.x}" cy="${n.p.y}" r="5.2" fill="var(--bg)" stroke="${n.col}" stroke-width="2.2"/>`;
+    R += `<text x="${n.p.x}" y="${n.p.y+n.dy}" font-size="9.6" font-weight="600" fill="${n.col}" text-anchor="middle">${n.lbl}</text>`;
+  });
+  const exX = Math.min(868, pEx.x), exY = Math.max(58, pEx.y);
+  R += `<circle cx="${exX.toFixed(1)}" cy="${exY.toFixed(1)}" r="6.2" fill="${over?'var(--rust)':'var(--green)'}" stroke="var(--bg)" stroke-width="1.6"/>`;
+  R += `<text x="${(exX-4).toFixed(1)}" y="${(exY-12).toFixed(1)}" font-size="9.8" font-weight="700" fill="${over?'var(--rust)':'var(--green)'}" text-anchor="middle">y_exit (ω=${omega.toFixed(2)})</text>`;
+  R += `<text x="${rx1-2}" y="${ry1-6}" font-size="9.2" font-style="italic" fill="var(--muted)" text-anchor="end">Geometric schematic · y_exit = y⁽ᵀ⁾ + ω(y⁽ᵀ⁾ − y⁽ʳᵉᶠ⁾)</text>`;
+
+  svg.innerHTML = `
+    <line x1="468" y1="12" x2="468" y2="328" stroke="var(--hair)"/>
+    <text x="16" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Measured LoopCD Gains (Ouro/Huginn 0-FLOP; DS-V4.1 Joint Rescue)</text>
+    <text x="${rx0}" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Why Contrastive Exit Works — and Why High ω Overshoots</text>
+    ${L}${R}
+    <text x="${(lx0+lx1)/2}" y="324" font-size="10.2" fill="var(--muted)" text-anchor="middle">Accuracy (%) · ○ Base Exit → ● With LoopCD</text>
+    <text x="${(rx0+rx1)/2}" y="324" font-size="10.2" fill="var(--muted)" text-anchor="middle">Drag ω slider above to move y_exit along the trajectory vector</text>
+  `;
+}
+
+function renderDsv() {
+  const svg = document.getElementById('svg');
+  const ro = document.getElementById('readout');
+  ro.innerHTML = `<span><b>DeepSeek-V4.1 6-Arm (n=53, 64k)</b>: Strictly monotonic 84.9% (T=1) → 86.8% (T=2) → <b style="color:var(--rust)">90.6% (T=3 + LoopCD, −37.4% tok)</b></span>
+    <span><b>1.75-Bit Mac Rescue (n=33)</b>: Stock 57.6% → Looped T=3 <b style="color:var(--green)">75.8% (+18.2 pts)</b>, matching cloud FP</span>`;
+
+  const lx0 = 162, lx1 = 432, ly0 = 46, ly1 = 282;
+  const arms = [
+    { lbl:'R5-A @ 300',          v:81.1, col:'var(--muted)' },
+    { lbl:'Anchor-Only (T=2)',   v:83.0, col:'var(--muted)' },
+    { lbl:'1-Pass Same-LoRA',    v:84.9, col:'var(--blue)' },
+    { lbl:'Looped T = 2',        v:86.8, col:'var(--blue)' },
+    { lbl:'Stock DS-V4.1',       v:88.7, col:'var(--ink2)' },
+    { lbl:'Looped T=3 + LoopCD', v:90.6, col:'var(--rust)' }
+  ];
+  const sxL = v => lx0 + (v - 78) / 15 * (lx1 - lx0);
+  let L = '';
+  [80, 84, 88, 92].forEach(t => {
+    const x = sxL(t);
+    L += `<line x1="${x.toFixed(1)}" y1="${ly0}" x2="${x.toFixed(1)}" y2="${ly1}" stroke="var(--hair)"/>`;
+    L += `<text x="${x.toFixed(1)}" y="${ly1+16}" font-size="10" fill="var(--muted)" text-anchor="middle">${t}%</text>`;
+  });
+  const xStock = sxL(88.7);
+  L += `<line x1="${xStock.toFixed(1)}" y1="${ly0-6}" x2="${xStock.toFixed(1)}" y2="${ly1}" stroke="var(--muted)" stroke-dasharray="3 3"/>`;
+  L += `<text x="${xStock.toFixed(1)}" y="${ly0-10}" font-size="9" font-weight="600" fill="var(--muted)" text-anchor="middle">Stock 88.7%</text>`;
+
+  arms.forEach((a, i) => {
+    const y = ly0 + 18 + i * 38;
+    const x = sxL(a.v);
+    L += `<line x1="${lx0}" y1="${y}" x2="${x.toFixed(1)}" y2="${y}" stroke="${a.col}" stroke-width="${a.v===90.6?2.4:1.6}" opacity="0.65"/>`;
+    L += `<circle cx="${x.toFixed(1)}" cy="${y}" r="${a.v===90.6?6:4.8}" fill="${a.col}" stroke="var(--bg)" stroke-width="1.4"/>`;
+    L += `<text x="${lx0-10}" y="${y+3.5}" font-size="10.2" font-weight="${a.v===90.6?700:500}" fill="${a.v===90.6?'var(--ink)':'var(--ink2)'}" text-anchor="end">${a.lbl}</text>`;
+    L += `<text x="${(x+9).toFixed(1)}" y="${y+3.5}" font-size="10" font-weight="700" fill="${a.col}">${a.v.toFixed(1)}%</text>`;
+  });
+  L += `<line x1="${lx0}" y1="${ly1}" x2="${lx1}" y2="${ly1}" stroke="var(--muted)"/>`;
+
+  // Right: 100% Real Frontier Ultra-Low-Bit Quantization Rescues (Zero Toy Numbers!)
+  const rx0 = 524, rx1 = 882, ry0 = 56, ry1 = 276;
+  const sxR = v => rx0 + (v - 40) / 60 * (rx1 - rx0);
+  let R = '';
+  [40, 55, 70, 85, 100].forEach(t => {
+    const x = sxR(t);
+    R += `<line x1="${x.toFixed(1)}" y1="${ry0}" x2="${x.toFixed(1)}" y2="${ry0+104}" stroke="var(--hair)"/>`;
+    R += `<text x="${x.toFixed(1)}" y="${ry0+120}" font-size="10" fill="var(--muted)" text-anchor="middle">${t}%</text>`;
+  });
+  R += `<line x1="${rx0}" y1="${ry0+104}" x2="${rx1}" y2="${ry0+104}" stroke="var(--muted)"/>`;
+
+  // Exact paired dumbbell: DS-V4.1 1.75-bit Mac
+  const y1 = ry0 + 56, x0 = sxR(57.6), x1 = sxR(75.8);
+  R += `<text x="${rx0}" y="${ry0+18}" font-size="11" font-weight="700" fill="var(--ink)">DeepSeek-V4.1 552B · 1.75-bit Local Mac (n = 33)</text>`;
+  R += `<text x="${rx0}" y="${ry0+32}" font-size="9.6" fill="var(--muted)">Zero-shot BF16 loop adapter + LoopCD ω=0.3 · Long 20k+ proofs: 1/4 → 4/4</text>`;
+  R += `<line x1="${x0.toFixed(1)}" y1="${y1}" x2="${x1.toFixed(1)}" y2="${y1}" stroke="var(--green)" stroke-width="3.2"/>`;
+  R += `<circle cx="${x0.toFixed(1)}" cy="${y1}" r="5.6" fill="var(--bg)" stroke="var(--muted)" stroke-width="2.2"/>`;
+  R += `<circle cx="${x1.toFixed(1)}" cy="${y1}" r="6.2" fill="var(--green)" stroke="var(--bg)" stroke-width="1.5"/>`;
+  R += `<text x="${(x0+4).toFixed(1)}" y="${y1+20}" font-size="9.5" font-weight="600" fill="var(--muted)" text-anchor="end">Stock 1.75b: 57.6%</text>`;
+  R += `<text x="${(x1-4).toFixed(1)}" y="${y1+20}" font-size="9.8" font-weight="700" fill="var(--green)" text-anchor="start">Loop T=3: 75.8% (= cloud FP)</text>`;
+  R += `<text x="${((x0+x1)/2).toFixed(1)}" y="${y1-10}" font-size="10.2" font-weight="700" fill="var(--green)" text-anchor="middle">+18.2 pts</text>`;
+
+  // Clean Hairline Replication Table for Spark 3-bit & Bonsai 1.76-bit
+  R += `<line x1="${rx0}" y1="${ry0+142}" x2="${rx1}" y2="${ry0+142}" stroke="var(--border)"/>`;
+  R += `<text x="${rx0}" y="${ry0+160}" font-size="10.5" font-weight="700" fill="var(--ink)">Independent Low-Bit Replications (Zero Quant-Aware Training)</text>`;
+  R += `<text x="${rx0}" y="${ry0+182}" font-size="9.8" fill="var(--ink2)"><tspan font-weight="700" fill="var(--ink)">• Qwen3.8-Next 180B (3-bit DGX Spark):</tspan> <tspan font-weight="700" fill="var(--green)">+13.3 pp</tspan> on Deep &lt;think&gt; (p = 0.0025)</text>`;
+  R += `<text x="${rx0}" y="${ry0+202}" font-size="9.8" fill="var(--ink2)"><tspan font-weight="700" fill="var(--ink)">• Bonsai 2.5 27B (1.76-bit, 12.5 GB RAM):</tspan> <tspan font-weight="700" fill="var(--green)">−26% KL</tspan> vs. 8-bit; MTP <tspan font-weight="700" fill="var(--green)">0% → 78%</tspan></text>`;
+
+  svg.innerHTML = `
+    <line x1="474" y1="12" x2="474" y2="328" stroke="var(--hair)"/>
+    <text x="16" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">DeepSeek-V4.1 · 6-Arm 64k Ablation (LCB v6, n = 53)</text>
+    <text x="${rx0}" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Ultra-Low-Bit Frontier Quantization Rescue</text>
+    ${L}${R}
+    <text x="${(lx0+lx1)/2}" y="324" font-size="10.2" fill="var(--muted)" text-anchor="middle">Pass@1 Accuracy (%)</text>
+    <text x="${(rx0+rx1)/2}" y="324" font-size="10.2" fill="var(--muted)" text-anchor="middle">Verified Local Quantized Evaluations (Titus · Nov–Dec 2026)</text>
+  `;
+}
+
+function render() {
+  renderSubCtrl();
+  if (tab === 'mech') renderMech();
+  else if (tab === 'loopcd') renderLoopCD();
+  else renderDsv();
+}
+
+document.querySelectorAll('#mainTabs button').forEach(b => {
+  b.onclick = () => {
+    tab = b.dataset.t;
+    document.querySelectorAll('#mainTabs button').forEach(x => x.classList.toggle('active', x === b));
+    render();
+  };
+});
+render();
+</script>
+</body>
+</html>

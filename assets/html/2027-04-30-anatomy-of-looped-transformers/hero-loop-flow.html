@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Looped Transformer State Flow</title>
+<style>
+  :root {
+    --bg: #FFFFFF; --panel: #F8FAFC; --core-bg: #FDF6F3; --coda-bg: #F1F5F9;
+    --pre-bg: #EEF5FA; --pre-hi: #D6E9F6; --core-hi: #F8DFD4; --coda-hi: #E2E8F0;
+    --ink: #111827; --ink2: #334155; --muted: #64748B; --rule: #111827; --border: #CBD5E1; --hair: #E2E8F0;
+    --rust: #C24D2C; --rust-dk: #9A3412; --blue: #1D5B8C; --blue-dk: #133D60;
+    --amber-bg: #FEF7E8; --amber-bd: #B7791F; --amber-dk: #854D0E;
+    --blk-bg: #FFFFFF;
+  }
+  html.dark {
+    --bg: #0F172A; --panel: #1E293B; --core-bg: #1F1716; --coda-bg: #1E293B;
+    --pre-bg: #132538; --pre-hi: #1C3A56; --core-hi: #3A2018; --coda-hi: #334155;
+    --ink: #F1F5F9; --ink2: #CBD5E1; --muted: #94A3B8; --rule: #94A3B8; --border: #334155; --hair: #1E293B;
+    --rust: #E0704E; --rust-dk: #F39B7E; --blue: #5EA3D6; --blue-dk: #93C5FD;
+    --amber-bg: #2E2311; --amber-bd: #D99B38; --amber-dk: #FCD34D;
+    --blk-bg: #1E293B;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2px 0;
+    background: transparent; color: var(--ink);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  .stage {
+    background: var(--bg);
+    border-top: 1.5px solid var(--rule);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 8px 8px;
+  }
+  .toolbar {
+    display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    border-bottom: 1px solid var(--hair); padding-bottom: 6px; margin-bottom: 6px;
+  }
+  .tabs { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
+  .tabs button {
+    border: none; background: transparent; padding: 3px 0 5px;
+    font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -7px; transition: color .15s;
+  }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button.active { color: var(--ink); border-bottom-color: var(--rust); }
+  .right { display: flex; align-items: center; gap: 14px; font-size: 11.5px; color: var(--ink2); }
+  .right b { color: var(--rust-dk); font-variant-numeric: tabular-nums; }
+  .ctrl-link {
+    border: 1px solid var(--border); background: var(--panel); color: var(--ink2); padding: 2px 8px;
+    font-size: 10.5px; font-weight: 600; cursor: pointer; border-radius: 2px;
+  }
+  svg { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="toolbar">
+    <div class="tabs" id="regTabs">
+      <button class="active" data-m="inkling">Inkling 2 Mini (T = 3)</button>
+      <button data-m="glm">GLM-5.4 (T = 2)</button>
+      <button data-m="retrofit">Frozen Retrofit (T = 3)</button>
+    </div>
+    <div class="right">
+      <span id="metaTxt"></span>
+      <button class="ctrl-link" id="playBtn">Pause</button>
+    </div>
+  </div>
+  <svg id="svg" viewBox="0 0 920 198" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<script>
+let ready = false;
+function syncTheme() {
+  let dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  try {
+    const pt = window.parent?.document?.documentElement?.getAttribute('data-theme');
+    if (pt === 'dark') dark = true;
+    else if (pt === 'light') dark = false;
+  } catch (e) {}
+  document.documentElement.classList.toggle('dark', dark);
+  if (ready) { renderBase(); drawFrame(); }
+}
+syncTheme();
+try {
+  new MutationObserver(syncTheme).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+} catch (e) {}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+
+const CFG = {
+  inkling: {
+    passes: 3,
+    preLbl: 'Prelude', preSub: 'Block 1 · L1–6',
+    blocks: [
+      { title: 'Block 2', sub: 'L7–12 · 5:1 SWA' },
+      { title: 'Block 3', sub: 'L13–18 · 5:1 SWA' }
+    ],
+    codaLbl: 'Coda', codaSub: 'Block 4 · L19–24',
+    arcText: 'shared core (12L · 2×6L AttnRes) · dual-tanh rank-64 gate',
+    meta: '24 stored → <b>48 applied</b> · Prelude re-anchored each pass',
+    resetPrelude: true, gateBadge: null, gatePos: null
+  },
+  glm: {
+    passes: 2,
+    preLbl: 'Prelude', preSub: 'L1–26 · DSA',
+    blocks: [
+      { title: 'Core Half 1', sub: 'L27–40 · DSA' },
+      { title: 'Core Half 2', sub: 'L41–54 · DSA' }
+    ],
+    codaLbl: 'Coda', codaSub: 'L55–78 · 24L',
+    arcText: 'shared core (28L) · convex exit damp βₜ + Two-Bank sparse KV',
+    meta: '78 stored → <b>106 applied</b> · Pass 2 drops sparse indexers',
+    resetPrelude: false, gateBadge: 'βₜ', gatePos: 'exit'
+  },
+  retrofit: {
+    passes: 3,
+    preLbl: 'Prelude', preSub: 'L1–12 + PLE',
+    blocks: [
+      { title: 'Frozen Core A', sub: 'L13–20 (0 LoRA)' },
+      { title: 'Frozen Core B', sub: 'L21–28 (0 LoRA)' }
+    ],
+    codaLbl: 'Coda', codaSub: 'L29–40 frozen',
+    arcText: '100% frozen core (16L) · RMS-match entry bridge (24.4 MB)',
+    meta: '40 stored → <b>72 applied</b> · bit-exact T=1 stock',
+    resetPrelude: false, gateBadge: 'RMS', gatePos: 'entry'
+  }
+};
+
+let mode = 'inkling';
+let playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let elapsed = 2200, lastTs = null;
+
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+function renderBase() {
+  const c = CFG[mode];
+  document.getElementById('metaTxt').innerHTML = c.meta;
+  document.getElementById('playBtn').textContent = playing ? 'Pause' : 'Play';
+
+  const bx = [312, 496], bw = 162;
+  const blocksHtml = c.blocks.map((blk, i) => `
+    <rect id="blk_${i}" x="${bx[i]}" y="62" width="${bw}" height="92" rx="2"
+          fill="var(--blk-bg)" stroke="var(--rust)" stroke-width="1.2"/>
+    <text x="${bx[i]+bw/2}" y="83" font-size="12" font-weight="700" fill="var(--ink)" text-anchor="middle">${blk.title}</text>
+    <text x="${bx[i]+bw/2}" y="98" font-size="10" fill="var(--muted)" text-anchor="middle">${blk.sub}</text>
+  `).join('');
+
+  const preludeArc = c.resetPrelude
+    ? `<path d="M 228 158 L 228 176 L 306 176 L 306 154" fill="none" stroke="var(--blue)" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#arBlue)"/>
+       <text x="267" y="190" font-size="9.8" font-weight="600" fill="var(--blue)" text-anchor="middle">re-anchor (v₀, v₁)</text>`
+    : '';
+
+  // Correctly position exit badge (GLM-5.4) on right rail vs entry badge (Frozen Retrofit) on left core-entry rail!
+  let gateChip = '';
+  if (c.gateBadge && c.gatePos === 'exit') {
+    gateChip = `<rect x="682" y="25" width="34" height="19" rx="2" fill="var(--amber-bg)" stroke="var(--amber-bd)" stroke-width="1.2"/>
+                <text x="699" y="38" font-size="9.5" font-weight="700" fill="var(--amber-dk)" text-anchor="middle">${c.gateBadge}</text>`;
+  } else if (c.gateBadge && c.gatePos === 'entry') {
+    gateChip = `<rect x="251" y="72" width="34" height="19" rx="2" fill="var(--amber-bg)" stroke="var(--amber-bd)" stroke-width="1.2"/>
+                <text x="268" y="85" font-size="9.2" font-weight="700" fill="var(--amber-dk)" text-anchor="middle">${c.gateBadge}</text>`;
+  }
+
+  document.getElementById('svg').innerHTML = `
+    <defs>
+      <marker id="arDark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1.5 L8.5 5 L0 8.5z" fill="var(--ink2)"/></marker>
+      <marker id="arRust" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1.5 L8.5 5 L0 8.5z" fill="var(--rust)"/></marker>
+      <marker id="arBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1.5 L8.5 5 L0 8.5z" fill="var(--blue)"/></marker>
+    </defs>
+
+    <text x="44" y="128" font-size="11.5" font-weight="700" fill="var(--ink)" text-anchor="middle">x_in</text>
+    <line x1="72" y1="124" x2="142" y2="124" stroke="var(--ink2)" stroke-width="1.5" marker-end="url(#arDark)"/>
+
+    <rect id="blk_pre" x="148" y="58" width="98" height="100" rx="2" fill="var(--pre-bg)" stroke="var(--blue)" stroke-width="1.3"/>
+    <text x="197" y="83" font-size="12" font-weight="700" fill="var(--blue-dk)" text-anchor="middle">${c.preLbl}</text>
+    <text x="197" y="98" font-size="10" fill="var(--blue)" text-anchor="middle">${c.preSub}</text>
+    <text x="197" y="175" font-size="9.8" font-weight="600" fill="var(--muted)" text-anchor="middle">runs 1×</text>
+    <line x1="246" y1="124" x2="290" y2="124" stroke="var(--ink2)" stroke-width="1.5" marker-end="url(#arDark)"/>
+    <text x="268" y="140" font-size="9.5" font-style="italic" fill="var(--muted)" text-anchor="middle">x₀</text>
+
+    <rect x="296" y="52" width="378" height="112" rx="2" fill="var(--core-bg)" stroke="var(--rust)" stroke-width="1.4" stroke-dasharray="5 3"/>
+    ${blocksHtml}
+    <line x1="474" y1="124" x2="492" y2="124" stroke="var(--rust)" stroke-width="1.5" marker-end="url(#arRust)"/>
+
+    <path d="M 674 124 L 699 124 L 699 34 L 268 34 L 268 124 L 290 124" fill="none" stroke="var(--rust)" stroke-width="1.6"/>
+    <path d="M 490 34 L 478 34" fill="none" stroke="var(--rust)" stroke-width="1.8" marker-end="url(#arRust)"/>
+    <text x="485" y="21" font-size="10.5" font-weight="700" fill="var(--rust-dk)" text-anchor="middle">${c.arcText}</text>
+    ${gateChip}
+    ${preludeArc}
+
+    <text id="passTxt" x="485" y="182" font-size="11" font-weight="700" fill="var(--rust-dk)" text-anchor="middle">pass 1 of ${c.passes}</text>
+
+    <line x1="674" y1="124" x2="722" y2="124" stroke="var(--ink2)" stroke-width="1.5" marker-end="url(#arDark)"/>
+    <text x="712" y="140" font-size="9.5" font-style="italic" fill="var(--muted)" text-anchor="middle">y^(T)</text>
+
+    <rect id="blk_coda" x="728" y="58" width="98" height="100" rx="2" fill="var(--coda-bg)" stroke="var(--muted)" stroke-width="1.3"/>
+    <text x="777" y="83" font-size="12" font-weight="700" fill="var(--ink)" text-anchor="middle">${c.codaLbl}</text>
+    <text x="777" y="98" font-size="10" fill="var(--muted)" text-anchor="middle">${c.codaSub}</text>
+    <text x="777" y="175" font-size="9.8" font-weight="600" fill="var(--muted)" text-anchor="middle">runs 1×</text>
+
+    <line x1="826" y1="124" x2="862" y2="124" stroke="var(--ink2)" stroke-width="1.5" marker-end="url(#arDark)"/>
+    <text x="892" y="121" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">next</text>
+    <text x="892" y="135" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">token</text>
+
+    <g id="comet"></g>
+  `;
+}
+
+function samplePath(u, passes) {
+  if (u < 0.14) {
+    const f = u / 0.14;
+    return { x: 76 + f * (296 - 76), y: 124, zone: f > 0.32 && f < 0.78 ? 'pre' : 'wire', pass: 1 };
+  }
+  if (u >= 0.86) {
+    const f = (u - 0.86) / 0.14;
+    return { x: 674 + f * (864 - 674), y: 124, zone: f > 0.25 && f < 0.80 ? 'coda' : 'wire', pass: passes };
+  }
+  const coreU = (u - 0.14) / 0.72;
+  const totalSlots = passes + (passes - 1) * 0.78;
+  let s = coreU * totalSlots;
+  for (let p = 1; p <= passes; p++) {
+    if (s <= 1.0 || p === passes) {
+      const f = Math.min(1, s);
+      return { x: 296 + f * (674 - 296), y: 124, zone: f < 0.5 ? 'b0' : 'b1', pass: p };
+    }
+    s -= 1.0;
+    if (s <= 0.78) {
+      const f = s / 0.78;
+      const d = f * 664;
+      if (d < 25) return { x: 674 + d, y: 124, zone: 'arc', pass: p };
+      if (d < 115) return { x: 699, y: 124 - (d - 25), zone: 'arc', pass: p };
+      if (d < 546) return { x: 699 - (d - 115), y: 34, zone: 'arc', pass: p };
+      if (d < 636) return { x: 268, y: 34 + (d - 546), zone: 'arc', pass: p + 1 };
+      return { x: 268 + (d - 636), y: 124, zone: 'arc', pass: p + 1 };
+    }
+    s -= 0.78;
+  }
+  return { x: 674, y: 124, zone: 'wire', pass: passes };
+}
+
+function drawFrame() {
+  const c = CFG[mode];
+  const dur = c.passes === 2 ? 5000 : 6600;
+  const u = (elapsed % dur) / dur;
+  const cur = samplePath(u, c.passes);
+
+  const pre = document.getElementById('blk_pre');
+  const coda = document.getElementById('blk_coda');
+  if (pre) pre.setAttribute('fill', cur.zone === 'pre' ? 'var(--pre-hi)' : 'var(--pre-bg)');
+  if (coda) coda.setAttribute('fill', cur.zone === 'coda' ? 'var(--coda-hi)' : 'var(--coda-bg)');
+  for (let i = 0; i < 2; i++) {
+    const b = document.getElementById('blk_' + i);
+    if (b) b.setAttribute('fill', cur.zone === 'b' + i ? 'var(--core-hi)' : 'var(--blk-bg)');
+  }
+  const pt = document.getElementById('passTxt');
+  if (pt) pt.textContent = `pass ${cur.pass} of ${c.passes}`;
+
+  const comet = document.getElementById('comet');
+  if (comet) {
+    let dots = '';
+    for (let k = 6; k >= 1; k--) {
+      const uu = u - k * 0.007;
+      if (uu < 0) continue;
+      const p = samplePath(uu, c.passes);
+      const op = (0.10 + (7 - k) * 0.11).toFixed(2);
+      const r = (2.4 + (7 - k) * 0.42).toFixed(1);
+      dots += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="var(--rust)" opacity="${op}"/>`;
+    }
+    dots += `<circle cx="${cur.x.toFixed(1)}" cy="${cur.y.toFixed(1)}" r="5.6" fill="var(--rust)" stroke="var(--bg)" stroke-width="1.8"/>`;
+    comet.innerHTML = dots;
+  }
+}
+
+function tick(now) {
+  if (lastTs !== null && playing) elapsed += Math.min(80, now - lastTs);
+  lastTs = now;
+  drawFrame();
+  requestAnimationFrame(tick);
+}
+
+document.querySelectorAll('#regTabs button').forEach(b => {
+  b.onclick = () => {
+    mode = b.dataset.m;
+    elapsed = playing ? 0 : 2200;
+    document.querySelectorAll('#regTabs button').forEach(x => x.classList.toggle('active', x === b));
+    renderBase();
+    drawFrame();
+  };
+});
+document.getElementById('playBtn').onclick = () => {
+  playing = !playing;
+  document.getElementById('playBtn').textContent = playing ? 'Pause' : 'Play';
+};
+renderBase();
+drawFrame();
+ready = true;
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
