@@ -15,8 +15,8 @@
 - [ ] Workflow
     - [ ] Make the first paragraphs shorter and punchier.
     - [ ] Improve animation.
-- [ ] Demos
-    - [ ] gdl: Less method description before specification.
+- [x] Demos
+    - [x] gdl: Less method description before specification.
     - [x] Spec decoding
 - [ ] Tooling
     - [ ] Review generally
