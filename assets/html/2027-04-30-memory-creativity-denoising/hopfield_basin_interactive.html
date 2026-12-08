@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Interactive Basin of Attraction & Capacity Phase Diagram</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f8fafc;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
+    --teal: #0d9488;
+    --amber: #d97706;
+    --rose: #e11d48;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    overflow: hidden;
+  }
+  .container {
+    width: 100%;
+    max-width: 1000px;
+    margin: 0 auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: linear-gradient(180deg, #ffffff 0%, #fcfdff 100%);
+    padding: 10px 14px 11px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 9px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--border);
+  }
+  .title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .title {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .subtitle {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+    white-space: nowrap;
+  }
+  .badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .badge.interf { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+  .badge.fail   { background: #fff1f2; color: #be123c; border-color: #fecdd3; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 10px;
+    align-items: stretch;
+  }
+  @media (max-width: 620px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    border-radius: 7px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+  }
+  #sphereCanvas {
+    width: 280px;
+    height: 276px;
+    margin: 0 auto;
+    cursor: crosshair;
+  }
+  #phaseCanvas {
+    height: 186px;
+    cursor: crosshair;
+  }
+  .hint {
+    font-size: 10.5px;
+    color: var(--muted);
+    margin-top: 5px;
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .stats-box {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    margin-top: 7px;
+  }
+  .stat {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 8px;
+  }
+  .stat-k { font-size: 10px; color: var(--muted); }
+  .stat-v {
+    font-size: 12px;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    margin-top: 1px;
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px 12px;
+    margin-top: 9px;
+    padding: 8px 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    align-items: end;
+  }
+  @media (max-width: 700px) { .controls { grid-template-columns: 1fr; } }
+  .ctrl label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 4px;
+    gap: 4px;
+  }
+  .ctrl label span {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    color: var(--accent);
+    background: #eef2ff;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+    cursor: pointer;
+  }
+  .btn-row {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    align-items: center;
+    padding-top: 2px;
+  }
+  button {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  button:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    transform: translateY(-0.5px);
+  }
+  button.primary {
+    background: var(--teal);
+    border-color: var(--teal);
+    color: #ffffff;
+  }
+  button.amber {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #b45309;
+  }
+  button.rose {
+    background: #fff1f2;
+    border-color: #fecdd3;
+    color: #be123c;
+  }
+  .spacer { flex: 1; }
+  .mini-note { font-size: 10.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="title-wrap">
+      <div class="title">Basin of Attraction &amp; Capacity Phase Diagram</div>
+      <div class="subtitle">Click the sphere to place query angle &theta; &bull; click phase diagram to jump (&beta;, &alpha;)</div>
+    </div>
+    <div id="regimeBadge" class="badge">Condensed Noise (&beta; &gt; &beta;*)</div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <canvas id="sphereCanvas" width="280" height="276"></canvas>
+      <div class="hint">
+        <span>Target &xi;<sub>&mu;</sub> at 0&deg;</span>
+        <span>Shaded wedge: basin [&minus;&theta;<sub>c</sub>, +&theta;<sub>c</sub>]</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <canvas id="phaseCanvas" width="460" height="186"></canvas>
+      <div class="stats-box">
+        <div class="stat">
+          <div class="stat-k">Critical Basin Angle (&theta;<sub>c</sub>)</div>
+          <div class="stat-v" id="thetaStat">45.0&deg;</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Capacity Limit &alpha;<sub>1</sub>(&beta;)</div>
+          <div class="stat-v" id="a1Stat">0.91</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">REM Transition &beta;*(&alpha;)</div>
+          <div class="stat-v" id="bStarStat">1.35</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Query Outcome at &theta;</div>
+          <div class="stat-v" id="outcomeStat" style="color:#047857;">Recovers &xi;<sub>&mu;</sub></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl">
+      <label>Memory Load (&alpha;) <span id="alphaVal">0.35</span></label>
+      <input id="alphaSlider" type="range" min="0.02" max="1.40" step="0.01" value="0.35" />
+    </div>
+    <div class="ctrl">
+      <label>Interaction (&beta;) <span id="betaVal">2.50</span></label>
+      <input id="betaSlider" type="range" min="0.20" max="8.00" step="0.05" value="2.50" />
+    </div>
+    <div class="ctrl">
+      <label>Query Angle (&theta;) <span id="queryVal">28&deg;</span></label>
+      <input id="querySlider" type="range" min="-120" max="120" step="1" value="28" />
+    </div>
+    <div class="btn-row">
+      <button class="primary" id="presetCond">1. Condensed (&beta; &gt; &beta;*)</button>
+      <button class="amber" id="presetInterf">2. Interference (&beta; &lt; &beta;*)</button>
+      <button class="rose" id="presetFail">3. Over Capacity (&alpha; &gt; &alpha;<sub>1</sub>)</button>
+      <span class="spacer"></span>
+      <span class="mini-note">N = exp(&alpha;d) spherical memories</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const sc = document.getElementById("sphereCanvas");
+  const pc = document.getElementById("phaseCanvas");
+
+  const SW = 280, SH = 276;
+  const PW = 460, PH = 186;
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  function setupHiDPI(canvas, w, h) {
+    canvas.width = Math.round(w * DPR);
+    canvas.height = Math.round(h * DPR);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    return ctx;
+  }
+
+  const sctx = setupHiDPI(sc, SW, SH);
+  const pctx = setupHiDPI(pc, PW, PH);
+
+  const alphaSlider = document.getElementById("alphaSlider");
+  const betaSlider = document.getElementById("betaSlider");
+  const querySlider = document.getElementById("querySlider");
+
+  const alphaVal = document.getElementById("alphaVal");
+  const betaVal = document.getElementById("betaVal");
+  const queryVal = document.getElementById("queryVal");
+  const thetaStat = document.getElementById("thetaStat");
+  const a1Stat = document.getElementById("a1Stat");
+  const bStarStat = document.getElementById("bStarStat");
+  const outcomeStat = document.getElementById("outcomeStat");
+  const regimeBadge = document.getElementById("regimeBadge");
+
+  const BETA_MAX = 8.0;
+  const ALPHA_MAX = 1.65;
+
+  let alpha = parseFloat(alphaSlider.value);
+  let beta = parseFloat(betaSlider.value);
+  let queryDeg = parseFloat(querySlider.value);
+
+  // Exact spherical REM asymptotics (Lucibello & Mezard, PRL 2024)
+  function epsTilde(b) {
+    return (Math.sqrt(1 + 4 * b * b) - 1) / (2 * b);
+  }
+  function alphaCond(b) {
+    const e = epsTilde(b);
+    return -0.5 * Math.log(Math.max(1e-9, 1 - e * e));
+  }
+  function alpha1(b) {
+    const e = epsTilde(b);
+    return b * (1 - e) - 0.5 * Math.log(Math.max(1e-9, 1 - e * e));
+  }
+  function betaStar(a) {
+    // Condensation boundary: beta*(alpha) = exp(alpha) * sqrt(exp(2*alpha) - 1)
+    return Math.exp(a) * Math.sqrt(Math.max(0, Math.exp(2 * a) - 1));
+  }
+  function evalState(a, b) {
+    const aCrit = alpha1(b);
+    const aCond = alphaCond(b);
+    const bSt = betaStar(a);
+    const epsMax = Math.sqrt(Math.max(0, 1 - Math.exp(-2 * a)));
+
+    if (a >= aCrit) {
+      return {
+        retrievable: false,
+        condensed: false,
+        thetaC: 0,
+        cosThetaC: 1,
+        aCrit,
+        aCond,
+        bSt,
+        epsMax
+      };
+    }
+
+    let phi;
+    let condensed;
+    if (a <= aCond) {
+      condensed = true;
+      phi = epsMax;
+    } else {
+      condensed = false;
+      const e = epsTilde(b);
+      phi = e + (a + 0.5 * Math.log(Math.max(1e-9, 1 - e * e))) / b;
+    }
+    phi = Math.max(0, Math.min(1, phi));
+    return {
+      retrievable: true,
+      condensed,
+      thetaC: Math.acos(phi),
+      cosThetaC: phi,
+      aCrit,
+      aCond,
+      bSt,
+      epsMax
+    };
+  }
+
+  function drawSphere() {
+    sctx.clearRect(0, 0, SW, SH);
+    const cx = SW / 2;
+    const cy = SH / 2 + 10;
+    const R = 104;
+
+    const st = evalState(alpha, beta);
+    const thC = st.thetaC;
+    const qRad = (queryDeg * Math.PI) / 180;
+    const inBasin = st.retrievable && Math.abs(qRad) < thC;
+
+    // Outer hypersphere circle
+    sctx.fillStyle = "#f8fafc";
+    sctx.strokeStyle = "#cbd5e1";
+    sctx.lineWidth = 1.6;
+    sctx.beginPath();
+    sctx.arc(cx, cy, R, 0, 2 * Math.PI);
+    sctx.fill();
+    sctx.stroke();
+
+    // Background noise visualization outside the basin
+    if (!st.retrievable) {
+      sctx.fillStyle = "rgba(225, 29, 72, 0.12)";
+      sctx.beginPath();
+      sctx.arc(cx, cy, R, 0, 2 * Math.PI);
+      sctx.fill();
+    } else if (!st.condensed) {
+      // Uncondensed: many competing memories create diffuse collective interference around equator
+      const grad = sctx.createRadialGradient(cx, cy, 8, cx, cy, R);
+      grad.addColorStop(0, "rgba(217, 119, 6, 0.25)");
+      grad.addColorStop(1, "rgba(217, 119, 6, 0.04)");
+      sctx.fillStyle = grad;
+      sctx.beginPath();
+      sctx.arc(cx, cy, R, 0, 2 * Math.PI);
+      sctx.fill();
+    }
+
+    // Basin of attraction wedge centered on North pole (-PI/2 in canvas coords)
+    if (st.retrievable && thC > 0.005) {
+      const a0 = -Math.PI / 2 - thC;
+      const a1 = -Math.PI / 2 + thC;
+      sctx.fillStyle = st.condensed
+        ? "rgba(13, 148, 136, 0.22)"
+        : "rgba(79, 70, 229, 0.20)";
+      sctx.beginPath();
+      sctx.moveTo(cx, cy);
+      sctx.arc(cx, cy, R, a0, a1);
+      sctx.closePath();
+      sctx.fill();
+
+      // Wedge boundary rays
+      sctx.strokeStyle = st.condensed ? "#0d9488" : "#4f46e5";
+      sctx.lineWidth = 1.4;
+      sctx.setLineDash([4, 3]);
+      for (const ang of [a0, a1]) {
+        sctx.beginPath();
+        sctx.moveTo(cx, cy);
+        sctx.lineTo(cx + R * Math.cos(ang), cy + R * Math.sin(ang));
+        sctx.stroke();
+      }
+      sctx.setLineDash([]);
+
+      // Angle arc
+      const rArc = 34;
+      sctx.strokeStyle = "#334155";
+      sctx.lineWidth = 1.2;
+      sctx.beginPath();
+      sctx.arc(cx, cy, rArc, -Math.PI / 2, a1);
+      sctx.stroke();
+      sctx.fillStyle = "#0f172a";
+      sctx.font = "600 10px ui-monospace, monospace";
+      sctx.fillText(`θc=${((thC * 180) / Math.PI).toFixed(0)}°`, cx + 6, cy - rArc - 4);
+    }
+
+    // Center origin dot
+    sctx.fillStyle = "#64748b";
+    sctx.beginPath();
+    sctx.arc(cx, cy, 3, 0, 2 * Math.PI);
+    sctx.fill();
+
+    // Representative competing memories on sphere
+    const compAng = Math.acos(st.epsMax);
+    const compSign = qRad >= 0 ? 1 : -1;
+    const cAngleCanvas = -Math.PI / 2 + compSign * compAng;
+    const compX = cx + R * Math.cos(cAngleCanvas);
+    const compY = cy + R * Math.sin(cAngleCanvas);
+
+    if (st.condensed && st.retrievable) {
+      // Single nearest competitor dominates
+      sctx.fillStyle = "#e11d48";
+      sctx.strokeStyle = "#ffffff";
+      sctx.lineWidth = 1.5;
+      sctx.beginPath();
+      sctx.arc(compX, compY, 5.2, 0, 2 * Math.PI);
+      sctx.fill();
+      sctx.stroke();
+      sctx.fillStyle = "#be123c";
+      sctx.font = "600 10px sans-serif";
+      sctx.fillText("nearest ξν", compX + (compSign > 0 ? 8 : -54), compY + 3);
+    } else {
+      // Collective background competitors scattered around sphere
+      const numBg = Math.min(18, Math.round(6 + alpha * 10));
+      for (let i = 0; i < numBg; i++) {
+        const ang = -Math.PI / 2 + (Math.PI * 0.32) + ((2 * Math.PI - 0.64 * Math.PI) * i) / (numBg - 1);
+        const bx = cx + R * Math.cos(ang);
+        const by = cy + R * Math.sin(ang);
+        sctx.fillStyle = "rgba(217, 119, 6, 0.72)";
+        sctx.beginPath();
+        sctx.arc(bx, by, 3.0, 0, 2 * Math.PI);
+        sctx.fill();
+      }
+    }
+
+    // Target memory xi_mu at North pole
+    const tx = cx, ty = cy - R;
+    sctx.fillStyle = "#0d9488";
+    sctx.strokeStyle = "#ffffff";
+    sctx.lineWidth = 2.0;
+    sctx.beginPath();
+    sctx.arc(tx, ty, 6.2, 0, 2 * Math.PI);
+    sctx.fill();
+    sctx.stroke();
+    sctx.fillStyle = "#0f172a";
+    sctx.font = "700 11px sans-serif";
+    sctx.fillText("ξμ (0°)", tx - 17, ty - 11);
+
+    // Interactive query x_0 and 1-step trajectory arrow
+    const qCanvas = -Math.PI / 2 + qRad;
+    const qx = cx + R * Math.cos(qCanvas);
+    const qy = cy + R * Math.sin(qCanvas);
+
+    // Determine predicted destination of 1-step gradient update
+    let destX, destY, arrowCol;
+    if (inBasin) {
+      destX = tx; destY = ty;
+      arrowCol = "#059669";
+    } else if (!st.retrievable || !st.condensed) {
+      // Pulled inward/into interference soup
+      const shrink = st.retrievable ? 0.25 : 0.15;
+      destX = cx + (qx - cx) * shrink;
+      destY = cy + (qy - cy) * shrink;
+      arrowCol = "#d97706";
+    } else {
+      // Pulled to competing memory
+      destX = compX; destY = compY;
+      arrowCol = "#e11d48";
+    }
+
+    // Curved trajectory arrow
+    const midX = 0.5 * (qx + destX) + (cx - 0.5 * (qx + destX)) * 0.28;
+    const midY = 0.5 * (qy + destY) + (cy - 0.5 * (qy + destY)) * 0.28;
+    sctx.strokeStyle = arrowCol;
+    sctx.lineWidth = 2.2;
+    sctx.beginPath();
+    sctx.moveTo(qx, qy);
+    sctx.quadraticCurveTo(midX, midY, destX, destY);
+    sctx.stroke();
+
+    // Arrowhead
+    const angArr = Math.atan2(destY - midY, destX - midX);
+    sctx.fillStyle = arrowCol;
+    sctx.beginPath();
+    sctx.moveTo(destX, destY);
+    sctx.lineTo(destX - 8 * Math.cos(angArr - 0.4), destY - 8 * Math.sin(angArr - 0.4));
+    sctx.lineTo(destX - 8 * Math.cos(angArr + 0.4), destY - 8 * Math.sin(angArr + 0.4));
+    sctx.closePath();
+    sctx.fill();
+
+    // Query marker
+    sctx.fillStyle = "#facc15";
+    sctx.strokeStyle = "#0f172a";
+    sctx.lineWidth = 1.8;
+    sctx.beginPath();
+    sctx.arc(qx, qy, 5.2, 0, 2 * Math.PI);
+    sctx.fill();
+    sctx.stroke();
+  }
+
+  function toPhasePx(b, a) {
+    const pad = { l: 38, r: 14, t: 22, b: 24 };
+    const W = PW - pad.l - pad.r;
+    const H = PH - pad.t - pad.b;
+    return [
+      pad.l + (b / BETA_MAX) * W,
+      pad.t + H - (a / ALPHA_MAX) * H,
+      pad, W, H
+    ];
+  }
+
+  function drawPhaseDiagram() {
+    pctx.clearRect(0, 0, PW, PH);
+    const pad = { l: 38, r: 14, t: 22, b: 24 };
+    const W = PW - pad.l - pad.r;
+    const H = PH - pad.t - pad.b;
+
+    pctx.fillStyle = "#0f172a";
+    pctx.font = "600 11px -apple-system, BlinkMacSystemFont, sans-serif";
+    pctx.fillText("Spherical Phase Diagram: α vs. β (N = exp(αd))", pad.l, 14);
+
+    // Fill regions using fine vertical strips
+    const N = 160;
+    // 1. Failure region (above alpha_1)
+    pctx.fillStyle = "#fff1f2";
+    pctx.fillRect(pad.l, pad.t, W, H);
+
+    // 2. Collective interference region (below alpha_1, above alpha_cond)
+    pctx.fillStyle = "#fef3c7";
+    pctx.beginPath();
+    pctx.moveTo(pad.l, pad.t + H);
+    for (let i = 0; i <= N; i++) {
+      const b = 0.05 + ((BETA_MAX - 0.05) * i) / N;
+      const a = Math.min(ALPHA_MAX, alpha1(b));
+      const [px, py] = toPhasePx(b, a);
+      pctx.lineTo(px, py);
+    }
+    pctx.lineTo(pad.l + W, pad.t + H);
+    pctx.closePath();
+    pctx.fill();
+
+    // 3. Condensed noise region (below alpha_cond, i.e. beta > beta*)
+    pctx.fillStyle = "#ccfbf1";
+    pctx.beginPath();
+    pctx.moveTo(pad.l, pad.t + H);
+    for (let i = 0; i <= N; i++) {
+      const b = 0.05 + ((BETA_MAX - 0.05) * i) / N;
+      const a = Math.min(ALPHA_MAX, alphaCond(b));
+      const [px, py] = toPhasePx(b, a);
+      pctx.lineTo(px, py);
+    }
+    pctx.lineTo(pad.l + W, pad.t + H);
+    pctx.closePath();
+    pctx.fill();
+
+    // Axes
+    pctx.strokeStyle = "#94a3b8";
+    pctx.lineWidth = 1;
+    pctx.beginPath();
+    pctx.moveTo(pad.l, pad.t);
+    pctx.lineTo(pad.l, pad.t + H);
+    pctx.lineTo(pad.l + W, pad.t + H);
+    pctx.stroke();
+
+    // Retrieval boundary alpha_1(beta)
+    pctx.strokeStyle = "#be123c";
+    pctx.lineWidth = 2.1;
+    pctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const b = 0.05 + ((BETA_MAX - 0.05) * i) / N;
+      const a = Math.min(ALPHA_MAX, alpha1(b));
+      const [px, py] = toPhasePx(b, a);
+      if (i === 0) pctx.moveTo(px, py);
+      else pctx.lineTo(px, py);
+    }
+    pctx.stroke();
+
+    // REM condensation boundary beta*(alpha) / alpha*(beta)
+    pctx.strokeStyle = "#0f766e";
+    pctx.lineWidth = 1.8;
+    pctx.setLineDash([4, 3]);
+    pctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const b = 0.05 + ((BETA_MAX - 0.05) * i) / N;
+      const a = Math.min(ALPHA_MAX, alphaCond(b));
+      const [px, py] = toPhasePx(b, a);
+      if (i === 0) pctx.moveTo(px, py);
+      else pctx.lineTo(px, py);
+    }
+    pctx.stroke();
+    pctx.setLineDash([]);
+
+    // Region labels
+    pctx.font = "600 10px sans-serif";
+    pctx.fillStyle = "#be123c";
+    pctx.fillText("Unretrievable (α > α₁)", pad.l + 18, pad.t + 20);
+    pctx.fillStyle = "#b45309";
+    pctx.fillText("β < β* (Collective noise)", pad.l + 86, pad.t + 62);
+    pctx.fillStyle = "#0f766e";
+    pctx.fillText("β > β* (Single competitor)", pad.l + 215, pad.t + H - 14);
+
+    // Current (beta, alpha) crosshair
+    const [cx, cy] = toPhasePx(beta, Math.min(ALPHA_MAX, alpha));
+    pctx.strokeStyle = "rgba(15, 23, 42, 0.35)";
+    pctx.lineWidth = 1;
+    pctx.setLineDash([2, 2]);
+    pctx.beginPath();
+    pctx.moveTo(cx, pad.t); pctx.lineTo(cx, pad.t + H);
+    pctx.moveTo(pad.l, cy); pctx.lineTo(pad.l + W, cy);
+    pctx.stroke();
+    pctx.setLineDash([]);
+
+    pctx.fillStyle = "#4f46e5";
+    pctx.strokeStyle = "#ffffff";
+    pctx.lineWidth = 2;
+    pctx.beginPath();
+    pctx.arc(cx, cy, 5.5, 0, 2 * Math.PI);
+    pctx.fill();
+    pctx.stroke();
+
+    pctx.fillStyle = "#64748b";
+    pctx.font = "10px ui-monospace, monospace";
+    pctx.fillText("β=0", pad.l - 6, pad.t + H + 14);
+    pctx.fillText(`β=${BETA_MAX}`, pad.l + W - 26, pad.t + H + 14);
+    pctx.fillText("0", pad.l - 12, pad.t + H + 3);
+    pctx.fillText(`${ALPHA_MAX.toFixed(1)}`, pad.l - 24, pad.t + 8);
+  }
+
+  function updateUI() {
+    alpha = parseFloat(alphaSlider.value);
+    beta = parseFloat(betaSlider.value);
+    queryDeg = parseFloat(querySlider.value);
+
+    alphaVal.textContent = alpha.toFixed(2);
+    betaVal.textContent = beta.toFixed(2);
+    queryVal.textContent = `${queryDeg > 0 ? "+" : ""}${queryDeg.toFixed(0)}°`;
+
+    const st = evalState(alpha, beta);
+    const thDeg = (st.thetaC * 180) / Math.PI;
+
+    thetaStat.textContent = st.retrievable ? `${thDeg.toFixed(1)}°` : "0.0° (Collapsed)";
+    a1Stat.textContent = st.aCrit.toFixed(2);
+    bStarStat.textContent = st.bSt.toFixed(2);
+
+    const inBasin = st.retrievable && Math.abs(queryDeg) < thDeg;
+    if (!st.retrievable) {
+      regimeBadge.textContent = "Over Capacity (α > α₁)";
+      regimeBadge.className = "badge fail";
+      outcomeStat.textContent = "Fails (Basin Gone)";
+      outcomeStat.style.color = "#be123c";
+    } else if (!st.condensed) {
+      regimeBadge.textContent = "Collective Noise (β < β*)";
+      regimeBadge.className = "badge interf";
+      outcomeStat.textContent = inBasin ? "Recovers ξμ" : "Lost to Interference";
+      outcomeStat.style.color = inBasin ? "#047857" : "#b45309";
+    } else {
+      regimeBadge.textContent = "Condensed Noise (β > β*)";
+      regimeBadge.className = "badge";
+      outcomeStat.textContent = inBasin ? "Recovers ξμ" : "Captured by Competitor";
+      outcomeStat.style.color = inBasin ? "#047857" : "#be123c";
+    }
+
+    drawSphere();
+    drawPhaseDiagram();
+  }
+
+  alphaSlider.addEventListener("input", updateUI);
+  betaSlider.addEventListener("input", updateUI);
+  querySlider.addEventListener("input", updateUI);
+
+  sc.addEventListener("click", (e) => {
+    const rect = sc.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * SW;
+    const py = ((e.clientY - rect.top) / rect.height) * SH;
+    const cx = SW / 2, cy = SH / 2 + 10;
+    let deg = (Math.atan2(py - cy, px - cx) + Math.PI / 2) * (180 / Math.PI);
+    if (deg > 180) deg -= 360;
+    if (deg < -180) deg += 360;
+    deg = Math.max(-120, Math.min(120, Math.round(deg)));
+    querySlider.value = deg;
+    updateUI();
+  });
+
+  pc.addEventListener("click", (e) => {
+    const rect = pc.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * PW;
+    const py = ((e.clientY - rect.top) / rect.height) * PH;
+    const pad = { l: 38, r: 14, t: 22, b: 24 };
+    const W = PW - pad.l - pad.r;
+    const H = PH - pad.t - pad.b;
+    const b = Math.max(0.20, Math.min(BETA_MAX, ((px - pad.l) / W) * BETA_MAX));
+    const a = Math.max(0.02, Math.min(1.40, ((pad.t + H - py) / H) * ALPHA_MAX));
+    betaSlider.value = b.toFixed(2);
+    alphaSlider.value = a.toFixed(2);
+    updateUI();
+  });
+
+  document.getElementById("presetCond").addEventListener("click", () => {
+    alphaSlider.value = "0.35";
+    betaSlider.value = "2.50";
+    querySlider.value = "28";
+    updateUI();
+  });
+  document.getElementById("presetInterf").addEventListener("click", () => {
+    alphaSlider.value = "0.52";
+    betaSlider.value = "1.10";
+    querySlider.value = "35";
+    updateUI();
+  });
+  document.getElementById("presetFail").addEventListener("click", () => {
+    alphaSlider.value = "0.85";
+    betaSlider.value = "1.20";
+    querySlider.value = "15";
+    updateUI();
+  });
+
+  updateUI();
+})();
+</script>
+</body>
+</html>
