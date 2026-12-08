@@ -83,7 +83,7 @@ The Qwen2.5-Math base model family is known to be sensitive to its prompt templa
 ### Random and incorrect rewards
 
 {% include figure.liquid path="assets/img/2027-04-30-something-from-nothing/fig-reported-gains.png" class="img-fluid" %}
-<div class="caption">MATH-500 change after 300 GRPO steps with each reward, as reported by Shao et al. (their Figure 1), re-plotted. Only the Qwen models gain from rewards that carry no information about correctness.</div>
+<div class="caption">Shao et al.'s reported MATH-500 changes after 300 GRPO steps (their Figure 1), re-plotted.</div>
 
 Let's look into the design of Shao et al.'s reward and try to identify where the gain could come from: the random reward in Shao et al. gives each response a reward of 1 with probability $$\gamma = 0.5$$, regardless of content. On Qwen2.5-Math-7B, that adds 21.4 points, while incorrect labels add 24.1, and the actual reward adds 29.1. Interestingly enough though, Llama and OLMo don't gain any significant amount from this. In their paper, Shao et al. attribute this to the effect of the clip term, which they say favors already-likely behavior. To support this, they show that responses that write Python rise from 65% to over 90%, and the gain disappears when updates are made on-policy.
 
@@ -166,7 +166,7 @@ Before training anything, we asked a question: how good is the untrained model i
 The chat template fails in one main way: 40.4% of its responses run to the token cap, and 96% of those are the model falling into a repetition loop. Without the template, the model only runs to the token cap 2.2% of the time.
 
 {% include figure.liquid path="assets/img/2027-04-30-something-from-nothing/fig-prompts.png" class="img-fluid" %}
-<div class="caption">MATH-500 accuracy of the base models (and two 7B checkpoints) under different prompts and temperatures. Filled: strict grader; hollow: lenient. The chat template the papers evaluate with is the base model's worst prompt.</div>
+<div class="caption">Base-model MATH-500 accuracy by prompt and temperature. Filled: strict grader; hollow: lenient.</div>
 
 ### What did training actually fix?
 
@@ -191,7 +191,7 @@ Similarly, when asking both the trained and untrained models the same bare quest
 Now… why would wrong answers work almost as well as right ones? It's because Shao et al.'s "incorrect" labels aren't random wrong answers: they actually made the base model solve each problem 64 times, then took the most common answer, and kept the problems where it was wrong. Those common answers are often still relatively close to the correct one (their footnote 1)!
 
 {% include figure.liquid path="assets/img/2027-04-30-something-from-nothing/fig-template-gap.png" class="img-fluid" %}
-<div class="caption">Base → trained, under the same prompt (greedy, strict, n = 500); whiskers are 95% paired-bootstrap intervals of each change. Under the chat template every reward produces a large gain. Bare question, trained minus base (95% CI): ground truth +3.4 (+0.2 to +6.6), incorrect +2.8 (−0.4 to +6.0), random +0.2 (−2.8 to +3.2), format −0.6 (−3.6 to +2.4). For the three plotted 1.5B checkpoints the bare-question differences range from −0.8 to +0.8 (−1.8 to +1.2 across all nine 1.5B checkpoints), and every interval contains 0. 1.5B points are the checkpoints after 80 updates (first evaluation; the same numbers as the tables), from runs with a raised learning rate.</div>
+<div class="caption">Base → trained under the same prompt (n = 500, 95% intervals). 1.5B points: after 80 updates.</div>
 
 That explains the gain on MATH-500. But, a model that only learned to stop looping should gain absolutely nothing on new problems where it never looped in the first place. So, we looked for exactly those questions to test on.
 
@@ -206,7 +206,7 @@ Under the chat template, which is this model's strongest prompt here (46.7% vs 2
 - To show that this isn't format, we also tested the checkpoint with formatting reward (that fixes termination, etc.), and it actually loses 16.0 points (46.7 to 30.7, CI −21.7 to −10.3)! In addition, the incorrect and ground-truth checkpoints gain 18.7 (CI 12.0 to 25.3) and 10.0 (CI 3.3 to 17.0) respectively.
 
 {% include figure.liquid path="assets/img/2027-04-30-something-from-nothing/fig-7b-gains.png" class="img-fluid" %}
-<div class="caption">Change versus the 7B base for each released checkpoint (greedy, strict, 95% paired-bootstrap intervals over problems; n = 500 MATH-500, n = 300 RandomCalculation). The random-reward checkpoint's bare-question score does not move (+0.2, −2.8 to +3.2), yet it gains the most of any checkpoint on fresh arithmetic.</div>
+<div class="caption">Change vs the 7B base for each released checkpoint (95% intervals; MATH-500 n = 500, RandomCalculation n = 300).</div>
 
 You might be confused here (I was too!). But looking deeper, we can see what actually changed is the strategy. The base writes Python for 80% of these problems, then hallucinates a printed output, where it gets high-precision arithmetic wrong. The random-reward checkpoint only uses Python for 27% of the problems, and works arithmetic out in text instead of hallucinating printed output. In 93 out of 300 problems, the base used code and was wrong, whereas the trained model used text and was right.
 
@@ -254,7 +254,7 @@ Step 3: Add the results from steps 1 and 2.
 
 Therefore, the final value of the expression is \(\boxed{5338}\).</pre></div>
 </div>
-<div class="caption">A RandomCalculation problem, chat template, greedy decoding, full responses. The base writes the code's "output" itself; nothing is executed.</div>
+<div class="caption">A RandomCalculation problem, chat template. The base writes the code's output itself; nothing is executed.</div>
 
 It's what I said earlier: the model didn't get better at arithmetic. With the question and boxed instruction, both models write Python 100% of the time and both score exactly the same, 28.0% (a difference of 0, CI −4.3 to +4.3). All that changed was the strategy the model chose inside the chat template.
 
@@ -276,7 +276,7 @@ Yan et al. argue that spurious rewards switch the model into a mode that retriev
 | 1.5B random, with clipping, seed 0 (80 updates) | 19.8% | 0.521 | 47.4% |
 | 1.5B random, without clipping, seed 1 (80 updates) | 20.2% | 0.516 | 49.2% |
 
-<div class="caption">n = 500 problems. After random-reward training, the 7B model's exact-continuation rate changes by −1.6 points (95% CI −3.2 to 0.0) and its answer recovery by +0.4 (−2.4 to +3.2).</div>
+<div class="caption">n = 500. 7B change after random reward: exact continuation −1.6 (−3.2 to 0.0), answer recovered +0.4 (−2.4 to +3.2).</div>
 
 We can see that the contamination is real here: the 7B base completes 37% of MATH-500 problems verbatim! But, as we can see, training does not increase it. This rules out memorization as the cause of the gains we saw.
 
@@ -304,7 +304,7 @@ Their evidence was that switching clipping off killed the gain. But, their no-cl
 | without clipping, seed 0 | not saved | 66.2 (62.0) | 67.8 (61.2) |
 | without clipping, seed 1 | not saved | 26.8 (60.2) | **0.0** (60.2) |
 
-<div class="caption">MATH-500 under the chat template, with the bare-question score in brackets (n = 500). At 40 updates, removing clipping changes the score by +4.8 points for seed 0 (95% CI +1.2 to +8.4) and by −18.8 for seed 1 (−24.0 to −13.8).</div>
+<div class="caption">Chat template, bare question in brackets (n = 500). At 40 updates, without minus with clipping: seed 0 +4.8 (+1.2 to +8.4), seed 1 −18.8 (−24.0 to −13.8).</div>
 
 Without clipping, seed 0 climbs all the way to 67.8, even though the clip never even kicks in once. Clipping clearly isn't needed for the gain. It doesn't keep training stable either: with clipping, seed 0 got to 61.4, then its Python use collapsed (84% down to 17%), its entropy quadrupled, and accuracy slid back to 30.6. Seed 1 with clipping lost 9.2 points between updates 20 and 40. Without clipping, seed 1 simply stopped finishing its answers at all: 95% of them ran into the length cap, leaving only 1% with a final boxed answer.
 
@@ -317,7 +317,7 @@ So, random rewards change how the model behaves inside a chat template, but they
 <div class="l-page">
   <iframe src="{{ 'assets/html/2027-04-30-something-from-nothing/checkpoints.html' | relative_url }}" frameborder="0" scrolling="no" height="620px" width="100%"></iframe>
 </div>
-<div class="caption">Every checkpoint we evaluated: MATH-500 under the chat template (x) against the bare question (y), greedy, strict. Hover for details; switch the y axis to truncation or code use. Random rewards and one-shot training move models far left and right but not up: their bare-question differences from the base are −1.8 to +1.2 (1.5B) and +0.2 (7B random), and every interval contains 0. The shaded band is ±2 points, the largest re-evaluation drift on identical weights, not a confidence interval. The 7B answer-tied checkpoints sit +3.4 (ground truth, +0.2 to +6.6) and +2.8 (incorrect, −0.4 to +6.0) above their base.</div>
+<div class="caption">Every checkpoint: chat-template score (x) vs bare-question score (y). Shaded band: ±2-point re-evaluation drift, not a confidence interval.</div>
 
 How can a reward that points nowhere move a model this far?
 
@@ -330,7 +330,7 @@ Well, zero-mean updates can still move a model. For example, the toy model you s
 <div class="l-page">
   <iframe src="{{ 'assets/html/2027-04-30-something-from-nothing/random_walk.html' | relative_url }}" frameborder="0" scrolling="no" height="520px" width="100%"></iframe>
 </div>
-<div class="caption">Toy model, not an LLM: tabular GRPO with Bernoulli(0.5) rewards over two strategies, 40 seeds, 128 responses per update. Change the update rule, number of updates and learning rate and watch the spread, not the mean.</div>
+<div class="caption">Toy model, not an LLM: two strategies, random rewards, 40 seeds.</div>
 
 ### The one-example result tells the same story
 
@@ -347,14 +347,14 @@ Wang et al.'s single problem result turns out to be the same story, but in minia
 <div class="l-page">
   <iframe src="{{ 'assets/html/2027-04-30-something-from-nothing/one_example.html' | relative_url }}" frameborder="0" scrolling="no" height="520px" width="100%"></iframe>
 </div>
-<div class="caption">Press play: training on one problem, step by step. Each square is one of 100 MATH-500 answers under the chat template (red: loops until cut off; green: finished with a boxed answer). The chat-template score rises to meet the bare-question score, which never moves. Points are measured every 20 steps and interpolated in between.</div>
+<div class="caption">Training on one problem. Red: loops until cut off; green: finished and boxed. Measured every 20 steps, interpolated in between.</div>
 
 Now watch: on MATH-500, under the chat template, accuracy climbs from 33.2 to 61.0, exactly as the share of cut-off answers falls from 40% to 8%. Under the bare question, nothing happens: 62.0 before, 62.8 after. By the end, the one-example model (61.0) is right back where the base untrained model already was when given the bare question (62.0). It's a +27.8 gain on the template, but −1.0 (95% CI −5.2 to +3.2) against the untrained model's best prompt.
 
 That one example didn't teach the model math; it just fixed looping.
 
 {% include figure.liquid path="assets/img/2027-04-30-something-from-nothing/fig-train-curves.png" class="img-fluid" %}
-<div class="caption">Our 1.5B runs over training. Top left: greedy MATH-500 under the chat template at checkpoints. Other panels: statistics of the training rollouts (temperature 1.0), 5-point moving average, edge-padded. For one-shot, rollout accuracy is on the single training problem.</div>
+<div class="caption">Our 1.5B runs over training (rollout statistics, 5-point moving average).</div>
 
 ## Which explanation survives?
 
@@ -389,9 +389,13 @@ Based on this, we suggest that RLVR results on base models should be scored unde
 ## Appendix
 
 ### Models and data
-- Qwen2.5-Math-1.5B (revision 4a83ca6) and Qwen2.5-Math-7B (b101308), base, from the Hugging Face hub.
-- Shao et al.'s released 7B checkpoints at step 150, trained with lr 5e-7 and KL 0: random (b158624), incorrect (0584de2), format (626b6e5) and ground-truth (1665099) rewards.
-- Training data for our runs: DeepScaleR (40,315 problems) as copied in the Spurious Rewards repository. The incorrect-label file was used only by Shao et al.'s released checkpoint, not by our runs.
+
+| Item | Value |
+|---|---|
+| Base models | Qwen2.5-Math-1.5B (revision 4a83ca6), Qwen2.5-Math-7B (b101308), Hugging Face hub |
+| Released 7B checkpoints | Shao et al., step 150, lr 5e-7, KL 0: random (b158624), incorrect (0584de2), format (626b6e5), ground truth (1665099) |
+| Training data (our runs) | DeepScaleR, 40,315 problems, copy from the Spurious Rewards repository |
+| Incorrect-label file | used only by Shao et al.'s released checkpoint, not by our runs |
 
 ### Training configuration (our runs)
 
@@ -411,20 +415,31 @@ Based on this, we suggest that RLVR results on base models should be scored unde
 | Prompt | Qwen2.5-Math chat template; system prompt "Please reason step by step, and put your final answer within \boxed{}." |
 
 ### Evaluation
-- **Decoding.** vLLM greedy decoding, ≤3,072 new tokens, prefix caching off.
-- **Strict grader.** The last `\boxed{}` is verified with `math-verify` 0.9.0.
-- **Lenient grader.** Falls back to `math-verify` on the end of the response, then to the last number.
-- **RandomCalculation.** The released files, sampled with seed 0, relative tolerance $$10^{-3}$$.
-- **Prompts.** "Chat template": the Qwen2.5-Math chat template with the system prompt above and the problem as the user turn. "Bare question": the problem text alone, no template. "Question + boxed instruction": the problem text followed by " Let's think step by step and output the final answer within \boxed{}." For the bare and boxed-instruction prompts, generation stops at a new "Problem:" or "Question:" line.
-- **Partial-prompt probe.** The prompt is the first 60% of the problem's characters (cut at a word boundary), with no template and greedy decoding. Exact continuation means the next whitespace tokens equal the rest of the problem.
-- **Repetition-loop detector.** A truncated response is counted as a loop if the zlib-compressed size of its last 2,000 characters is under 15% of the raw size. No finished response whose stored text is at least 2,000 characters meets this (0 of 114 for the 1.5B model, 0 of 132 for the 7B). It flags 193 of 202 truncated 1.5B and 73 of 84 truncated 7B chat-template responses.
-- **Statistics.** Paired bootstrap over problems (10,000 resamples, seed 0) with exact two-sided McNemar tests. Re-evaluating identical weights moved greedy accuracy by up to 1.6 points (bf16 greedy decoding is not bit-reproducible across batch compositions); paired 95% intervals at n = 500 are about ±3 to ±4.5 points. Template share is $$1-\text{residual}/\text{gain}$$, with its interval taken from the same resamples. Intervals and p-values are unadjusted for multiple comparisons: we report about 50 paired comparisons. A Bonferroni threshold over that family is p < 0.001, so differences with 0.001 < p < 0.05 should be read as suggestive. Examples: on-policy minus clipped for seed 0 (p = 0.013), the ground-truth bare-question gain (p = 0.05), and the format residual (p = 0.06). Full table: `stats.json` in the released code.
-- **Seeds.** 1.5B random reward: clipped, 2 seeds (seed 1 time-boxed at 40 updates); on-policy, 2 seeds. One-shot: 1 seed. 7B: one released checkpoint per reward.
-- **Failures.** Our first configuration (lr 1e-6, 400 updates of 128 samples) was aborted after 16 updates because it was too slow, before any evaluation. The lr 6e-6 setting was therefore not chosen on results. Two runs ran out of GPU memory and were restarted with smaller micro-batches (same update): on-policy seed 0 (restarted from scratch) and clipped seed 1 (rerun, time-boxed).
-- **Prompt reproduction.** Our implementation of Shao et al.'s Lorem-ipsum "spurious prompt" gives the 7B base 54.2, not their 68.8, so we do not use it.
-- **Proxies.** RandomCalculation is arithmetic only; entropy is a top-20 truncation over greedy responses.
-- **Prior seed behavior.** Shao et al. report that clipped random-reward runs at 7B and learning rate 5e-7 improve consistently across seeds (their Figure 10); their no-clip variant that deleted the clip term gave noisy results with some seeds reaching high accuracy (their Appendix B.2).
-- **Code.** Code and per-problem results will be released with the camera-ready version.
+
+| Item | Value |
+|---|---|
+| Decoding | vLLM greedy, ≤3,072 new tokens, prefix caching off |
+| Strict grader | last `\boxed{}`, verified with `math-verify` 0.9.0 |
+| Lenient grader | `math-verify` on the end of the response, then the last number |
+| RandomCalculation | released files, seed 0, relative tolerance $$10^{-3}$$ |
+| Prompt: chat template | Qwen2.5-Math chat template, system prompt above, problem as user turn |
+| Prompt: bare question | problem text only, no template; stop at a new "Problem:" or "Question:" line |
+| Prompt: question + boxed instruction | problem text + " Let's think step by step and output the final answer within \boxed{}."; same stop rule |
+| Partial-prompt probe | first 60% of the problem's characters (word boundary), no template, greedy; exact = next whitespace tokens equal the rest |
+| Loop detector | truncated response whose last 2,000 characters zlib-compress to under 15% of raw size |
+| Loop detector, false positives | 0 of 114 (1.5B) and 0 of 132 (7B) finished responses of ≥2,000 characters |
+| Loop detector, flagged | 193 of 202 truncated (1.5B), 73 of 84 truncated (7B), chat template |
+| Intervals | paired bootstrap over problems, 10,000 resamples, seed 0; exact two-sided McNemar |
+| Re-evaluation drift | up to 1.6 points on identical weights (bf16 greedy, batch-dependent); paired 95% intervals ±3 to ±4.5 at n = 500 |
+| Template share | $$1-\text{residual}/\text{gain}$$, interval from the same resamples |
+| Multiple comparisons | ~50 unadjusted paired comparisons; Bonferroni p < 0.001; 0.001 < p < 0.05 suggestive (e.g. on-policy − clipped seed 0, p = 0.013; ground-truth bare gain, p = 0.05; format residual, p = 0.06); full table in `stats.json` |
+| Seeds | 1.5B random: clipped 2 (seed 1 stopped at 40 updates), on-policy 2; one-shot 1; 7B: one released checkpoint per reward |
+| Aborted run | lr 1e-6, 400 updates of 128 samples; stopped after 16 updates for speed, before any evaluation (so lr 6e-6 was not chosen on results) |
+| Out-of-memory restarts | on-policy seed 0 (from scratch), clipped seed 1 (rerun, stopped at 40); smaller micro-batches, same update |
+| Lorem-ipsum prompt | our implementation gives the 7B base 54.2 vs Shao et al.'s 68.8; not used |
+| Proxies | RandomCalculation is arithmetic only; entropy is top-20 truncated, on greedy responses |
+| Prior seed behavior | Shao et al.: clipped random runs at 7B, lr 5e-7, consistent across seeds (Figure 10); no-clip variant noisy, some seeds high (Appendix B.2) |
+| Code | released with the camera-ready version |
 
 <details><summary>RandomCalculation by operation steps (chat template, greedy, %)</summary>
 <table>
@@ -436,4 +451,10 @@ Based on this, we suggest that RLVR results on base models should be scored unde
 </details>
 
 ### Compute
-9.3 hours of wall-clock time on one RTX PRO 6000 (96 GB) shared with other jobs, with training and evaluation running concurrently under a 68 GB memory cap: 7.0 GPU-hours of training (summed over 7 runs, including the aborted and out-of-memory ones) and 8.3 hours of evaluation generation.
+
+| Item | Value |
+|---|---|
+| Hardware | one RTX PRO 6000 (96 GB), shared, 68 GB memory cap |
+| Wall clock | 9.3 h, training and evaluation concurrent |
+| Training | 7.0 GPU-hours over 7 runs, incl. aborted and out-of-memory runs |
+| Evaluation generation | 8.3 h |
