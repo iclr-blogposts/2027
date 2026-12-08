@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dropout stays on at test time</title>
+<link rel="stylesheet" href="fig-base.css">
+<style>
+  .cols { display: block; }
+  .codebox { border: 1px solid var(--rule); padding: 6px 10px 8px; background: var(--bg); }
+  .codebox .lab { font-size: 12px; color: var(--ink-3); margin: 9px 0 2px; line-height: 1.3; }
+  .codebox .lab:first-child { margin-top: 0; }
+  .cl { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 1px; padding-bottom: 1px; }
+  .cl.m-eval { outline: 2px solid var(--ink); outline-offset: 0; }
+  .cl.m-defect { outline: 2px solid var(--sev-major); outline-offset: 0; }
+  .cl.m-fix { outline: 2px solid var(--ink); outline-offset: 0; }
+  .tagnote { font-family: var(--font); font-size: 12px; color: var(--ink-2); margin-left: 1.5ch; white-space: nowrap; display: inline-block; text-indent: 0; }
+  .hl-in { outline: 2px solid var(--sev-major); outline-offset: 1px; }
+  .fixed .hl-in { outline: 1px solid var(--ink-3); }
+  .swap { display: grid; }
+  .swap > * { grid-area: 1 / 1; align-self: start; }
+  .swap > .off { visibility: hidden; }
+  .swapd > .off { display: none; }
+  .cnote { font-size: 13px; line-height: 1.4; margin: 10px 0 0; padding-left: 8px; }
+  .cnote.def { border-left: 3px solid var(--sev-major); }
+  .cnote.fix { border-left: 3px solid var(--ink); }
+  .cnote code, .fig-note code { font-family: var(--mono); font-size: 12.5px; }
+  .notes { margin-top: 10px; border-top: 1px solid var(--rule); padding-top: 2px; }
+  .notes .fig-note { margin: 6px 0 0; }
+  @media (max-width: 600px) {
+    .controls button { font-size: 13px; padding: 4px 8px; }
+    .cl { font-size: 12px; }
+    .cnote { font-size: 12.5px; }
+    .cnote code, .fig-note code { font-size: 12px; }
+    .fig-sub { margin-bottom: 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <p class="fig-title">Dropout stays on at test time</p>
+  <p class="fig-sub" id="sub"></p>
+  <div class="controls" id="ctl"></div>
+  <div class="cols" id="cols" data-view="code">
+    <div class="codecol" id="codecol">
+      <div class="codebox" id="codebox" role="group" aria-label="Released code excerpts with the defect highlighted"></div>
+    </div>
+  </div>
+  <div class="notes">
+    <p class="fig-note" id="measured"></p>
+  </div>
+</div>
+<script src="fig-base.js"></script>
+<script>
+(function () {
+  'use strict';
+  var el = FB.el;
+
+  var st = { fixed: false };
+  var swaps = [];
+
+  /* ---------- code panel ---------- */
+  function codeLine(txt, cls, extra) {
+    var ind = txt.match(/^ */)[0].length;
+    var d = el('div', { class: 'cl' + (cls ? ' ' + cls : '') });
+    d.style.paddingLeft = (ind + 4) + 'ch';
+    d.style.textIndent = '-4ch';
+    d.appendChild(document.createTextNode(txt.slice(ind)));
+    if (extra) d.appendChild(extra);
+    return d;
+  }
+  function swapPair(a, b, reserve) {
+    var s = el('div', { class: reserve ? 'swap' : 'swapd' }, [a, b]);
+    swaps.push([a, b]);
+    return s;
+  }
+  function buildCode(c) {
+    var box = document.getElementById('codebox');
+    var modelFile = c.model_file.split('/').pop();
+
+    box.appendChild(el('div', { class: 'lab', text: 'Test function, ' + c.test_file }));
+    c.test_fn.forEach(function (ln) {
+      var isEval = ln.indexOf('model.eval()') !== -1;
+      box.appendChild(codeLine(ln, isEval ? 'm-eval' : '',
+        isEval ? el('span', { class: 'tagnote', text: '← sets self.training to False' }) : null));
+    });
+
+    box.appendChild(el('div', { class: 'lab', text: 'Model forward loop, ' + modelFile }));
+    c.model_lines.forEach(function (ln, i) {
+      if (i !== c.defect_line) { box.appendChild(codeLine(ln)); return; }
+      var rel = codeLine(ln, 'm-defect', el('span', { class: 'tagnote', text: '← defect' }));
+      var fix = codeLine(c.fixed_line, 'm-fix', el('span', { class: 'tagnote', text: '← fix' }));
+      rel.setAttribute('aria-label', 'Released line: ' + ln.trim());
+      fix.setAttribute('aria-label', 'Fixed line: ' + c.fixed_line.trim());
+      box.appendChild(swapPair(rel, fix, false));
+    });
+
+    box.appendChild(el('div', { class: 'lab', text: 'PyTorch signature, torch.nn.functional' }));
+    var sig = c.torch_signature, key = 'training=True', k = sig.indexOf(key);
+    var sigLine = el('div', { class: 'cl' });
+    sigLine.style.paddingLeft = '4ch'; sigLine.style.textIndent = '-4ch';
+    if (k >= 0) {
+      sigLine.appendChild(document.createTextNode(sig.slice(0, k)));
+      sigLine.appendChild(el('span', { class: 'hl-in', text: key }));
+      sigLine.appendChild(document.createTextNode(sig.slice(k + key.length)));
+    } else sigLine.textContent = sig;
+    box.appendChild(sigLine);
+
+    var nDef = el('p', { class: 'cnote def', html: 'The <code>F.dropout</code> call omits the training argument. ' +
+      'The default <code>training=True</code> applies. Dropout stays on after <code>model.eval()</code>.' });
+    var nFix = el('p', { class: 'cnote fix', html: 'The fixed call passes <code>training=self.training</code>. ' +
+      'That flag is False after <code>model.eval()</code>. Dropout is then off at test time.' });
+    box.appendChild(swapPair(nDef, nFix, true));
+  }
+  function syncCode() {
+    document.getElementById('fig').classList.toggle('fixed', st.fixed);
+    swaps.forEach(function (pr) {
+      var on = st.fixed ? pr[1] : pr[0], off = st.fixed ? pr[0] : pr[1];
+      on.classList.remove('off'); on.removeAttribute('aria-hidden');
+      off.classList.add('off'); off.setAttribute('aria-hidden', 'true');
+    });
+  }
+
+  /* ---------- setup ---------- */
+  function rateOf(key) {
+    var m = key.match(/_p(\d)(\d*)$/);
+    return m ? Number(m[1] + (m[2] ? '.' + m[2] : '')) : null;
+  }
+  function init(c) {
+    document.getElementById('sub').textContent = c.citation + ', released code for small-graph classification.';
+    buildCode(c);
+
+    var ctl = document.getElementById('ctl');
+    ctl.appendChild(FB.segmented(['Released code', 'With the fix'], function (k) {
+      st.fixed = k === 1; syncCode();
+    }, 0, 'Code version'));
+    /* Measured repeat-evaluation check, numbers from the case data. */
+    var f = c.fixture, rows = Object.keys(f).filter(function (k) { return /^max_repeat_difference_p\d+$/.test(k); })
+      .map(function (k) { return { rate: rateOf(k), v: f[k] }; })
+      .sort(function (a, b) { return b.rate - a.rate; });
+    var parts = rows.map(function (r, i) {
+      return (i === 0 ? 'by up to ' : 'by ') + String(r.v) + ' at ' + (i === 0 ? 'dropout rate ' : 'rate ') + String(r.rate);
+    });
+    document.getElementById('measured').textContent = 'When the procedure ran the released model code twice in evaluation mode on the same small synthetic input, ' +
+      'the two outputs differed ' + parts.join(' and ') + '.';
+
+    syncCode();
+  }
+
+  fetch('data/cases.json').then(function (r) { return r.json(); }).then(function (d) { init(d.dropout); })
+    .catch(function () { document.getElementById('sub').textContent = 'The data file did not load.'; });
+})();
+</script>
+</body>
+</html>

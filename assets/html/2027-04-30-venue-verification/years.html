@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Substantial findings by year</title>
+<link rel="stylesheet" href="fig-base.css">
+<style>
+  #chartwrap { width: 100%; }
+  #chart text { font-size: 13px; }
+  #chart .tick { fill: var(--ink-3); font-size: 12px; }
+  #chart .ptitle { font-weight: 700; font-size: 14px; }
+  #chart .yl { font-weight: 700; }
+  #chart .nl { fill: var(--ink-2); }
+  #chart .psub { fill: var(--ink-2); font-size: 13px; }
+  #chart .yr { outline: none; cursor: default; }
+  .ctl-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+  .below { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 28px; align-items: start; margin-top: 4px; }
+  .below .contrast { grid-column: 2; grid-row: 1; }
+  .below .fig-note { grid-column: 2; grid-row: 2; }
+  .below table.comp { grid-column: 1; grid-row: 1 / span 2; }
+  .contrast { font-size: 14px; margin: 0 0 8px; }
+  .contrast b { font-weight: 700; }
+  table.comp { table-layout: fixed; }
+  table.comp col.c0 { width: 40%; }
+  table.comp caption { font-weight: 400; font-size: 13px; color: var(--ink-2); }
+  table.data tr:last-child th { border-bottom: 1px solid var(--ink); }
+  table.comp th[scope="row"] { font-weight: 400; }
+  .ctl-row button { height: 32px; min-height: 0; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
+  .ctl-lab { font-size: 13px; color: var(--ink-2); }
+  .fig.textmode #markrow { display: none; }
+  table.comp .yr-hl { font-weight: 700; }
+  table.comp th[scope="row"].yr-hl { font-weight: 400; }
+  table.tv { table-layout: fixed; }
+  table.tv col.c0 { width: 22%; }
+  table.tv caption { font-weight: 400; font-size: 13px; color: var(--ink-2); }
+  table.tv .sm { color: var(--ink-2); font-weight: 400; }
+  #textview { margin: 0 0 6px; }
+  .fig.textmode #chartwrap { display: none; }
+  .fig-note { margin-top: 0; }
+  @media (max-width: 800px) {
+    .below { display: block; }
+    .contrast { margin: 2px 0 8px; }
+    .fig-note { margin-top: 6px; }
+  }
+  @media (max-width: 800px) {
+    .fig-sub { font-size: 13px; margin-bottom: 6px; line-height: 1.35; }
+    .fig-title { line-height: 1.3; }
+    .ctl-row { margin-bottom: 6px; }
+    .ctl-row button { font-size: 13px; padding: 0 8px; }
+    #chart text { font-size: 12px; }
+    #chart .ptitle { font-size: 13px; }
+    #chart .psub { font-size: 12px; }
+    .contrast { font-size: 13px; line-height: 1.35; }
+    table.comp col.c0 { width: 47%; }
+    table.comp { font-size: 12px; }
+    table.comp th, table.comp td { padding: 3px 4px; }
+    .ctl-lab { font-size: 12px; }
+    table.tv { font-size: 12px; }
+    table.tv th, table.tv td { padding: 3px 4px; }
+    table.tv caption { font-size: 12px; padding-bottom: 4px; }
+    table.comp caption { font-size: 12px; padding-bottom: 4px; }
+    .fig-note { font-size: 12px; line-height: 1.38; }
+    .fig-title { font-size: 15px; }
+  }
+  @media (max-width: 380px) {
+    .ctl-row { gap: 4px; }
+    .ctl-row button { font-size: 12px; padding: 0 5px; }
+    table.comp col.c0 { width: 49%; }
+  }
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <p class="fig-title" id="ttl">Share of papers with a substantial finding, by year</p>
+  <p class="fig-sub" id="sub">Dots mark the share in each year. Vertical lines mark the 95% bootstrap interval.</p>
+  <div class="ctl-row" id="ctl"></div>
+  <div class="ctl-row" id="markrow"></div>
+  <div id="chartwrap">
+    <svg id="chart" role="group" aria-labelledby="chart-t chart-d">
+      <title id="chart-t">Share of papers with a substantial finding and with a Critical finding, by year, with 95% bootstrap intervals</title>
+      <desc id="chart-d">Each year is a column of squares, one square per paper, filled when the paper had such a finding.</desc>
+    </svg>
+  </div>
+  <div id="textview" hidden></div>
+  <div class="below">
+    <p class="contrast" id="contrast" aria-live="polite"></p>
+    <table class="data comp" id="comp"></table>
+    <p class="fig-note" id="note"></p>
+  </div>
+</div>
+<script src="fig-base.js"></script>
+<script>
+(function () {
+  'use strict';
+  var fig = document.getElementById('fig');
+  var wrap = document.getElementById('chartwrap');
+  var svg = document.getElementById('chart');
+  var subEl = document.getElementById('sub');
+  var ttlEl = document.getElementById('ttl');
+  var ctl = document.getElementById('ctl');
+  var tvEl = document.getElementById('textview');
+  var conEl = document.getElementById('contrast');
+  var compEl = document.getElementById('comp');
+  var noteEl = document.getElementById('note');
+  var descEl = document.getElementById('chart-d');
+  var tip = FB.tooltip();
+
+  function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  var C = {};
+  function pct(x) { return (x === null || x === undefined || isNaN(x)) ? 'missing' : Math.round(x * 100) + '%'; }
+  function pts(x) { var v = (x * 100).toFixed(1); return v; }
+  function signed(x) { var v = x * 100; return (v >= 0 ? '+' : '-') + Math.abs(v).toFixed(1); }
+  function med(x) { return Number.isInteger(x) ? String(x) : String(Math.round(x * 10) / 10); }
+  function cmpId(a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  var MODES = ['All papers'];
+  var PANELS = [
+    { title: 'Substantial finding', colorVar: '--sev-major',
+      has: function (p) { return p.substantial > 0; },
+      n: 'any_substantial_n', share: 'any_substantial_share', lo: 'any_substantial_lo', hi: 'any_substantial_hi',
+      word: 'with at least one substantial finding' },
+    { title: 'Critical finding', colorVar: '--sev-critical',
+      has: function (p) { return p.confirmed_critical > 0; },
+      n: 'any_critical_n', share: 'any_critical_share', lo: 'any_critical_lo', hi: 'any_critical_hi',
+      word: 'with at least one Critical finding' }
+  ];
+  var MARKS = {
+    oral: { text: 'oral papers', test: function (p) { return p.presentation === 'oral'; } }
+  };
+
+  var MARK_KEYS = [null, 'oral'];
+  var MARK_LABELS = ['None', 'Oral'];
+
+  var SUM, YEARS, SUBS, BYYEAR, PANEL_N, PANEL_FT, POOL, L, ELS, CUR, DISP;
+  var state = { mode: 0, mark: null, text: false, hl: null };
+  var gen = 0;
+
+  function status(p, mode) {
+    if (!p.final_table) return 'missing';
+    return 'in';
+  }
+
+  /* ---------- data ---------- */
+  function init(data) {
+    SUM = data.summary;
+    YEARS = SUM.by_year.map(function (r) { return String(r.year); });
+    SUBS = [SUM.by_year, SUM.by_year].map(function (arr) {
+      var o = {}; arr.forEach(function (r) { o[String(r.year)] = r; }); return o;
+    });
+    BYYEAR = {};
+    YEARS.forEach(function (y) { BYYEAR[y] = []; });
+    data.papers.forEach(function (p) { var y = String(p.year); if (BYYEAR[y]) BYYEAR[y].push(p); });
+    YEARS.forEach(function (y) { BYYEAR[y].sort(cmpId); });
+    PANEL_N = SUM.panel_papers;
+    PANEL_FT = SUM.papers_with_final_table;
+    // Share across all years, counted from the per-paper records for each subset.
+    POOL = [0, 1].map(function (m) {
+      return PANELS.map(function (P) {
+        var n = 0, N = 0;
+        YEARS.forEach(function (y) {
+          BYYEAR[y].forEach(function (p) { if (status(p, m) === 'in') { N++; if (P.has(p)) n++; } });
+        });
+        return { n: n, N: N, share: n / N };
+      });
+    });
+    if (POOL[0][0].n !== SUM.papers_any_substantial || POOL[0][1].n !== SUM.papers_any_critical || POOL[0][0].N !== PANEL_FT) console.error('pooled count mismatch');
+    // Check that the per-paper records and the summary agree, for both subsets.
+    [0, 1].forEach(function (m) {
+      YEARS.forEach(function (y) {
+        var ins = BYYEAR[y].filter(function (p) { return status(p, m) === 'in'; });
+        var s = SUBS[m][y];
+        if (ins.length !== s.papers) console.error('paper count mismatch', y, m);
+        PANELS.forEach(function (P) {
+          var k = ins.filter(P.has).length;
+          if (k !== s[P.n] || Math.abs(k / ins.length - s[P.share]) > 1e-9) console.error('share mismatch', y, m, P.n);
+        });
+      });
+    });
+    ['--sev-major', '--sev-critical', '--ink', '--ink-2', '--ink-3', '--rule', '--bg'].forEach(function (v) { C[v] = cssVar(v); });
+    buildControls();
+    layoutAndDraw();
+    var rt = null, lastW = Math.floor(wrap.clientWidth || fig.clientWidth);
+    window.addEventListener('resize', function () {
+      clearTimeout(rt);
+      rt = setTimeout(function () {
+        var w = Math.floor(wrap.clientWidth || fig.clientWidth);
+        if (w !== lastW) { lastW = w; layoutAndDraw(); }
+      }, 120);
+    });
+  }
+
+  /* ---------- controls ---------- */
+  function buildControls() {
+    var tv = FB.el('button', { type: 'button', text: 'Text version', 'aria-pressed': 'false', 'aria-controls': 'textview' });
+    tv.addEventListener('click', function () {
+      state.text = !state.text;
+      tv.setAttribute('aria-pressed', String(state.text));
+      fig.classList.toggle('textmode', state.text);
+      tvEl.hidden = !state.text;
+      tip.hide();
+      renderWords();
+      renderText();
+      renderTable();
+    });
+    ctl.appendChild(tv);
+    var markRow = document.getElementById('markrow');
+    markRow.appendChild(FB.el('span', { class: 'ctl-lab', id: 'marklab', text: 'Outline papers by' }));
+    var mseg = FB.segmented(MARK_LABELS, function (k) {
+      state.mark = MARK_KEYS[k];
+      restyleAll();
+    }, 0, 'Outline papers by');
+    markRow.appendChild(mseg);
+  }
+
+  function setMode(m) {
+    if (m === state.mode) return;
+    var old = state.mode;
+    state.mode = m;
+    renderWords();
+    renderTable();
+    renderText();
+    transition(old, m);
+  }
+
+  /* ---------- layout ---------- */
+  function measure(str, cls) {
+    var t = FB.el('text', { class: cls || '', x: -9999, y: -9999, text: str });
+    svg.appendChild(t);
+    var w = t.getComputedTextLength();
+    svg.removeChild(t);
+    return w;
+  }
+  function wrapWords(str, cls, maxW) {
+    var words = str.split(' '), lines = [], cur = '';
+    words.forEach(function (w) {
+      var tryS = cur ? cur + ' ' + w : w;
+      if (cur && measure(tryS, cls) > maxW) { lines.push(cur); cur = w; } else cur = tryS;
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  function computeLayout() {
+    var W = Math.max(320, Math.floor(wrap.clientWidth || fig.clientWidth));
+    var narrow = window.innerWidth <= 800;
+    var o = { W: W, narrow: narrow };
+    o.axisW = narrow ? 36 : 40;
+    o.gap = narrow ? 10 : 34;
+    o.panels = [];
+    if (narrow) {
+      var pw = (W - o.axisW - o.gap) / 2;
+      o.panels.push({ x0: 0, plotX: o.axisW, plotW: pw, axis: true });
+      o.panels.push({ x0: o.axisW + pw + o.gap, plotX: o.axisW + pw + o.gap, plotW: pw, axis: false });
+    } else {
+      var pw2 = (W - o.gap) / 2 - o.axisW;
+      o.panels.push({ x0: 0, plotX: o.axisW, plotW: pw2, axis: true });
+      o.panels.push({ x0: o.axisW + pw2 + o.gap, plotX: o.axisW * 2 + pw2 + o.gap, plotW: pw2, axis: true });
+    }
+    o.gw = o.panels[0].plotW / YEARS.length;
+    o.cw = narrow ? Math.max(14, Math.min(18, o.gw * 0.4)) : Math.min(34, o.gw * 0.34);
+    o.iOff = narrow ? 7 : 11;
+    o.capW = narrow ? 3 : 4;
+    var pairW = o.cw + o.iOff + o.capW;
+    o.colOff = (o.gw - pairW) / 2;
+    // Panel titles, wrapped to the panel width.
+    var titleCls = 'ptitle';
+    o.titles = PANELS.map(function (P, k) {
+      var pl = o.panels[k];
+      var avail = (pl.plotX + pl.plotW) - pl.x0 - 16;
+      return wrapWords(P.title, titleCls, avail);
+    });
+    var tl = Math.max(o.titles[0].length, o.titles[1].length);
+    // The all-years key sits beside the title when it fits, and on its own line otherwise.
+    o.keyW = 16;
+    o.sq = narrow ? 10 : 11;
+    o.poolInline = tl === 1 && PANELS.every(function (P, k) {
+      var pl = o.panels[k], avail = (pl.plotX + pl.plotW) - pl.x0;
+      var need = Math.max(measure(poolText(0, k, narrow), 'psub'), measure(poolText(1, k, narrow), 'psub'));
+      return o.sq + 6 + measure(P.title, titleCls) + 14 + o.keyW + 5 + need <= avail;
+    });
+    if (!o.poolInline) tl += 1;
+    o.titleRows = tl;
+    o.titleLH = narrow ? 16 : 17;
+    o.top = narrow ? 1 : 6;
+    o.plotTop = o.top + tl * o.titleLH + (narrow ? 7 : 10);
+    o.plotH = narrow ? Math.round(Math.max(88, Math.min(150, 100 + (W - 400) * 0.15))) : (Math.round(Math.max(124, Math.min(210, 124 + (W - 700) * 0.4))));
+    o.base = o.plotTop + o.plotH;
+    o.ts = narrow ? 7 : 10;
+    o.tg = narrow ? 2 : 3;
+    o.shelfOff = narrow ? 4 : o.colOff;
+    var shelfAvail = o.gw - o.shelfOff - (narrow ? 4 : 2);
+    o.perRow = Math.max(1, Math.floor((shelfAvail + o.tg) / (o.ts + o.tg)));
+    var maxShelf = 0;
+    [0, 1].forEach(function (m) {
+      YEARS.forEach(function (y) {
+        var c = BYYEAR[y].filter(function (p) { return status(p, m) !== 'in'; }).length;
+        maxShelf = Math.max(maxShelf, c);
+      });
+    });
+    o.shelfRows = Math.max(1, Math.ceil(maxShelf / o.perRow));
+    o.shelfTop = o.base + 6;
+    o.labTop = o.shelfTop + o.shelfRows * (o.ts + o.tg) + 4;
+    o.lineH = narrow ? 14 : 16;
+    o.H = Math.ceil(o.labTop + o.lineH * 3 + 4);
+    return o;
+  }
+
+  function yScale(v) { return L.base - v * L.plotH; }
+  function poolText(mode, k, narrow) {
+    var q = POOL[mode][k];
+    return narrow ? 'all years ' + pct(q.share) : 'all years ' + q.n + ' of ' + q.N + ', ' + pct(q.share);
+  }
+
+  /* ---------- geometry for one mode ---------- */
+  function geometry(mode) {
+    var G = { cells: {}, stats: {} };
+    PANELS.forEach(function (P, k) {
+      var pl = L.panels[k];
+      YEARS.forEach(function (y, j) {
+        var gx = pl.plotX + j * L.gw, colX = gx + L.colOff;
+        var list = BYYEAR[y];
+        var ins = list.filter(function (p) { return status(p, mode) === 'in'; });
+        ins.sort(function (a, b) { return (P.has(b) - P.has(a)) || cmpId(a, b); });
+        var n = ins.length, h = L.plotH / n, g = h > 9 ? 2 : 1;
+        ins.forEach(function (p, i) {
+          G.cells[k + '|' + p.id] = { x: colX, y: L.base - (i + 1) * h + g / 2, w: L.cw, h: h - g, st: 'in' };
+        });
+        var shelf = list.filter(function (p) { return status(p, mode) === 'missing'; })
+          .concat(list.filter(function (p) { return status(p, mode) === 'out'; }));
+        shelf.forEach(function (p, i) {
+          var r = Math.floor(i / L.perRow), c = i % L.perRow;
+          G.cells[k + '|' + p.id] = { x: gx + L.shelfOff + c * (L.ts + L.tg), y: L.shelfTop + r * (L.ts + L.tg), w: L.ts, h: L.ts, st: status(p, mode) };
+        });
+        var s = SUBS[mode][y];
+        G.stats[k + '|' + y] = { ix: colX + L.cw + L.iOff, share: s[P.share], lo: s[P.lo], hi: s[P.hi], n: s[P.n], N: s.papers };
+      });
+    });
+    G.pool = PANELS.map(function (P, k) { return POOL[mode][k].share; });
+    return G;
+  }
+
+  /* ---------- build the SVG for a layout ---------- */
+  function layoutAndDraw() {
+    gen++;
+    tip.hide();
+    while (svg.lastChild && svg.lastChild.tagName !== 'desc' && svg.lastChild.tagName !== 'title') svg.removeChild(svg.lastChild);
+    L = computeLayout();
+    svg.setAttribute('viewBox', '0 0 ' + L.W + ' ' + L.H);
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', L.H);
+    ELS = { cells: {}, cross: {}, stats: {}, bands: {}, pool: [] };
+    var gBands = FB.el('g'), gGrid = FB.el('g'), gCells = FB.el('g'), gPool = FB.el('g'), gStats = FB.el('g'), gLab = FB.el('g');
+    [gBands, gGrid, gCells, gPool, gStats, gLab].forEach(function (g) { svg.appendChild(g); });
+
+    PANELS.forEach(function (P, k) {
+      var pl = L.panels[k];
+      // Title with a colour key square.
+      var sq = L.sq;
+      gLab.appendChild(FB.el('rect', { x: pl.x0, y: L.top + (L.titleLH - sq) / 2 + 1, width: sq, height: sq, fill: C[P.colorVar] }));
+      L.titles[k].forEach(function (line, li) {
+        gLab.appendChild(FB.el('text', { class: 'ptitle', x: pl.x0 + sq + 6, y: L.top + (li + 1) * L.titleLH - 4, text: line }));
+      });
+      // All-years rule across the panel, with its key and value by the title.
+      var kx, ky;
+      if (L.poolInline) { kx = pl.x0 + sq + 6 + measure(P.title, 'ptitle') + 14; ky = L.top + L.titleLH - 4; }
+      else { kx = pl.x0; ky = L.top + L.titleRows * L.titleLH - 4; }
+      gLab.appendChild(FB.el('line', { x1: kx, x2: kx + L.keyW, y1: ky - 4, y2: ky - 4, stroke: C['--ink'], 'stroke-width': 1.5 }));
+      var pt = FB.el('text', { class: 'psub', x: kx + L.keyW + 5, y: ky });
+      gLab.appendChild(pt);
+      var pr = FB.el('line', { x1: pl.plotX, x2: pl.plotX + pl.plotW, stroke: C['--ink'], 'stroke-width': 1.5, 'pointer-events': 'none' });
+      gPool.appendChild(pr);
+      ELS.pool[k] = { rule: pr, text: pt };
+      // Grid and axis.
+      [0, 0.25, 0.5, 0.75, 1].forEach(function (v) {
+        var yy = yScale(v);
+        gGrid.appendChild(FB.el('line', { x1: pl.plotX, x2: pl.plotX + pl.plotW, y1: yy, y2: yy,
+          stroke: v === 0 ? C['--ink-3'] : '#e6e6e6', 'stroke-width': 1 }));
+        if (pl.axis) gGrid.appendChild(FB.el('text', { class: 'tick', x: pl.plotX - 5, y: yy + 4, 'text-anchor': 'end', text: Math.round(v * 100) + '%' }));
+      });
+      YEARS.forEach(function (y, j) {
+        var gx = pl.plotX + j * L.gw;
+        var band = FB.el('rect', { x: gx + 1, y: L.plotTop - 6, width: L.gw - 2, height: L.H - L.plotTop + 4,
+          fill: 'none', stroke: C['--ink'], 'stroke-width': 1, 'stroke-opacity': 0, 'pointer-events': 'all' });
+        var grp = FB.el('g', { class: 'yr', tabindex: '0', role: 'img', 'data-year': y, 'data-panel': k });
+        grp.appendChild(band);
+        gBands.appendChild(grp);
+        ELS.bands[k + '|' + y] = band;
+        grp.addEventListener('mouseenter', function () { setHl(y); });
+        grp.addEventListener('mousemove', function (e) { tip.show(yearTip(k, y), e); });
+        grp.addEventListener('mouseleave', function () { setHl(null); tip.hide(); });
+        grp.addEventListener('focus', function () {
+          setHl(y);
+          var r = band.getBoundingClientRect();
+          tip.show(yearTip(k, y), { clientX: r.left - 12, clientY: r.bottom - 8 });
+        });
+        grp.addEventListener('blur', function () { setHl(null); tip.hide(); });
+        // Interval marks.
+        var st = {
+          line: FB.el('line', { stroke: C['--ink'], 'stroke-width': 1.5 }),
+          capLo: FB.el('line', { stroke: C['--ink'], 'stroke-width': 1.5 }),
+          capHi: FB.el('line', { stroke: C['--ink'], 'stroke-width': 1.5 }),
+          dot: FB.el('circle', { r: L.narrow ? 3 : 3.5, fill: C['--ink'] }),
+          tick: FB.el('line', { stroke: C['--ink'], 'stroke-width': 1 })
+        };
+        ['tick', 'line', 'capLo', 'capHi', 'dot'].forEach(function (q) { st[q].setAttribute('pointer-events', 'none'); gStats.appendChild(st[q]); });
+        var cx = gx + L.gw / 2;
+        st.yl = FB.el('text', { class: 'yl', x: cx, y: L.labTop + L.lineH - 3, 'text-anchor': 'middle', text: y });
+        st.pl = FB.el('text', { x: cx, y: L.labTop + 2 * L.lineH - 3, 'text-anchor': 'middle' });
+        st.nl = FB.el('text', { class: 'nl', x: cx, y: L.labTop + 3 * L.lineH - 3, 'text-anchor': 'middle' });
+        [st.yl, st.pl, st.nl].forEach(function (t) { t.setAttribute('pointer-events', 'none'); gLab.appendChild(t); });
+        ELS.stats[k + '|' + y] = st;
+        // Cells, one per paper.
+        BYYEAR[y].forEach(function (p) {
+          var key = k + '|' + p.id;
+          var r = FB.el('rect', { 'shape-rendering': 'crispEdges' });
+          r.addEventListener('mouseenter', function () { setHl(y); });
+          r.addEventListener('mousemove', function (e) { tip.show(cellTip(p, k), e); });
+          r.addEventListener('mouseleave', function () { tip.hide(); });
+          gCells.appendChild(r);
+          ELS.cells[key] = { el: r, p: p, k: k, y: y };
+          if (!p.final_table) {
+            var a = FB.el('line', { stroke: C['--ink-2'], 'stroke-width': 1, 'pointer-events': 'none' });
+            var b = FB.el('line', { stroke: C['--ink-2'], 'stroke-width': 1, 'pointer-events': 'none' });
+            gCells.appendChild(a); gCells.appendChild(b);
+            ELS.cross[key] = [a, b];
+          }
+        });
+      });
+    });
+    CUR = geometry(state.mode);
+    DISP = { cells: {}, stats: {}, pool: CUR.pool.slice() };
+    Object.keys(CUR.cells).forEach(function (key) { DISP.cells[key] = Object.assign({}, CUR.cells[key]); });
+    Object.keys(CUR.stats).forEach(function (key) { DISP.stats[key] = Object.assign({}, CUR.stats[key]); });
+    drawFinal();
+    renderWords();
+    renderTable();
+    renderText();
+  }
+
+  /* ---------- drawing ---------- */
+  function cellMarked(c, st) {
+    if (!state.mark) return false;
+    var M = MARKS[state.mark];
+    if (!M.test(c.p)) return false;
+    if (state.mark === 'repl') return st === 'in' || st === 'out';
+    return st === 'in';
+  }
+  function styleCell(key, st) {
+    var c = ELS.cells[key], r = c.el, P = PANELS[c.k];
+    var has = st !== 'missing' && P.has(c.p);
+    var filled = has && st === 'in';
+    var marked = cellMarked(c, st);
+    var sw = marked ? 2 : (filled ? 0 : 1);
+    // Left-out runs are hollow and dashed in a neutral grey. The tooltip gives their counts.
+    r.setAttribute('fill', filled ? C[P.colorVar] : C['--bg']);
+    r.setAttribute('stroke', marked ? C['--ink'] : (st === 'out' ? C['--ink-2'] : C['--ink-3']));
+    r.setAttribute('stroke-width', sw);
+    if (st === 'out') r.setAttribute('stroke-dasharray', '2 2'); else r.removeAttribute('stroke-dasharray');
+    c.sw = sw;
+    c.st = st;
+  }
+  function placeCell(key, g) {
+    var c = ELS.cells[key], r = c.el, inset = (c.sw || 0) / 2;
+    r.setAttribute('x', (g.x + inset).toFixed(2));
+    r.setAttribute('y', (g.y + inset).toFixed(2));
+    r.setAttribute('width', Math.max(0.5, g.w - 2 * inset).toFixed(2));
+    r.setAttribute('height', Math.max(0.5, g.h - 2 * inset).toFixed(2));
+    var cr = ELS.cross[key];
+    if (cr) {
+      cr[0].setAttribute('x1', g.x + 1.5); cr[0].setAttribute('y1', g.y + 1.5); cr[0].setAttribute('x2', g.x + g.w - 1.5); cr[0].setAttribute('y2', g.y + g.h - 1.5);
+      cr[1].setAttribute('x1', g.x + g.w - 1.5); cr[1].setAttribute('y1', g.y + 1.5); cr[1].setAttribute('x2', g.x + 1.5); cr[1].setAttribute('y2', g.y + g.h - 1.5);
+    }
+    DISP.cells[key] = { x: g.x, y: g.y, w: g.w, h: g.h, st: g.st };
+  }
+  function placeStat(key, s) {
+    var e = ELS.stats[key];
+    var yS = yScale(s.share), yL = yScale(s.lo), yH = yScale(s.hi), cw = L.capW;
+    e.line.setAttribute('x1', s.ix); e.line.setAttribute('x2', s.ix); e.line.setAttribute('y1', yL); e.line.setAttribute('y2', yH);
+    e.capLo.setAttribute('x1', s.ix - cw); e.capLo.setAttribute('x2', s.ix + cw); e.capLo.setAttribute('y1', yL); e.capLo.setAttribute('y2', yL);
+    e.capHi.setAttribute('x1', s.ix - cw); e.capHi.setAttribute('x2', s.ix + cw); e.capHi.setAttribute('y1', yH); e.capHi.setAttribute('y2', yH);
+    e.dot.setAttribute('cx', s.ix); e.dot.setAttribute('cy', yS);
+    // A short straight rule ties the top of the filled stack to the estimate.
+    e.tick.setAttribute('x1', s.ix - L.iOff); e.tick.setAttribute('x2', s.ix); e.tick.setAttribute('y1', yS); e.tick.setAttribute('y2', yS);
+    DISP.stats[key] = Object.assign({}, s);
+  }
+  function labelStat(key, s) {
+    var e = ELS.stats[key];
+    e.pl.textContent = pct(s.share);
+    e.nl.textContent = L.narrow ? (s.n + '/' + s.N) : (s.n + ' of ' + s.N);
+    var k = +key.split('|')[0], y = key.split('|')[1];
+    var grp = ELS.bands[key].parentNode;
+    grp.setAttribute('aria-label', y + ', papers ' + PANELS[k].word + ': ' + s.n + ' of ' + s.N + ', ' + pct(s.share) +
+      ', 95% interval ' + pct(s.lo) + ' to ' + pct(s.hi) + '.');
+  }
+  function placePool(k, v) {
+    var yy = yScale(v);
+    ELS.pool[k].rule.setAttribute('y1', yy); ELS.pool[k].rule.setAttribute('y2', yy);
+    DISP.pool[k] = v;
+  }
+  function drawFinal() {
+    PANELS.forEach(function (P, k) { placePool(k, CUR.pool[k]); ELS.pool[k].text.textContent = poolText(state.mode, k, L.narrow); });
+    Object.keys(CUR.cells).forEach(function (key) { styleCell(key, CUR.cells[key].st); placeCell(key, CUR.cells[key]); });
+    Object.keys(CUR.stats).forEach(function (key) { placeStat(key, CUR.stats[key]); labelStat(key, CUR.stats[key]); });
+    drawHl();
+  }
+  function restyleAll() {
+    Object.keys(ELS.cells).forEach(function (key) { var st = ELS.cells[key].st; styleCell(key, st); placeCell(key, DISP.cells[key]); });
+  }
+
+  /* ---------- transition between modes ---------- */
+  function transition(fromMode, toMode) {
+    var my = ++gen;
+    tip.hide();
+    var to = geometry(toMode);
+    var from = { cells: {}, stats: {}, pool: DISP.pool.slice() };
+    Object.keys(to.cells).forEach(function (key) { from.cells[key] = Object.assign({}, DISP.cells[key]); });
+    Object.keys(to.stats).forEach(function (key) { from.stats[key] = Object.assign({}, DISP.stats[key]); });
+    var keys = Object.keys(to.cells);
+    var moving = keys.filter(function (key) {
+      var p = ELS.cells[key].p;
+      return status(p, fromMode) !== status(p, toMode);
+    });
+    var removing = toMode === 1;
+    var A = {}, B = {};
+    keys.forEach(function (key) { var mv = moving.indexOf(key) >= 0; if (removing === mv) A[key] = 1; else B[key] = 1; });
+    function frame(tA, tB) {
+      keys.forEach(function (key) {
+        var t = A[key] ? tA : tB, f = from.cells[key], g = to.cells[key];
+        placeCell(key, { x: lerp(f.x, g.x, t), y: lerp(f.y, g.y, t), w: lerp(f.w, g.w, t), h: lerp(f.h, g.h, t), st: t >= 1 ? g.st : f.st });
+      });
+      var ts = removing ? tB : tA;
+      PANELS.forEach(function (P, k) { placePool(k, lerp(from.pool[k], to.pool[k], ts)); });
+      Object.keys(to.stats).forEach(function (key) {
+        var f = from.stats[key], g = to.stats[key];
+        placeStat(key, { ix: lerp(f.ix, g.ix, ts), share: lerp(f.share, g.share, ts), lo: lerp(f.lo, g.lo, ts), hi: lerp(f.hi, g.hi, ts), n: g.n, N: g.N });
+      });
+    }
+    function finish() { if (my !== gen) return; CUR = to; drawFinal(); }
+    if (FB.reducedMotion()) { finish(); return; }
+    // Moving cells take their new style when they start to move.
+    var phase1 = removing ? moving : [];
+    phase1.forEach(function (key) { styleCell(key, to.cells[key].st); });
+    FB.tween(0, 1, 520, function (t) { if (my === gen) frame(t, 0); }, function () {
+      if (my !== gen) return;
+      if (!removing) moving.forEach(function (key) { styleCell(key, to.cells[key].st); });
+      setTimeout(function () {
+        if (my !== gen) return;
+        FB.tween(0, 1, 520, function (t) { if (my === gen) frame(1, t); }, finish);
+      }, 120);
+    });
+  }
+
+  /* ---------- highlight a year across chart and table ---------- */
+  function setHl(y) { if (state.hl === y) return; state.hl = y; drawHl(); }
+  function drawHl() {
+    Object.keys(ELS.bands).forEach(function (key) {
+      ELS.bands[key].setAttribute('stroke-opacity', key.split('|')[1] === state.hl ? 1 : 0);
+    });
+    compEl.querySelectorAll('[data-year]').forEach(function (c) {
+      c.classList.toggle('yr-hl', c.getAttribute('data-year') === state.hl);
+    });
+  }
+
+  /* ---------- tooltips ---------- */
+  function yearTip(k, y) {
+    var s = CUR.stats[k + '|' + y], P = PANELS[k];
+    var miss = BYYEAR[y].filter(function (p) { return !p.final_table; }).length;
+    var out = BYYEAR[y].filter(function (p) { return status(p, state.mode) === 'out'; }).length;
+    var extra = [];
+    if (out) extra.push(out + ' second ' + (out === 1 ? 'run' : 'runs') + ' left out');
+    if (miss) extra.push(miss + ' not counted for lack of final decisions');
+    return '<b>' + y + '</b>, papers ' + P.word + '<br>' + s.n + ' of ' + s.N + ' papers, ' + pct(s.share) +
+      '<br>95% bootstrap interval ' + pct(s.lo) + ' to ' + pct(s.hi) + (extra.length ? '<br>' + extra.join(', ') : '');
+  }
+  function cellTip(p, k) {
+    if (!p.final_table) return '<b>' + p.id + '</b><br>Not counted, because this run did not reach any final decisions.';
+    var st = status(p, state.mode);
+    var h = '<b>' + p.id + '</b><br>' + p.presentation + '<br>' +
+      p.confirmed + ' upheld findings, ' + p.substantial + ' substantial, ' + p.confirmed_critical + ' Critical';
+    return h;
+  }
+
+  /* ---------- words that follow the toggle ---------- */
+  function renderWords() {
+    var m = state.mode, subs = SUBS[m];
+    var counted = YEARS.reduce(function (a, y) { return a + subs[y].papers; }, 0);
+    subEl.textContent = 'Dots mark the share in each year. Vertical lines mark the 95% bootstrap interval.';
+    var sh = YEARS.map(function (y) { return subs[y].any_substantial_share; });
+    ttlEl.textContent = pct(Math.min.apply(null, sh)) + ' to ' + pct(Math.max.apply(null, sh)) + ' of papers had a substantial finding in each year';
+    var yc = SUM.year_contrast.all;
+    var early = YEARS.slice(0, 2), late = YEARS.slice(2);
+    function span(a) { return a[0] + '-' + a[1].slice(2); }
+    conEl.innerHTML = '';
+    // Notes.
+    var missYears = {}, missN = 0;
+    YEARS.forEach(function (y) { BYYEAR[y].forEach(function (p) { if (!p.final_table) { missN++; missYears[y] = 1; } }); });
+    var my = Object.keys(missYears);
+    var shelf = m === 0
+      ? 'Each square is one paper, filled if it had the finding in the panel title. The crossed ' + my.join(' and ') + ' square was not counted.'
+      : 'Each square is one paper, filled if it had the finding in the panel title. Dashed and crossed squares were not counted.';
+    if (!missN && m === 0) shelf = 'Each square is one paper, filled if it had the finding in the panel title.';
+    var pend = [], pendPapers = 0;
+    YEARS.forEach(function (y) {
+      var c = BYYEAR[y].filter(function (p) { return p.pending_critical_third_review > 0; }).length;
+      if (c) { pend.push(y); pendPapers += c; }
+    });
+    var pendTxt = '';
+    if (SUM.pending_critical_rows > 0) {
+      pendTxt = 'We left out ' + SUM.pending_critical_rows + ' proposed Critical findings in ' + SUM.pending_critical_papers + ' papers from ' +
+        (pend.length > 1 ? pend.slice(0, -1).join(', ') + ' and ' + pend[pend.length - 1] : pend[0]) +
+        ', because no third review ran for them.';
+      if (pendPapers !== SUM.pending_critical_papers) console.error('pending papers mismatch');
+    }
+    if (state.text) shelf = '';
+    noteEl.innerHTML = '';
+    [shelf, pendTxt, '']
+      .forEach(function (t) { if (t) noteEl.appendChild(document.createTextNode((noteEl.firstChild ? ' ' : '') + t)); });
+    // Screen reader summary.
+    descEl.textContent = 'Each year is a column of squares, one per paper, filled when the paper had such a finding. ' +
+      PANELS.map(function (P, k) {
+        return 'Papers ' + P.word + ': ' + YEARS.map(function (y) {
+          var s = subs[y]; return y + ' ' + s[P.n] + ' of ' + s.papers + ' (' + pct(s[P.share]) + ', ' + pct(s[P.lo]) + ' to ' + pct(s[P.hi]) + ')';
+        }).join(', ') + ', all years ' + POOL[m][k].n + ' of ' + POOL[m][k].N + ' (' + pct(POOL[m][k].share) + ').';
+      }).join(' ');
+  }
+
+  /* ---------- composition table ---------- */
+  function renderTable() {
+    var m = state.mode, subs = SUBS[m], all = SUBS[0], prim = SUBS[1];
+    var rows = [
+      { label: 'Papers counted', val: function (s) { return String(s.papers); } },
+      { label: 'Oral / spotlight', val: function (s) { return s.oral + ' / ' + s.spotlight; } },
+      { label: 'Median upheld findings', val: function (s) { return med(s.median_confirmed); } }
+    ];
+    compEl.innerHTML = '';
+    compEl.setAttribute('aria-label', 'Composition of each year, ' + MODES[m].toLowerCase());
+    var cg = FB.el('colgroup');
+    cg.appendChild(FB.el('col', { class: 'c0' }));
+    YEARS.forEach(function () { cg.appendChild(FB.el('col')); });
+    compEl.appendChild(cg);
+    var thead = FB.el('thead'), hr = FB.el('tr');
+    hr.appendChild(FB.el('th', { scope: 'col', text: 'Composition' }));
+    YEARS.forEach(function (y) { hr.appendChild(FB.el('th', { scope: 'col', class: 'num', 'data-year': y, text: y })); });
+    thead.appendChild(hr); compEl.appendChild(thead);
+    var tb = FB.el('tbody');
+    rows.forEach(function (r) {
+      var tr = FB.el('tr'), th = FB.el('th', { scope: 'row' });
+      th.textContent = r.label;
+      tr.appendChild(th);
+      YEARS.forEach(function (y) {
+        var td = FB.el('td', { class: 'num', 'data-year': y, text: r.val(subs[y], y) });
+        td.addEventListener('mouseenter', function () { setHl(y); });
+        td.addEventListener('mouseleave', function () { setHl(null); });
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    compEl.appendChild(tb);
+    drawHl();
+  }
+
+  /* ---------- text version of the chart ---------- */
+  function renderText() {
+    tvEl.innerHTML = '';
+    if (!state.text) return;
+    var m = state.mode, subs = SUBS[m];
+    var t = FB.el('table', { class: 'data tv' });
+    t.appendChild(FB.el('caption', { text: 'Papers with each kind of finding, with the share and its 95% bootstrap interval.' }));
+    var cg = FB.el('colgroup'); cg.appendChild(FB.el('col', { class: 'c0' })); cg.appendChild(FB.el('col')); cg.appendChild(FB.el('col'));
+    t.appendChild(cg);
+    var hr = FB.el('tr');
+    hr.appendChild(FB.el('th', { scope: 'col', text: 'Year' }));
+    PANELS.forEach(function (P) { hr.appendChild(FB.el('th', { scope: 'col', text: P.title })); });
+    t.appendChild(FB.el('thead', null, [hr]));
+    var tb = FB.el('tbody');
+    YEARS.forEach(function (y) {
+      var s = subs[y], tr = FB.el('tr');
+      var miss = BYYEAR[y].filter(function (p) { return !p.final_table; }).length;
+      var th = FB.el('th', { scope: 'row', text: y });
+      if (miss) { th.appendChild(FB.el('br')); th.appendChild(FB.el('span', { class: 'sm', text: miss + ' not counted' })); }
+      tr.appendChild(th);
+      PANELS.forEach(function (P) {
+        var td = FB.el('td', { text: s[P.n] + ' of ' + s.papers + ', ' + pct(s[P.share]) });
+        td.appendChild(FB.el('br'));
+        td.appendChild(FB.el('span', { class: 'sm', text: pct(s[P.lo]) + ' to ' + pct(s[P.hi]) }));
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    var ar = FB.el('tr');
+    ar.appendChild(FB.el('th', { scope: 'row', text: 'All years' }));
+    PANELS.forEach(function (P, k) { var q = POOL[m][k]; ar.appendChild(FB.el('td', { text: q.n + ' of ' + q.N + ', ' + pct(q.share) })); });
+    tb.appendChild(ar);
+    t.appendChild(tb);
+    tvEl.appendChild(t);
+  }
+
+  fetch('data/panel.json').then(function (r) { return r.json(); }).then(init).catch(function (e) {
+    console.error(e);
+    fig.appendChild(FB.el('p', { class: 'fig-note', text: 'The data file did not load.' }));
+  });
+})();
+</script>
+</body>
+</html>
