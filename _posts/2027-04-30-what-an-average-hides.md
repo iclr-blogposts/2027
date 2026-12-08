@@ -21,7 +21,7 @@ toc:
   - name: Giving the text back
   - name: The average effect is an average too
   - name: Is this one model's habit?
-  - name: Three checks, not one
+  - name: Using the three checks
   - name: Limits
   - name: Methods
 ---
@@ -274,7 +274,7 @@ The sign-agreement trap shows up for all six models too: no surrogate beats the 
 
 > <img src="{{ 'assets/img/2027-04-30-what-an-average-hides/mascot_teacher.svg' | relative_url }}" alt="" width="46" style="float:left;margin:2px 14px 0 0"> **Takeaway.** The wording effect isn't a quirk of one model or one phrasing: its sign holds across six teachers and 16 wording pairings, even though its size varies threefold. And across all six teachers, the three checks tell the same story: average error stays quiet, text features bring back much of the mean shift, and situation-level slopes top out around 0.5.
 
-## Three checks, not one
+## Using the three checks
 
 Each of the three checks gets at a different question, and passing one doesn't mean you'll pass the next.
 
