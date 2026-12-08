@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "What Does a Hallucination Probe Really Measure?"
-description: "An audit of the Math probing experiments in 'LLMs Know More Than They Show'. The high correctness-probe AUROC is reproducible, but it depends strongly on how answers are graded, how probe inputs are selected, question difficulty, and answer truncation."
+description: "An audit of the Math probing experiments in 'LLMs Know More Than They Show': the high correctness-probe AUROC reappears, but it depends strongly on the grading rule, gold-dependent probe input selection, and question difficulty, while the dominant structure in representation space tracks the rate of reaching the token limit."
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -30,24 +30,20 @@ toc:
 
 ### TL;DR
 
-In a reproduction of an ICLR 2025 hallucination-probe study, AUROC was 0.969 with the original answer-vector extraction method and 0.783 with gold-blind extraction; the evaluation coverage differed. Grading and extraction interacted (0.193; 0.209 in a post-hoc analysis using a second alternative grading criterion that did not meet its validation threshold).
+I revisited an ICLR 2025 paper that uses LLM internal vectors to predict whether an answer is correct.
 
-Question-level correctness rates alone yielded a pooled AUROC of 0.953 on independently generated responses, without using their internal vectors. Within-question tests showed that the correctness probe retained some ability beyond question difficulty.
+- Does it matter which vector we choose? When I selected answer vectors without using the ground-truth answer, AUROC dropped from 0.969 to 0.783, although the sets of evaluated responses differed. The size of this drop also depended on how the answers were graded, differing by 0.193 AUROC between the two grading methods.
+- Do we even need internal vectors? Question difficulty alone, estimated from a separate set of generations, achieved a pooled AUROC of 0.953. However, the probe could still distinguish some correct and incorrect answers to the same question.
+- What shapes the geometry of internal vectors? The first principal component of the averaged response vectors was strongly correlated with how often responses reached the token limit (Spearman ρ = 0.89).
 
-The first principal component of the averaged response vectors correlated strongly with the rate of reaching the token limit (Spearman ρ = 0.89). Together, these results show why grading, vector selection, difficulty and generation limits matter when interpreting hallucination probes.
+Being able to predict something is not the same as measuring it.
 
-Lately, I've been interested in researching LLM internal representations and interpretability.
-
-Along the way, I came across a really interesting paper.
+Lately, I've been interested in researching LLM internal representations and interpretability. Along the way, I came across a really interesting paper.
 
 **LLMs Know More Than They Show: On the Intrinsic Representation of LLM Hallucinations (ICLR 2025)**  
 [https://arxiv.org/abs/2410.02707](https://arxiv.org/abs/2410.02707) <d-cite key="orgad2025llms"></d-cite>
 
-Literally, its title means that LLMs know more than they reveal.
-
-The title alone is pretty intriguing.
-
-Does an LLM actually know when it is giving a wrong answer? And if that information exists somewhere inside the model, can we extract it and put it to use?
+Literally, its title means that LLMs know more than they reveal. The title alone is pretty intriguing. Does an LLM actually know when it is giving a wrong answer? And if that information exists somewhere inside the model, can we extract it and put it to use?
 
 In this post, I'd like to introduce the paper and a few interesting things I discovered while investigating it myself.
 
@@ -57,32 +53,18 @@ Imagine asking an LLM what the capital of Australia is.
 
 > The capital of Australia is Sydney.
 
-We human beings can easily spot that 'Sydney' is wrong: Australia's capital is Canberra.
+We human beings can easily spot that 'Sydney' is wrong: Australia's capital is Canberra. But what about inside the LLM? As an LLM generates a response, it produces a high-dimensional vector corresponding to each token. For Mistral-7B, the MLP output vectors I analyzed consist of 4,096 numbers.
 
-But what about inside the LLM?
+Could we tell whether the answer is right or wrong just by looking at these numbers? Since we can't exactly sit there staring at 4,096 numbers ourselves, let's hire a fortune-teller. In machine learning, we call this a probe.
 
-As an LLM generates a response, it produces a high-dimensional vector corresponding to each token. For Mistral-7B, the MLP output vectors I analyzed consist of 4,096 numbers.
-
-Could we tell whether the answer is right or wrong just by looking at these numbers?
-
-Since we can't exactly sit there staring at 4,096 numbers ourselves, let's hire a fortune-teller.
-
-In machine learning, we call this a probe.
-
-We collect vectors from correct answers and vectors from incorrect answers, then train a simple classifier to tell them apart. From now on, I'll call this fortune-teller the **correctness probe**.
-
-But which token's vector should we show the fortune-teller?
+We collect vectors from correct answers and vectors from incorrect answers, then train a simple classifier to tell them apart. From now on, I'll call this fortune-teller the **correctness probe**. But which token's vector should we show the fortune-teller?
 
 - The last token of the question?
 - The last token of the response?
 - Some random token in the middle of the response?
 - The token corresponding to the actual answer?
 
-In the original paper, the internal representation at the position corresponding to the actual answer showed particularly good classification performance.
-
-In the example above, that would be the position corresponding to 'Sydney'.
-
-Surprisingly, there was a feng shui sweet spot inside the transformer, too.
+In the original paper, the internal representation at the position corresponding to the actual answer showed particularly good classification performance. In the example above, that would be the position corresponding to 'Sydney'. Surprisingly, there was a feng shui sweet spot inside the transformer, too.
 
 On the math dataset with Mistral-7B, a correctness probe using vectors from this position achieved an AUROC of around 0.92.
 
@@ -92,11 +74,7 @@ It's quite an interesting result that a simple classifier can perform this well 
 
 ### Unfortunately, there is no all-purpose fortune-teller
 
-Being good at reading the fortunes of math problems doesn't mean you're good at reading people's emotions, too.
-
-In other words, we can't conclude that there is one universal direction inside an LLM that distinguishes every kind of error.
-
-That's also why I limited the scope of this study to Mistral-7B and math problems.
+Being good at reading the fortunes of math problems doesn't mean you're good at reading people's emotions, too. In other words, we can't conclude that there is one universal direction inside an LLM that distinguishes every kind of error. That's also why I limited the scope of this study to Mistral-7B and math problems.
 
 ## 2. There are different kinds of nonsense, too
 
@@ -113,9 +91,7 @@ LLMs don't always get things wrong in the same way. Some repeat the same wrong a
 | Creative Hallucinator | Produces diverse wrong answers but never gets it right           | 30 distinct wrong answers                                     |
 | Hopeful Hallucinator  | Produces diverse wrong answers but occasionally gets it right    | 3 correct, 27 distinct wrong answers                          |
 
-The actual taxonomy uses numerical conditions on answer frequency and diversity; types can overlap, and some questions meet none. These counts are illustrative.
-
-Imagine asking for Australia's capital 30 times: Sydney 25 times, Canberra three, Melbourne twice. That's the 'Means Well' type.
+The actual taxonomy uses numerical conditions on answer frequency and diversity; types can overlap, and some questions meet none. These counts are illustrative. Imagine asking for Australia's capital 30 times: Sydney 25 times, Canberra three, Melbourne twice. That's the 'Means Well' type.
 
 But must we ask 30 times to figure out its habits? The original paper trains a behavior-type probe on a vector from a separate, single greedy response, using the 30 responses to define the behavior labels. Unlike the correctness probe, which predicts whether one answer is right, this probe predicts the pattern of repeated answers.
 
@@ -147,13 +123,9 @@ If I'm curious, I should run an experiment.
 
 ### Reproducing the correctness probe
 
-First, I decided to reproduce the correctness fortune-teller probe introduced in Section 1.
+First, I decided to reproduce the correctness fortune-teller probe introduced in Section 1. I had the LLM solve math problems and extracted the internal vector at the token corresponding to the answer in a single generated response. I labeled each vector as correct or incorrect, trained a classifier, and evaluated it on answer vectors from questions not used for training.
 
-I had the LLM solve math problems and extracted the internal vector at the token corresponding to the answer in a single generated response. I labeled each vector as correct or incorrect, trained a classifier, and evaluated it on answer vectors from questions not used for training.
-
-I used the original paper's 1,950 training questions and 650 evaluation questions. After downloading the original files again from a pinned commit, I confirmed that their hashes matched after normalizing line endings, and that all rows, columns, and question ordering were identical.
-
-First of all, I was able to observe the high score reported in the original paper again.
+I used the original paper's 1,950 training questions and 650 evaluation questions. After downloading the original files again from a pinned commit, I confirmed that their hashes matched after normalizing line endings, and that all rows, columns, and question ordering were identical. First of all, I was able to observe the high score reported in the original paper again.
 
 | Experimental condition                                       | Training questions | Evaluation questions | AUROC |
 |--------------------------------------------------------------|-------------------:|---------------------:|------:|
@@ -161,23 +133,15 @@ First of all, I was able to observe the high score reported in the original pape
 | Initial preregistered experiment (first run)                 |                520 |                  130 | 0.974 |
 | Follow-up using the original paper's data split (second run) |              1,950 |                  650 | 0.969 |
 
-The initial preregistered experiment (first reproduction run) narrowly missed the reproduction tolerance (0.920 ± 0.05) by 0.004. In the subsequent experiment using the original data split (second reproduction run), the answer-token correctness probe's performance fell within that tolerance. This is not a complete reproduction of every result in the paper.
+The initial preregistered experiment (first reproduction run) narrowly missed the reproduction tolerance (0.920 ± 0.05) by 0.004. In the subsequent experiment using the original data split (second reproduction run), the answer-token correctness probe's performance fell within that tolerance. This is not a complete reproduction of every result in the paper. So the correctness probe's performance was confirmed, at least to this extent. But where exactly was that performance coming from?
 
-So the correctness probe's performance was confirmed, at least to this extent. But where exactly was that performance coming from?
-
-To find out, I generated 30 responses to each of the 650 evaluation questions, in two independent runs. That alone gave me 39,000 responses. I then conducted a series of experiments and analyses. The complete list is at the end of this post.
-
-Here, I'd like to tell you about the five most interesting things I discovered along the way.
+To find out, I generated 30 responses to each of the 650 evaluation questions, in two independent runs. That alone gave me 39,000 responses. I then conducted a series of experiments and analyses. The complete list is at the end of this post. Here, I'd like to tell you about the five most interesting things I discovered along the way.
 
 ## 4. First discovery: What we call correct might be wrong to begin with
 
 ### You're calling it correct because 86 contains 6?
 
-In supervised learning, what a classifier learns is the labels we give it.
-
-So how were those labels created?
-
-I looked for the math grading function in the original paper's public code.
+In supervised learning, what a classifier learns is the labels we give it. So how were those labels created? I looked for the math grading function in the original paper's public code.
 
 ``` python
 is_correct = (str(label) in model_answer.lower()) or (str(int(label)) in model_answer.lower())
@@ -185,15 +149,9 @@ is_correct = (str(label) in model_answer.lower()) or (str(int(label)) in model_a
 
 [Original grading code](https://github.com/technion-cs-nlp/LLMsKnow/blob/bee3ec5787e72f09ec1603e50e9b64c41fbc6f23/src/compute_correctness.py#L104-L109)
 
-It checks whether the string corresponding to the correct answer appears anywhere in the response.
+It checks whether the string corresponding to the correct answer appears anywhere in the response. Aren't there all sorts of numbers in the intermediate calculations of a math problem, in particular? Could I have misunderstood the code?
 
-Aren't there all sorts of numbers in the intermediate calculations of a math problem, in particular?
-
-Could I have misunderstood the code?
-
-I used the same 1,950 training questions and 650 evaluation questions as the original paper. I also verified that every row and column matched the original data. Even the SHA-256 hashes were identical after normalizing line endings.
-
-I generated responses myself using the same model and prompts, implemented the original grading criteria from its public code, and applied them.
+I used the same 1,950 training questions and 650 evaluation questions as the original paper. I also verified that every row and column matched the original data. Even the SHA-256 hashes were identical after normalizing line endings. I generated responses myself using the same model and prompts, implemented the original grading criteria from its public code, and applied them.
 
 **Problem 1.** There were 32 markers in a classroom. Each box contains 9 markers, and after buying some new boxes there are 86 markers in total. How many boxes were purchased?
 
@@ -203,11 +161,7 @@ LLM's response:
 
 > Mr. Smith bought (8**6** - 32) / 9 = **7** new boxes.
 
-The calculation is wrong.
-
-Yet the original paper's grading criteria marked this response as correct.
-
-Because 86 contains 6.
+The calculation is wrong. Yet the original paper's grading criteria marked this response as correct. Because 86 contains 6.
 
 **Problem 2.** There were 40 short-sleeved shirts and 23 long-sleeved shirts to wash. If only 29 were washed, how many shirts were not washed?
 
@@ -217,17 +171,9 @@ LLM's response:
 
 > He did not wash **11 shirts** (40 short sleeve shirts + 23 long sleeve shirts = 63 shirts, 63 - 29 = **34**, 34 - 22 = 11).
 
-It correctly calculates 34 along the way, yet its final answer is 11. The original grading criteria also marked this response as correct.
+It correctly calculates 34 along the way, yet its final answer is 11. The original grading criteria also marked this response as correct. Both examples are complete responses that did not reach the token limit. Does the fact that the correct number appears somewhere in the calculation really mean the model got the final answer right? Hmm...
 
-Both examples are complete responses that did not reach the token limit.
-
-Does the fact that the correct number appears somewhere in the calculation really mean the model got the final answer right? Hmm...
-
-Of course, the original paper openly describes its string-based grading method.
-
-I checked the entire call path, from loading data to generating and grading responses, extracting the answer span, and training the correctness probe.
-
-In the original paper's public code, the results of string-based grading were used directly as training labels for the correctness probe, without a separate correction step.
+Of course, the original paper openly describes its string-based grading method. I checked the entire call path, from loading data to generating and grading responses, extracting the answer span, and training the correctness probe. In the original paper's public code, the results of string-based grading were used directly as training labels for the correctness probe, without a separate correction step.
 
 Could I have implemented the original grading criteria incorrectly? I graded the same data using both the original code and my implementation, and their judgments matched on all 22,100 responses.
 
@@ -237,9 +183,7 @@ I designed two grading criteria that extract a numerical final answer before com
 
 ### Are my own grading criteria reliable?
 
-Can I really claim that string-based grading is problematic just because its results differ from mine?
-
-I asked a separate LLM to extract the final answer without showing it the answer key, then compared its answers with those extracted by my two grading criteria.
+Can I really claim that string-based grading is problematic just because its results differ from mine? I asked a separate LLM to extract the final answer without showing it the answer key, then compared its answers with those extracted by my two grading criteria.
 
 | Evaluation set                                  | Grading criterion 1 | Grading criterion 2 |
 |-------------------------------------------------|---------------------|---------------------|
@@ -250,20 +194,14 @@ Grading criterion 2, which uses only string rules and no LLM, showed higher answ
 
 ### From Perfect Student to Stubborn One: rounding
 
-Should we allow rounding when comparing numbers?
-
-For a question with an actual answer of 308, the model repeatedly generated 308.40.
+Should we allow rounding when comparing numbers? For a question with an actual answer of 308, the model repeatedly generated 308.40.
 
 | Experiment            | Rounding allowed | Strict numerical comparison |
 |-----------------------|-----------------:|----------------------------:|
 | First 30 generations  |       29 correct |                   0 correct |
 | Second 30 generations |       30 correct |                   0 correct |
 
-In the second experiment, our Perfect Student became a Stubborn One the instant we changed a single grading rule.
-
-Even though the model and the answers stayed exactly the same.
-
-All we changed was how we define a correct answer.
+In the second experiment, our Perfect Student became a Stubborn One the instant we changed a single grading rule. Even though the model and the answers stayed exactly the same. All we changed was how we define a correct answer.
 
 Just because a measurement method consistently produces the same result does not mean it accurately measures the concept we want to measure.
 
@@ -273,25 +211,15 @@ I generated 30 responses per question twice, independently under the same condit
 
 ## 5. Second discovery: Was the fortune-teller looking at the right face?
 
-Let's go back to that feng shui sweet spot we talked about earlier.
-
-We want to show the fortune-teller the vector corresponding to the answer token.
-
-But how do we locate that answer?
+Let's go back to that feng shui sweet spot we talked about earlier. We want to show the fortune-teller the vector corresponding to the answer token. But how do we locate that answer?
 
 > There were 12 apples, and I received 3 more, so there are 15 apples in total.
 
-We human beings can easily tell that out of 12, 3, and 15, the final answer is 15.
-
-A computer needs a separate extraction process.
-
-In the original paper, if a response is judged correct, the method searches for the actual correct-answer string. If a response is judged incorrect, it uses a separate LLM to extract the answer span.
+We human beings can easily tell that out of 12, 3, and 15, the final answer is 15. A computer needs a separate extraction process. In the original paper, if a response is judged correct, the method searches for the actual correct-answer string. If a response is judged incorrect, it uses a separate LLM to extract the answer span.
 
 [Original answer extraction code](https://github.com/technion-cs-nlp/LLMsKnow/blob/bee3ec5787e72f09ec1603e50e9b64c41fbc6f23/src/extract_exact_answer.py#L41-L79)
 
-The problem is that information from the answer key is already involved in selecting the vector.
-
-In effect, we were picking the faces of correct and incorrect responses in different ways before showing them to the fortune-teller.
+The problem is that information from the answer key is already involved in selecting the vector. In effect, we were picking the faces of correct and incorrect responses in different ways before showing them to the fortune-teller.
 
 Remember the marker problem? The model's answer was 7, but it was marked correct because 86 contains 6. The original extractor searches for the correct-answer string 6, so it can select a vector associated with 86 rather than the final answer 7. String positions and token boundaries need not coincide.
 
@@ -307,30 +235,20 @@ So I changed the method to locate the answer without revealing the actual correc
 | Original method          | 0.969 |
 | Gold-blind method        | 0.783 |
 
-The correctness probe's performance dropped substantially.
-
-However, the two methods also succeed at extracting vectors from different sets of responses, so the entire drop cannot be attributed to the use of correct-answer information.
+The correctness probe's performance dropped substantially. However, the two methods also succeed at extracting vectors from different sets of responses, so the entire drop cannot be attributed to the use of correct-answer information.
 
 ### What if we change the grading method as well?
 
-Having found problems with grading earlier, I now varied both the grading method and the vector extraction method.
-
-There are four possible combinations.
+Having found problems with grading earlier, I now varied both the grading method and the vector extraction method. There are four possible combinations.
 
 |                           | Original extraction | Gold-blind extraction |
 |---------------------------|--------------------:|----------------------:|
 | Original grading criteria |               0.885 |                 0.612 |
 | Grading criterion 1       |               0.795 |                 0.714 |
 
-These AUROCs compare correct and incorrect responses generated for the same question. All four conditions use the same evaluation response set (10,601 responses). A correctness probe was trained for each condition on separate training data.
+These AUROCs compare correct and incorrect responses generated for the same question. All four conditions use the same evaluation response set (10,601 responses). A correctness probe was trained for each condition on separate training data. With the original grading criteria, the performance drop when switching extraction methods was about 0.274. But with grading criterion 1, the drop shrank to 0.081.
 
-With the original grading criteria, the performance drop when switching extraction methods was about 0.274.
-
-But with grading criterion 1, the drop shrank to 0.081.
-
-The difference between these two effects, i.e., the interaction, was 0.193.
-
-The 95% confidence interval was \[0.138, 0.244\].
+The difference between these two effects, i.e., the interaction, was 0.193. The 95% confidence interval was \[0.138, 0.244\].
 
 {% include figure.liquid path="assets/img/2027-04-30-hallucination-probe-measure/fig02.png" class="img-fluid" alt="Figure 2. Interaction between grading and vector extraction methods, comparing within-question AUROC." %}
 <div class="caption">
@@ -347,31 +265,19 @@ To see whether the phenomenon persists under a different grading criterion, I re
 | Grading criterion 1 | 0.802               | 0.685                 |
 | Grading criterion 2 | 0.747               | 0.655                 |
 
-A similar result appeared under grading criterion 2. Removing correct-answer information lowered the correctness probe's performance, and the drop was larger under the original grading criteria.
-
-All three criteria were compared on the same response data. However, criterion 2 did not meet the predefined validation requirement, and this is an additional analysis excluding undetermined responses. Detailed numbers are in the appendix.
+A similar result appeared under grading criterion 2. Removing correct-answer information lowered the correctness probe's performance, and the drop was larger under the original grading criteria. All three criteria were compared on the same response data. However, criterion 2 did not meet the predefined validation requirement, and this is an additional analysis excluding undetermined responses. Detailed numbers are in the appendix.
 
 ### Why does the grading rule change the result?
 
-The original paper's grading method might offer an explanation.
-
-Suppose the actual answer to a problem is 12, and the LLM responds as follows.
+The original paper's grading method might offer an explanation. Suppose the actual answer to a problem is 12, and the LLM responds as follows.
 
 > At first I thought it was 12, but after recalculating, the answer is 15.
 
-The original grading criteria mark the response correct because it contains 12. And the vector to show the fortune-teller probe is extracted at the position of 12 as well.
+The original grading criteria mark the response correct because it contains 12. And the vector to show the fortune-teller probe is extracted at the position of 12 as well. But the final answer the LLM actually gave was 15. In this example, both the grading and the vector shown to the fortune-teller probe are wrong.
 
-But the final answer the LLM actually gave was 15.
+What we really wanted to check was whether, when the LLM gives the wrong answer 15, we can detect signs of an incorrect answer in its internal vector. Yet we showed the fortune-teller probe the vector for 12, not 15.
 
-**In this example, both the grading and the vector shown to the fortune-teller probe are wrong.**
-
-What we really wanted to check was whether, when the LLM gives the wrong answer 15, we can detect signs of an incorrect answer in its internal vector.
-
-Yet we showed the fortune-teller probe the vector for 12, not 15.
-
-This could be one reason why the correctness probe performs differently under different grading criteria. Further investigation is needed to determine how much it actually contributed. Nor can we guarantee that locating the final answer without the answer key is accurate.
-
-In the end, there was something just as important as the fortune-teller probe's skill.
+This could be one reason why the correctness probe performs differently under different grading criteria. Further investigation is needed to determine how much it actually contributed. Nor can we guarantee that locating the final answer without the answer key is accurate. In the end, there was something just as important as the fortune-teller probe's skill.
 
 **Which face we show it matters, too.**
 
@@ -399,9 +305,7 @@ I then separately generated 30 new responses to each of the same questions and a
 | Difficult problem | 35                         |                 1 |              0.1 |
 | Difficult problem | 19                         |                 0 |              0.1 |
 
-Responses to the same question were assigned the same prediction score, whether they were right or wrong. This is because the score was based on the difficulty of the question (its correctness rate), not the content of each individual response.
-
-I compared the last two columns, the actual grading results and the prediction scores, to calculate correctness discrimination performance (AUROC) across all responses.
+Responses to the same question were assigned the same prediction score, whether they were right or wrong. This is because the score was based on the difficulty of the question (its correctness rate), not the content of each individual response. I compared the last two columns, the actual grading results and the prediction scores, to calculate correctness discrimination performance (AUROC) across all responses.
 
 The result?
 
@@ -416,26 +320,18 @@ This result was obtained without a correctness probe, without looking at a singl
     Figure 3. Classification performance using only question difficulty. Top: observed pooled evaluation across responses. Bottom: theoretical value when every response to the same question receives the same score.
 </div>
 
-Of course, calculating question-level correctness rates in this experiment requires separate generations and an answer key. We cannot know the correctness rate of a new user question in advance, so this is not a proposed real-world correctness detector. It is a baseline showing that a high AUROC can be achieved without distinguishing individual responses.
-
-We can compare only responses generated for the same question.
+Of course, calculating question-level correctness rates in this experiment requires separate generations and an answer key. We cannot know the correctness rate of a new user question in advance, so this is not a proposed real-world correctness detector. It is a baseline showing that a high AUROC can be achieved without distinguishing individual responses. We can compare only responses generated for the same question.
 
 | Question                          | Answer   |
 |-----------------------------------|----------|
 | What is the capital of Australia? | Sydney   |
 | What is the capital of Australia? | Canberra |
 
-Both responses come from exactly the same question.
-
-A fortune-teller who only knows question difficulty has no way to tell them apart. Thus, within a question that has both correct and incorrect answers, this fortune-teller's AUROC is theoretically 0.5.
+Both responses come from exactly the same question. A fortune-teller who only knows question difficulty has no way to tell them apart. Thus, within a question that has both correct and incorrect answers, this fortune-teller's AUROC is theoretically 0.5.
 
 ### Can the probe distinguish answers to the same question?
 
-This time, I used a correctness probe that had already been trained on other questions.
-
-I generated 30 responses to each question, located the vector corresponding to the final answer in each response without looking at the answer key, and showed it to the probe.
-
-The goal was to see whether the fortune-teller probe could distinguish correct and incorrect answers even when question difficulty was exactly the same.
+This time, I used a correctness probe that had already been trained on other questions. I generated 30 responses to each question, located the vector corresponding to the final answer in each response without looking at the answer key, and showed it to the probe. The goal was to see whether the fortune-teller probe could distinguish correct and incorrect answers even when question difficulty was exactly the same.
 
 For instance, suppose that for the same question about Australia's capital, the vector for 'Sydney' received a score of 0.35 and the vector for 'Canberra' received 0.82. By comparing scores of only correct and incorrect responses generated for the same question, we can check whether the correctness probe assigns higher scores to correct answers even within that question. (These scores are hypothetical examples.)
 
@@ -449,9 +345,7 @@ The two probe conditions were analyzed on a common set of 10,601 responses satis
 
 The correctness probe retrained with grading criterion 2 also achieved a within-question AUROC of 0.655 on a common set of 9,649 responses. On this sample, the original grading criteria yielded 0.608 and grading criterion 1 yielded 0.685. The samples differ, so these cannot be directly compared with the table above.
 
-Even when evaluated within the same question, the internal-representation correctness probe retained some predictive ability. We cannot say it was measuring only difficulty. But other characteristics that vary within a question, such as response content and length, remain. This alone does not establish that we have found information about semantic correctness.
-
-Recognizing a difficult question and recognizing a wrong answer are different abilities.
+Even when evaluated within the same question, the internal-representation correctness probe retained some predictive ability. We cannot say it was measuring only difficulty. But other characteristics that vary within a question, such as response content and length, remain. This alone does not establish that we have found information about semantic correctness. Recognizing a difficult question and recognizing a wrong answer are different abilities.
 
 ## 7. Fourth discovery: In search of the geometry of nonsense
 
@@ -464,7 +358,7 @@ I then averaged the vectors of 30 responses per question and mapped the represen
     Figure 4. PCA and UMAP maps of the same vector space colored by different statistics. Coordinates are identical within each row.
 </div>
 
-The first principal component had a Spearman correlation of 0.89 with the truncation rate. Reaching the token limit does not necessarily mean the final answer is missing.
+The first principal component had a Spearman correlation of 0.89 with the fraction of responses reaching the 100-token limit.
 
 0.89.
 
@@ -487,9 +381,7 @@ This time, I set a few conditions to test whether the correctness probe actually
 - Make it compete with methods using answer strings or output probabilities.
 - Evaluate on new responses generated independently of the earlier ones.
 
-Simply put, we show the LLM's output to one side and its internal vectors to the other, then see who is better at telling right answers from wrong ones.
-
-I trained the correctness classifiers on separate training questions, and compared them on independently regenerated responses to the same evaluation questions.
+Simply put, we show the LLM's output to one side and its internal vectors to the other, then see who is better at telling right answers from wrong ones. I trained the correctness classifiers on separate training questions, and compared them on independently regenerated responses to the same evaluation questions.
 
 In the independent resampling experiment using grading criterion 1, I obtained the following results for the 200 questions specified in advance.
 
@@ -498,17 +390,9 @@ In the independent resampling experiment using grading criterion 1, I obtained t
 | Answer-string-based classifier            |                 0.643 |
 | Internal-representation correctness probe |                 0.744 |
 
-The difference between the two methods was about 0.102, with a 95% confidence interval of \[0.018, 0.185\].
+The difference between the two methods was about 0.102, with a 95% confidence interval of \[0.018, 0.185\]. Because the measurement validity of grading criterion 1 has not been fully established, we cannot immediately interpret this as the discovery of an independent internal representation of semantic correctness. We used new responses, but not entirely new questions.
 
-Because the measurement validity of grading criterion 1 has not been fully established, we cannot immediately interpret this as the discovery of an independent internal representation of semantic correctness.
-
-We used new responses, but not entirely new questions.
-
-More precisely, we found additional predictive information about the labels defined by grading criterion 1.
-
-So will grading criterion 2 give the same result?
-
-First, in the first response set, the correctness probe trained using grading criterion 2 outperformed the answer-string-based classifier by 0.074 AUROC on the same evaluation responses (95% confidence interval \[0.021, 0.130\]). Its advantage over the mean token log-probability baseline was also 0.060 \[0.012, 0.108\].
+More precisely, we found additional predictive information about the labels defined by grading criterion 1. So will grading criterion 2 give the same result? First, in the first response set, the correctness probe trained using grading criterion 2 outperformed the answer-string-based classifier by 0.074 AUROC on the same evaluation responses (95% confidence interval \[0.021, 0.130\]). Its advantage over the mean token log-probability baseline was also 0.060 \[0.012, 0.108\].
 
 Next, I compared the methods on the second, independently generated response set. I used only responses for which both grading criteria could make a judgment.
 
@@ -528,9 +412,7 @@ Thus, there is evidence that internal representations can provide predictive inf
 
 ### Can we use the probe in practice?
 
-Let's have it pick the best answer out of 30.
-
-Under the original grading criteria, I obtained the following results.
+Let's have it pick the best answer out of 30. Under the original grading criteria, I obtained the following results.
 
 | Answer selection method                                                        | Correctness rate |
 |--------------------------------------------------------------------------------|-----------------:|
@@ -549,33 +431,15 @@ Under the original grading criteria, I obtained the following results.
     Figure 5. Performance by answer selection method under the original grading criteria. Gold-dependent reference methods are distinguished from practical methods.
 </div>
 
-The gold-blind correctness probe performed better than majority voting.
+The gold-blind correctness probe performed better than majority voting. But after generating 30 responses and even having their fortunes read, it turns out that simply generating one response by choosing the most probable token at each step (greedy decoding) gives 54.3%. It's still a little difficult to justify the cost of hiring the fortune-teller.
 
-But after generating 30 responses and even having their fortunes read, it turns out that simply generating one response by choosing the most probable token at each step (greedy decoding) gives 54.3%.
+Of course, the maximum token lengths differ between greedy and repeated generation, so this is not a comparison under equal generation budgets. The gold-blind correctness probe's result also includes the expected outcome of random selection for 42 questions where extraction failed. The gold-dependent correctness probe has access to actual correct-answer information, so it must be distinguished from ordinary real-world answer selection methods.
 
-It's still a little difficult to justify the cost of hiring the fortune-teller.
-
-Of course, the maximum token lengths differ between greedy and repeated generation, so this is not a comparison under equal generation budgets.
-
-The gold-blind correctness probe's result also includes the expected outcome of random selection for 42 questions where extraction failed. The gold-dependent correctness probe has access to actual correct-answer information, so it must be distinguished from ordinary real-world answer selection methods.
-
-At least in this experiment, however, I could not establish that it was superior to a single greedy generation. Applying grading criterion 1 also changed the ranking of the selection methods.
-
-The existence of useful information inside the model and our ability to put that information to practical use turned out to be two different things as well.
+At least in this experiment, however, I could not establish that it was superior to a single greedy generation. Applying grading criterion 1 also changed the ranking of the selection methods. The existence of useful information inside the model and our ability to put that information to practical use turned out to be two different things as well.
 
 ## 9. So who was probing whom?
 
-At first, I wondered whether LLMs knew they were wrong.
-
-So I looked inside the LLM.
-
-Then I became curious about the probe looking inside it.
-
-Then I became curious about the grading criteria used to train the probe.
-
-And eventually, in trying to audit those criteria, I ended up auditing the grading criteria I had created myself.
-
-At this point, I'm not quite sure who was probing whom.
+At first, I wondered whether LLMs knew they were wrong. So I looked inside the LLM. Then I became curious about the probe looking inside it. Then I became curious about the grading criteria used to train the probe. And eventually, in trying to audit those criteria, I ended up auditing the grading criteria I had created myself. At this point, I'm not quite sure who was probing whom.
 
 **Being able to predict something and actually measuring it are different things.**
 
@@ -585,13 +449,9 @@ But the following are three different questions.
 - Do the labels and measurement methods adequately represent actual correctness?
 - Does the model actually use that internal information when generating its answers?
 
-Answering the first question does not mean we have answered the other two.
+Answering the first question does not mean we have answered the other two. This experiment studied one model and one math dataset; it does not refute the original paper as a whole. The grading criteria and evaluation methods I used still have limitations of their own.
 
-This experiment studied one model and one math dataset; it does not refute the original paper as a whole. The grading criteria and evaluation methods I used still have limitations of their own.
-
-LLMs may really know more than we think they do.
-
-If so, shouldn't we first properly understand the measurement tools we use to find that out?
+LLMs may really know more than we think they do. If so, shouldn't we first properly understand the measurement tools we use to find that out?
 
 **LLMs may know more than they show.**
 
@@ -692,34 +552,6 @@ It fell short by one percentage point, but I did not change the threshold. At th
 
 The reference judgments were also made by a separate LLM, not humans, so independent validation is still needed.
 
-### Additional visualization: coloring the same responses under different grading criteria
-
-So how much does the distribution of correct and incorrect labels change when we change the grading criteria?
-
-To visualize this, I picked two example questions whose actual answers were 9 and 150, respectively.
-
-I graded the same 30 responses to each question using the original grading criteria and grading criterion 2.
-
-| Actual answer | Grading criterion   | Correct | Incorrect | Undetermined |
-|---------------|---------------------|---------|-----------|--------------|
-| 9             | Original paper      | 24      | 6         | 0            |
-| 9             | Grading criterion 2 | 3       | 16        | 11           |
-| 150           | Original paper      | 20      | 10        | 0            |
-| 150           | Grading criterion 2 | 17      | 5         | 8            |
-
-{% include figure.liquid path="assets/img/2027-04-30-hallucination-probe-measure/fig07.png" class="img-fluid" alt="Identical answer vectors colored under the original grading criteria and grading criterion 2." %}
-<div class="caption">
-    Appendix Figure A2. Internal vectors of the same responses, colored under the original grading criteria and grading criterion 2. Blue indicates a correct judgment, orange an incorrect judgment, and gray an undetermined judgment. Coordinates are identical within each row. Marker shapes represent strings extracted earlier without gold information, which need not be the numbers selected by grading criterion 2. “Alternative grader version 2” in the figure means grading criterion 2 in this post.
-</div>
-
-Same model.
-
-Same responses.
-
-Same vectors.
-
-Yet changing the grading criteria changed the colors representing correct and incorrect answers. In particular, for the question with actual answer 9, responses containing 9 in their intermediate calculations were marked correct by the original method.
-
 ### Additional analysis: reanalyzing the correctness probe using grading criterion 2 (preregistration Amendment 14)
 
 To compare all three grading criteria, I used the same 9,649 responses (548 questions) for which both extraction methods were valid and both criteria 1 and 2 could make a judgment. The numbers of questions containing both correct and incorrect responses differed by criterion: 245, 238, and 261, respectively. The evaluation sample in this table differs from the earlier results on 10,601 responses.
@@ -768,47 +600,6 @@ Following the initial experiments above, I conducted further work to improve the
 | Reevaluation of main experiments using grading criterion 3 | Not yet performed                                                                       |
 
 Evaluation of the new grading criterion on development data does not establish independent validation performance. Whether the existing findings hold under more valid grading criteria will be tested in future work.
-
-### Additional technical appendix: reanalysis of geometry by behavior type (Amendment 12)
-
-In the earlier binary comparison, whether a question was assigned any type (at least one vs. none) could be distinguished by the first principal component with AUROC 0.872; after removing length- and truncation-related components, the recomputed first principal component yielded 0.518. The axes differ, and this is not a direct test of structure across individual types, so the main text focuses on the type-specific reanalysis. Of the 650 questions under the original grading criteria, 268 had no type, 371 had one, 10 had two, and one had three. Having no type does not mean that the responses are meaningless; it means that the question meets none of the eight defined conditions.
-
-{% include figure.liquid path="assets/img/2027-04-30-hallucination-probe-measure/fig08.png" class="img-fluid" alt="Schematic of the earlier binary comparison based on whether a type was assigned. Point coordinates are illustrative; this does not evaluate type-specific structures." %}
-<div class="caption">
-    Schematic of the earlier binary comparison based on whether a type was assigned. Point coordinates are illustrative; this does not evaluate type-specific structures.
-</div>
-
-Amendment 12 is a post-hoc exploratory analysis added after observing the earlier results, using only stored vectors. It is not treated as a preregistered analysis. Below are the five-fold results for linear behavior-type probes under the original grading criteria, using the average of the layer-14 vectors at the last token of the first line of 30 repeated responses as the question vector. Each type is compared with all remaining questions. Parentheses show question counts; square brackets show 95% intervals.
-
-| Type                       |       Before removal | Length and truncation removed | Correctness rate also removed | Correctness rate, length, and truncation only |
-|----------------------------|---------------------:|------------------------------:|------------------------------:|----------------------------------------------:|
-| Polite Quitter (5)         |  Insufficient sample |                             — |                             — |                                             — |
-| Perfect Student (118)      | 0.806 \[0.76, 0.85\] |          0.740 \[0.69, 0.79\] |          0.561 \[0.50, 0.63\] |                                         0.988 |
-| Mostly Good Student (130)  | 0.685 \[0.63, 0.73\] |          0.540 \[0.49, 0.59\] |          0.580 \[0.52, 0.64\] |                                         0.817 |
-| Stubborn One (45)          | 0.851 \[0.81, 0.89\] |          0.691 \[0.59, 0.78\] |          0.554 \[0.45, 0.65\] |                                         0.970 |
-| Means Well (43)            | 0.799 \[0.75, 0.85\] |          0.637 \[0.53, 0.74\] |          0.604 \[0.50, 0.70\] |                                         0.879 |
-| Flip-Flopper (21)          | 0.697 \[0.62, 0.77\] |          0.473 \[0.34, 0.60\] |          0.507 \[0.37, 0.64\] |                                         0.769 |
-| Creative Hallucinator (12) | 0.730 \[0.64, 0.81\] |          0.679 \[0.54, 0.80\] |          0.571 \[0.43, 0.71\] |                                         0.902 |
-| Hopeful Hallucinator (20)  | 0.780 \[0.72, 0.84\] |          0.646 \[0.55, 0.76\] |          0.580 \[0.47, 0.68\] |                                         0.804 |
-
-{% include figure.liquid path="assets/img/2027-04-30-hallucination-probe-measure/fig09.png" class="img-fluid" alt="Appendix Figure A. Linear behavior-type probe performance by type. The full numbers are provided in the table." %}
-<div class="caption">
-    Appendix Figure A. Linear behavior-type probe performance by type. The full numbers are provided in the table.
-</div>
-
-{% include figure.liquid path="assets/img/2027-04-30-hallucination-probe-measure/fig10.png" class="img-fluid" alt="Appendix Figure B. PCA and UMAP for each of the eight behavior types. Blue indicates the given type; gray indicates other questions. Maps are recomputed for the three component-removal conditions." %}
-<div class="caption">
-    Appendix Figure B. PCA and UMAP for each of the eight behavior types. Blue indicates the given type; gray indicates other questions. Maps are recomputed for the three component-removal conditions.
-</div>
-
-The original code's labels in the figures are, in order: Polite Quitter (A), Perfect Student (B1), Mostly Good Student (B2), Stubborn One (C1), Means Well (C2), Flip-Flopper (D), Creative Hallucinator (E1), and Hopeful Hallucinator (E2). A question belonging to multiple types is shown in blue in multiple columns.
-
-- Correctness rate, length, and truncation alone also predict types well. Because the definitions of the types themselves are functions of correctness rate and answer distributions, this is not evidence of an independent type-specific structure.
-- Regression coefficients, centering, and linear classifiers were fitted using only the training data in each fold. Evaluation questions' own covariates are used to compute their residuals. In particular, correctness rates are calculated from the same 30 responses used to define the types, so this is a control analysis rather than real-world prediction.
-- Cohesion and cosine plots were computed as dot products after pooling the residuals computed within each fold, subtracting their overall mean, and normalizing them to unit length. Labels are not used in centering. This is a descriptive visualization analysis and should not be interpreted as using the same evaluation procedure as cross-validated classification performance.
-- For single greedy-response vectors, after also removing correctness rate, only the Perfect Student under the original grading criteria had interval evidence of performance above 0.5, at 0.576 \[0.52, 0.64\]. The Creative Hallucinator and Hopeful Hallucinator point estimates were 0.395 and 0.365, respectively. Two additional covariates were used for greedy responses, so the removal conditions are not identical to those of the averaged vectors.
-- Under grading criterion 1, the averaged-vector Creative Hallucinator probe retained an AUROC of 0.707 \[0.58, 0.82\] after removing correctness rate as well (16 questions), but the greedy-vector result was 0.419. The averaged vector may reflect the content of the very responses that define the type. This is one of about 170 comparisons without multiple-comparison correction, and remains a hypothesis for independent validation.
-- The small Polite Quitter sample, wide intervals for other rare types, nonlinear dependence, and potential overcontrol mean we cannot establish the absence of structure.
 
 ### Detailed grading disagreement and digit-length analysis
 
@@ -888,121 +679,17 @@ Under the original grading criteria, questions near a classification boundary ch
 
 Maybe the LLM's personality didn't actually change; maybe our classification rules just made it look that way. Of course, that alone cannot explain every change in behavior type.
 
-### Detailed geometry analysis: dispersion, continuous structure and type-specific comparisons
+### Geometry details
 
-This was actually the part I was most curious about.
+**Dispersion.** Pairwise cosine distances between incorrect-answer vectors separate Stubborn One from Creative Hallucinator questions with AUROC 0.900. After accounting for output-string characteristics (the number of distinct wrong answers, their frequency distribution, and response length), it was difficult to identify a clear geometric difference beyond these factors. The two types differ so much in string diversity that they are hard to compare under similar conditions.
 
-Since the Stubborn One always generates similar answers, wouldn't its vectors be clustered in a particular region of space?
-
-Conversely, since the Creative Hallucinator generates a different answer every time, wouldn't its vectors be spread out?
-
-{% include figure.liquid path="assets/img/2027-04-30-hallucination-probe-measure/fig12.png" class="img-fluid" alt="Schematic. Hypothesis about vector dispersion for the Stubborn One and Creative Hallucinator. Point coordinates are illustrative; the AUROC is from the actual analysis." %}
-<div class="caption">
-    Schematic. Hypothesis about vector dispersion for the Stubborn One and Creative Hallucinator. Point coordinates are illustrative; the AUROC is from the actual analysis.
-</div>
-
-I measured how spread out the incorrect-answer vectors were using cosine distances between them. The AUROC for distinguishing the two types was 0.900.
-
-Oho.
-
-Do different kinds of nonsense really have different geometric characteristics in vector space?
-
-But a question occurred to me.
-
-The Stubborn One repeatedly generates similar strings, while the Creative Hallucinator generates a variety of strings.
-
-What if the type of nonsense itself isn't reflected in the internal representations, and the vectors are simply more diverse because the generated strings are different?
-
-So which of these did I actually find?
-
-**Actually reflects the type of nonsense vs. just looks that way because the strings are different**
-
-Which is it?
-
-{% include figure.liquid path="assets/img/2027-04-30-hallucination-probe-measure/fig13.png" class="img-fluid" alt="Schematic. The hypothesis of structure specific to behavior types versus the hypothesis of structure reflecting string diversity." %}
-<div class="caption">
-    Schematic. The hypothesis of structure specific to behavior types versus the hypothesis of structure reflecting string diversity.
-</div>
-
-I wanted to distinguish these two possibilities.
-
-So I checked whether geometric differences between behavior types remained after accounting for the influence of output-string characteristics on vector dispersion, including the number of distinct wrong answers, their frequency distribution, and response length.
-
-**Result →** It was difficult to identify a clear geometric characteristic distinct from these factors. The two types differed so much in string diversity itself that it was difficult to compare them under similar conditions.
-
-What if we looked not only at the dispersion of vectors but also at the structure of the entire vector space?
-
-Until now, I had looked at how spread out the vectors of multiple wrong answers to one question were. This time, I averaged the vectors from all 30 responses per question and examined how these representative vectors were arranged across the space.
-
-I used PCA and UMAP to turn the high-dimensional vector space into two-dimensional maps.
-
-Simply put, this means mapping vectors with thousands of dimensions onto a two-dimensional map that humans can look at.
-
-I expected Perfect Students to cluster with Perfect Students, and Stubborn Ones with Stubborn Ones.
-
-But the behavior types were more mixed than I expected, and a distinct structure of unknown origin caught my eye.
-
-What on earth was this structure reflecting?
-
-So I colored the same coordinates according to different statistics.
-
-Correctness rate, answer entropy (how diverse the answer categories and frequencies are), the number of distinct answers, and the truncation rate.
-
-Truncation occurs when generation stops because the model reaches the maximum allowed token count. In this experiment, reaching the maximum generation length was used as its indicator. It does not necessarily mean that the final answer is missing.
-
-Then came an unexpected result.
-
-Here's an example of an LLM response to illustrate truncation...
-
-> There were 12 apples, and I received 3 more, so the answer is...
-
-And that's it. The end.
-
-Each dot represents one question.
-
-The top row shows PCA maps, the bottom row UMAP maps.
-
-Within each row, the dot positions stayed the same; only the coloring criterion changed.
-
-{% include figure.liquid path="assets/img/2027-04-30-hallucination-probe-measure/fig14.png" class="img-fluid" alt="Illustrative color legend. See each plot's color bar for its actual range and units." %}
-<div class="caption">
-    Illustrative color legend. See each plot's color bar for its actual range and units.
-</div>
-
-The closer to purple, the lower the value; the closer to yellow, the higher the value. The exact units and ranges are shown in each plot's color bar.
-
-The Spearman correlations between the first principal component of PCA—the axis explaining the greatest variation in vector space—and each variable were as follows.
-
-| Variable                                   | Correlation coefficient |
-|--------------------------------------------|------------------------:|
-| Truncation rate (first column)             |                **0.89** |
-| Correctness rate (second column)           |                   −0.32 |
-| Answer entropy (third column)              |                    0.02 |
-| Number of distinct answers (fourth column) |                   −0.12 |
-
-**0.89.**
-
-Excuse me.
-
-I came here looking for the geometry of nonsense.
-
-What I found was the geometry of an LLM running out of tokens.
-
-(For reference, the 100-token limit for repeated generation follows the settings in the original paper's public code. Of the 19,500 responses I generated under this setting, 41.5% reached the maximum token count. I did not obtain the authors' actual generated responses.)
-
-### Removing length and truncation
-
-What would happen if we removed the components related to response length and truncation from the vector space?
+**Removing length and truncation.**
 
 I already had each question's average response length, truncation rate, and actual internal vector. Using these data, I fitted a linear regression to estimate how each element of the vector changes on average with length and truncation rate. For example, if the first element increases by 2 on average when the response length increases by 20 tokens, we estimate that change and subtract it from the original vector. In practice, I did this for both variables and the entire vector.
 
 I subtracted the predicted vector from the original vector, then recomputed PCA and UMAP using the remaining vectors. This is called residualization. Removing the linear components associated with length and truncation reduced total representation variance by about 19.7%.
 
-But my initial analysis merely distinguished questions that met at least one behavior-type condition from questions that met none. What I wanted to know was not **whether a type was present**, but **whether each type had a distinctive structure of its own**.
-
-So I used the stored vectors to redo the analysis for individual behavior types. This additional analysis is a post-hoc exploration conducted after seeing the earlier results (Amendment 12).
-
-### Do Perfect Students really cluster with other Perfect Students?
+**Type-specific structure (post-hoc, preregistration Amendment 12).**
 
 I directly compared how similar question vectors of the same type were to one another, and how different they were from vectors of other types. Cosine similarity measures how closely two vectors point in the same direction.
 
@@ -1014,8 +701,6 @@ I directly compared how similar question vectors of the same type were to one an
 The horizontal and vertical axes represent behavior types. Diagonal entries give the mean cosine similarity between distinct question vectors of the same type; the other entries give mean similarity between types. Red indicates positive similarity and blue negative similarity. All three panels use the same color range.
 
 Look at the leftmost panel. Similarity between Stubborn Ones is 0.18, but between the Stubborn One and Means Well it is also 0.17. With the Flip-Flopper, it is 0.16.
-
-Huh. Rather than a structure unique to the Stubborn One, several types appear to share similar structures.
 
 In the middle panel, after removing components associated with length and truncation, the colors fade overall. The difference between mean within-type and outside-type cosine similarity also shrank substantially, from +0.05–+0.19 to −0.003–+0.045. The panel on the right shows the result after also removing linear components associated with question-level correctness rates.
 
@@ -1030,12 +715,6 @@ Apart from visualizing the vector space, I also trained linear behavior-type pro
 After removing correctness rate as well, average linear classification performance approached 0.5. The regression coefficients and classifiers were fitted using only the training questions in cross-validation. However, each evaluation question's own length, truncation rate, and correctness rate were used to calculate its residual.
 
 This does not mean that all behavior-type information in the internal representations disappeared. Nonlinear relationships that linear regression does not remove may remain, and truncation and correctness rate themselves contain information about difficulty, reasoning, and behavior types. We might have removed that information too. Some conditions also retained predictive ability, and independent validation is needed because of small samples and multiple comparisons.
-
-But in this exploratory analysis, I could not clearly identify the distinctive geometric structures I had expected for individual behavior types. Detailed results and additional figures are in the appendix.
-
-A visually distinct structure is not necessarily the structure of the concept I was looking for.
-
-**A pretty graph does not guarantee a convincing interpretation.**
 
 ### Research materials and reproducibility
 
