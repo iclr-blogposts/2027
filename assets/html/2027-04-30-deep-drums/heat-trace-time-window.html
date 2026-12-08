@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reconstructing a triangle across time windows</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fcfcfa;
+    --card-bg: #fff;
+    --border: #e5e4de;
+    --text: #222220;
+    --muted: #6e6d68;
+    --reference: #1f1f1d;
+    --reconstruction: #dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615;
+      --card-bg: #1e1e1c;
+      --border: #333330;
+      --text: #ededeb;
+      --muted: #9a9992;
+      --reference: #e6e5e0;
+      --reconstruction: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 12px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrapper { display: grid; gap: 12px; max-width: 780px; margin: 0 auto; }
+  .panels { display: grid; grid-template-columns: 1fr 1.15fr; gap: 14px; }
+  .card {
+    min-width: 0;
+    padding: 12px 14px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.03);
+  }
+  .card h2 {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .plot { display: block; width: 100%; height: 208px; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 13px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sample { width: 16px; border-top: 2px solid var(--reference); }
+  .sample.reconstruction { border-top: 2px dashed var(--reconstruction); }
+  .strict-dot, .fallback-dot {
+    width: 8px;
+    height: 8px;
+    border: 1.4px solid var(--reconstruction);
+    border-radius: 50%;
+  }
+  .strict-dot { background: var(--reconstruction); }
+  .controls { display: grid; gap: 6px; }
+  .control-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  #window-value, .fit-summary { font-variant-numeric: tabular-nums; }
+  .control-label output { font-weight: 400; }
+  input[type="range"] { width: 100%; height: 24px; margin: 0; accent-color: var(--reference); cursor: pointer; }
+  .fit-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .fit-summary strong { color: var(--text); }
+  .hint { margin: 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; text-align: center; }
+  .axis { stroke: var(--muted); stroke-width: 1; }
+  .grid { stroke: var(--border); stroke-width: 1; }
+  .tick { fill: var(--muted); font-size: 10.5px; }
+  .axis-title { fill: var(--text); font-size: 11.5px; font-weight: 600; }
+  .reference-outline { stroke: var(--reference); stroke-width: 2; fill: none; stroke-linejoin: round; }
+  .reconstruction-outline {
+    stroke: var(--reconstruction);
+    stroke-width: 2.2;
+    stroke-dasharray: 6 4;
+    stroke-linejoin: round;
+    fill: none;
+  }
+  .reference-outline, .reconstruction-outline { vector-effect: non-scaling-stroke; }
+  @media (max-width: 570px) {
+    .panels { grid-template-columns: 1fr; gap: 12px; }
+    .plot { height: 185px; }
+  }
+</style>
+</head>
+<body>
+<main class="wrapper">
+  <div class="panels">
+    <section class="card" aria-labelledby="example-title">
+      <h2 id="example-title">Example triangle</h2>
+      <svg class="plot" id="triangle-plot" viewBox="0 0 300 208" role="img" aria-labelledby="example-title triangle-description">
+        <desc id="triangle-description">Aligned outlines of the reference and reconstructed triangles, drawn to the same scale.</desc>
+        <polygon class="reference-outline" id="reference-shape"></polygon>
+        <polygon class="reconstruction-outline" id="recovered-shape"></polygon>
+      </svg>
+      <div class="legend">
+        <span><i class="sample" aria-hidden="true"></i>Reference</span>
+        <span><i class="sample reconstruction" aria-hidden="true"></i>Reconstruction</span>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="error-title">
+      <h2 id="error-title">Relative vertex error</h2>
+      <svg class="plot" id="error-plot" viewBox="0 0 340 208" role="img" aria-labelledby="error-title error-description">
+        <desc id="error-description">Logarithmic chart of the relative vertex error at each tested window. The selected reconstruction is circled.</desc>
+      </svg>
+      <div class="legend">
+        <span><i class="strict-dot" aria-hidden="true"></i>Strict inversion</span>
+        <span><i class="fallback-dot" aria-hidden="true"></i>Isosceles fallback</span>
+      </div>
+    </section>
+  </div>
+  <section class="card controls" aria-label="Time window controls">
+    <div class="control-label">
+      <label for="window-slider">Time window</label>
+      <output id="window-value" for="window-slider"></output>
+    </div>
+    <input type="range" id="window-slider" min="0" max="11" value="0" step="1">
+    <div class="fit-summary">
+      <strong id="method-value"></strong>
+      <span>Vertex error <strong id="error-value"></strong></span>
+      <span><i>t</i><sub>min</sub> λ<sub><i>K</i></sub> = <strong id="cutoff-value"></strong></span>
+    </div>
+  </section>
+  <p class="hint">Move the slider to compare tested windows using the same 60,000 eigenvalues.</p>
+</main>
+
+<script type="application/json" id="experiment-data">
+  {
+    "cutoff": 111337.96808267993,
+    "modeCount": 60000,
+    "reference": [[0.36965995971386345,-1.6179894772828203],[2.2880543057662663,2.2695660477205415],[-2.65771426548013,-0.6515765704377208]],
+    "windows": [
+      {"window":[0.0001,0.0002],"errorPercent":24.857235287964112,"strict":false,"vertices":[[-0.06585147466274087,-2.1625731452330186],[2.179652764943978,2.6239874172312563],[-2.1138012902812378,-0.4614142719982377]]},
+      {"window":[0.00015,0.0003],"errorPercent":24.992642632324966,"strict":false,"vertices":[[-0.07332492916419578,-2.1639911354838435],[2.187593479525029,2.6310057783428116],[-2.1142685503608334,-0.46701464285896815]]},
+      {"window":[0.0002,0.0004],"errorPercent":0.5290701338487012,"strict":true,"vertices":[[0.35777583383779404,-1.6275316486406437],[2.289260624526235,2.278441619790431],[-2.647036458364029,-0.6509099711497875]]},
+      {"window":[0.00025,0.0005],"errorPercent":0.0068309740933516095,"strict":true,"vertices":[[0.36981390087289456,-1.6178668602432806],[2.288037998714263,2.2694512801966544],[-2.6578518995871576,-0.6515844199533743]]},
+      {"window":[0.0003,0.0006],"errorPercent":0.007463864994227509,"strict":true,"vertices":[[0.3698281632189165,-1.617855499626427],[2.2880364893102896,2.269440647807079],[-2.6578646525292067,-0.6515851481806525]]},
+      {"window":[0.0004,0.0008],"errorPercent":0.005578912227224715,"strict":true,"vertices":[[0.3697856859329661,-1.6178893358006976],[2.2880409837162854,2.2694723141007804],[-2.6578266696492516,-0.6515829783000828]]},
+      {"window":[0.0005,0.001],"errorPercent":0.00408582842631677,"strict":true,"vertices":[[0.3697520402913917,-1.6179161386632988],[2.2880445422262854,2.2694973967125334],[-2.6577965825176766,-0.6515812580492345]]},
+      {"window":[0.00075,0.0015],"errorPercent":0.0024257038752069113,"strict":true,"vertices":[[0.36971463153976236,-1.6179459412652453],[2.288048496990664,2.2695252848674614],[-2.657763128530427,-0.6515793436022164]]},
+      {"window":[0.001,0.002],"errorPercent":0.002026239699541268,"strict":true,"vertices":[[0.36970563036291193,-1.6179531126953153],[2.2880494481399083,2.2695319952296935],[-2.6577550785028206,-0.6515788825343782]]},
+      {"window":[0.002,0.004],"errorPercent":0.0013568688220901364,"strict":true,"vertices":[[0.3696905478275767,-1.6179651301218305],[2.288051040840885,2.2695432391263712],[-2.6577415886684626,-0.6515781090045406]]},
+      {"window":[0.005,0.01],"errorPercent":0.00027514134881049103,"strict":true,"vertices":[[0.36966617538711166,-1.6179845521931648],[2.2880536111106213,2.2695614081616524],[-2.6577197864977338,-0.651576855968488]]},
+      {"window":[0.01,0.02],"errorPercent":0.00029976350827347055,"strict":true,"vertices":[[0.3696667299890566,-1.6179841099584098],[2.2880535530325536,2.2695609947903286],[-2.65772028302161,-0.6515768848319181]]}
+    ]
+  }
+</script>
+<script>
+  const { cutoff, reference, windows } = JSON.parse(document.getElementById("experiment-data").textContent);
+  const slider = document.getElementById("window-slider");
+  const svgNS = "http://www.w3.org/2000/svg";
+  const errorPlot = document.getElementById("error-plot");
+  const plot = { left: 51, right: 318, top: 12, bottom: 171 };
+  const firstTime = windows[0].window[0];
+  const lastTime = windows[windows.length - 1].window[0];
+
+  function svgElement(tag, attributes, text) {
+    const element = document.createElementNS(svgNS, tag);
+    Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value));
+    if (text !== undefined) element.textContent = text;
+    errorPlot.appendChild(element);
+    return element;
+  }
+
+  const logTimeSpan = Math.log10(lastTime / firstTime);
+  const xPosition = time => plot.left + (plot.right - plot.left) * Math.log10(time / firstTime) / logTimeSpan;
+  const yPosition = error => plot.top + (plot.bottom - plot.top) * Math.log10(100 / error) / 6;
+
+  [100, 1, 0.01, 0.0001].forEach(value => {
+    const y = yPosition(value);
+    svgElement("line", { x1: plot.left, y1: y, x2: plot.right, y2: y, class: "grid" });
+    svgElement("text", { x: plot.left - 7, y: y + 3.5, class: "tick", "text-anchor": "end" }, value + "%");
+  });
+  [[1e-4, "10⁻⁴"], [1e-3, "10⁻³"], [1e-2, "10⁻²"]].forEach(([value, label]) => {
+    const x = xPosition(value);
+    svgElement("line", { x1: x, y1: plot.bottom, x2: x, y2: plot.bottom + 4, class: "axis" });
+    svgElement("text", { x, y: plot.bottom + 16, class: "tick", "text-anchor": "middle" }, label);
+  });
+  svgElement("path", { d: "M51 12 V171 H318", class: "axis", fill: "none" });
+  const threshold = yPosition(2);
+  svgElement("line", {
+    x1: plot.left, y1: threshold, x2: plot.right, y2: threshold,
+    stroke: "var(--muted)", "stroke-dasharray": "4 4",
+  });
+  svgElement("text", {
+    x: plot.right - 3, y: threshold - 5, class: "tick", "text-anchor": "end",
+  }, "2% threshold");
+  svgElement("text", {
+    x: (plot.left + plot.right) / 2, y: 204, class: "axis-title", "text-anchor": "middle",
+  }, "Lower endpoint tₘᵢₙ");
+
+  const chartPoints = windows.map(({ window, errorPercent }) => [xPosition(window[0]), yPosition(errorPercent)]);
+  svgElement("polyline", {
+    points: chartPoints.map(point => point.join(",")).join(" "),
+    stroke: "var(--muted)", "stroke-width": 1.1, fill: "none",
+  });
+  chartPoints.forEach(([cx, cy], index) => {
+    svgElement("circle", {
+      cx, cy, r: 3.3, stroke: "var(--reconstruction)", "stroke-width": 1.5,
+      fill: windows[index].strict ? "var(--reconstruction)" : "var(--card-bg)",
+    });
+  });
+  const selected = svgElement("circle", { r: 6.2, stroke: "var(--reference)", "stroke-width": 1.1, fill: "none" });
+
+  // Use one shared view of the entire sweep, preserving differences in physical size.
+  const allVertices = [ ...reference, ...windows.flatMap(window => window.vertices) ];
+  const xs = allVertices.map(([x]) => x);
+  const ys = allVertices.map(([, y]) => y);
+  const xMin = Math.min(...xs);
+  const xMax = Math.max(...xs);
+  const yMin = Math.min(...ys);
+  const yMax = Math.max(...ys);
+  const shapeScale = Math.min(252 / (xMax - xMin), 180 / (yMax - yMin));
+  const project = ([x, y]) => [
+    150 + (x - (xMin + xMax) / 2) * shapeScale,
+    104 - (y - (yMin + yMax) / 2) * shapeScale,
+  ].join(",");
+  const shapePath = vertices => vertices.map(project).join(" ");
+
+  document.getElementById("reference-shape").setAttribute("points", shapePath(reference));
+  const recoveredShape = document.getElementById("recovered-shape");
+  const errorValue = document.getElementById("error-value");
+  const windowValue = document.getElementById("window-value");
+  const cutoffValue = document.getElementById("cutoff-value");
+  const methodValue = document.getElementById("method-value");
+  slider.max = windows.length - 1;
+
+  function formatTime(time) {
+    const [mantissa, exponent] = time.toExponential().split("e");
+    const power = Object.assign(Array.from("⁰¹²³⁴⁵⁶⁷⁸⁹"), { "-": "⁻", "+": "" });
+    const superscript = Array.from(exponent, digit => power[digit]).join("");
+    return (mantissa === "1" ? "" : mantissa + " × ") + "10" + superscript;
+  }
+
+  function render() {
+    const index = Number(slider.value);
+    const { window: [low, high], errorPercent, strict, vertices } = windows[index];
+    const timeWindow = `[${formatTime(low)}, ${formatTime(high)}]`;
+    const errorText = Number(errorPercent.toPrecision(4)) + "%";
+    const method = strict ? "Strict inversion" : "Isosceles fallback";
+    recoveredShape.setAttribute("points", shapePath(vertices));
+    selected.setAttribute("cx", chartPoints[index][0]);
+    selected.setAttribute("cy", chartPoints[index][1]);
+    windowValue.textContent = timeWindow;
+    cutoffValue.textContent = (low * cutoff).toFixed(2);
+    errorValue.textContent = errorText;
+    methodValue.textContent = method;
+    slider.setAttribute("aria-valuetext", `${timeWindow}, ${method}, ${errorText} error`);
+  }
+
+  slider.addEventListener("input", render);
+  render();
+
+  const iframe = window.frameElement;
+  if (iframe && "ResizeObserver" in window) {
+    const wrapper = document.querySelector(".wrapper");
+    const resize = () => {
+      const rect = wrapper.getBoundingClientRect();
+      if (!rect.width) return;
+      const height = String(Math.ceil(rect.bottom + parseFloat(getComputedStyle(document.body).paddingBottom)));
+      if (iframe.getAttribute("height") !== height) iframe.setAttribute("height", height);
+    };
+    new ResizeObserver(resize).observe(wrapper);
+    resize();
+  }
+</script>
+</body>
+</html>
