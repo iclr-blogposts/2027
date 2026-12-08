@@ -9,8 +9,11 @@ _styles: >
   .takeaway-box { margin: 1.4rem 0 1.6rem; padding: 1rem 1.1rem; border-left: 5px solid #2c7a7b; border-radius: 0 10px 10px 0; background: rgba(44, 122, 123, 0.08); }
   .takeaway-title { margin: 0 0 0.45rem; color: #2c7a7b; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
   .takeaway-box > :last-child { margin-bottom: 0; }
-  .equation-box { margin: 1.2rem 0 1.5rem; }
-  .equation-box mjx-container[display="true"] { margin-left: 0 !important; box-sizing: border-box; }
+  d-article .equation-box { margin: 1.2rem 0 1.5rem; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding-block: 0.15rem; }
+  d-article .equation-box mjx-container[display="true"] { margin-left: 0 !important; box-sizing: border-box; overflow: visible !important; }
+  d-article .blog-widget { min-width: 0; max-width: 100%; }
+  d-article .blog-widget > iframe { display: block; box-sizing: border-box; max-width: 100%; }
+  @media (max-width: 1179px) { d-article > .blog-widget { grid-column: text; } }
   d-article d-footnote { display: inline-block; }
   table.reference-table { position: relative; }
   .table-reference { cursor: help; anchor-name: var(--table-reference-anchor); }
@@ -1202,7 +1205,7 @@ Although the above property may not immediately come to mind for an AI researche
 
 This is desirable as it offers the practical advantage of not needing to build any assumptions or parameters about different outcomes/classes into $C$, allowing $C$ to be a more easily portable and deployable function across different tasks.<d-footnote>Practitioners/researchers tend to start by assuming permutation invariant \(C\), and then only progress to more complex class-specific \(C\) should it become justified <d-cite key="Gomes2024Datadriven"></d-cite>.</d-footnote>
 
-The literature tends to *take the above properties for granted*, and so readers may not have thought much about them. Confidence scores are motivated through decision theory <d-cite key="Chow1970Optimum,Elyaniv2010Foundations,Granese2021Doctor"></d-cite>, intuition <d-cite key="Kang2025Scalable,Liu2023Gen,Xia2024Augmenting"></d-cite> and empirical performance <d-cite key="Hendrycks2017Baseline,Feng2023Towards"></d-cite>, whilst rarely explicitly discussing the above properties<d-footnote>To best of the authors’ knowledge, Robin Hood transfers/Schur convexity have not been mentioned explicitly in the deep learning uncertainty estimation literature at all, whilst maximisation at one-hot and minimisation at uniform and permutation invariance appear very occasionally, but are assumed/taken for granted for the most part.</d-footnote> -- the narrative focus is elsewhere. It may seem obvious that a confidence score *should* behave as the above, but the reader may be unsure of exactly *why* they do, or *which* scores actually exhibit such behaviour. We will now demonstrate how the last two properties, confidence decrease under "Robin Hood" transfers and permutation invariance, induce the other two, and together are formally known as \"Schur convexity\". We also show how Schur convexity organically appears throughout many of the softmax confidence scores in the deep learning uncertainty literature.
+The literature tends to *take the above properties for granted*, and so readers may not have thought much about them. Confidence scores are motivated through decision theory <d-cite key="Chow1970Optimum,Elyaniv2010Foundations,Granese2021Doctor"></d-cite>, intuition <d-cite key="Kang2025Scalable,Liu2023Gen,Xia2024Augmenting"></d-cite> and empirical performance <d-cite key="Hendrycks2017Baseline,Feng2023Towards"></d-cite>, whilst rarely explicitly discussing the above properties<d-footnote>To best of the authors’ knowledge, Robin Hood transfers/Schur convexity have not been mentioned explicitly in the deep learning uncertainty estimation literature at all, whilst maximisation at one-hot and minimisation at uniform and permutation invariance appear very occasionally, but are assumed/taken for granted for the most part.</d-footnote> -- the narrative focus is elsewhere. It may seem obvious that a confidence score *should* behave as the above, but the reader may be unsure of exactly *why* they do, or *which* scores actually exhibit such behaviour. We will now demonstrate how the last two properties, confidence decrease under "Robin Hood" transfers and permutation invariance, induce the other two, and together are formally known as \"Schur convexity\". We also show how Schur convexity organically appears throughout many of the softmax confidence scores as a shared fundamental property in the deep learning uncertainty literature.
 
 ## Schur-Convexity Gives Us These Properties
 
@@ -1221,7 +1224,7 @@ $$
 $$
 </div>
 
-<div class="l-page">
+<div class="l-page blog-widget">
   <iframe
     src="{{ 'assets/html/2027-04-30-uncertainty-schur-convexity/robin-hood-sequence.html' | relative_url }}"
     title="Robin Hood Sequence"
@@ -1242,7 +1245,7 @@ The neat thing, is that given the above, the maximum and minimum end-points drop
 
 Thus, <a class="article-reference" href="#property-robin-hood-confidence">Properties 3</a> and <a class="article-reference" href="#property-permutation-invariance">4</a> *induce* <a class="article-reference" href="#property-confidence-maximum">Properties 1</a> and <a class="article-reference" href="#property-confidence-minimum">2</a>. This is visualised in the following widget.
 
-<div class="l-page">
+<div class="l-page blog-widget">
   <iframe
     src="{{ 'assets/html/2027-04-30-uncertainty-schur-convexity/robin-hood-extrema.html' | relative_url }}"
     title="Robin Hood Extrema"
@@ -1303,7 +1306,7 @@ Linking to our above illustrations about probabilities, note that:
 
 The following widget visualises how sequences of Robin Hood transfers relate to majorisation. Observe how transfers repeatedly lower the cumulative sum line, meaning each distribution majorises all subsequent distributions.
 
-<div class="l-page">
+<div class="l-page blog-widget">
   <iframe
     src="{{ 'assets/html/2027-04-30-uncertainty-schur-convexity/cumulative-sums-schur-convexity.html' | relative_url }}"
     title="Cumulative-sums-schur-convexity"
@@ -1619,6 +1622,13 @@ Researchers also like to explicitly construct scores as divergences from the uni
 
 In this blogpost, the aim is highlight the behaviour of confidence scores under Robin Hood transfers, as it is something overlooked in the machine learning community. In contrast, in economics, such behaviour is considered fundamental to measures of inequality. In fact, there exists an analogue to Schur convexity, the Pigou--Dalton transfer principle, which says that a measure of inequality should decrease if wealth is transferred from a richer individual to a poorer one <d-cite key="Dalton1920Measurement"></d-cite>, directly linking to our Robin Hood analogy. Gini Impurity <d-cite key="Gini1912Variabilita"></d-cite>, mentioned above, dates back to the same work that laid the foundations for the Gini coefficient, which is arguably the best-known and most widely-used measure of income inequality.
 
+<div class="takeaway-box" markdown="1">
+<div class="takeaway-title">Key Takeaway</div>
+
+Schur convexity is a shared fundamental property of many confidence scores in the deep learning uncertainty estimation literature.
+
+</div>
+
 ## We Still Need Empirical Comparison
 
 Although Schur convexity gives a confidence score a number of desirable [properties](#sec:confidence-properties), it only constrains ranking behaviour between softmax distributions that majorise each other -- for other confidence comparisons it is completely permissive. This is illustrated in the following widget, where we use a score parameterised by power $\alpha$ to demonstrate how ranking behaviour can vary whilst Schur convexity is maintained.<d-footnote>Incidentally, we remark that this power score is able to encompass the ranking behaviour of a large range of existing confidence scores, as indicated on the widget. It is a monotone transform of Rényi Entropy <d-cite key="Renyi1961Measures"></d-cite> with different limiting behaviour at discontinuities.</d-footnote> Cycling through the modes, note that as $\alpha$ varies:
@@ -1629,7 +1639,7 @@ Although Schur convexity gives a confidence score a number of desirable [propert
 
 <span style="color: #B16569"><strong style="color: inherit">Incomparable:</strong></span> The relative ranking of $\boldsymbol{\pi}$ that do not majorise each other can change freely.
 
-<div class="l-page">
+<div class="l-page blog-widget">
   <iframe
     src="{{ 'assets/html/2027-04-30-uncertainty-schur-convexity/simplex-confidence.html' | relative_url }}"
     title="Simplex Confidence"
@@ -1649,7 +1659,7 @@ We illustrate this with another widget showing the same family of Schur convex s
 
 - On the right, low $\alpha$ best selects.
 
-<div class="l-page">
+<div class="l-page blog-widget">
   <iframe
     src="{{ 'assets/html/2027-04-30-uncertainty-schur-convexity/ranking.html' | relative_url }}"
     title="Ranking"
