@@ -362,21 +362,19 @@ A recent work, Understanding Multi-View Transformers <d-cite key="gaubil2026unde
 
 Much like the features of DINO <d-cite key="caron2021dino"></d-cite> have been used for various downstream tasks, can we identify layers within view synthesis models whose features are particularly useful for correspondence estimation, depth estimation or semantic segmentation? Furthermore, what capabilities emerge in a zero-shot setting, without training additional prediction heads?
 
-Given the observations from SSD-LVSM, it would also be worth investigating whether different layers, tokens or attention heads naturally specialize in encoding semantic, geometric or appearance information. How does this differ across architectures with and without a latent bottleneck? How do these capabilities emerge during training and improve with increasing data and model capacity?
+Do different layers, tokens or attention heads naturally specialize in encoding semantic, geometric or appearance information? How does this differ across architectures with and without a latent bottleneck? How do these capabilities emerge during training and improve with increasing data and model capacity?
 
 ### Scaling to more observations
 
-While recent works have demonstrated encouraging scaling behaviour with increasing training data and compute, several view synthesis models struggle to effectively utilize additional observations beyond the number of views encountered during training.
+SVSM and Rayder have demonstrated train-time scaling behaviour with increasing training data and compute. However, several view synthesis models struggle to effectively utilize additional observations beyond the number of views encountered during training.
 
-Ideally, additional observations should improve the model's understanding of a scene when they provide new information and should not adversely affect it when they are redundant. While works such as tttLRM <d-cite key="wang2026tttlrm"></d-cite> have made progress towards scaling to larger collections of observations, an equally important question is whether these models can identify and consolidate redundant information.
-
-Can we learn scene representations whose complexity scales with the information available about the underlying scene rather than the number of observations? Furthermore, can these representations be progressively refined as new observations become available, without having to reprocess previously acquired observations?
+While works such as tttLRM <d-cite key="wang2026tttlrm"></d-cite> have made progress towards scaling to larger collections of observations via test-time training, can large view synthesis models learn to benefit from additional views when they provide new information while maintaining performance when they are redundant? Ideally, the complexity of a scene representation should scale with the information available about the scene rather than the number of observations. Can we progressively refine implicit scene representations, such as the latent scene tokens in LVSM, as new observations become available without having to reprocess previous observations?
 
 ### Towards unified spatial models
 
 Works such as Uni3D <d-cite key="hu2026uni3d"></d-cite> have begun exploring unified models for 3D reconstruction and novel view synthesis. Another promising direction, explored by works such as ViewCrafter, is to combine reconstruction with generative models: reconstructing what has been observed and plausibly generating what has not <d-cite key="yu2024viewcrafter,zhou2025seva,zhou2026avm,asim2026scenetok"></d-cite>. Such formulations could be particularly useful for constructing realistic simulation environments from sparse visual observations.
 
-Beyond rendering and reconstruction, features learned by 3D foundation models are increasingly being used in vision-language-action (VLA) models. Spatial Forcing <d-cite key="li2025spatialforcing"></d-cite> and VGGT-Ω <d-cite key="wang2026vggtomega"></d-cite> show that incorporating features learned through 3D reconstruction can improve robotic manipulation. Given the encouraging results from SNAP, it would be worth investigating whether features learned through scalable self-supervised objectives can offer similar benefits.
+Beyond rendering and reconstruction, features learned by 3D foundation models are increasingly being used in vision-language-action (VLA) models. Spatial Forcing <d-cite key="li2025spatialforcing"></d-cite> and VGGT-Ω <d-cite key="wang2026vggtomega"></d-cite> show that incorporating features learned through 3D reconstruction can improve robotic manipulation. As we saw earlier, SNAP learns scene representations suitable for robotic manipulation by predicting DINOv3 features. Scaling such approaches or identifying similarly useful features in existing large view synthesis models could provide a means of learning representations for robotic perception from unlabelled video data.
 
 Can a single model retain its capabilities for rendering and reconstruction while allowing different aspects of its learned scene representation to be accessed depending on the downstream application?
 
