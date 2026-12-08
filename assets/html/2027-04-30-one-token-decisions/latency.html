@@ -21,13 +21,28 @@
         justify-content: space-between;
         align-items: flex-end;
         gap: 16px;
-        flex-wrap: wrap;
         margin-bottom: 14px;
+      }
+      .head > div:first-child {
+        flex: 1;
+        min-width: 0;
       }
       .controls {
         display: flex;
         gap: 6px;
-        flex-wrap: wrap;
+        flex-shrink: 0;
+      }
+      @media (max-width: 760px) {
+        .head {
+          flex-wrap: wrap;
+        }
+        .controls {
+          flex-wrap: wrap;
+        }
+      }
+      /* the Accuracy view has more rows than fit; it scrolls inside the panel instead of shrinking */
+      .scroll {
+        overflow-y: auto;
       }
       .seg {
         display: inline-flex;
@@ -174,6 +189,7 @@
         <div class="controls">
           <div class="seg" id="view">
             <button data-v="bars" class="on">Latency</button>
+            <button data-v="acc">Accuracy</button>
             <button data-v="scatter">Accuracy vs. latency</button>
           </div>
           <div class="seg" id="task">
@@ -184,24 +200,26 @@
         </div>
       </div>
       <div class="panel">
-        <svg id="chart" viewBox="0 0 1000 470"></svg>
+        <div class="scroll" id="scroll"><svg id="chart" viewBox="0 0 1000 470"></svg></div>
         <div class="legend">
           <span><i style="background: var(--accent)"></i>one-token readout</span>
           <span id="lg-ref"><i style="background: var(--ref)"></i>another single-token system</span>
           <span><i style="background: var(--base)"></i>frontier API, generate the label</span>
+          <span id="lg-open"><i style="background: var(--base-ink)"></i>open decision model (accuracy only)</span>
         </div>
       </div>
     </div>
     <div class="tip" id="tip"></div>
 
     <script>
-      // ---- data: edit here. kind: ours | ref | api. lat = [p50, p95] seconds, acc = %
+      // ---- data: edit here. kind: ours | ref | api | open. lat = [p50, p95] seconds, acc = %
+      // open = open decision models run on our own GPU with each author's own decision code: accuracy only, no latency
       const OURS = "31B + one token";
       const DATA = {
         intent: {
           label: "Intent routing",
           rows: [
-            [OURS, "ours", 0.641, 0.806, 86.54],
+            [OURS, "ours", 0.641, 0.806, 86.37],
             ["GPT-4.1-mini", "api", 1.024, 2.29, 69.34],
             ["GPT-4.1", "api", 1.025, 1.536, 86.03],
             ["GPT-5", "api", 1.338, 2.408, 83.99],
@@ -210,6 +228,12 @@
             ["Claude-5-Sonnet", "api", 2.132, 3.192, 85.69],
             ["Gemini-2.5-Pro", "api", 2.261, 2.711, 84.5],
             ["Gemini-Pro-3.1", "api", 3.993, 5.708, 87.05],
+            ["AJev-Gemma4-31B", "open", null, null, 87.05],
+            ["AutoTrust-JEV-27B", "open", null, null, 85.86],
+            ["Jeffan-31B", "open", null, null, 85.35],
+            ["pplx-decider-v1.2", "open", null, null, 84.5],
+            ["StartLux-27B-Instant", "open", null, null, 84.16],
+            ["Mammoth-1", "open", null, null, 77.51],
           ],
         },
         sst2: {
@@ -225,6 +249,12 @@
             ["Claude-5-Sonnet", "api", 2.057, 3.091, 95.76, "left"],
             ["Gemini-2.5-Pro", "api", 2.081, 2.461, 95.64],
             ["Gemini-Pro-3.1", "api", 3.319, 4.166, 96.79],
+            ["AJev-Gemma4-31B", "open", null, null, 95.53],
+            ["AutoTrust-JEV-27B", "open", null, null, 96.79],
+            ["Jeffan-31B", "open", null, null, 96.9],
+            ["pplx-decider-v1.2", "open", null, null, 96.44],
+            ["StartLux-27B-Instant", "open", null, null, 96.22],
+            ["Mammoth-1", "open", null, null, 96.44],
           ],
         },
         voice: {
@@ -240,6 +270,12 @@
             ["Gemini-2.5-Pro", "api", 2.203, 2.639, 96.6, "below"],
             ["Claude-5-Sonnet", "api", 2.234, 3.53, 96.88],
             ["Gemini-Pro-3.1", "api", 2.878, 3.783, 95.18],
+            ["AJev-Gemma4-31B", "open", null, null, 94.62],
+            ["AutoTrust-JEV-27B", "open", null, null, 94.62],
+            ["Jeffan-31B", "open", null, null, 94.33],
+            ["pplx-decider-v1.2", "open", null, null, 95.75],
+            ["StartLux-27B-Instant", "open", null, null, 95.47],
+            ["Mammoth-1", "open", null, null, 92.63],
           ],
         },
       };
@@ -250,15 +286,15 @@
       const W = 1000,
         L = 170,
         R = 70;
-      // ?view=bars|scatter&task=intent|sst2|voice pick the initial state (used by the post's iframes)
+      // ?view=bars|acc|scatter&task=intent|sst2|voice pick the initial state (used by the post's iframes)
       const Q = new URLSearchParams(location.search);
       let task = DATA[Q.get("task")] ? Q.get("task") : "intent",
-        view = Q.get("view") === "scatter" ? "scatter" : "bars";
+        view = ["acc", "scatter"].includes(Q.get("view")) ? Q.get("view") : "bars";
       document.querySelectorAll("#task button").forEach((b) => b.classList.toggle("on", b.dataset.t === task));
       document.querySelectorAll("#view button").forEach((b) => b.classList.toggle("on", b.dataset.v === view));
 
       const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-      const color = (k) => css(k === "ours" ? "--accent" : k === "ref" ? "--ref" : "--base");
+      const color = (k) => css(k === "ours" ? "--accent" : k === "ref" ? "--ref" : k === "open" ? "--base-ink" : "--base");
       function el(tag, attrs, parent) {
         const e = document.createElementNS(NS, tag);
         for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -276,7 +312,7 @@
 
       function bars() {
         const d = DATA[task];
-        const rows = [...d.rows].sort((a, b) => a[2] - b[2]);
+        const rows = d.rows.filter((r) => r[2] != null).sort((a, b) => a[2] - b[2]);
         const H = 40 + rows.length * 38 + 30;
         svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
         svg.innerHTML = "";
@@ -312,9 +348,38 @@
         });
       }
 
+      function accBars() {
+        const d = DATA[task];
+        const rows = d.rows.filter((r) => r[4] != null).sort((a, b) => b[4] - a[4]);
+        const H = 40 + rows.length * 38 + 30;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.innerHTML = "";
+        const x = (v) => L + (v / 100) * (W - L - R);
+        const g = el("g", { class: "grid axis" });
+        for (let t = 0; t <= 100; t += 20) {
+          el("line", { x1: x(t), x2: x(t), y1: 20, y2: H - 26 }, g);
+          el("text", { x: x(t), y: H - 8, "text-anchor": "middle" }, g).textContent = t + "%";
+        }
+        const best = rows[0][4];
+        rows.forEach((r, i) => {
+          const [name, kind, p50, p95, acc] = r;
+          const y = 30 + i * 38;
+          const row = el("g", { class: "row" });
+          el("rect", { class: "hit", x: 0, y: y - 6, width: W, height: 34, rx: 6, fill: "transparent" }, row);
+          el("text", { class: "name " + kind, x: L - 14, y: y + 16, "text-anchor": "end" }, row).textContent = name;
+          el("rect", { class: "grow", x: L, y: y + 2, width: x(acc) - L, height: 20, rx: 5, fill: color(kind), style: `animation-delay:${45 * i}ms` }, row);
+          const v = el("text", { class: "val fade " + kind, x: x(acc) + 10, y: y + 16, style: `animation-delay:${45 * i + 400}ms` }, row);
+          v.textContent = acc.toFixed(1) + "%";
+          row.addEventListener("mousemove", (ev) =>
+            showTip(ev, `<b>${name}</b><br>accuracy ${acc.toFixed(2)}%` + (acc < best ? ` (${(acc - best).toFixed(1)} vs. best)` : "") + (p50 != null ? `<br>median ${fmt(p50)}` : "<br>open decision model, own GPU, no latency")),
+          );
+          row.addEventListener("mouseleave", hideTip);
+        });
+      }
+
       function scatter() {
         const d = DATA[task];
-        const rows = d.rows.filter((r) => r[4] != null);
+        const rows = d.rows.filter((r) => r[4] != null && r[2] != null);
         const H = 470,
           T = 24,
           B = 50,
@@ -386,11 +451,19 @@
       function draw() {
         hideTip();
         const d = DATA[task];
-        document.getElementById("eyebrow").textContent = d.label + (view === "bars" ? ": end-to-end latency per request" : ": accuracy vs. latency");
-        document.getElementById("title").textContent = view === "bars" ? "One forward pass vs. frontier APIs" : "Where the one-token model sits";
-        document.getElementById("sub").textContent = "Bar = median, whisker = p95. Shorter is better. Hover a row for numbers.";
+        document.getElementById("eyebrow").textContent =
+          d.label + (view === "bars" ? ": end-to-end latency per request" : view === "acc" ? ": accuracy" : ": accuracy vs. latency");
+        document.getElementById("title").textContent =
+          view === "bars" ? "One forward pass vs. frontier APIs" : view === "acc" ? "Accuracy on the same rows" : "Where the one-token model sits";
+        document.getElementById("sub").textContent =
+          view === "acc" ? "Accuracy (%) on the full set, highest first. Scroll for all models. Open decision models: accuracy only, run on our own GPU." : "Bar = median, whisker = p95. Shorter is better. Hover a row for numbers.";
         document.getElementById("lg-ref").style.display = d.rows.some((r) => r[1] === "ref") ? "" : "none";
-        view === "bars" ? bars() : scatter();
+        document.getElementById("lg-open").style.display = view === "acc" ? "" : "none";
+        view === "bars" ? bars() : view === "acc" ? accBars() : scatter();
+        const sc = document.getElementById("scroll");
+        sc.scrollTop = 0;
+        const sw = svg.getBoundingClientRect().width || sc.clientWidth || 960;
+        sc.style.maxHeight = view === "acc" ? Math.round((sw * (40 + 10 * 38 + 30)) / W) + "px" : "none";
       }
       document.querySelectorAll("#task button").forEach((b) =>
         b.addEventListener("click", () => {
@@ -409,6 +482,7 @@
         }),
       );
       draw();
+      addEventListener("resize", () => view === "acc" && draw());
       // replay the grow-in animation once the figure scrolls into view
       const io = new IntersectionObserver(
         (es) => {
