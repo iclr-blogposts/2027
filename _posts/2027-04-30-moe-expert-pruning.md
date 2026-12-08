@@ -224,7 +224,7 @@ A balanced calibration set with equal amounts of web, Wikipedia, code and math i
 
 ### Where the domain experts sit
 
-To see where the code experts live, we removed half of the experts in only one third of the layers and left the other two thirds untouched. Layers are numbered from 0.
+To see where the code experts live, we removed half of the experts in only one third of the layers and left the other two thirds untouched. Note: layers are numbered from 0.
 
 **Least-used pruning (tokens routed on web text), 50% removed in the listed layers only:**
 
@@ -302,7 +302,7 @@ Expert 92 is rarely picked on web text (0.08 of an even share), so usage-based r
 
 **This is the strongest reason to use an output-aware score like REAP.** A super expert is rare by design: it fires on a handful of tokens, such as the first token of each sequence. Any rule that only counts how often an expert is picked, or how much router weight it gets, will rank it near the bottom and remove it early, and with it goes the attention sink that holds the model together. REAP multiplies the router weight by the size of the expert's output, so an expert that writes values in the hundreds scores high even if it fires rarely.
 
-If you prefer a usage-based rule, add a simple safeguard. Before pruning, record each expert's largest output on the calibration set and always keep any expert whose largest output is far above the median expert in its layer, for example 10 times or more. Then rank the remaining experts by usage or REAP as usual. The super experts we found write values in the hundreds where a typical value is below 1, so they should clear such a threshold easily. We did not run this hybrid as a separate rule, so treat the threshold as a starting point.
+If you prefer a usage-based rule, we suggest to add a simple safeguard. Before pruning, record each expert's largest output on the calibration set and always keep any expert whose largest output is far above the median expert in its layer, for example 10 times or more. Then rank the remaining experts by usage or REAP as usual. The super experts we found write values in the hundreds where a typical value is below 1, so they should clear a threshold like this easily. We did not run this hybrid as a separate rule, so treat the threshold as a starting point.
 
 ### Not every MoE has super experts
 
@@ -319,27 +319,27 @@ We applied the same detection criterion as Su et al. to the other models.
 
 Qwen2-57B shows that the mechanism can sit in a shared expert that every token uses. Its first-token value jumps from 2 to 1,720 in layer 3, and zeroing that layer's shared expert multiplies web perplexity by 47. Zeroing the shared expert of layer 2, 10 or 20 costs at most 5%. A method that only scores routed experts cannot see it.
 
-OLMoE publishes its intermediate pretraining checkpoints, so we could check whether super experts ever form during training.
+OLMoE publishes its intermediate pre-training checkpoints, so we could check whether super experts ever form during training.
 
 {% include figure.liquid path="assets/img/2027-04-30-moe-expert-pruning/olmoe_pretraining_outliers.png" class="img-fluid" %}
-<div class="caption">Outlier expert outputs in OLMoE across 17 pretraining checkpoints, from 20B to 5.1T tokens.</div>
-Large outliers appear early: by 20B tokens, the largest expert output is already about 100 times the typical one, rising to about 200 to 250 times and staying there. But the outlier experts keep changing identity (expert 17 in layer 5 at 83B tokens, expert 27 in layer 4 from 167B to 419B, then experts in layers 6, 2 and 8), and removing them never costs more than 0.23 perplexity at any checkpoint. OLMoE never develops the kind of super expert whose removal breaks the model.
+<div class="caption">Outlier expert outputs in OLMoE across 17 pre-training checkpoints, from 20B to 5.1T tokens.</div>
+Large outliers appear early: by 20B tokens, the largest expert output is already about 100 times the typical one, rising to about 200 to 250 times and staying there. But the outlier experts keep changing identity (expert 17 in layer 5 at 83B tokens, expert 27 in layer 4 from 167B to 419B, then experts in layers 6, 2 and 8), and removing them never costs more than 0.23 perplexity at any checkpoint. OLMoE never develops the kind of super expert whose removal eventually breaks the model.
 
-Besides OLMoE, the two models without harmful super experts, Moonlight and Kimi-Linear, were both trained with the Muon optimizer <d-cite key="liu2025muon"></d-cite> rather than AdamW. In Moonlight the first-token value builds up gradually over more than 20 layers instead of jumping in one, and only spikes in the final layer. This is suggestive, not causal: the two models also share training data and attention design, and Kimi-Linear uses linear attention in most layers.
+Besides OLMoE, the two models without harmful super experts, Moonlight and Kimi-Linear, were both trained with the Muon optimizer <d-cite key="liu2025muon"></d-cite> rather than AdamW. In Moonlight the first-token value builds up gradually over more than 20 layers instead of jumping in one, and only spikes in the final layer.
 
 ## Takeaways
 
 - **The calibration data matters more than the scoring rule.** "Rarely used" only means rarely used on the data you measured. Counting tokens and summing router weight both delete the code experts when calibrated on web text.
 - **Use a balanced calibration set, and prefer REAP.** With REAP, 1% to 5% code in the calibration data already removes most of the damage. Token counting needs about 25%.
 - **Never prune by usage alone.** Usage-based rules remove super experts first, which breaks the model. Use an output-aware score like REAP, or switch to a threshold-based scheme where we always keep experts whose largest output is far above their layer's median.
-- **Evaluate on code and math, not only web text and English benchmarks.** Least-used pruning can look free on web text and benchmarks while tripling code perplexity.
+- **Evaluate on code and math, not only web text and English benchmarks.** Least-used pruning can look comparatively free on web text and benchmarks while tripling code perplexity.
 - **Prune the middle layers first.** Domain specialists sit late in the network and super experts sit early. For our models that means layers 5 to 9 of OLMoE, 16 to 31 of Qwen3 and 8 to 15 of Qwen1.5.
-- **Find super experts before pruning and never test them one at a time.** Their removal only shows up in combination, and a partial removal can be worse than a full one.
+- **Find super experts before pruning and never test them one at a time.** Their removal seemingly only shows up in combination, and a partial removal can be worse than a full one.
 - **Without retraining, about half the experts is the floor** for a general-purpose model. Single-domain models can go much further.
 
 ## Conclusion
 
-Both failures in this post come from the same assumption: that an expert's importance is a property of the expert alone. It is not. An expert matters relative to the data the model will see and relative to the other experts around it. Usage statistics capture neither. They measure how often an expert is picked on whatever text happened to be in the calibration set, so a code expert looks idle on web text, and a super expert looks idle on almost everything because it fires on a handful of tokens.
+Both failures in this post come from the same incorrect assumption: that an expert's importance is a property of the expert alone. An expert matters relative to the data the model will see and relative to the other experts around it. Usage statistics capture neither. They measure how often an expert is picked on whatever text happened to be in the calibration set, so a code expert looks idle on web text, and a super expert looks idle on almost everything because it fires on a handful of tokens.
 
 That points to three things a pruning rule needs. The calibration data has to cover what the pruned model will be asked to do, because specialization means an expert's value is invisible outside its domain. The score has to reflect what an expert contributes, not just how often it is chosen, which is why output-aware scores such as REAP hold up on code and never touch super experts. And the rule has to respect interactions between experts: super experts back each other up, so judging them one at a time says nothing about removing them together.
 
