@@ -95,7 +95,10 @@ Here's a training example: the single problem, $$\pi_1$$, that Wang et al. train
 >
 > Training label: 12.8
 
-Interestingly, the label they used (12.8) is actually slightly wrong, since the exact answer is 12.70! Even so, test accuracy keeps rising after the model has already solved the training example, a format-only reward alone gets to 65.0, and since training is fully on-policy, clipping never even acts.
+- The label, 12.8, is itself slightly wrong: the exact answer is 12.70.
+- Test accuracy keeps rising after the training example is solved.
+- A format-only reward already reaches 65.0.
+- Training is fully on-policy, so the clip term never acts.
 
 ### How little the signal says
 
@@ -139,17 +142,16 @@ Here, you can check out each explanation against each test we performed. Click a
 
 The first two allow us to make up for one of the gaps in Shao et al.'s ablation, in that their no-clipping runs trained for 8 times fewer updates. With that gap, "no clipping" and "less training" can't be told apart.
 
-For all of our runs, we use 8 samples per prompt, 64-sample optimizer updates, a symmetric clip of 0.2, and no KL or entropy bonus. Each random-reward run takes 80 updates at a learning rate of 6e-6. That might seem high, but it's the same overall step budget (learning rate × updates) as the 800–1,200 updates at 5e-7 that Shao et al.'s 1.5B curve needs before it starts rising.
+All runs use 8 samples per prompt, optimizer updates of 64 samples, a symmetric clip of 0.2, and no KL or entropy bonus. Each random-reward run takes 80 updates at learning rate 6e-6, the same step budget (learning rate × updates) as the 800–1,200 updates at 5e-7 after which Shao et al.'s 1.5B curve rises.
 
-**Measurements.** We test MATH-500 with greedy decoding under both the papers' chat template and the bare question, and grade with a strict grader (only the last `oxed{}` counts) and a lenient one (any final answer counts). We also keep track of:
-
-- how many responses get cut off at 3,072 tokens,
-- how many use Python,
-- top-20 token entropy,
-- accuracy on RandomCalculation, a set of freshly generated arithmetic problems <d-cite key="wu2025contamination"></d-cite>, and
+**Measurements.** We evaluate MATH-500 with greedy decoding under the papers' chat template and under the bare question, using a strict grader (last `\boxed{}`) and a lenient one (any final expression). We also record:
+- the share of responses truncated at 3,072 tokens;
+- the share that use Python;
+- top-20 token entropy;
+- accuracy on RandomCalculation, a set of freshly generated arithmetic problems <d-cite key="wu2025contamination"></d-cite>;
 - a partial-prompt recall probe.
 
-Every comparison comes with a paired-bootstrap 95% interval over problems, and you can find the prompts, graders, and stats in the appendix.
+Every comparison comes with a paired-bootstrap 95% interval over problems. Prompts, graders and statistics are in the appendix.
 
 ## Results
 
