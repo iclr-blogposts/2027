@@ -374,6 +374,15 @@ None of the later trials beat the original 49.3% result:
 - **Forced verification**: require the judge to verify every formula and key signal in a proposal by hand, writing code to run a minimal example when needed. This did change its behavior: the judge started checking dimensions, verifying derivations line by line, and catching some of the labeled flaws, but accuracy didn't improve.
 - **Switching base models**: including GPT-5.5, which is more capable but whose knowledge cutoff doesn't meet our requirements.
 
+| Judge Agent | Overall accuracy | AI-better subset | Human-better subset |
+|---|---|---|---|
+| GPT-5.4 (original rubric) | 49.3% | 83% | 39% |
+| GPT-5.4 (restructured rubric) | 45% | 89% | 32% |
+| Opus 4.6 (forced verification) | ~43% | 100% | 32% |
+| GPT-5.5 (forced verification) | 45% | 67% | 39% |
+
+The Opus 4.6 run covered 37 of the 75 pairs. It agreed with the labels on 6 of 6 AI-better pairs and 10 of 31 human-better pairs (16 of 37 overall).
+
 Our guess is that ideation systems package AI proposals to look novel, ambitious, and high-impact, while human proposals faithfully describe real papers, which are therefore often incremental, crowded, and engineering-heavy; and the judge's job is precisely to predict impact, novelty, and how likely a paper is to be cited, the very dimensions where AI proposals have the edge. Many factors still needed further analysis, but the exploration ended here.
 
 ## Afterword
