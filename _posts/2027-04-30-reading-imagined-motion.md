@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: What do world action models read from imagined futures?
-description: An imagined future shows both a scene and a way for the robot to move. We separate a color cue, a pictured route, and its timing to see what the controller uses. Pictured motion can steer an action without helping the task.
+description: If a robot sees its hand reach for a different object in its predicted future, where will its real hand go? We changed the color, route and timing in the future to see what the robot followed and whether it helped with the task.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -75,35 +75,35 @@ _styles: |
 
 ## What is in an imagined future?
 
-A video of a robot picking up a cup shows more than the cup's future position. It also shows a way to move the hand. Both could help a controller, but they answer different questions: *what will happen to the world?* and *how could the robot move?*
+A video of a robot picking up a cup shows both how the robot moves and how its actions change the world around it. A robot that predicts such a video could use either kind of information to choose its next action. Which does it actually use, and which helps it choose an action that gets it closer to its goal?
 
-World action models (WAMs) bring these questions into the same system. In the future-conditioned models studied here, a video model produces features of a visual prediction, and an action expert uses those features to generate robot commands. The robot executes a short sequence, observes the scene again, and replans. The action expert reads internal features, not a movie rendered for a human viewer.
+The world action models (WAMs) we study predict what the robot might see next. As the video model makes that prediction, it builds an internal representation of the future. Another part of the model, called the action expert, uses that representation to choose the robot’s next few commands. The robot executes them, observes the scene again, and repeats the process.
 
 <div class="l-page wam-figure">
 <iframe class="wam-figure-frame wam-frame-pipeline" src="{{ '/assets/html/2027-04-30-reading-imagined-motion/pipeline.html' | relative_url }}" title="How a world action model uses a future" width="100%" height="490" loading="lazy"></iframe>
 </div>
 
-A controller could benefit from the pictured hand movement without using a change in the surrounding world to choose a goal. Conversely, a future event could identify the correct goal without showing a route to it. We use **motion guidance** and **world-state information** for these two roles. They can coexist in the same video, and need not be separate inside the model.
+An imagined future can help the robot in two ways. If the robot already knows which cup to pick up, watching the hand reach for it could show it how to move. A change in the scene could also tell the robot which cup to pick up, even if the hand stays still. A single video can offer both clues, and the model may use them together.
 
-Fast-WAM separates video training from future generation at deployment; its main mode can act from the current observation. Faster-WAM reports robustness gains from retaining future conditioning. <d-cite key="yuan2026fast"></d-cite> <d-cite key="zhao2026faster"></d-cite> Other interventions already show that future features can redirect object choice or that changing access to future keys and values changes behavior. <d-cite key="grant2026imagination"></d-cite> <d-cite key="zhang2026rift"></d-cite> These results motivate a closer look at the information driving the response.
+Fast-WAM learned to predict video during training, but it still performed well on standard manipulation tasks when it skipped that step at test time. <d-cite key="yuan2026fast"></d-cite> Faster-WAM found that keeping some information about the future helped when test conditions changed. It runs the video model just once, using the current image and noise in place of future frames. The controller then uses the features from that pass to choose its actions. <d-cite key="zhao2026faster"></d-cite> Earlier experiments showed that swapping those features can make a robot reach for a different object, and that blocking access to them can change how it moves. <d-cite key="grant2026imagination"></d-cite> <d-cite key="zhang2026rift"></d-cite> We wanted to know which details of the imagined future were guiding the robot.
 
-We approach that question in two parts. First, we put a future color cue in conflict with a pictured route. Then, keeping the destination fixed, we change the shape and timing of the pictured movement. Throughout, we distinguish the robot's immediate response from its eventual task success. The goal is to distinguish a change in target selection from a response to the details of the pictured movement, and to check whether that response helps.
+We approach that question in two parts. First, in the color-choice task, we create a conflict in the imagined future between the color of the indicator and the movement of the robot. Then, to study the motor plan, we change the path or timing of the movement shown in the future while keeping the goal fixed. We look at how the robot responds and whether that response helps it complete the task.
 
 ## When the cues disagree
 
-Three colored pads sit on a table. A red indicator tells the robot to approach the red pad. Now give it a future in which the indicator turns green while the hand moves toward blue. Which signal guides the real wrist?
+On the table are three pads of different colors and a color indicator. The robot’s task is to move toward the pad that matches the indicator. Suppose the indicator is red in the current scene. We change the predicted future so that the indicator is green and the robot’s hand moves toward the blue pad. Which pad will the robot actually move toward?
 
-The current scene stays unchanged. Only the supplied future changes. Red is the **present target P**, green is the **future-color target Q**, and blue is the **pictured-route target R**. These letters name roles; colors and pad positions vary across layouts. The indicator changes color, not the pads.
+We keep the current scene fixed and change only what the robot sees in the predicted future. In this example, P is the red pad the indicator points to now, Q is the green pad it points to in the future, and R is the blue pad the hand moves toward. We use the same labels when the colors and positions change across trials.
 
 <div class="l-page wam-figure">
 <iframe class="wam-figure-frame wam-frame-cues" src="{{ '/assets/html/2027-04-30-reading-imagined-motion/cues.html' | relative_url }}" title="Color and route conflict explorer" width="100%" height="920" loading="lazy"></iframe>
 </div>
 
-Changing future color alone kept the heading toward P in all **72 trials**. Changing only the route sent **64 of 72** toward R; changing both sent 62 toward R and none toward Q. Equal-size Gaussian perturbations of the future features sent none toward R. The route edit therefore produced a directed response that this noise control did not. We measure the first ten commands, so these are initial headings, not completed arrivals.
+What happens if we change just the color of the indicator in the predicted future? In all 72 trials, the robot still starts moving toward P. If we change just the route, it starts moving toward R in 64 of 72 trials. If we change both, it moves toward R in 62 of 72 trials and never toward Q. We also tried adding Gaussian noise of the same size to the future features. That never sent the robot toward R. Here we look only at the first ten commands.
 
-Perhaps the action expert never received the new color. To check, we trained a linear probe to recover it from the future features supplied to the expert. The probe identified the color in **303 of 324 clips** on held-out layouts; a probe restricted to the current frame stayed at chance. The information reached the interface. That does not mean the policy learned to use it: a newly trained probe and an already trained controller can read the same features differently.
+But could we read the indicator color from the predicted future at all? To find out, we trained a linear classifier to predict the color from the features passed to the action expert. On layouts it hadn’t seen during training, the classifier got the color right in 303 of 324 clips. With only the current frame, it did about as well as guessing. So the information was there in the predicted future, but changing the color alone didn’t change which pad the robot moved toward.
 
-There is also a simpler reason for the asymmetry. **The present already tells the robot which pad is correct.** In an ordinary, unedited future, the indicator repeats that answer. The pictured route may still help translate the goal into movement. This test therefore establishes a difference in how the supplied cues affect behavior, but cannot show that future world-state information is generally unimportant. Changing color also makes small changes to the commands; it simply does not change the classified destination here.
+Why might the route matter more than the color here? One possible reason is that the robot already knows where to go. It sees the red indicator in the current scene. Seeing red again in the predicted future adds little, but seeing the hand move toward the red pad might still help it get there. When we changed the future color to green, the robot’s commands changed a little, but its hand still moved toward red. What if the robot could only see the indicator in the future?
 
 <details markdown="1">
 <summary>The policy, intervention, and heading measure</summary>
@@ -120,21 +120,21 @@ These are controlled, simulator-rendered futures. They test the response to supp
 
 ## Can training change which cue matters?
 
-During imitation learning, a hand moving toward the correct pad is a reliable clue to the expert's next actions. If we break that association, will the policy turn to the future indicator instead?
+In the demonstrations we train on, the hand moves toward the correct pad. The robot can usually tell where to go just by watching the hand. What happens if we change that during training? Will the robot start using the color in the future instead?
 
-We trained two new action adapters from a common Faster-WAM parent. One received routes aligned with the expert destination. The other received routes reassigned across targets. Both saw the same current observations, target cues, and supervised actions. This comparison uses a separate pair of policies from the first experiment.
+We took the same Faster-WAM checkpoint and trained two new action adapters. For the first, the hand in the supplied future moved toward the pad the demonstrator had chosen. For the second, we reassigned routes across pads, so the hand could move toward a different one. Both policies saw the same current scene, the same indicator and the same actions to learn from.
 
-Reassignment did reduce sensitivity to a misleading route. Across 48 held-out layouts, headings toward it fell from **248 of 288 to 191 of 288**, a paired reduction of 19.8 percentage points. But neither policy headed toward the future-color target when only its color changed. There was no demonstrated switch from route guidance to the future cue.
+We then tested both policies on 48 layouts they hadn’t seen during training. With a misleading route in the future, the first policy started moving toward the wrong pad in **248 of 288 trials**. The second did so in **191 of 288**, a drop of 19.8 percentage points. But when we changed only the indicator color, neither policy started moving toward the pad it showed.
 
-To understand this, compare each policy with a correct future and with future access blocked:
+So what changed during training? We tried giving each policy the correct future and then blocking its access to the future. In both cases we measured how far the hand moved toward the correct pad in ten commands.
 
 <div class="l-page wam-figure">
 <iframe class="wam-figure-frame wam-frame-baseline" src="{{ '/assets/html/2027-04-30-reading-imagined-motion/baseline.html' | relative_url }}" title="Future access and progress after two training regimes" width="100%" height="540" loading="lazy"></iframe>
 </div>
 
-With a correct future, the two policies made almost identical progress. Without one, the reassigned policy already moved farther toward the goal. It had less to gain from restoring the future. Reduced sensitivity to a misleading future can therefore accompany greater reliance on the present, without establishing more selective use of future information.
+With the correct future, the two policies moved almost exactly as far, about 64 mm. With the future blocked, the first moved 35.4 mm and the second moved 53.3 mm. The second policy could already get farther using the current scene alone. That helps explain why it gained less when we gave the future back.
 
-That brings the semantic question into focus. We need a task where a fact in the future actually resolves something the present leaves unknown. A pilot with the current indicator hidden tried to create this need. Further training increased early responses toward a changed future color, but the policy reached the correct pad in only **one of 36 trials** even when given the correct future cue. We had changed its sensitivity without obtaining a competent policy. That failure leaves the question open; it does not answer it negatively.
+We also tried hiding the indicator in the current scene. Now the robot had to get the color from the future. After more training, changing the future color steered the hand toward the new pad more often. But even with the correct color in the future, the robot reached the correct pad in only one of 36 trials. We need a policy that can solve this version of the task before we can tell how it uses the color.
 
 <details markdown="1">
 <summary>Training comparison, calibration, and the failed pilot</summary>
@@ -151,19 +151,19 @@ In the hidden-indicator pilot, further training increased headings toward a swap
 
 ## Same destination, different movement
 
-The route effect gives us a second question. Does a pictured hand merely identify the target, or does the controller use how it moves? To tell these apart, we need two paths to the same destination.
+Let’s go back to the hand. In the color task, changing its route also changed which pad it was moving toward. So did the robot follow the movement, or did the hand just show it which pad to choose? This time we give it two routes to the same place.
 
-For this branch we used the released **Fast-WAM Optional IDM checkpoint**, which supports predicting a visual future and conditioning actions on it. We kept it frozen and tested two LIBERO tasks: pushing a plate toward a stove and placing a bowl on a cabinet. <d-cite key="liu2023libero"></d-cite> This is a different checkpoint from the adapted Faster-WAM color policy. The experiments address complementary questions; they are not a comparison between architectures.
+For this experiment we used the released **Fast-WAM Optional IDM checkpoint**. This version predicts a visual future and uses it to choose actions. We kept its weights fixed and tested two LIBERO tasks. In one, the robot pushes a plate toward a stove. In the other, it puts a bowl on top of a cabinet. <d-cite key="liu2023libero"></d-cite> We used a different checkpoint for the color task, so we can’t compare the two models’ abilities from these results.
 
-From the same reached state, we rendered two approaches that bent in opposite directions. The target object, final hand pose, duration, and gripper opening were matched. We excluded starts with observed contact and checked that the object stayed put. Each video then supplied future features to the policy. The commands used to render it were never passed to the action expert.
+We started the robot twice from the same state. In one video the hand curved around one way, and in the other it curved the other way. The hand approached the same object and ended in the same pose. We matched the duration and gripper opening, excluded starting states with observed contact and checked that the object stayed in place. The action expert received features from each video. It had to produce its own commands.
 
 <div class="l-page wam-figure">
 <iframe class="wam-figure-frame wam-frame-routes" src="{{ '/assets/html/2027-04-30-reading-imagined-motion/routes.html' | relative_url }}" title="Depicted and executed wrist paths" width="100%" height="900" loading="lazy"></iframe>
 </div>
 
-The real wrist changed direction with the pictured path. After subtracting the response to matched noise, the directed trajectory effect was **28.6 mm on plate and 36.5 mm on bowl**, positive at every retained start. In other words, the execution difference aligned with the difference between the supplied paths.
+The wrist moved in the direction we changed the route. To measure that, we looked at how much the difference between the two executed paths lined up with the difference between the two paths in the videos. After subtracting the response to matched noise, the effect was **28.6 mm for the plate and 36.5 mm for the bowl**. It was positive at every start we kept.
 
-The shared goal and endpoint cannot explain the whole response. The policy uses information about movement along the way. This narrows the explanation without identifying a unique mechanism: intermediate waypoints, apparent velocity, path shape, and visual changes such as occlusion are still possible contributors.
+The robot could see the same destination in both videos, yet it moved differently depending on how the hand got there. We still don’t know which detail it picked up. It could be where the hand was partway through the reach, how fast it moved, the shape of the path or even which parts of the scene it covered as it passed.
 
 <details markdown="1">
 <summary>What the trajectory effect measures</summary>
@@ -178,19 +178,19 @@ Subtracting a fixed piecewise-linear profile through commands 0, 8, and 10 left 
 
 ## Move the maneuver later
 
-If the controller uses a pictured movement, does it matter when that movement appears? We made an **Early** future in which the hand moves sideways during commands 1–16 and then holds. In **Late**, it holds first and makes a matched excursion during commands 17–32. Both return to the same pose without touching the object.
+Does it matter *when* the hand moves in the future? In the first video, which we call Early, the hand moves sideways and comes back during commands 1–16, then stays still. In the second, Late, it waits and makes the same kind of movement during commands 17–32. Both end in the same pose without touching the object.
 
-Only ten commands are executed before the next observation. The late maneuver therefore lies beyond that immediate execution window.
+The robot executes only ten commands before it looks at the scene again. So in the Late video, the hand is still waiting at the point where the robot would normally replan.
 
 <div class="l-page wam-figure">
 <iframe class="wam-figure-frame wam-frame-timing" src="{{ '/assets/html/2027-04-30-reading-imagined-motion/timing.html' | relative_url }}" title="Early and late maneuver explorer" width="100%" height="1000" loading="lazy"></iframe>
 </div>
 
-Moving the maneuver earlier increased the signed, noise-adjusted response by **36.4 mm on plate and 38.1 mm on bowl**. The difference was positive at all 36 retained starts. A similar movement had a much stronger effect when placed near the start of the supplied future.
+Showing the movement earlier had a bigger effect on the first ten commands. The difference between Early and Late, measured in the direction of the maneuver and adjusted for noise, was **36.4 mm for the plate and 38.1 mm for the bowl**. We saw a stronger response to Early at all 36 starts we kept.
 
-There is a complication in making this comparison. The video encoder compresses nine frames into a current anchor and two future slots. Because the encoder is causal, an earlier movement can leave information in a later slot. We encoded Early, Late, and a stationary sequence separately, then kept only the relevant maneuver slot: the first for Early, the second for Late. The other slot came from the stationary sequence.
+There’s one detail about what we actually gave the model. The encoder takes nine video frames and produces a representation of the current frame and two slots for the future. An early movement can show up in both slots. So we also made a video where the hand stayed still. For Early, we used the first future slot from the early video and the second from the still video. For Late, we used the first from the still video and the second from the late video.
 
-This controls where the maneuver enters the video representation. It does not separate physical time from slot position: both change together. The result shows stronger influence in the earlier position we tested. It does not establish how far ahead the robot plans.
+This leaves two possible reasons for the stronger response. The movement happened earlier in the video, and it appeared in the first slot the action expert could read. We changed both at once. We can say which version moved the hand more, but we can’t use this experiment to say how far ahead the robot plans.
 
 <details markdown="1">
 <summary>Timing controls and interpretation</summary>
@@ -205,31 +205,31 @@ A descriptive check found mean cosine alignment of 0.994 and 0.988 between the d
 
 ## Does following the future help?
 
-The early maneuver moves the wrist more strongly. Does that make it a better future for the task?
+The hand followed the early movement more closely. Did that help the robot push the plate or put the bowl away?
 
-We let both executions continue. After the first ten commands, every branch resumed the model's own prediction and replanning until success or a 300-command limit. A failed trial contributed the full limit to the execution cost.
+We let the robot finish each attempt. After the first ten commands, it went back to predicting its own future and choosing its next actions. We counted commands until it finished the task or reached the limit of 300. If it didn’t finish, we counted all 300.
 
 <div class="l-page wam-figure">
 <iframe class="wam-figure-frame wam-frame-outcomes" src="{{ '/assets/html/2027-04-30-reading-imagined-motion/outcomes.html' | relative_url }}" title="Early and late task outcomes" width="100%" height="756" loading="lazy"></iframe>
 </div>
 
-On plate, Early added **25 commands** on average and reduced success from **58 of 64 to 46 of 64 trials**. On bowl, both timings succeeded in 78 of 80 trials, with an estimated cost difference of zero. The immediate motion effect was strong in both tasks; its consequences differed.
+For the plate, Early cost **25 more commands** on average. The robot finished in **46 of 64 trials** with Early and **58 of 64** with Late. For the bowl, it finished in **78 of 80 trials** either way, and the estimated difference in cost was zero. The timing changed the first movement on both tasks, but we only saw a clear difference in how the task ended for the plate.
 
-The episode view shows a recorded pair in which Late succeeds and Early times out. It is one of 14 such pairs; two other pairs went the opposite way. The example makes the divergence visible, while the aggregate comparison includes all starts. These results do not establish that stronger following itself caused the failures. Other effects of the changed conditioning could contribute.
+In the plate example above, both runs start from the same state. With Late, the robot gets the plate to the goal. With Early, it runs out of commands. We saw that outcome in 14 pairs and the reverse in two. Following the sideways movement could have cost the robot time, but the edit could also have changed other parts of its behavior.
 
 ### Changing the future's source
 
-Utility-WAM also reports that future conditioning can hurt performance on some tasks. <d-cite key="zhang2026utility"></d-cite> We asked how much different future sources change the outcome from the same decision point.
+Utility-WAM also found that giving a robot a predicted future can hurt on some tasks. <d-cite key="zhang2026utility"></d-cite> We wanted to see how much it mattered where the future came from. We took the same decision point and tried four ways of choosing the next actions.
 
-**Native** uses the model's own prediction. **Wrong** predicts under an instruction about another object, while the action expert keeps the original instruction. **Scripted** supplies a rendered interaction with the intended object. **First-frame** uses the checkpoint's current-frame-only mode. As before, only the first query changes; all branches then resume native replanning.
+In the figure, **Native** is the model’s own prediction. For **Wrong**, we asked the video model to predict what would happen with a different object, while the action expert still got the original instruction. For **Scripted**, we rendered the robot interacting with the intended object. For **First-frame**, the model used just the current frame. We changed only the first set of commands. After that, the robot went back to its usual predictions.
 
 <div class="l-page wam-figure">
 <iframe class="wam-figure-frame wam-frame-sources" src="{{ '/assets/html/2027-04-30-reading-imagined-motion/sources.html' | relative_url }}" title="Future sources, task outcomes and recorded examples" width="100%" height="820" loading="lazy"></iframe>
 </div>
 
-Across 25 qualified starts per task, Wrong added **85.3 commands** relative to Native. Scripted saved an estimated **12.0 commands**, but the 95% interval ranged from a 1.2-command loss to a 25.9-command saving. Native and Scripted both completed 47 of 50 trials, compared with 25 for Wrong and 44 for First-frame.
+We compared all four on 25 qualified starts per task. The robot finished **47 of 50 trials** with its own future, **47** with the scripted future, **25** with the wrong future and **44** with just the current frame. Giving it the wrong future cost **85.3 extra commands** on average compared with its own prediction. The scripted future saved an estimated **12 commands**. The 95% interval ran from taking 1.2 more commands to saving 25.9.
 
-Here, replacing the future could do considerable harm, while the benefit of the scripted alternative was less certain. This is not a general limit on how useful a better prediction could be. Native already solved every bowl start within 100 commands, leaving little room to improve. Wrong and Scripted also differ in construction, and the scripted interaction is not guaranteed to be optimal.
+So it was easy to make the robot do worse with the wrong future. It was harder to tell whether the scripted future helped. On the bowl task, the model already finished every trial within 100 commands using its own prediction. And we made the two alternatives in different ways. A script that interacts with the right object doesn’t necessarily show the best way to finish the task.
 
 <details markdown="1">
 <summary>Task outcomes, uncertainty, and source matching</summary>
@@ -246,12 +246,12 @@ Wrong's extra cost has a 95% interval from 59.9 to 110.2 commands. Pairing its a
 
 ## What should a useful future preserve?
 
-The future color was recoverable from the features, yet did not determine the chosen heading. Pictured motion did change the wrist's direction, even when the destination stayed fixed. That influence, in turn, had different consequences for plate and bowl. **Information can be present without guiding behavior, and it can guide behavior without helping the task.**
+We started with a video that could tell the robot which object matters and how to move. In the color task, we could read the new color from the features, but changing it alone didn’t make the hand turn toward a different pad. Changing the route did move the hand, even in the experiments where the destination stayed fixed. And on the plate task, the movement the hand followed more closely was the one that cost it more commands.
 
-The two branches have reached different points. We have evidence that these policies can use spatial and temporal structure in pictured motion. We have not established how a competent policy uses a necessary world-state fact available only in the future. Our color task made that fact redundant, and the hidden-indicator pilot did not solve the task reliably enough to answer the question.
+We know more about the movement part of the future than we do about the color. Both the path of the hand and when it moved affected the robot’s next actions. To answer the color question, we still need a task the robot can solve where the current scene leaves the target unknown. Our hidden-indicator pilot didn’t meet that condition.
 
-This distinction matters when designing a smaller predictive interface. Preserving the information that reproduces a controller's response would not, by itself, show that we preserved what makes prediction useful. A route summary might retain an influential signal while missing a future event that another task requires. A learned color probe could recover a scene fact that the controller has no reason to consult. The representation has to be evaluated through the task it is meant to support.
+Suppose we want to give the controller something smaller than a whole video. We could give it a few points along the predicted path of the hand. That might be enough to steer the robot around the plate. It tells us little about a task where the robot has to notice that an indicator changed color. For each task, we’d want to check whether the robot still gets the job done with the information we kept.
 
-For now, that is an evaluation principle rather than a validated replacement for video. Our evidence comes from a diagnostic color task and two manipulation tasks, using supplied futures and different checkpoints across the two branches. It does not establish a universal preference for motion, or determine whether path shape, waypoints, or slot position explain the response. Learning to predict a useful future and learning to act on a supplied one also remain separate problems.
+We tested one color task with an adapted model and two manipulation tasks with a frozen checkpoint. We supplied the futures ourselves so we could change one aspect and watch what happened. That tells us how these controllers respond to the futures we gave them. Whether a model can predict the same useful details on its own is another question.
 
-The useful next question is more specific than whether a WAM needs to imagine: **what does its controller need from that imagination, in this task?** Answering it requires checking what the features contain, what the policy uses, and what improves the eventual outcome. A convincing video alone answers none of those questions.
+So what does the robot need to see in its imagined future to do this particular task? We’d start by checking whether the detail we care about is there at all. Then we’d change it, watch the robot’s next move and let it finish the task. As the plate example shows, stopping after the next move can give a very different impression.
