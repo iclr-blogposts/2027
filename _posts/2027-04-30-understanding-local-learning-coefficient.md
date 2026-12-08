@@ -11,7 +11,7 @@ hidden: true
 authors:
   - name: Anonymous
 
-bibliography: 2027-04-30-llc-trajectories.bib
+bibliography: 2027-04-30-understanding-local-learning-coefficient.bib
 
 toc:
   - name: Motivation
@@ -39,7 +39,7 @@ A two-parameter example makes this concrete. Take the model $$y = abx$$ with par
 
 
 <div class="l-page">
-  {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig1_landscape.png" class="img-fluid" %}
+  {% include figure.liquid path="assets/img/2027-04-30-understanding-local-learning-coefficient/sketch_fig1_landscape.png" class="img-fluid" %}
 </div>
 <div class="caption">
   Left: a loss landscape whose minimum is singular. Right: zooming in on the minimum, where the loss looks like \(a^2b^2\). The minima form two valleys that cross at a single point (white). The violet bowl is the quadratic minimum that the classical theory assumes: it rises in every direction, while the true loss stays flat along both valleys.
@@ -84,7 +84,7 @@ $$
 where the constant collects $$\log_2 \mathrm{Vol}(B(w^*))$$ and $$\log_2 c$$, neither of which depends on $$\epsilon$$. The leading term says that each time we halve the tolerance, specifying a good solution costs $$\lambda$$ more bits. In a regular model every parameter costs half a bit per halving, which gives $$\lambda = d/2$$. In a singular model the redundant directions cost less, so $$2\lambda$$ is the effective number of parameters that we asked for in the motivation.
 
 <div class="l-page">
-  {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig2_volumes.png" class="img-fluid" %}
+  {% include figure.liquid path="assets/img/2027-04-30-understanding-local-learning-coefficient/sketch_fig2_volumes.png" class="img-fluid" %}
 </div>
 <div class="caption">
   Sets of weights whose loss is within \(\epsilon\), \(\epsilon/2\) and \(\epsilon/4\) of the minimum, inside the ball \(B(w^*)\). Around a regular minimum they shrink by half with every halving of \(\epsilon\), which costs one extra bit (\(\lambda = 1\)). Around the singular minimum \(a^2b^2\) they spread along the two valleys and shrink much more slowly, costing fewer bits; the cost tends to half a bit (\(\lambda = 1/2\)) as \(\epsilon \to 0\), slowly, because of the logarithmic correction at the crossing.
@@ -126,7 +126,7 @@ $$
 F_n(B) = n L_n(w^*) + \lambda \log n - (m - 1) \log \log n + O_p(1).
 $$
 
-{% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig3_soft_cutoff.png" class="img-fluid" %}
+{% include figure.liquid path="assets/img/2027-04-30-understanding-local-learning-coefficient/sketch_fig3_soft_cutoff.png" class="img-fluid" %}
 <div class="caption">
   The volume \(V(\epsilon)\) counts weights with a hard cutoff on the excess loss. The free energy instead weights them by \(e^{-nK}\), which falls off at an excess loss of about \(1/n\). More data sharpens the cutoff, so the free energy measures the volume at a tolerance that shrinks like \(1/n\).
 </div>
@@ -165,7 +165,7 @@ $$
 Observe that SGLD is essentially SGD with added noise. This is a natural process to consider since we are trying to figure out the geometry near the minimum, and the added noise helps us explore that local region. The noise is not arbitrary: its variance equals the step size, which is what makes the chain sample from the distribution above, and the leash term $$\gamma(w_t - w^*)$$ keeps it local. The estimator has three hyperparameters, the step size $$\eta$$, the leash strength $$\gamma$$ and $$n\beta$$, and the experiments below show how much they matter.
 
 <div class="l-page">
-  {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig4_sgld_leash.png" class="img-fluid" %}
+  {% include figure.liquid path="assets/img/2027-04-30-understanding-local-learning-coefficient/sketch_fig4_sgld_leash.png" class="img-fluid" %}
 </div>
 <div class="caption">
   SGLD as a marble on a leash. The gradient pulls the chain down, the noise kicks it up, and the leash \(\gamma\) keeps it near \(w^*\). With steep walls (\(w^2\), \(\lambda = 1/2\)) the kicks push it up the sides and its average loss rises a lot. With a flat bottom (\(w^4\), \(\lambda = 1/4\)) it wanders much further, yet its average loss rises only half as much. The estimator reads \(\lambda\) off this rise.
@@ -173,7 +173,7 @@ Observe that SGLD is essentially SGD with added noise. This is a natural process
 
 Below is the same estimator running live. Try the three landscapes, and the effect of the step size, the leash and $$n\beta$$.
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-llc-trajectories/sgld.html' | relative_url }}" frameborder="0" scrolling="no" height="540px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-understanding-local-learning-coefficient/sgld.html' | relative_url }}" frameborder="0" scrolling="no" height="540px" width="100%"></iframe>
 </div>
 <div class="caption">
   400 SGLD chains started at \(w^*\) (red cross) on three two-dimensional landscapes. The running estimate converges to the exact expected value for the chosen \(n\beta\) and \(\gamma\) (orange). The remaining gap to the true LLC (dashed) comes from the finite temperature and the leash, and it is largest at the singular point, where the estimate approaches \(1/2\) only logarithmically in \(n\beta\). A large step size biases the estimate upwards, and on the quartic landscape it makes the chains diverge.
@@ -204,7 +204,7 @@ so $$d = 10$$ and the true LLC is $$5$$.
 </ul>
 </details>
 
-{% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/fig1_llc_vs_eps.png" class="img-fluid" %}
+{% include figure.liquid path="assets/img/2027-04-30-understanding-local-learning-coefficient/fig1_llc_vs_eps.png" class="img-fluid" %}
 <div class="caption">
   The estimated LLC of a 10-parameter linear regression as a function of the SGLD step size \(\eta\). At small step sizes the estimate matches the true value \(d/2 = 5\). At large step sizes it climbs almost fourfold, and a simple formula (orange) predicts the climb.
 </div>
@@ -215,7 +215,7 @@ Hence we see here that at small step sizes, the estimate is accurate, and it bec
 
 We now perform an experiment that checks whether LLC really counts the effective number of parameters. We take the linear regression problem once again, but this time, duplicate the weights: $$y = x^\top(u + v)$$. This model has $$20$$ parameters instead of $$10$$, but only the sum $$u + v$$ matters. Hence the set of minima is a $$10$$-dimensional flat subspace. Doing a simple change of coordinates from $$u, v$$ to $$u + v, u - v$$ tells us that the LLC remains $$5$$ and not $$10$$, suggesting that it counts the effective number of parameters in this toy experiment.
 
-{% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig5_flat_valley.png" class="img-fluid" %}
+{% include figure.liquid path="assets/img/2027-04-30-understanding-local-learning-coefficient/sketch_fig5_flat_valley.png" class="img-fluid" %}
 <div class="caption">
   The same idea with two parameters, \(y = (u + v)x\). Every point on the orange line is a minimum. Moving along the line leaves the loss unchanged; only moving across it, changing \(u + v\), raises the loss.
 </div>
@@ -231,7 +231,7 @@ We run the same estimator on both models, on the same data.
 </ul>
 </details>
 
-{% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/fig2_param_count.png" class="img-fluid" %}
+{% include figure.liquid path="assets/img/2027-04-30-understanding-local-learning-coefficient/fig2_param_count.png" class="img-fluid" %}
 <div class="caption">
   Estimated LLC of the regular model (10 parameters) and the duplicated model (20 parameters). Red: half the parameter count. Black: the true LLC, 5 for both.
 </div>
@@ -269,7 +269,7 @@ where $$W_{\text{true}}$$ has rank 3 with singular values 10, 2 and 0.4. Accordi
 </details>
 
 <div class="l-page">
-  {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/fig3_stages.png" class="img-fluid" %}
+  {% include figure.liquid path="assets/img/2027-04-30-understanding-local-learning-coefficient/fig3_stages.png" class="img-fluid" %}
 </div>
 <div class="caption">
   Top: training loss. Bottom: estimated LLC at each checkpoint for three values of \(n\beta\) (triangles mark estimates below the plot). Dotted lines mark the steps at which each singular value is half learned.
@@ -299,7 +299,7 @@ $$
 and the Bayesian posterior concentrates on the solutions with the lowest free energy. Minimizing it is a tradeoff between a low empirical loss and a low LLC, and this tradeoff decides which critical point the posterior prefers. A solution can lower its free energy in two ways: it gains structure by lowering the loss at the cost of a higher LLC, or it simplifies by lowering the LLC while the loss barely changes. Because the loss term grows linearly in $$n$$ and the complexity term only logarithmically, the posterior increasingly prefers lowering the loss over lowering the complexity, and so moves to more complex solutions as the number of training examples grows. These jumps between solutions as $$n$$ grows are called Bayesian phase transitions. Chen et al. call this process internal model selection <d-cite key="chen2023dynamical"></d-cite>, building on Watanabe's analysis of phase transitions <d-cite key="watanabe2009algebraic"></d-cite>.
 
 <div class="l-page">
-  {% include figure.liquid path="assets/img/2027-04-30-llc-trajectories/sketch_fig6_stages.png" class="img-fluid" %}
+  {% include figure.liquid path="assets/img/2027-04-30-understanding-local-learning-coefficient/sketch_fig6_stages.png" class="img-fluid" %}
 </div>
 <div class="caption">
   A schematic of the regimes. While the network gains structure, the loss drops and the LLC rises. While it simplifies, the loss barely moves but the LLC falls. On plateaus, both stay flat. Stage boundaries sit at the critical points of the LLC curve, and other sampler settings shift the level of the curve but not the timing.
