@@ -67,10 +67,10 @@ To address this issue a line of work including Group in group level policy optim
 
 As shown in the above figure from <d-cite key="feng2025groupingroup"></d-cite>, the steps with the same/similar state $\tilde{s}$ are grouped together to get the step advantage. Note that these works did not involve any partial progress reward models. They used outcome discounted returns for step level rewards. This has two consequences. First, for rollout trajectories with successful outcome, the shorter and more direct trajectory is preferred since the shorter trajectory would get higher step level advantage. Second, unsuccessful trajectories get no step level credit even if part of the trajectory was successful.  
 <!-- Even without learning any reward model and only using discounted rewards for the step level rewards, learning the state level grouping and nested groups improves performance as it learns to assign credit to shorter vs longer trajectories and avoid the problem of getting stuck. -->
-While the step level transition corresponds to natural agentic boundaries like in Webshop, arriving at the same product page via different routes its unclear why every step should be assigned credit. 
+While the step level transition corresponds to natural agentic boundaries like in Webshop, arriving at the same product page via different routes its unclear why every step should be assigned credit. But still, credit is assigned per step instead of tokens, which would be too granular.
 
 #### Chunk level transition
-Chunk Level MDP in agentic tasks <d-cite key="wang2026letflowagenticcrafting"></d-cite> goes a step further, where instead of using the agentic steps or tokens they find semantic chunk interaction boundaries. 
+Chunk Level LLM training in agentic tasks <d-cite key="wang2026letflowagenticcrafting"></d-cite> goes a step further, where instead of using the steps or tokens they use semantic chunk interaction boundaries. 
 <!-- Specifically cite() find the crucial forks  -->
 
 {% include figure.liquid
@@ -82,20 +82,21 @@ Chunk Level MDP in agentic tasks <d-cite key="wang2026letflowagenticcrafting"></
 
 <!-- These works did not consider any partial progress rewards. They use discounted returns for step level credit. Thus a failed trajectory gets no credit assignment for any of the steps. The discounted returns ensures that later steps get more credit as compared to the earlier steps. -->
 
-MiRA <d-cite key="wang2026a"></d-cite>
+<!-- MiRA <d-cite key="wang2026a"></d-cite> -->
 
 
-Reasoning tasks such as POPE and PPM are also contingent on using reasoning points or prefixes as hints and then roll out from there.
-Both MiRA <d-cite key="wang2026a"></d-cite> for agentic tasks PPM <d-cite key="fu2026longhorizonlanguagemodelreinforcement"></d-cite> for reasoning tasks show how these transition points are useful. Neither of them learns it and both of them use a frontier API to identify these transition points based on a prompt.
+Reasoning tasks such as POPE <d-cite key="qu2026popelearningreasonhard"></d-cite> and PPM <d-cite key="fu2026longhorizonlanguagemodelreinforcement"></d-cite> are also contingent on using reasoning points or prefixes as hints and then roll out from there. PPM for reasoning tasks show how these reasoning points are useful, but they note that it is difficult to learn and use a frontier API to identify these reasoning points based on a prompt.
+<!-- Both MiRA <d-cite key="wang2026a"></d-cite> for agentic tasks PPM <d-cite key="fu2026longhorizonlanguagemodelreinforcement"></d-cite> for reasoning tasks show how these transition points are useful. Neither of them learns it and both of them use a frontier API to identify these transition points based on a prompt. -->
 
 #### Curriculum learning
 
-If we could learn these transition points, then it would reduce to curriculum learning. For instance h1 paper stitched shorter horizon reasoning tasks but they left the question of how to form the curriculum open.
+Learning these transition/reasoning points leads to developing a curriculum where the LLM is trained on progressively harder problems. For instance,  <d-cite key="pmlr-v306-ivanova26a"></d-cite> stitched shorter horizon reasoning tasks but they left the question of how to form the curriculum open.
 
 
 #### Learning transition points
-Connection
-Why this is not the same as learning a value function V(s) practically ?
+<!-- Connection
+Why this is not the same as learning a value function V(s) practically ? -->
+We propose learning transition points as a first order priority based on the following two insights.
 
 <div style="
   background: #fff4cc;
@@ -105,9 +106,10 @@ Why this is not the same as learning a value function V(s) practically ?
   margin: 1.5rem 0;
   color: #1f2937;
 ">
-  <strong style="color: inherit;">Key Takeaway 1: </strong><br>
+  <strong style="color: inherit;">Insight 1: </strong><br>
+  Learning the right granularity for transition is critical. Too coarse granularity leads to sparse feedback while overly granular can lead to bias.
 </div>
-
+This involves learning not too fine vs not too coarse. When it is too fine it goes towards bias like the token level reward. When it is too coarse it has high variance. Learning the transition point can give the optimal bias variance tradeoff. 
 <div style="
   background: #e6f4ff;
   border-left: 4px solid #3793d1;
@@ -116,11 +118,9 @@ Why this is not the same as learning a value function V(s) practically ?
   margin: 1.5rem 0;
   color: #1f2937;
 ">
-  <strong style="color: inherit;">Key Takeaway 2: </strong>
+  <strong style="color: inherit;">Insight 2: </strong><br>
+  Learning transition points could improve scalability and effectiveness as compared to learning a full value function at every possible state since these crucial points is where the trajectory diverges.
 </div>
 
-Taken together these works that do not reference each other show the value of transition points. Below we list a call to action
-1. Learning these transition points
-    a. This involves learning not too fine vs not too coarse. When it is too fine it goes towards bias like the token level reward. When it is too coarse it has high variance. Learning the transition point can give the optimal bias variance tradeoff.
-    
-2. This is more effective than learning the value function V(s) because learning V(s) at every token or even every step is not useful. It is only useful at the critical points where the prob of succeeding drstically changes based on the next action taken.
+<!-- Taken together these works that do not reference each other show the value of transition points. Below we list a call to action     -->
+This is more effective than learning the value function V(s) because learning V(s) at every token or even every step is not useful. It is only useful at the critical points where the prob of succeeding drstically changes based on the next action taken.
