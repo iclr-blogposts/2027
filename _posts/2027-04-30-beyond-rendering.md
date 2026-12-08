@@ -361,8 +361,7 @@ While several recent works have evaluated the features learned through novel vie
 A recent work, Understanding Multi-View Transformers <d-cite key="gaubil2026understanding"></d-cite>, investigates how geometric information develops across the layers of feed-forward 3D reconstruction models and identifies attention heads that specialize in establishing correspondences between observations. Do similar mechanisms emerge in models trained solely through novel view synthesis?
 
 Much like the features of DINO <d-cite key="caron2021dino"></d-cite> have been used for various downstream tasks, can we identify layers within view synthesis models whose features are particularly useful for correspondence estimation, depth estimation or semantic segmentation? Furthermore, what capabilities emerge in a zero-shot setting, without training additional prediction heads?
-
-Do different layers, tokens or attention heads naturally specialize in encoding semantic, geometric or appearance information? How does this differ across architectures with and without a latent bottleneck? How do these capabilities emerge during training and improve with increasing data and model capacity?
+How do these capabilities differ across architectures with and without a latent bottleneck? How do they emerge during training, and do they exhibit similar scaling behaviour to what we have observed for rendering quality?
 
 ### Scaling to more observations
 
