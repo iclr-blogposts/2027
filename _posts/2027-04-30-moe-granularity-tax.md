@@ -37,6 +37,7 @@ toc:
   - name: Traffic between GPUs
   - name: A recipe for choosing granularity
   - name: Takeaways
+  - name: Conclusion
 ---
 
 ## Introduction
@@ -351,3 +352,11 @@ The answer moves with the hardware and the software. A faster permutation kernel
 **The tax grows with the hardware.** The H100 does about twice as many FLOPs per byte of memory bandwidth as the A100 (989 TFLOP/s and 3.35 TB/s against 312 TFLOP/s and 2.0 TB/s). FP8 matrix multiplication roughly doubles the compute again, while token copying gets cheaper only if the copies shrink too. A granularity that was the best choice in wall-clock time on A100s, like the $$G = 8$$ in Krajewski et al.'s wall-clock experiment, is likely too fine on newer GPUs.
 
 **Implementation choices shift the optimum.** Fused permutation kernels, block-sparse expert kernels <d-cite key="gale2023megablocks"></d-cite>, sending each token once per GPU, and keeping expert widths at sizes the hardware handles well all shrink the tax. A granularity study should state which of these it assumes, because the optimal granularity moves with them.
+
+## Conclusion
+
+The case for fine-grained experts rests on comparisons that hold parameters and FLOPs fixed, and within that frame it is sound: finer experts give the router more combinations to choose from, and the loss goes down. What the frame leaves out is that granularity is not only a modeling choice. It also sets the shape of every expert matrix multiplication, the number of copies each token makes, the activation memory those copies occupy, and the traffic they generate between GPUs. None of these appear in a FLOP count, and all of them grow as experts get thinner.
+
+Exact splits of real checkpoints isolate this cost from any change in quality: the same function, the same parameters, the same FLOPs, and up to 1.6x slower training. Feeding the measured cost back into a published scaling law, with its quality model untouched, moves the recommended granularity two to four times coarser at most of the scales that law was used to make recommendations for. The two analyses agree on the underlying design lesson: the quantity that decides whether a split pays for itself is the expert width relative to what the hardware runs efficiently, not the number of experts.
+
+Granularity is therefore a hardware and software co-design parameter rather than a constant to be read off a FLOP-based law. GPUs that add compute faster than memory bandwidth make each split more expensive, while better permutation kernels and communication schemes make it cheaper, and the best number of experts moves with both. Scaling laws for mixture-of-experts models are most useful when their cost side is measured in the unit that training budgets are actually spent in: GPU-hours on the hardware at hand.
