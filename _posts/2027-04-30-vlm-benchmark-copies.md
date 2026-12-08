@@ -382,7 +382,7 @@ Across all `5,904` image swaps, answers flip on only `3.3%` of pairs for `LLaVA-
 
 ## 4. Conclusion: keep the benchmarks, count each question once
 
-Over the past few years, the VLM community has released an expansive set of benchmarks, built so quickly and in such volume that no researcher can realistically keep track of where every shared diagram or prompt template originated. That rapid growth pushed VLM evaluation forward, by exposing shortcomings in various capabilities, yet averaging overlapping suites into a single headline score now counts hundreds of filtered hard questions twice (or more) and introduces ambiguity over where a model's improvements actually come from. That matters because the gaps people compare are tiny: in our runs, counting copies twice lowered pooled accuracy by `2.5` to `3.2` points, while top models on OpenCompass often sit `0.01` to `0.20` points apart.
+Over the past few years, the VLM community has released an expansive set of benchmarks, built so quickly and in such volume that no researcher can realistically keep track of where every shared diagram or prompt template originated. That rapid growth pushed VLM evaluation forward, by exposing shortcomings in various capabilities, yet averaging overlapping suites into a single headline score now counts hundreds of filtered hard questions twice (or more) and introduces ambiguity over where a model's improvements actually come from. That matters because the gaps researchers/practitioners compare are tiny: in our runs, counting copies twice lowered pooled accuracy by `2.5` to `3.2` points, while top models on OpenCompass often sit `0.01` to `0.20` points apart.
 
 Three practical changes can bring us closer to better VLM evaluation:
 
