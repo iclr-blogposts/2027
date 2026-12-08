@@ -2,7 +2,7 @@
 layout: distill
 title: 'Activation Plateaus Are the Norm, and Sharpen With Scale'
 description: >-
-  We studied activation plateaus systematically rather than through individual examples. To make this possible, we introduced the transition width, a metric that summarises the shape of an interpolation curve in a single number, and used it to sweep across model vocabularies, contexts and model sizes. Empirically, we find that sharp transitions between plateaus are the norm, with broad transitions concentrated among semantically related tokens, and that transitions become sharper with model size.
+  In order to study activation plateaus systematically, we introduced the transition width, a metric that summarises the shape of an interpolation curve in a single number, and used it to sweep across model vocabularies, contexts and model sizes. Empirically, we find that sharp transitions between plateaus are the norm, with broad transitions concentrated among semantically related tokens, and that transitions become sharper with model size.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -35,7 +35,7 @@ toc:
   - name: "Appendix"
     subsections:
       - name: "A1: Plateau definition and metric"
-      - name: "A2: Best Practices:"
+      - name: "A2: Best practices:"
       - name: "A3: Properties of activation plateaus"
       - name: "A4 Extended Results"
 ---
@@ -68,7 +68,7 @@ We make two types of contributions:
 Following Shinkle and Heimersheim <d-cite key="shinkle2025"></d-cite>, activation plateaus can be elicited by interpolating between the last-token activations of two inputs with common prefixes. Concretely, they interpolate the last token's early-layer activations from "The house is big" to "The house is in" (denoted "The house is \[big\] → \[in\]") and plot the effect on the last layer as L2 distance (Figure 1, left).
 
 <div id="fig-1" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-1.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 1 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-1.png" alt="Conceptual examples of the activation plateaus elicited through interpolations ‘The house is [big] -&gt; [in]’ (left) and ‘The house is [big] -&gt; [large]’ (right)." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-1.png" target="_blank" rel="noopener" aria-label="View Figure 1 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-1.png" alt="Conceptual examples of the activation plateaus elicited through interpolations ‘The house is [big] -&gt; [in]’ (left) and ‘The house is [big] -&gt; [large]’ (right)." class="img-fluid" %}</a>
 </div>
 
 **Figure 1:** Conceptual examples of the activation plateaus elicited through interpolations ‘The house is \[big\] \-\> \[in\]’ (left) and ‘The house is \[big\] \-\> \[large\]’ (right).
@@ -82,7 +82,7 @@ This results in an S-shaped effect curve, with two insensitive areas close to th
 Previous work mostly investigates plateaus based on individual examples, with the exception of Ferreira da Silva and Heimersheim <d-cite key="ferreira2026correction"></d-cite>, who quantify a plateau by the perturbation strength required to reach the area of rapid transition. To our knowledge, no metric has been proposed to quantify the strength of the plateau effects in an interpolation. To fill this gap, we propose the **transition-width** metric.
 
 <div id="fig-2" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-2.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 2 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-2.png" alt="Conceptual visualisation of the transition-width metric." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-2.png" target="_blank" rel="noopener" aria-label="View Figure 2 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-2.png" alt="Conceptual visualisation of the transition-width metric." class="img-fluid" %}</a>
 </div>
 
 **Figure 2:** Conceptual visualisation of the *transition-width* metric. Transition-width is defined as the fraction of the interpolation path corresponding to the central 80% of the total downstream effect.
@@ -96,7 +96,7 @@ $$
 
 where $$t_{0.1}$$ and $$t_{0.9}$$ are the interpolation steps that lead to at least 10% and 90% of the total observed effect respectively. A transition width of $$W = 0.8$$ describes a curve that is approximately linear.
 
-We use transition width for all of our interpolation experiments, and discuss alternative metrics and plateau definitions in the A1.
+We use transition width for all of our interpolation experiments, and discuss alternative metrics and plateau definitions in Appendix A1.
 
 ## 3. Methodology
 {: id="3-methodology"}
@@ -106,7 +106,7 @@ We now describe how we elicit plateaus and the settings used for our experiments
 ### Interpolation:
 {: id="interpolation"}
 
-An interpolation is defined by three choices: the endpoint activations (base-activation, end-activation), the layer and sequence positions where we interpolate (interpolation location), and the method used (interpolation method).
+An interpolation is defined by three choices: the endpoint activations (base activation, end-activation), the layer and sequence positions where we interpolate (interpolation location), and the method used (interpolation method).
 
 We use activations from forward passes on short token sequences as our **base activations.** We interpolate towards **end-activations**, that are results of equal length token sequence, with some token difference. We use spherical interpolation<d-footnote>Appendix A2.1.3 provides a comprehensive definition.</d-footnote> (**interpolation method)** which rotates between the endpoint directions and interpolates their norm difference linearly. This keeps the activation norm in the range of the endpoint activation norms and is preferable to a linear interpolation <d-cite key="ferreira2026correction"></d-cite>. For most experiments, we only interpolate the last token activation after the first layer (**interpolation location)**. For example pairs with multiple different tokens, or where the tokens differ at a position other than the last, we interpolate all tokens from the first differing position. This is necessary to prevent information about the base token leaking through early attention blocks at later positions with identical tokens.
 
@@ -147,7 +147,7 @@ We take the input “The house was big” and replace "big" with another token B
 In both sweeps, the distribution is strongly concentrated at narrow transition widths, with a relatively small tail of broad transitions (Figure 3). Sharp plateau transitions appear to be the dominant behavior in these settings, while smooth transitions are the exceptions.
 
 <div id="fig-3" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-3.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 3 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-3.png" alt="Plateau transitions are common across vocabulary sweeps." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-3.png" target="_blank" rel="noopener" aria-label="View Figure 3 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-3.png" alt="Plateau transitions are common across vocabulary sweeps." class="img-fluid" %}</a>
 </div>
 
 **Figure 3\. Plateau transitions are common across vocabulary sweeps. Most transitions are well below the linear baseline (W=0.8).** We performed separate vocabulary sweeps for “The house was big” (a) and “The capital of France” (b). For each base prompt, we constructed variants by replacing its final token with every other token in the model’s vocabulary. We then spherically interpolated between the base prompt’s residual-stream activation and that of each variant, both taken after the first transformer block. We measured the transition width $$W$$ at the final layer. Smaller widths indicate sharper transitions.
@@ -180,7 +180,7 @@ Previous work <d-cite key="janiak2024"></d-cite> already found evidence that tra
 We investigate scaling dynamics on Qwen 3 (base – 0.6B, 1.7B, 4B, 8B, 14B), Olmo-2 (base – 1B, 7B, 13B, 32B), and Llama 3.1 (instruct – 8B, 70B). We sampled 100 examples from the FineWeb dataset and constrained the input to the first 5-10 tokens. As an interpolation to each token in the vocabulary (120k+) would exceed our compute budget, we constrained interpolation to the 500 most likely continuations. For this experiment we used line-path progress instead of cumulative-path progress<d-footnote>Check Appendix A2.2.2 for a detailed explanation.</d-footnote>.
 
 <div id="fig-4" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-4.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 4 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-4.png" alt="The plot shows median transition width in correlation with parameter count (left), and layer depth (right)." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-4.png" target="_blank" rel="noopener" aria-label="View Figure 4 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-4.png" alt="The plot shows median transition width in correlation with parameter count (left), and layer depth (right)." class="img-fluid" %}</a>
 </div>
 
 Figure 4: The plot shows median transition width in correlation with parameter count (left), and layer depth (right).
@@ -189,7 +189,7 @@ Figure 4: The plot shows median transition width in correlation with parameter c
  For all three model families parameter count and layer depth has a negative correlation with transitions width; transitions get smaller with increased size and depth. While layer depth might seem to have a tighter correlation with transition width, the Qwen 3 model family shows that models with same depth but different parameter counts have varying median transition width. We see this as evidence that likely both parameter count as well as depth is relevant for the strength of the plateau effect, however, it is hard to draw broad conclusions. There might be many other aspects to the models architecture and training that have an influence on the transition width.
 
 <div id="fig-5" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-5.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 5 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-5.png" alt="The plot shows the distribution of transition widths (right)." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-5.png" target="_blank" rel="noopener" aria-label="View Figure 5 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-5.png" alt="The plot shows the distribution of transition widths (right)." class="img-fluid" %}</a>
 </div>
 
 Figure 5 The plot shows the distribution of transition widths (right).
@@ -211,7 +211,7 @@ Differences in transition sharpness could simply reflect how far apart the inter
 We use the same “The house was big” setup, keeping the preceding context fixed. At the output of the first transformer block, we spherically interpolate between the final-token activation for “big” and that for another vocabulary token. For each pair, we calculate the interpolation path length as the sum of Euclidean (L2) step distances along the path and compare it with the transition width at the final-block residual-stream readout.
 
 <div id="fig-6" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-6.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 6 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-6.png" alt="Transition width shows only a weak correlation with interpolation path length." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-6.png" target="_blank" rel="noopener" aria-label="View Figure 6 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-6.png" alt="Transition width shows only a weak correlation with interpolation path length." class="img-fluid" %}</a>
 </div>
 
 **Figure 6\. Transition width shows only a weak correlation with interpolation path length.** Final-block transition width W versus cumulative L2 distance along the spherical interpolation path at the output of block 0 in GPT-2 Large. Each point represents one interpolation; only monotonic final-block curves are included; color indicates local point density on a logarithmic scale.
@@ -222,22 +222,22 @@ As shown in Figure 6, We did not observe a consistent tendency for shorter inter
 We were further interested in the relationship of transition width and distance at the last layer. For this we reuse the data from the scaling experiment presented in section 4.2.
 
 <div id="fig-7" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-7.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 7 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-7.png" alt="Final layer transition width versus relative distance (L2) at final layer." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-7.png" target="_blank" rel="noopener" aria-label="View Figure 7 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-7.png" alt="Final layer transition width versus relative distance (L2) at final layer." class="img-fluid" %}</a>
 </div>
 
 Figure 7: Final layer transition width versus relative distance (L2) at final layer.
 {: .caption}
 
-The three plots on the left show the point cloud correlation between transition width and relative distance of the smallest (0.6B), median (4B), and biggest Qwen model. We use relative distance to make models with different depth and hidden dimension count comparable. At the last layer, transition width is moderately negatively correlated with endpoint distance: pairs whose endpoints end up further apart tend to have sharper transitions. This correlation weakens with increasing model size<d-footnote>The separated patch in the Qwen 3 14B results is one prompt with an unusually low activation norm of the clean activation, thus separating interpolations from the bulk.</d-footnote>.
+The three panels show the point cloud correlation between transition width and relative distance of the smallest (0.6B), median (4B), and biggest Qwen model. We use relative distance to make models with different depth and hidden dimension count comparable. At the last layer, transition width is moderately negatively correlated with endpoint distance: pairs whose endpoints end up further apart tend to have sharper transitions. This correlation weakens with increasing model size<d-footnote>The separated patch in the Qwen 3 14B results is one prompt with an unusually low activation norm of the clean activation, thus separating interpolations from the bulk.</d-footnote>.
 
 <div id="fig-8" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-8.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 8 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-8.png" alt="Rank correlation and slope of final layer transition width versus relative distance (L2)." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-8.png" target="_blank" rel="noopener" aria-label="View Figure 8 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-8.png" alt="Rank correlation and slope of final layer transition width versus relative distance (L2)." class="img-fluid" %}</a>
 </div>
 
 Figure 8: Rank correlation and slope of final layer transition width versus relative distance (L2).
 {: .caption}
 
-Measuring rank correlation and fitting a linear function to the data validates the visual intuition<d-footnote>We use within-prompt estimators to eliminate prompt-based effects due to a low activation norm of the base-activation.</d-footnote>. Both the median Spearman correlation and the slope are negative and move towards zero with increasing model size .
+Measuring rank correlation and fitting a linear function to the data validates the visual intuition<d-footnote>We use within-prompt estimators to eliminate prompt-based effects due to a low activation norm of the base activation.</d-footnote>. Both the median Spearman correlation and the slope are negative and move towards zero with increasing model size .
 
 ### H2: More familiar inputs have sharper transitions
 {: id="h2-more-familiar-inputs-have-sharper-transitions"}
@@ -250,7 +250,7 @@ Another possibility is that activation plateaus reflect the model’s familiarit
 We examined the relationship between training frequency and transition width in a character-level GPT, where each character’s frequency in the training data is known. The training setup follows Humayun et al. <d-cite key="humayun2024"></d-cite>. The model architecture, training setup, and interpolation procedure are described in Appendix A4.3. As shown in Figure 9, more frequent characters tended to have narrower transitions, while interpolations involving rare characters generally changed more gradually. We also observed a weaker association in the same direction in Pythia-1.4B (see Appendix A4.4). These results support a relationship between familiarity with individual tokens and transition sharpness. However, some tokens have similar occurrences but have quite different transition widths, so model familiarity doesn’t fully explain the effect.
 
 <div id="fig-9" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-9.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 9 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-9.png" alt="More frequent characters tend to have narrower transitions." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-9.png" target="_blank" rel="noopener" aria-label="View Figure 9 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-9.png" alt="More frequent characters tend to have narrower transitions." class="img-fluid" %}</a>
 </div>
 
 **Figure 9\. More frequent characters tend to have narrower transitions.** In a character-level GPT, we performed a character sweep using “My house was b” as the base prompt, replacing “b” with every other character in the model’s vocabulary. We then spherically interpolated between the base prompt’s residual-stream activation and that of each variant. Each point plots the resulting transition width $$W$$ (measured from the logits) against the replacement character’s count in the training dataset.
@@ -264,7 +264,7 @@ Input familiarity can stem either from individual tokens or from the surrounding
 In GPT-2 Large, we kept the endpoint words fixed and varied their shared prefix, interpolating between the final-token activations after the first transformer block. As shown in Figure 10, clear plateau transitions persisted for “big” **→** “in” even under random-token prefixes, which we assume the model is least familiar with as they rarely appear in the training corpus. For comparison, we picked some common natural-language prefix phrases that the model should be familiar with, and they generally produced sharper transitions, while the random prefix made the change more gradual. Context therefore affects transition sharpness, but a coherent natural-language context is not necessary for plateaus to occur.
 
 <div id="fig-10" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-10.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 10 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-10.png" alt="Sharp transitions persist under random-token prefixes." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-10.png" target="_blank" rel="noopener" aria-label="View Figure 10 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-10.png" alt="Sharp transitions persist under random-token prefixes." class="img-fluid" %}</a>
 </div>
 
 **Figure 10\. Sharp transitions persist under random-token prefixes.** In GPT-2 Large, we interpolate between the final-token activations for “big” and “in” after the first transformer block, keeping the shared prefix fixed within each pair. Panels compare (a) natural-language prefixes and (b) random-token prefixes. Each curve represents one prefix and shows the cumulative-path progress c(t) of the logits along the interpolation. The grey dashed line indicates the linear reference c(t)=t. Both conditions exhibit regions of relative stability separated by sharp transitions, showing that a coherent natural-language context is not necessary for plateau behavior.
@@ -282,7 +282,7 @@ To measure this, we use the LLM's next-token probability distributions. For each
 We measured the JSD and transition width over 3,000 interpolations. Each input is constructed by appending an eligible token to one of three predefined sentence prefixes: “The thing was \[token\],” “They said it was \[token\],” and “I thought it was \[token\]”. The token was determined to be eligible if it is lowercase and starts with a leading space to be grammarly correct, and it needs to have at least two letters to be semantically meaningful. To avoid interference of rare tokens, we made sure each eligible token occurred  at least 20,000 times in the corpus of measurement. We also required the token to be ranked among the model’s top 256 continuations within this token class for all three frames to avoid numerical instability in rare vocabularies. Using the final checkpoint of Pythia-1.4B-deduped, we interpolated between the two tokens’ residual states after the first transformer block, and measured the transition width of the output logits.
 
 <div id="fig-11" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-11.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 11 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-11.png" alt="More divergent next-token predictions are associated with sharper transitions, with substantial variation at similar JSD values." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-11.png" target="_blank" rel="noopener" aria-label="View Figure 11 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-11.png" alt="More divergent next-token predictions are associated with sharper transitions, with substantial variation at similar JSD values." class="img-fluid" %}</a>
 </div>
 
 **Figure 11\. More divergent next-token predictions are associated with sharper transitions, with substantial variation at similar JSD values.** Transition width of the logits versus JSD (in bits) between endpoint next-token distributions in Pythia-1.4B-deduped. Each point represents one interpolation between prompts with the same sentence prefix and different final tokens. Colors and marker shapes distinguish the three prefixes. The Pearson correlation is (r \= \-0.559), indicating the plateau transition width is a moderate predictor of divergent downstream predictions.
@@ -307,7 +307,7 @@ If plateaus solely correspond to the semantics of the token at the last position
 We test this on Llama 3.1 8B on a set of 50 prompts, each with two distinct contextual clues. As described in the methodology section, we interpolate all token positions from the first token of divergence (e.g. soccer vs. geography).
 
 <div id="fig-12" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-12.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 12 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-12.png" alt="Transition curves for interpolating between the contextual clues in 50 prompts." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-12.png" target="_blank" rel="noopener" aria-label="View Figure 12 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-12.png" alt="Transition curves for interpolating between the contextual clues in 50 prompts." class="img-fluid" %}</a>
 </div>
 
 **Figure 12:** Transition curves for interpolating between the contextual clues in 50 prompts. The thick line is the transition curve of the pair with the median transition-width ("In the context of \[art\] \-\> \[geography\], Florence").
@@ -330,7 +330,7 @@ In both cases, we expect the next-token prediction to be "is", while the subsequ
 For this study, we used GPT-2 Large.  We spherically interpolated the block-0 output of the country token from “Japan” to “Germany,” and measured the cumulative progress in logits. The immediate prediction was nearly identical at the two endpoints. Both predicted “is”, their full next-token distributions differed by only 0.0014 bits of JSD, and “is” remained the top prediction at every point along the interpolation. The delayed predictions were completely different: the endpoint distributions after “is” differed by 0.9945 bits, close to the maximum possible value of one bit. Along the interpolation path, the top-1 subsequent prediction remained Tokyo, changed rapidly near the midpoint, and then settled on Berlin. As shown in Figure 13, the resulting plateau transition is sharp.
 
 <div id="fig-13" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-13.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 13 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-13.png" alt="The delayed prediction switches near the midpoint of the plateau transition." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-13.png" target="_blank" rel="noopener" aria-label="View Figure 13 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-13.png" alt="The delayed prediction switches near the midpoint of the plateau transition." class="img-fluid" %}</a>
 </div>
 
 **Figure 13\. The delayed prediction switches near the midpoint of the plateau transition.** As we interpolate between the activations for “Japan” and “Germany,” the next-token prediction remains “is,” while the subsequent top-1 prediction switches from “Tokyo” to “Berlin” (top). The lower panel shows c(t), with the transition region shaded.
@@ -348,7 +348,7 @@ We tested three examples:
 3. **Different factual associations:** "The author of Hamlet is" vs. "The author of Macbeth is". Both should produce "Shakespeare", although they may rely on different factual associations.
 
 <div id="fig-14" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-14.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure 14 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-14.png" alt="Sharp transitions may reflect changes in active features, even when both endpoints produce the same answer." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-14.png" target="_blank" rel="noopener" aria-label="View Figure 14 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-14.png" alt="Sharp transitions may reflect changes in active features, even when both endpoints produce the same answer." class="img-fluid" %}</a>
 </div>
 
 **Figure 14\. Sharp transitions may reflect changes in active features, even when both endpoints produce the same answer.** We compare three examples using Gemma-2-9B-IT: (a) copying versus factual recall, (b) opposite counting operations, and (c) different factual associations. Panel (a) shows a sharp transition between relatively stable regions, and (b) shows a localized sharp change alongside gradual variation. In contrast, (c) shows an approximately linear transition. These examples provide suggestive evidence that sharp plateau transitions could indicate different sets of active features. Shaded regions mark the transition intervals; dotted lines show the linear reference.
@@ -372,7 +372,7 @@ Another direction is to estimate how many distinct plateaus a model has. Restric
 ## 7. Conclusion
 {: id="7-conclusion"}
 
-We studied activation plateaus systematically rather than through individual examples. To make this possible, we introduced the transition width, a metric that summarises the shape of an interpolation curve in a single number, and used it to sweep across model vocabularies, contexts and model sizes. We release a software tool for running such experiments across models <a href="https://interpolation-review-interpolation-workbench.hf.space/" target="_blank" rel="noopener noreferrer" aria-label="Run the activation interpolation explorer">[LINK]</a>, and compile best practices for eliciting and measuring plateaus (Appendix A2). Empirically, we find that sharp transitions between plateaus are the norm, with broad transitions concentrated among semantically related tokens, and that transitions become sharper with model size. We rule out two simple explanations for plateaus, endpoint distance and last-token semantics, and provide partial evidence on several others: transition width is associated with token familiarity and with next-token divergence, and sharp transitions can occur between inputs that share the same next-token prediction. What plateaus correspond to remains an open question, and we hope the metrics and tools introduced here make it easier to answer.
+In order to study activation plateaus systematically, we introduced the transition width, a metric that summarises the shape of an interpolation curve in a single number, and used it to sweep across model vocabularies, contexts and model sizes. We release a software tool for running such experiments across models <a href="https://interpolation-review-interpolation-workbench.hf.space/" target="_blank" rel="noopener noreferrer" aria-label="Run the activation interpolation explorer">[LINK]</a>, and compile best practices for eliciting and measuring plateaus (Appendix A2). Empirically, we find that sharp transitions between plateaus are the norm, with broad transitions concentrated among semantically related tokens, and that transitions become sharper with model size. We rule out two simple explanations for plateaus, endpoint distance and last-token semantics, and provide partial evidence on several others: transition width is associated with token familiarity and with next-token divergence, and sharp transitions can occur between inputs that share the same next-token prediction. What plateaus correspond to remains an open question, and we hope the metrics and tools introduced here make it easier to answer.
 
 ## Appendix
 {: id="appendix"}
@@ -380,53 +380,53 @@ We studied activation plateaus systematically rather than through individual exa
 ### A1: Plateau definition and metric
 {: id="a1-plateau-definition-and-metric"}
 
-In addition to the transition-width metric, we further searched for a general metric describing plateau-intensity that works for interpolations as well as any other perturbation.<br>
-For this, we define an activation plateau as:
+In addition to the transition-width metric, we searched for a general metric describing plateau intensity that works for interpolations as well as any other perturbation. To this end, we define an activation plateau as:
 
-> a region where small perturbations to a model’s early-layer activations have disproportionately small effects on downstream computation.
+> a region in activation space where small perturbations to a model’s early-layer activations have disproportionately small effects on downstream computation.<d-footnote>A similar definition is used in Ferreira da Silva and Heimersheim <d-cite key="ferreira2026correction"></d-cite>.</d-footnote>
 
-In the following examples we use the concept of a plateau-breaking perturbation <d-cite key="ferreira2026correction"></d-cite> to find the reference under which effect proportions are measured. Ferreira da Silva and Heimersheim (2026) define the plateau-breaking perturbation as the perturbation strength $$t_T$$ (or interpolation step) where the effect is equal or exceeds a threshold $$T$$. If the measured effect for $$t_i < t_T$$ is disproportionately small, we speak of an activation plateau. Figure A1 visualises this definition for an interpolation (left) and perturbation (middle) respectively.
+Let $${t}_{i}$$ be the $$i$$th sampled perturbation coordinate and $${d}_{i}$$ the measured effect at $${t}_{i}$$, with $${t}_{0}={d}_{0}=0$$. For a threshold $$T>0$$, let $$k=\min\{i:{d}_{i}\geq T\}$$. We estimate the crossing coordinate $${t}_{T}$$ by linearly interpolating between $$({t}_{k-1},{d}_{k-1})$$ and $$({t}_{k},{d}_{k})$$. The proportional-effect line through $$(0,0)$$ and $$({t}_{T},T)$$ has slope $$\delta =T/{t}_{T}$$. We call the region before the threshold an activation plateau if $${d}_{i}<\delta {t}_{i}$$ at every sampled point with $$0<{t}_{i}<{t}_{T}$$.<br>
+Figure A1 illustrates the definition for interpolation (left) and perturbation (right).
 
 <div id="fig-a1" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-a1.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure A1 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a1.png" alt="Visualised plateau definition for  interpolation (left) and perturbation (middle)." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-a1.png" target="_blank" rel="noopener" aria-label="View Figure A1 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a1.png" alt="Visualised plateau definition for  interpolation (left) and perturbation (right)." class="img-fluid" %}</a>
 </div>
 
-Figure A1:  Visualised plateau definition for  interpolation (left) and perturbation (middle). The right shows the areas used for the plateau intensity.
+Figure A1:  Visualised plateau definition for  interpolation (left) and perturbation (right).
 {: .caption}
 
-The red dot indicates the location where the perturbation-effect curve first crosses the threshold. The grey dashed line running through the origin $$(0, 0)$$ and $$(t_T, T)$$ indicates a proportional effect. If the perturbation-effect curve lies below the dashed line (like it is the case in both plots), a plateau exists. Inspired by Ferreira da Silva and Heimersheim <d-cite key="ferreira2026correction"></d-cite> we set the threshold in our experiments as half of the maximal measured effect.
+A plateau occurs when the effect curve lies below the proportional-effect line before the threshold, as it does in both panels. Inspired by Ferreira da Silva and Heimersheim <d-cite key="ferreira2026correction"></d-cite> we set the threshold in our experiments as half of the maximum effect measured in the perturbation sweep.
 
-To quantify the intensity of the plateau we measure the ratio between the area between the proportional effect line and the perturbation-effect curve ($$A$$) and the total area under the proportional effect line ($$A + B$$). We formalise this metric using the Gini-index of the normalised perturbation-effect curve.
+We define plateau intensity $$G$$ as the signed area between the proportional-effect line and the effect curve on $$[0,{t}_{T}]$$, divided by the area under the proportional-effect line over the same interval. Areas where the effect curve lies below the reference line contribute positively. Areas above it contribute negatively. If the effect stays in $$[0,T]$$ before the crossing, then $$G\in [-1,1]$$. The limiting cases $$G=1$$ and $$G=-1$$ correspond to ideal plateau and inverse-plateau shapes, respectively. A proportional effect gives $$G=0$$, as does any curve whose positive and negative contributions cancel.
 
 $$
-G =\frac{A}{A+B}
-= 1-\frac{2}{Tt_T}  \left( \sum_{i=1}^{k-1} \frac{d_{i-1}+d_i}{2}(t_i-t_{i-1}) + \frac{d_{k-1}+T}{2}(t_T-t_{k-1}) \right)
+G =\frac{A}{A+B}  = 1-\frac{2}{Tt_T}  \left( \sum_{i=1}^{k-1} \frac{d_{i-1}+d_i}{2}(t_i-t_{i-1}) + \frac{d_{k-1}+T}{2}(t_T-t_{k-1}) \right)
 $$
 
-where $$t_k$$ is the interpolation step where the effect first crosses $$T$$ and $$d_i$$ is the measured effect at the $$i^{th}$$ interpolation step. Given that $$d$$ is usually non-decreasing, this score is bound by \[-1, 1\], where $$G=1$$ denotes a perfect plateau (step function), $$G=0$$ a linear perturbation-effect relationship (no plateau), and $$G=-1$$ a perfect inverse plateau (inverse step function).<br>
-While transition-width is the more intuitive metric, plateau-intensity can be used for both interpolation<d-footnote>To use $$G$$ for interpolation the plateau for each endpoint has to be measured separately, after which the score is aggregated through its mean.</d-footnote> and perturbation, and further directly measures the activation plateau itself.
+In Figure A1, $$A$$ is the signed area and $$A+B$$ is the area under the reference line.
 
-### A2: Best Practices:
+While transition-width is the more intuitive metric, plateau-intensity can be used for both interpolation<d-footnote>For an interpolation, compute $$G$$ in each direction, once with $$A$$ as the base activation and once with $$B$$ as the base activation. Report the mean of the two scores.</d-footnote> and perturbation. Transition-width on the other hand only works for the interpolation case where two endpoints exist.
+
+### A2: Best practices:
 {: id="a2-best-practices"}
 
-While investigating activation plateaus, several best-practices should be considered to avoid skewed or inconclusive results. The best-practices naturally divide into a section on ‘perturbation’ and one on ‘measurement’.
+While investigating activation plateaus, several best practices should be considered to avoid skewed or inconclusive results. The best practices naturally divide into a section on ‘perturbation’ and one on ‘measurement’.
 
 #### A2.1 Perturbation
 {: id="a2-1-perturbation"}
 
-A perturbation is defined by four choices: the activation we start from (base-activation), the layer at which and sequence positions over which we perturb (perturbation location), the direction we move in (perturbation direction), and the method used (perturbation method).
+A perturbation is defined by four choices: the activation we start from (base activation), the layer at which and sequence positions over which we perturb (perturbation location), the direction we move in (perturbation direction), and the method used (perturbation method).
 
 ##### A2.1.1 Base activation.
 {: id="a2-1-1-base-activation"}
 
-Plateaus appear around activations from ordinary forward passes (real activations) <d-cite key="heimersheim2024,shinkle2025,janiak2024,giglemiani2024,ferreira2026correction"></d-cite>. Synthetic activations, either randomly sampled or constructed from SAE latents, do not necessarily show plateaus, thus have to be handled with care when compared to real activations <d-cite key="heimersheim2024,giglemiani2024"></d-cite>. When a synthetic comparison is needed, sampling from a distribution fitted to real activations, $$h\sim N(\mu ,\Sigma )$$ <d-cite key="heimersheim2024,giglemiani2024"></d-cite>, gives a much fairer reference than sampling isotropically.
+Plateaus appear around activations from ordinary forward passes (real activations) <d-cite key="heimersheim2024,shinkle2025,janiak2024,giglemiani2024,ferreira2026correction"></d-cite>. Synthetic activations, whether sampled randomly or constructed from SAE latents, do not necessarily show plateaus and should therefore be compared with real activations with care <d-cite key="heimersheim2024,giglemiani2024"></d-cite>. When a synthetic comparison is needed, sampling from a distribution fitted to real activations, $$h\sim N(\mu ,\Sigma )$$ <d-cite key="heimersheim2024,giglemiani2024"></d-cite>, gives a much fairer reference than sampling isotropically.
 
 ##### A2.1.2 Direction.
 {: id="a2-1-2-direction"}
 
 The direction determines much of what the effect curves express.
 
-**Towards another activation** uses the difference between two activations $$\Delta h = h^{(B)} - h^{(A)}$$, thus is the natural direction for interpolation (see below). As a baseline against other directions, though, it has an unfair advantage. As its base-activation is $$h^{(A)}$$ and $$\Delta h$$ contains $$- h^{(A)}$$ it actively removes the information already present, which feature or random directions do not necessarily do <d-cite key="lee2024"></d-cite>.
+**Towards another activation:** For distinct endpoint activations, the direction from $${h}^{(A)}$$ to $${h}^{(B)}$$ is $$\hat v=\Delta h/\|\Delta h\|_2$$, where $$\Delta h={h}^{(B)}-{h}^{(A)}$$. As a baseline against other directions, though, it has an unfair advantage. The endpoint difference includes a component that subtracts the base activation, which can make this direction a stronger baseline than feature or random directions.
 
 **Random directions**: Isotropic random directions behave quite differently from other perturbations <d-cite key="lee2024"></d-cite>, so they make a weak baseline. Lee and Heimersheim <d-cite key="lee2024"></d-cite> and Ferreira da Silva and Heimersheim <d-cite key="ferreira2026directions"></d-cite> argue for *mixture directions* instead: the difference between two other activations, either real ones (Real Mixture) or samples from the reference distribution (Cov-random Mixture). These directions are structured like the real thing without subtracting the base.
 
@@ -457,10 +457,10 @@ $$
 
 At $$\theta =0$$, this recovers $${h}_{p}$$. At $$\theta =\arccos ({\hat{h}}_{p}^{\top }\hat{v})$$, it reaches the target direction at the base norm. Equal increments in $$\theta$$ give equal angular steps. We generally prefer spherical perturbation when we want to measure the effect of changing direction at a fixed norm. <d-cite key="heimersheim2024,ferreira2026correction"></d-cite>
 
-**Linear interpolation (lerp)** follows the straight line between two endpoint activations $$h_p^{(A)}$$ and $$h_p^{(B)}$$:
+**Linear interpolation (lerp)** follows the straight line between two endpoint activations $${ {h}_{p}}^{(A)}$$ and $${ {h}_{p}}^{(B)}$$:
 
 $$
-h(t)=(1-t)h_p^{(A)}+th_p^{(B)},t\in [0,1].
+h(t)=(1-t){ {h}_{p}}^{(A)}+t{ {h}_{p}}^{(B)},t\in [0,1].
 $$
 
 The interpolation parameter $$t$$ runs from the first activation at $$t=0$$ to the second at $$t=1$$. As with linear perturbation, the activation norm can vary along the path, even when the endpoint norms are equal. <d-cite key="shinkle2025,janiak2024"></d-cite>
@@ -471,16 +471,16 @@ $$
 h(t)= \underbrace{\bigl((1-t)\|h_p^{(A)}\|_2+t\|h_p^{(B)}\|_2\bigr)}_{\text{interpolated norm}} \underbrace{\left( \frac{\sin((1-t)\omega)}{\sin\omega}\,\hat a+ \frac{\sin(t\omega)}{\sin\omega}\,\hat b \right)}_{\text{interpolated unit direction}}.
 $$
 
-The direction rotates at a constant angular rate along the shorter arc, and the norm follows the linear schedule shown above. The path reaches $${h}^{(B)}$$ at $$t=1$$ and has constant norm when the endpoint norms are equal.
+The direction rotates at a constant angular rate along the shorter arc, and the norm follows the linear schedule shown above. The path starts at $${h}_{p}^{(A)}$$ at $$t=0$$ and reaches $${h}_{p}^{(B)}$$ at $$t=1$$. Its norm is constant when the endpoint norms are equal.
 
 Both spherical formulas above assume an angle strictly between $$0$$ and $$\pi$$ between the relevant directions. If the directions coincide, the direction stays fixed. If they are opposite, a rotation plane must be chosen.
 
 ##### A2.1.4 Location.
 {: id="a2-1-4-location"}
 
-**Layer.** Generally, perturbation should happen at an early layer, as the distance between perturbation and measurement is significant for the strength of the effect <d-cite key="shinkle2025"></d-cite>. Perturbing the input embeddings is also possible, however, might lead to unexpected results, as tokens are discrete and their embedding, especially in case of sub-word tokens, do not lie on a continuous manifold <d-cite key="robinson2025"></d-cite>. The usual choice is to perturb at the input of the second layer. In case of interpolation over several token positions, the perturbation layer has to be chosen carefully (see below).
+**Layer.** Generally, perturbation should happen at an early layer, as the distance between perturbation and measurement is significant for the strength of the effect <d-cite key="shinkle2025"></d-cite>. Perturbing the input embeddings is also possible but may lead to unexpected results because tokens are discrete and their embeddings, especially those of subword tokens, do not lie on a continuous manifold <d-cite key="robinson2025"></d-cite>. The usual choice is to perturb at the input of the second layer. In case of interpolation over several token positions, the perturbation layer has to be chosen carefully (see below).
 
-**Sequence position.** Most often, the perturbation happens exclusively at the last token of an input sequence <d-cite key="heimersheim2024,shinkle2025,janiak2024,giglemiani2024,ferreira2026directions"></d-cite>.  For very short sequences (1-3 tokens) the perturbation results can show unexpected results, thus should be avoided. When interpolating between two prompts where the first divergence is earlier than the last token, perturbing only the last position or only at the position of divergence is not enough. Attention would still carry clean information around the perturbation into the final residual state. We therefore interpolate every position from the first diverging token onward. In multi-position settings we also noticed a dependence on layer choice. When interpolating over a long context, a perturbation layer that is too early can produce *inverse* plateaus ($$G<0$$) instead of plateaus. We don’t yet fully understand why this happens.
+**Sequence position.** Most often, the perturbation happens exclusively at the last token of an input sequence <d-cite key="heimersheim2024,shinkle2025,janiak2024,giglemiani2024,ferreira2026directions"></d-cite>.  Perturbations of very short sequences (1–3 tokens) can give unexpected results. We therefore recommend using longer sequences. When interpolating between two prompts where the first divergence is earlier than the last token, perturbing only the last position or only at the position of divergence is not enough. Attention would still carry clean information around the perturbation into the final residual state. We therefore interpolate every position from the first diverging token onward. In multi-position settings we also noticed a dependence on layer choice. When interpolating over a long context, a perturbation layer that is too early can produce *inverse* plateaus ($$G<0$$) instead of plateaus. We don’t yet fully understand why this happens.
 
 #### A2.2 Measurement
 {: id="a2-2-measurement"}
@@ -493,7 +493,9 @@ A common pitfall is measuring after the softmax, for example with KL divergence 
 ##### A2.2.2 Distance metric.
 {: id="a2-2-2-distance-metric"}
 
-Plain L2 <d-cite key="shinkle2025,janiak2024,giglemiani2024,ferreira2026directions"></d-cite> and cosine distance <d-cite key="ferreira2026directions"></d-cite> are straightforward but absolute, which makes curves hard to compare across examples. The relative alternatives have flaws of their own:
+Plain L2 <d-cite key="shinkle2025,janiak2024,giglemiani2024,ferreira2026directions"></d-cite> and cosine distance <d-cite key="ferreira2026directions"></d-cite> are straightforward but absolute, which makes curves hard to compare across examples. The relative alternatives have flaws of their own.
+
+Let $${h}_{m}({t}_{i})$$ denote the activation at measurement location $$m$$ for the $$i$$th sampled interpolation point, with $$i=0,\ldots ,N$$. The sweep has $$N$$ sampled steps.
 
 **The relative L2 distance** of Shinkle and Heimersheim <d-cite key="shinkle2025"></d-cite>,
 
@@ -509,33 +511,52 @@ $$
 \tilde d(t) = \frac{\lVert h_m(t) - h_m^{(A)} \rVert_2}{\lVert h_m^{(B)} - h_m^{(A)} \rVert_2},
 $$
 
-fixes the denominator but counts any perpendicular movement as progress towards $$b$$.
+fixes the denominator but counts any perpendicular movement as progress towards endpoint $$B$$.
 
 We address this with two complementary metrics both either measuring the L2 distance or the angular distance.
 
 ***Cumulative progress*** reports what fraction of the total distance travelled by the output has been covered by $$t$$:
 
-The *cumulative-path progress* reports distance in the euclidean space:
+The *cumulative-path progress* reports distance in the Euclidean space:
 
 $$
 c(t_k) = \frac{\sum_{i=1}^{k} \lVert h_m(t_i) - h_m(t_{i-1}) \rVert_2}{\sum_{i=1}^{N} \lVert h_m(t_i) - h_m(t_{i-1}) \rVert_2}.
 $$
 
-Here, the normalization is fixed, so the moving-denominator problem disappears. Since every step counts, detours and backtracking count as movement rather than being misread as progress or regress. $$c$$ is monotone, runs from 0 to 1, and stays meaningful even when the endpoints coincide. Flat sections of the curve mean the output barely moves, and steep sections mean movement is concentrated there. The reference line $$c=t$$ means even progress, not a straight path. Note that $$c$$ measures the sampled polyline, so a finer grid can reveal additional movement. The metric is, non-decreasing in $$[0, 1]$$ thus pair well with the proposed plateau-intensity scores.
+Here, the normalization is fixed, so the moving-denominator problem disappears. Since every step counts, detours and backtracking count as movement rather than being misread as progress or regress. Flat sections of the curve mean the output barely moves, and steep sections mean movement is concentrated there. The reference line $$c=t$$ means even progress, not a straight path. Note that $$c$$ measures the sampled polyline, so a finer grid can reveal additional movement. When the sampled path has nonzero length, $$c({t}_{k})$$ is non-decreasing in $${t}_{k}$$ and runs from 0 to 1, even if the endpoints coincide.
 
-**Projected progress** reports proportion of distance traveled ignoring the component perpendicular to the straight line path from $$h_m^{(A)}$$ and $$h_m^{(B)}$$.<br>
-The *projected path progress* reports the distance in euclidean space:
+With bfloat16 (bf16) readouts, rounding can introduce apparent movement between successive activations even on a plateau. Because Euclidean step lengths are nonnegative, these rounding errors can accumulate in $$c(t)$$ and dominate the measured progress as the sampling grid gets denser. To reduce this effect, we fit a principal curve by alternating between ridge-regularised least-squares fitting with 12 cubic B-spline basis functions and projecting each readout onto the nearest point on a 2,001-point grid along the fitted curve. We retain the fit with the lowest RMS projection error and compute $$c({t}_{i})=({s}_{i}-{s}_{0})/({s}_{P-1}-{s}_{0})$$, where $${s}_{i}$$ is the projected arc-length position of readout $$i$$ and $$P$$ is the number of readouts. We then apply a running maximum before computing the plateau metrics.
+
+<div id="fig-a2" class="plateau-figure">
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-a2.png" target="_blank" rel="noopener" aria-label="View Figure A2 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a2.png" alt="Quantisation error versus sampling density." class="img-fluid" %}</a>
+</div>
+
+**Figure A2:** Quantisation error versus sampling density. Errors in $$W$$ and $$G$$ grow with raw bf16 step lengths and stay low on dense grids with principal-curve fitting.
+{: .caption}
+
+The error sweep shows that principal-curve errors stay small on denser grids as errors from raw bf16 step lengths grow.
+
+<div id="fig-a3" class="plateau-figure">
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-a3.png" target="_blank" rel="noopener" aria-label="View Figure A3 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a3.png" alt="Principal-curve progress in Qwen3-4B-Base." class="img-fluid" %}</a>
+</div>
+
+**Figure A3:** Principal-curve progress in Qwen3-4B-Base. The 81-sample fit closely matches the float32 reference, while the 21-sample fit overstates transition sharpness.
+{: .caption}
+
+In the Qwen3 example, the fit with $$P=81$$ closely matches the dense float32 reference ($$W=0.386$$ vs. $$0.387$$, $$G=0.574$$ vs. $$0.560$$), while the fit with $$P=21$$ departs from the reference trajectory and makes the transition appear sharper.
+
+**Line-path progress** $$p({t}_{k})$$ is the signed projection of the output displacement onto the line from $${h}_{m}^{(A)}$$ to $${h}_{m}^{(B)}$$, normalized by the endpoint separation. It can decrease or lie outside $$[0,1]$$ and is undefined when the endpoints coincide.
 
 $$
 p(t_k) = \frac{\big(h_m(t_k) - h_m^{(A)}\big) \cdot \big(h_m^{(B)} - h_m^{(A)}\big)}{\lVert h_m^{(B)} - h_m^{(A)} \rVert_2^{2}},
 $$
 
-The projected progress metrics are a useful counterpart to the cumulative progress metrics as they focus on the direction we care most instead of counting any movement in any direction towards the effect.
+The line-path progress metrics are a useful counterpart to the cumulative progress metrics as they focus on the direction we care most instead of counting any movement in any direction towards the effect.
 
 ##### A2.2.3 Aggregation
 {: id="a2-2-3-aggregation"}
 
-The maximum slope of the effect curve has been used to measure plateau strength <d-cite key="janiak2024"></d-cite> and to locate the “blowup” <d-cite key="giglemiani2024"></d-cite>. It works for clean sigmoid shapes, but uneven or non-plateau curves can produce steep slopes without a real plateau. The plateau (Gini) index and the transition width introduced above are less sensitive to such irregularities, and both can be applied to $$d$$, $$c$$, or $$\theta$$.
+The maximum slope of the effect curve has been used to measure plateau strength <d-cite key="janiak2024"></d-cite> and to locate the “blowup” <d-cite key="giglemiani2024"></d-cite>. It works for clean sigmoid shapes, but uneven or non-plateau curves can produce steep slopes without a real plateau. The plateau (Gini) index and the transition width introduced above are less sensitive to such irregularities.
 
 Plateau spans vary considerably between examples. Averaging curves point-by-point over $$t$$ therefore smooths out the plateaus and leaves a near-straight line with a wide error band. Medians have the same problem when plateaus are not aligned. In Figure 3 of Ferreira da Silva and Heimersheim <d-cite key="ferreira2026directions"></d-cite>, most individual SAE-feature curves show a plateau, yet their median is a straight line. We therefore compute a per-curve metric first, such as plateau index, transition width, or plateau span, and aggregate those values. Alternatively, we rescale each curve by its own half-effect point before combining them.
 
@@ -573,42 +594,42 @@ We highlight ten properties of activation plateaus that have been demonstrated i
 ### A4 Extended Results
 {: id="a4-extended-results"}
 
-#### A4.1 Plateau transition scale with size
-{: id="a4-1-plateau-transition-scale-with-size"}
+#### A4.1 Plateau intensity and model size.
+{: id="a4-1-plateau-intensity-and-model-size"}
 
-The following figures (A2, A3) show the transition width scaling with size expressed through plateau-intensity instead of transition width. The setup is identical to that described in Section 4.2.
+Figures A4 and A5 show how plateau intensity $$G$$ varies with model size in the experiments described in Section 4.2.
 
-<div id="fig-a2" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-a2.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure A2 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a2.png" alt="The plot shows median plateau-intensity in correlation with parameter count (left), and layer depth (right)." class="img-fluid" %}</a>
+<div id="fig-a4" class="plateau-figure">
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-a4.png" target="_blank" rel="noopener" aria-label="View Figure A4 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a4.png" alt="Median plateau intensity versus parameter count (left) and number of transformer blocks (right)." class="img-fluid" %}</a>
 </div>
 
-Figure A2: The plot shows median plateau-intensity in correlation with parameter count (left), and layer depth (right).
+Figure A4: Median plateau intensity versus parameter count (left) and number of transformer blocks (right).
 {: .caption}
 
-<div id="fig-a3" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-a3.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure A3 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a3.png" alt="The plot shows the distribution of plateau-intensity (right)." class="img-fluid" %}</a>
+<div id="fig-a5" class="plateau-figure">
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-a5.png" target="_blank" rel="noopener" aria-label="View Figure A5 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a5.png" alt="Distributions of plateau intensity by model family and size." class="img-fluid" %}</a>
 </div>
 
-Figure A3: The plot shows the distribution of plateau-intensity (right).
+Figure A5: Distributions of plateau intensity by model family and size.
 {: .caption}
 
 We further provide the min, median and max transition-width for all models discussed in section 4.2 in table A1.
 
 <div id="table-a1"></div>
 
-| Model family | Size | Min *w* | Median *w* | Max *w* |
+| Model family | Size | Min *W* | Median *W* | Max *W* |
 | ----- | ----: | ----: | ----: | ----: |
-| Qwen3 Base | 0.6B | 0.031 | 0.264 | 0.835 |
-| Qwen3 Base | 1.7B | 0.023 | 0.207 | 0.794 |
-| Qwen3 Base | 4B | 0.013 | 0.152 | 0.742 |
-| Qwen3 Base | 8B | 0.012 | 0.128 | 0.691 |
-| Qwen3 Base | 14B | 0.011 | 0.098 | 0.726 |
+| Qwen 3 Base | 0.6B | 0.031 | 0.264 | 0.835 |
+|  | 1.7B | 0.023 | 0.207 | 0.794 |
+|  | 4B | 0.013 | 0.152 | 0.742 |
+|  | 8B | 0.012 | 0.128 | 0.691 |
+|  | 14B | 0.011 | 0.098 | 0.726 |
 | Llama 3.1 Instruct | 8B | 0.023 | 0.178 | 0.740 |
-| Llama 3.1 Instruct | 70B | 0.011 | 0.059 | 0.658 |
+|  | 70B | 0.011 | 0.059 | 0.658 |
 | OLMo 2 Base | 1B | 0.027 | 0.349 | 0.826 |
-| OLMo 2 Base | 7B | 0.011 | 0.211 | 0.829 |
-| OLMo 2 Base | 13B | 0.010 | 0.194 | 0.786 |
-| OLMo 2 Base | 32B | 0.010 | 0.057 | 0.784 |
+|  | 7B | 0.011 | 0.211 | 0.829 |
+|  | 13B | 0.010 | 0.194 | 0.786 |
+|  | 32B | 0.010 | 0.057 | 0.784 |
 
 Table A1: Min, median and max transition-width for all models discussed in section 4.2
 
@@ -617,27 +638,27 @@ Table A1: Min, median and max transition-width for all models discussed in secti
 
 We extended the GPT-2 Large distance analysis to GPT-2 XL, Pythia-1.4B, Llama-3.1-8B, and Qwen3-8B-Base. For each model, we kept the prefix “The house was” fixed and interpolated from the final-token activation for “big” to that of each other vocabulary token after the first transformer block. We compared the L2 length of the SLERP path with transition width in the final-block residual stream. The relationship varied across models, with weak positive associations in some and little association in others. Broad and narrow transitions nevertheless occurred at comparable distances, indicating that interpolation distance alone does not explain transition sharpness.
 
-<div id="fig-a4" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-a4.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure A4 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a4.png" alt="Interpolation path length alone does not fully explain transition sharpness." class="img-fluid" %}</a>
-</div>
-
-<strong>Figure A4. Interpolation path length alon</strong>e does not fully explain transition sharpness. Final-block transition width versus the cumulative L2 length of the spherical interpolation path at the output of block 0 for GPT-2 XL, Pythia-1.4B, Llama-3.1-8B, and Qwen3-8B-Base. Each point represents an interpolation between the residual-stream activations of “The house was big” and “The house was \[token\]”, where \[token\] is any vocabulary token other than “big”. Colors indicate local point density on a logarithmic scale, normalized within each panel. Only monotonic final-block curves are included.
-{: .caption}
-
-The following figures (A5, A6) show the relationship of plateau-intensity and distance at the last layer. The setup is identical to that described in Section 5 H1.
-
-<div id="fig-a5" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-a5.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure A5 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a5.png" alt="Final layer plateau-intensity versus relative distance (L2) at final layer." class="img-fluid" %}</a>
-</div>
-
-Figure A5: Final layer plateau-intensity versus relative distance (L2) at final layer.
-{: .caption}
-
 <div id="fig-a6" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-a6.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure A6 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a6.png" alt="Rank correlation and slope of final layer plateau-intensity versus relative distance (L2)." class="img-fluid" %}</a>
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-a6.png" target="_blank" rel="noopener" aria-label="View Figure A6 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a6.png" alt="Interpolation path length alone does not fully explain transition sharpness." class="img-fluid" %}</a>
 </div>
 
-Figure A6: Rank correlation and slope of final layer plateau-intensity versus relative distance (L2).
+<strong>Figure A6. Interpolation path length alon</strong>e does not fully explain transition sharpness. Final-block transition width versus the cumulative L2 length of the spherical interpolation path at the output of block 0 for GPT-2 XL, Pythia-1.4B, Llama-3.1-8B, and Qwen3-8B-Base. Each point represents an interpolation between the residual-stream activations of “The house was big” and “The house was \[token\]”, where \[token\] is any vocabulary token other than “big”. Colors indicate local point density on a logarithmic scale, normalized within each panel. Only monotonic final-block curves are included.
+{: .caption}
+
+The following figures (A7, A8) show the relationship of plateau-intensity and distance at the last layer. The setup is identical to that described in Section 5 H1.
+
+<div id="fig-a7" class="plateau-figure">
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-a7.png" target="_blank" rel="noopener" aria-label="View Figure A7 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a7.png" alt="Plateau intensity G versus relative endpoint distance \lVert x_B - x_A \rVert_2 / \lVert x_A \rVert_2, where {x}_{A} and {x}_{B} are the endpoint activations at the final-layer readout." class="img-fluid" %}</a>
+</div>
+
+Figure A7: Plateau intensity $$G$$ versus relative endpoint distance $$\lVert x_B - x_A \rVert_2 / \lVert x_A \rVert_2$$, where $${x}_{A}$$ and $${x}_{B}$$ are the endpoint activations at the final-layer readout.
+{: .caption}
+
+<div id="fig-a8" class="plateau-figure">
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-a8.png" target="_blank" rel="noopener" aria-label="View Figure A8 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a8.png" alt="Median within-prompt slope (left) and median within-prompt Spearman rank correlation \rho (right) between plateau intensity and relative endpoint distance, plotted against parameter count." class="img-fluid" %}</a>
+</div>
+
+Figure A8: Median within-prompt slope (left) and median within-prompt Spearman rank correlation $$\rho$$ (right) between plateau intensity and relative endpoint distance, plotted against parameter count.
 {: .caption}
 
 #### A4.3 Character-level GPT: training and character classes
@@ -645,13 +666,13 @@ Figure A6: Rank correlation and slope of final layer plateau-intensity versus re
 
 **Model and training.** We trained a character-level GPT on Tiny Shakespeare, using a 65-character vocabulary and a contiguous 90%/10% training–validation split. The model has 12 transformer blocks, 12 attention heads, a hidden width of 240, a context length of 128 characters, and dropout of 0.2. Training used Adam with no weight decay, batches of 48 sequences, and 30,000 steps. After a 100-step warmup, the learning rate decayed from $$10^{-3}$$ to $$10^{-4}$$ following a cosine schedule. We evaluated the final checkpoint, counted character frequencies in the training split, and interpolated the final-position residual state after the first transformer block.
 
-**Transition width and character class.** We fixed one endpoint to “My house was ,” and replaced the final comma with each of the other 64 characters in the vocabulary. We measured the transition width for each pair and classified the replacement characters as lowercase letters, uppercase letters, punctuation or digits, or whitespace. With the comma as the anchor, transitions to most other punctuation marks were broader than those to letters. The digit “3” also produced a broad transition, and we suspect it is due to its low occurrence (27 times in the whole corpus, about 0.003%)
+**Transition width and character class.** We fixed one endpoint to “My house was ,” and replaced the final comma with each of the other 64 characters in the vocabulary. We measured the transition width for each pair and classified the replacement characters as lowercase letters, uppercase letters, punctuation or digits, or whitespace. With the comma as the anchor, transitions to most other punctuation marks were broader than those to letters. The digit “3” also produced a broad transition, and we suspect it is due to its low occurrence (27 times in the training split, about 0.003%).
 
-<div id="fig-a7" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-a7.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure A7 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a7.png" alt="Transitions from a comma to other punctuation marks tend to be broader than those to letters." class="img-fluid" %}</a>
+<div id="fig-a9" class="plateau-figure">
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-a9.png" target="_blank" rel="noopener" aria-label="View Figure A9 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a9.png" alt="Transitions from a comma to other punctuation marks tend to be broader than those to letters." class="img-fluid" %}</a>
 </div>
 
-**Figure A7. Transitions from a comma to other punctuation marks tend to be broader than those to letters.** Each bar shows the transition width obtained by interpolating between the final-position residual-stream activations of “My house was ,” and “My house was \[character\]”, where \[character\] is one of the other 64 vocabulary characters. Bars are sorted by increasing transition width; colors and hatching indicate character class.
+**Figure A9. Transitions from a comma to other punctuation marks tend to be broader than those to letters.** Each bar shows the transition width obtained by interpolating between the final-position residual-stream activations of “My house was ,” and “My house was \[character\]”, where \[character\] is one of the other 64 vocabulary characters. Bars are sorted by increasing transition width; colors and hatching indicate character class.
 {: .caption}
 
 #### A4.4 Token frequency and transition width in Pythia
@@ -659,23 +680,26 @@ Figure A6: Rank correlation and slope of final layer plateau-intensity versus re
 
 We examined the relationship between token frequency and transition width in Pythia-1.4B-deduped, using “My house was big” as a fixed endpoint and interpolating to “My house was \[token\]” across the model’s vocabulary. Token occurrences were counted in a 2.05-billion-token sample of the training stream. More frequent tokens tended to produce narrower transitions, as reflected in the declining median width across occurrence bins. Substantial variation remained among tokens with similar occurrence counts, indicating that frequency alone does not fully account for differences in transition sharpness.
 
-<div id="fig-a8" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-a8.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure A8 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a8.png" alt="More frequent tokens tend to have narrower transitions, with substantial variation at similar occurrence counts." class="img-fluid" %}</a>
+<div id="fig-a10" class="plateau-figure">
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-a10.png" target="_blank" rel="noopener" aria-label="View Figure A10 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a10.png" alt="More frequent tokens tend to have narrower transitions, with substantial variation at similar occurrence counts." class="img-fluid" %}</a>
 </div>
 
-**Figure A8. More frequent tokens tend to have narrower transitions, with substantial variation at similar occurrence counts.** Using Pythia-1.4B-deduped, we interpolate between the residual-stream activations of “My house was big” and “My house was \[token\]”, where \[token\] ranges over all vocabulary tokens except “big”. Each blue point plots the transition width against the replacement token’s occurrence count in a 2.05-billion-token sample of the training stream. Orange squares show median transition widths within occurrence bins.
+**Figure A10. More frequent tokens tend to have narrower transitions, with substantial variation at similar occurrence counts.** Using Pythia-1.4B-deduped, we interpolate between the residual-stream activations of “My house was big” and “My house was \[token\]”, where \[token\] ranges over all vocabulary tokens except “big”. Each blue point plots the transition width against the replacement token’s occurrence count in a 2.05-billion-token sample of the training stream. Orange squares show median transition widths within occurrence bins.
 {: .caption}
 
-#### A4.5 Sharp transitions correspond to semantic differences of the last token
-{: id="a4-5-sharp-transitions-correspond-to-semantic-differences-of-the-last-token"}
+#### A4.5 Contextual-clue interpolations with identical final tokens.
+{: id="a4-5-contextual-clue-interpolations-with-identical-final-tokens"}
 
 The following plot shows the transition curves when interpolating between contextual clues on the 50 prompts expressed through plateau-intensity instead of transition width. The setup is identical to that described in H4.
 
-<div id="fig-a9" class="plateau-figure">
-<a class="figure-original" href="{{ '/assets/img/2027-04-30-activation-plateaus/figure-a9.png' | relative_url }}" target="_blank" rel="noopener" aria-label="View Figure A9 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a9.png" alt="Transition curves for interpolating between the contextual clues in 50 prompts." class="img-fluid" %}</a>
+<div id="fig-a11" class="plateau-figure">
+<a class="figure-original" href="/2027/assets/img/2027-04-30-activation-plateaus/figure-a11.png" target="_blank" rel="noopener" aria-label="View Figure A11 at full resolution">{% include figure.liquid path="assets/img/2027-04-30-activation-plateaus/figure-a11.png" alt="Transition curves for interpolating between the contextual clues in 50 prompts." class="img-fluid" %}</a>
 </div>
 
-**Figure A9:** Transition curves for interpolating between the contextual clues in 50 prompts. The thick line is the transition curve of the pair with the median plateau-intensity ("Let's talk about \[movies\] \-\> \[geography\]: The town of Hollywood").
+**Figure A11:** Transition curves for interpolating between the contextual clues in 50 prompts. The thick line is the transition curve of the pair with the median plateau-intensity ("Let's talk about \[movies\] \-\> \[geography\]: The town of Hollywood").
 {: .caption}
+
+Figure A11 shows the effect curves for 50 pairs of prompts that differ in their contextual clues and share a common suffix. The highlighted curve is the pair selected by median plateau intensity $$G$$.<br>
+Across the 50 pairs, the mean plateau intensity was $$0.521$$ (SD $$0.108$$).
 
 Further reading: Dmitry Vaintrob’s *In search of natural features* <d-cite key="vaintrob2026"></d-cite>.
