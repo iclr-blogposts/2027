@@ -17,11 +17,7 @@ authors:
 bibliography: 2027-04-30-theorem-driven-development.bib
 toc:
   - name: "Introduction"
-  - name: "Background"
-    subsections:
-      - name: "Formal Verification and Lean"
-      - name: "Automated AI Research"
-  - name: "A Workflow for Formal Verification in AI Research"
+  - name: "Theorem-Driven Development"
   - name: "Demonstrations"
     subsections:
       - name: "Equivariant Architectures"
@@ -29,8 +25,8 @@ toc:
       - name: "Active Learning"
   - name: "Tooling"
     subsections:
-      - name: "Python <> Lean Interop"
-      - name: "The Lean ML Ecosystem"
+      - name: "Python-Lean Interoperability"
+      - name: "The Lean Machine Learning Ecosystem"
   - name: "Related Work"
   - name: "Conclusion and Outlook"
 _styles: |
@@ -293,14 +289,14 @@ humans to write required proofs thanks to coding agents, running verified code s
 %}**This can be improved. Feel free to do so.**{% endcomment %}
 
 
-## A Workflow for Formal Verification in AI Research {#a-workflow-for-formal-verification-in-ai-research}
+## Theorem-Driven Development {#theorem-driven-development}
 
 Machine-checked proofs can provide a useful tool for retaining control over, and insight into, the properties of new methods.
 In automated research frameworks, they can ensure that a successful method, besides performing well on the benchmark, also satisfies human-specified theoretical properties.
 This restricts the agent's search to methods with the properties we want, rather than leaving it free to improve the benchmark by any means.
 Besides letting us steer automated research in this way, proofs can also facilitate human understanding of novel methods.
 By having theorems proved about an algorithm, whether stated by a human or by an agent, we can reliably understand characteristics of a method even without reading implementation details.
-Below, we propose a workflow for incorporating such proofs into automated research.
+Below, we describe Theorem-Driven Development, our workflow for incorporating such proofs into automated research.
 We first describe it in general, and then how we implement it with Lean and Python.
 
 Our workflow separates what the agent develops autonomously from what remains under human control.
@@ -309,7 +305,8 @@ The _experiment_ and the _method_ are executed.
 The experiment is the empirical benchmark, such as training a classifier and measuring its accuracy.
 It calls the method, which is the algorithm being researched.
 The _specification_ and the _proof_ are checked but never run.
-The specification is a statement about the particular method implemented, for example, that a gradient estimator it defines is unbiased, and the proof shows that this statement is true.
+The specification consists of theorems about the particular method implemented, for example, that a gradient estimator it defines is unbiased, and the proof shows that these theorems hold.
+The specification need not describe the method completely, and by choosing which properties to state, the human decides at what level of abstraction they gain insight into and control over the method.
 The method is written only once, and the experiment runs exactly the code that the specification and its proof are about.
 
 When setting up a research task, a human closely reviews the experiment and specification.
@@ -340,7 +337,7 @@ The resulting theorems thus precisely concern the code that is executed, interpr
 ## Demonstrations {#demonstrations}
 
 Next, we demonstrate how this approach can be applied to a range of machine learning research tasks.
-These examples illustrate the different roles that formal verification can play in machine learning research and showcase a practical workflow for retaining insight, trust, and control in automated research.
+These examples illustrate the different roles that formal verification can play in machine learning research and show in practice how our workflow retains insight, trust, and control in automated research.
 We begin by showing how agents can rediscover a provably rotation-equivariant architecture for geometric deep learning.
 We then apply it to drawing joint samples from a tabular foundation model faster.
 Finally, we apply the workflow to an active learning method that we developed ourselves, where the agent contributes the proof.
@@ -764,18 +761,18 @@ Knowing which guarantees cannot exist saves both human researchers and agents fr
 
 ## Tooling {#tooling}
 
-During our experimentation, we encountered difficulties with tooling which we want to highlight as pain points. These are important things which would be solved with engineering effort, but are distinct from the general idea of using Lean as quality to controll to prevent sloppy agent outputs. By tooling we mean the libraries, compilers/interpreters, and agent tools used to implement the machine learning pipelines demonstrated above.
+Theorem-Driven Development relies on running verified code, that is, on executing the same Lean code that the proofs are about. During our experimentation, we encountered difficulties with tooling which we want to highlight as pain points. These could be solved with engineering effort, and are distinct from the workflow itself. By tooling we mean the libraries, compilers/interpreters, and agent tools used to implement the machine learning pipelines demonstrated above.
 
 Our frictions with existing tools fell roughly into the following two categories:
 
 1. frictions with having a half-Python half-Lean codebase
-2. frictions with using Lean for heavy computation in Lean when it has a very immature ML ecosystem.
+2. frictions with using Lean for heavy computation when its machine learning ecosystem is still very immature.
 
-### Python-Lean Interoperability {#python-lean-interop}
+### Python-Lean Interoperability {#python-lean-interoperability}
 
 In research, we are always building on top of other people's work, and in the domain of machine learning this means building on top of other people's Python. When building new research implemented in Lean ontop of other research implemented in Python, it is often neccesary to call Python functions from Lean and visa versa. As an example of this: in the speculative decoding demo we were asking agents to write the speculative decoder in Lean so we could make sure the speculation had no effect on output quality, but we kept the LLM forward passes in Python because we were using off the shelf LLMs other people had already implemented in Python.
 
-The alternative of course would be to "just rewrite everything you depend on in Lean". Maybe this would be possible in a future where Lean was adopted more broadly in ML, or perhaps it is just a matter of throwing enough tokens at the problem, but for now we deem this out of scope. Additionally ML in Lean has outstanding weaknesses which would need to be addressed in parallel with any rewriting efforts.
+The alternative of course would be to "just rewrite everything you depend on in Lean". Maybe this would be possible in a future where Lean was adopted more broadly in machine learning, or perhaps it is just a matter of throwing enough tokens at the problem, but for now we deem this out of scope. Additionally machine learning in Lean has outstanding weaknesses which would need to be addressed in parallel with any rewriting efforts.
 
 One technique for inter-language communication stood out to us as superior (bridge #1 below), but we consider other techniques also:
 
@@ -800,7 +797,7 @@ One technique for inter-language communication stood out to us as superior (brid
     </tr>
     <tr>
       <th scope="row"><b>Bridge #3</b>: Implement research in <i>both</i> Lean and Python. Run experiments on the Python, prove properties about the Lean.</th>
-      <td>Best: the ML research remains in Python, a language with highly performance tuned libraries for ML.</td>
+      <td>Best: the machine learning research remains in Python, a language with highly performance tuned libraries for machine learning.</td>
       <td>Lowest complexity since you can just ask a coding agent to perform the translation, but also produces the <b>least</b> reliability because now you have to trust the agent to have done the translation correctly.</td>
     </tr>
   </tbody>
@@ -810,13 +807,13 @@ Our bridge of choice for all of the above demos was Bridge #1: interprocess comm
 
 Interprocess communication works by the host language (typically Python) and having it start a Lean subprocess which responds to queries. For example in the EPIG study the Python might write a request to the Lean subprocess' stdin stream which represents "Please compute the score of \<this> candidate", then the Lean process responds by writing the score to stdout.
 
-### The Lean ML Ecosystem {#the-lean-ml-ecosystem}
+### The Lean Machine Learning Ecosystem {#the-lean-machine-learning-ecosystem}
 
 An inter-language bridge allows us to minimise how much of our research we do in Lean, but it still leaves a significant amount of Lean. In Python, heavy computations (like GPU-accelerated forward passes) are done via numerical methods libraries like PyTorch and Numpy. The Lean equivalents of these libraries exist but have their weaknesses
 
 TorchLean<d-cite key="george2026torchlean"></d-cite> - a tensor computation library in Lean. Under the hood, PyTorch<d-cite key="paszke2019pytorch"></d-cite> is a wrapper around a few pure C++ libraries<d-cite key="pytorch2026cppdocs"></d-cite> (collectively known as LibTorch). Since Lean compiles to C, and C has very good interopability with C++, it is possible to make a _Lean_ version of PyTorch which uses all the same optimised CUDA kernels that make PyTorch so fast. While TorchLean is plenty fast where it has feature coverage, it still falls behind PyTorch on a few fronts. During the experimentation behind this blog post we found the following two features missing, which are illustrative of where the project stands relative to PyTorch:
 - TorchLean does not support forward gradient computation<d-cite key="pytorch2026forwardad"></d-cite>, which came up while developing a potential demo, instead we had to fall back to Lean4-MLIR (covered below). This is likely because TorchLean uses ATen (PyTorch's tensor operation library) but not Autograd (PyTorch's automatic differentiation library).
-- TorchLean does not have a fast CPU backend. While Lean is a surprisingly fast language<d-cite key="ullrich2019counting"></d-cite>, it is not as fast as optimised SIMD instructions that numerical computation libraries like PyTorch/Numpy/OpenBLAS utilise. This can make prototyping ML pipelines before putting them on a GPU harder. Claude managed to quickly put together [a CPU backend](https://anonymous.4open.science/r/TorchLean-2ACB/) for the features we needed, but this is not the same as having a central mature library with a wide userbase.
+- TorchLean does not have a fast CPU backend. While Lean is a surprisingly fast language<d-cite key="ullrich2019counting"></d-cite>, it is not as fast as optimised SIMD instructions that numerical computation libraries like PyTorch/Numpy/OpenBLAS utilise. This can make prototyping machine learning pipelines before putting them on a GPU harder. Claude managed to quickly put together [a CPU backend](https://anonymous.4open.science/r/TorchLean-2ACB/) for the features we needed, but this is not the same as having a central mature library with a wide userbase.
 
 Lean4-MLIR<d-cite key="koonce2026lean4mlir"></d-cite> - a Lean library that compiles neural networks to GPU code rather than executing them operation by operation. Where TorchLean works like PyTorch, running operations one at a time and recording them on a tape to differentiate later, Lean4-MLIR works more like JAX's `jit`<d-cite key="bradbury2018jax"></d-cite>: you declare a network in Lean, and it emits a single StableHLO<d-cite key="openxla2022stablehlo"></d-cite> graph containing the forward pass, loss, backward pass and optimiser step, which XLA<d-cite key="openxla2022xla"></d-cite> then compiles for various backends. Its weaknesses are largely the flip side of these design choices:
 - Models are assembled from a fixed menu of layers rather than written with tensor operations. A network is a list of entries such as `.conv2d`, `.residualBlock` or `.transformerEncoder`, and anything not on the menu needs a new layer type, the code that generates its StableHLO and, to stay on the verified path, a new gradient proof. Even the library's own definition of BERT approximates the token embedding with a dense layer because there is no lookup layer instead of defining precisely 
@@ -830,9 +827,9 @@ Similarly, Kim et al.<d-cite key="kim2026autoopt"></d-cite> and Tyurin et al.<d-
 These works differ from ours by focusing entirely on theoretical research, where methods are assessed by their mathematical guarantees rather than their empirical performance.
 We consider a mixture of empirical performance and mathematical properties.
 
-Closer to our workflow is AutoAssumption<d-cite key="sadalski2026autoassumption"></d-cite>, which incorporates Lean into automated method development, though primarily as a tool for guiding the search rather than for retaining human understanding and control.
+Closer to our workflow is AutoAssumption<d-cite key="sadalski2026autoassumption"></d-cite>, which incorporates Lean into automated method development, though primarily as a tool for guiding the search rather than for retaining human insight and control.
 In their framework, agents systematically explore the space of possible methods by varying mathematical assumptions and deriving proofs for the resulting algorithms.
-The primary difference between AutoAssumption and the methods described in this blog is that in AutoAssumption the agents are proving properties about Lean code which is never executed - instead opting to translate the Lean to Python (via agents) - whereas in our workflow the Lean being reasoned about in the proofs is the code being executed at runtime.
+The primary difference between AutoAssumption and our approach is that in AutoAssumption the agents are proving properties about Lean code which is never executed - instead opting to translate the Lean to Python (via agents) - whereas in our workflow the Lean being reasoned about in the proofs is the code being executed at runtime.
 AutoAssumption’s agentic translation approach introduces the opportunity for this translation to not be an honest one and increases the review surface area for the human reviewers, but overall is still a huge step up from the Python-only approach which is commonplace today.
 
 ## Conclusion and Outlook {#conclusion-and-outlook}
@@ -845,11 +842,11 @@ Implementations evolve at a faster pace than humans can reasonably review, creat
 bridged only with blind trust. However, we can realise that the shift that fuels the demand for formal verification also
 makes it feasible.
 
-We have outlined a versatile workflow to integrate formal verification into the machine learning research process that
+We have outlined Theorem-Driven Development, a versatile workflow that integrates formal verification into the machine learning research process and
 achieves three things:
-1. Adding unnegotiable properties of any agent-proposed solution allows us to control the automated research process.
-2. We gain trust in the generated method, since a proof about its exact implementation is delivered alongside it.
-3. Guaranteed mathematical properties enable continued insight into the results produced in an increasingly automated process.
+1. Guaranteed mathematical properties enable continued insight into the results produced in an increasingly automated process.
+2. Specifying non-negotiable properties of any agent-proposed solution allows us to control the automated research process.
+3. We gain trust in the generated method, since a proof about its exact implementation is delivered alongside it.
 
 In our demonstrations we observed that the workflow is applicable in a wide range of subject areas, from geometric deep
 learning and architecture development, over inference acceleration to active learning, and that it provides benefits
@@ -867,5 +864,5 @@ workflows similar to ours create demand for and justify development of the requi
 As a result the focus of human-directed research sharpens. Instead of investigating whether certain properties hold, we can
 instead think about when they hold and crystallise assumptions, understand more deeply why certain properties are
 desirable and how they impact empirical results, and evaluate their relevance and application in the real world.
-In this way, provable guarantees in automated AI research do not replace human ideas and judgement, but elevate them by
-providing control of the process, trust in generated code and insight into results.
+In this way, Theorem-Driven Development does not replace human ideas and judgement, but elevates them by
+providing insight into results, control of the process and trust in generated code.
