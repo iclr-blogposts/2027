@@ -386,17 +386,9 @@ We asked how the refusal neuron of Kazemi et al. and Arditi's refusal direction 
 
 One way to read this: Arditi's direction is a difference of averages. It describes how harmful and harmless prompts differ, which need not be the direction along which a push changes behaviour most. The neuron of Kazemi et al. is found by its effect, so it can point to parts of refusal that the average blurs, in line with work that describes refusal with more than one direction <d-cite key="wollschlager2025geometry"></d-cite><d-cite key="pan2025hidden"></d-cite>. But a neuron is also tied to the model's architecture: on Gemma, the model's own rescaling of the MLP output decides how much of a neuron's push survives.
 
-Four practical lessons follow:
-
-* **A result may not carry over from one handle or model to another.** Showing that a single neuron controls refusal in one model family says little about another, and the same holds for a single direction at one layer, so test both in each model.
-* **Alignment with the direction is a hint, not a test.** Of the 12 neurons we picked by alignment, only one does a large part of the job when each is pushed in proportion to its activity on direction prompts. Ranking neurons by how well they separate prompts turned up the same single neuron and no other.
-* **Check the architecture before comparing interventions.** On Gemma-2, pinning a neuron and adding a push after the layer are not comparable, because the MLP output is rescaled in between: the same push did nothing after the rescaling and a lot before it.
-* **Say how big each push is.** A fixed pin value can be a small push for one neuron and hundreds of times another neuron's normal activity, which changes what looks like a refusal neuron and what breaks the model.
-
 ### Limitations
 
 * **Three models, one run each.** The three models disagree, and we cannot say which case is typical. Each rate comes from 159 to 300 prompts with greedy decoding, so differences of a few points can be noise.
-* **One layer.** We change the hidden state only at the neuron's layer. Arditi et al. remove their direction across layers, which is much stronger on Qwen (5.0% instead of 59.1%). Our comparison is with the direction at one layer.
 * **An estimated direction.** Arditi's direction comes from 128 prompts, so "at right angles to it" means at right angles to an estimate. How the neuron splits also depends on how the direction is measured, most clearly on Gemma.
 * **One judge, full refusals only.** Refusals are labelled by one model, and the tables count only full refusals. On Gemma partial refusals are common: removing Arditi's direction at layer 21 leaves 34.0% full refusals, 20.1% partial refusals and 45.9% full compliance. We check for damage with maths accuracy and by reading samples, not by judging how harmful or correct the answers are.
 
