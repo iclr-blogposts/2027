@@ -221,7 +221,7 @@ The absolute gap makes sure the difference isn't down to one or two chance citat
 | Filtering rule | Coverage | Agreement with 12-month ranking | Ranking flip rate |
 |---|---|---|---|
 | Absolute gap only, $$d \ge 4$$ | 37.9% | 96.9% | 2.5% |
-| Log gap only, $$\text{log\_gap} \ge 0.5$$ | 63.2% | 93.1% | 5.4% |
+| Log gap only, $$\text{log_gap} \ge 0.5$$ | 63.2% | 93.1% | 5.4% |
 | Both | 37.2% | 97.3% | 2.1% |
 
 As the observation window grows, agreement rises from 97.3% to 99.4%, and coverage grows from 37.2% to 49.9% of pairs:
