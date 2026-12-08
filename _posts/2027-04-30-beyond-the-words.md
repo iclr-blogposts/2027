@@ -9,7 +9,7 @@ future: true
 htmlwidgets: true
 authors:
   - name: Anonymous
-bibliography: 2027-04-30-aether-in-language-diffusion.bib
+bibliography: 2027-04-30-beyond-the-words.bib
 toc:
   - name: "Part I: Why generate language in continuous space?"
   - name: "Part II: Designing continuous generative models for language"
@@ -77,7 +77,7 @@ Each choice comes with a tradeoff. One-hot vectors<d-cite key="roos2026categoric
 A compact embedding table $$E \in \mathbb{R}^{d \times V}$$ ($$d \ll V$$)<d-cite key="li2022diffusion,dieleman2022continuous,strudel2022self"></d-cite> reduces the ambient dimensionality while offering flexible geometry, yet introduces training pathologies of its own. If $$E$$ is learned jointly with the denoiser, the model can cheat to lower the loss by collapsing or blowing up the embeddings ([Figure 3](#fig-loss)), forcing regularization or normalization onto a sphere<d-cite key="li2022diffusion,dieleman2022continuous,gao2022empowering,chen2026langflow,gulrajani2023likelihood"></d-cite>. Using a frozen, pretrained $$E$$ avoids collapse<d-cite key="strudel2022self"></d-cite>, but embeddings trained for autoregressive language modeling are rarely shaped well for Gaussian diffusion, as their norms and pairwise distances are uneven and not calibrated for isotropic noise. Finally, a learned encoder-decoder can map text into a continuous latent space<d-cite key="lovelace2023latent,meshchaninov2026cosmos,shabalin2025tencdm,hu2026elf"></d-cite>, but it faces similar training challenges<d-cite key="meshchaninov2026train,guo2026continuous"></d-cite> alongside a new mismatch: a space that reconstructs text well is not necessarily easy to generate in<d-cite key="zhang2026scaling"></d-cite>, as small vector errors can flip the decoded token<d-cite key="du2026continuous"></d-cite>.
 
 <div id="fig-embedding" class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-aether-in-language-diffusion/embedding-table.html' | relative_url }}" title="Interactive figure: training a small embedding table with squared error or cross-entropy" width="100%" height="488" style="border: 0;" loading="lazy"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-beyond-the-words/embedding-table.html' | relative_url }}" title="Interactive figure: training a small embedding table with squared error or cross-entropy" width="100%" height="488" style="border: 0;" loading="lazy"></iframe>
 </div>
 
 **Figure 1.** **Training an embedding table.** The loss can be lowered by moving the tokens. With squared error, the six tokens collapse to one point. With cross-entropy, they grow without bound unless their norm is fixed.
@@ -101,7 +101,7 @@ $$
 One way to estimate the denoiser is therefore to predict a posterior distribution over the vocabulary at each position, then take the expected embedding ([Figure 2](#fig-simplex)). The model learns a categorical prediction problem, but the resulting vector field is continuous.
 
 <div id="fig-simplex" class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-aether-in-language-diffusion/simplex-denoiser.html' | relative_url }}" title="Interactive figure: the optimal denoiser of a one-hot token lies on the simplex" width="100%" height="473" style="border: 0;" loading="lazy"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-beyond-the-words/simplex-denoiser.html' | relative_url }}" title="Interactive figure: the optimal denoiser of a one-hot token lies on the simplex" width="100%" height="473" style="border: 0;" loading="lazy"></iframe>
 </div>
 
 **Figure 2.** **Denoising as classification.** When vocabulary embeddings are used, the ideal denoiser outputs the denoising probability-weighted average of the embeddings, a point inside the triangle.
@@ -123,7 +123,7 @@ $$
 For a vocabulary of 50,000 tokens, the squared-error logit gradient is initially 25,000 times smaller than the cross-entropy gradient ([Figure 3](#fig-loss)).
 
 <div id="fig-loss" class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-aether-in-language-diffusion/loss-landscape.html' | relative_url }}" title="Interactive figure: cross-entropy and squared error on a softmax output" width="100%" height="481" style="border: 0;" loading="lazy"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-beyond-the-words/loss-landscape.html' | relative_url }}" title="Interactive figure: cross-entropy and squared error on a softmax output" width="100%" height="481" style="border: 0;" loading="lazy"></iframe>
 </div>
 
 **Figure 3.** **Gradients of denoising cross-entropy and squared error.** From a uniform guess over $$V$$ tokens, cross-entropy pushes the correct token at full strength while squared error is much weaker.
@@ -149,7 +149,7 @@ $$
 where $$\varphi$$ and $$\Phi$$ are the PDF and CDF of a standard normal. The signal coordinate competes against the largest of $$V-1$$ noise coordinates, which concentrates near $$\sqrt{2 \ln V}$$. As $$a$$ crosses this threshold, the probability of recovering the token increases sharply<d-cite key="lee2026flow,pynadath2025candi"></d-cite>. For large $$V$$, the transition becomes narrow relative to its location in signal-to-noise ratio. This motivates concentrating training and sampling around informative noise levels, using schedules that are either hand-tuned<d-cite key="lee2026flow,potaptchik2026discrete"></d-cite> or adapted online from training losses<d-cite key="dieleman2022continuous,chen2026langflow,gulrajani2023likelihood"></d-cite>, rather than allocating training examples and sampling steps uniformly in interpolation time ([Figure 4](#fig-cliff)).
 
 <div id="fig-cliff" class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-aether-in-language-diffusion/token-cliff.html' | relative_url }}" title="Interactive figure: decoding accuracy of a noised one-hot token during sampling, under a linear noise schedule or one adapted to the vocabulary size" width="100%" height="449" style="border: 0;" loading="lazy"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-beyond-the-words/token-cliff.html' | relative_url }}" title="Interactive figure: decoding accuracy of a noised one-hot token during sampling, under a linear noise schedule or one adapted to the vocabulary size" width="100%" height="449" style="border: 0;" loading="lazy"></iframe>
 </div>
 
 **Figure 4.** **Decoding a one-hot token during sampling.** Under a linear noise schedule, the token is decided within a few steps. A schedule adapted to the vocabulary size spreads it evenly across the steps.
@@ -175,7 +175,7 @@ where $$\tau^\ell = 1$$ represents a clean token<d-cite key="wu2023ar,chen2024di
 With exact conditional denoisers and exact integration of the corresponding probability flow, different fixed, admissible paths recover the same target joint distribution. For a finite neural network, however, generation order matters because some denoising subproblems are much harder to learn than others. Resolving easier tokens first simplifies the remaining predictions and improves sample quality, as is well known in masked diffusion<d-cite key="papadopoulos2024arrows,kim2025train"></d-cite>. [Figure 5](#fig-clocks) illustrates this with a rhyming couplet: resolving the rhyme word first provides a useful constraint on the rest of the line.
 
 <div id="fig-clocks" class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-aether-in-language-diffusion/clocks.html' | relative_url }}" title="Interactive figure: sampling the second line of a rhyming couplet with a shared time, or with the rhyme word decided first or last" width="100%" height="379" style="border: 0;" loading="lazy"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-beyond-the-words/clocks.html' | relative_url }}" title="Interactive figure: sampling the second line of a rhyming couplet with a shared time, or with the rhyme word decided first or last" width="100%" height="379" style="border: 0;" loading="lazy"></iframe>
 </div>
 
 **Figure 5.** **Generation order on a rhyming couplet.** With three network calls, deciding the rhyme word first always yields a valid line, while deciding it last often does not. Example adapted from<d-cite key="lee2026asynchronous"></d-cite>.
@@ -211,7 +211,7 @@ $$
 Standard self-conditioned sampling performs just one such update at each diffusion timestep, using the previous step’s estimate as a potentially better initialization (“warm-start” sampling). Notably, similar improvements have been observed without recycling across timesteps at all, by looping self-conditioning at each fixed $$t$$ (“cold-start” sampling, [Figure 6](#fig-selfcond))<d-cite key="yoo2026self"></d-cite>.
 
 <div id="fig-selfcond" class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-aether-in-language-diffusion/self-conditioning.html' | relative_url }}" title="Figure: standard sampling, self-conditioning across steps, and fixed-point iteration within each step" width="100%" height="434" style="border: 0;" loading="lazy"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-beyond-the-words/self-conditioning.html' | relative_url }}" title="Figure: standard sampling, self-conditioning across steps, and fixed-point iteration within each step" width="100%" height="434" style="border: 0;" loading="lazy"></iframe>
 </div>
 
 **Figure 6.** **Self-conditioned sampling.** Self-conditioned training allows improved sampling by recycling the denoising estimate across diffusion timesteps (warm start) or by looping the denoiser at each $$t$$ (cold start).
@@ -239,7 +239,7 @@ Self-conditioning is simple and effective, and its benefits hold up in large-sca
 Parallel language modeling only pays off in latency if generation takes a few steps rather than dozens. This is challenging to achieve with naive large Euler steps: $$D_s(\boldsymbol{x}_s)$$ averages over many plausible sequences by definition, so stepping straight toward it produces an incoherent mean ([Figure 7](#fig-flowmap)). Because continuous flows trace a deterministic ODE, however, we can port the flow map framework from image diffusion<d-cite key="boffi2025build,boffi2024flow"></d-cite>, learning a direct jump across any time interval, and adapt it using the tools from the previous sections.
 
 <div id="fig-flowmap" class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-aether-in-language-diffusion/flow-map.html' | relative_url }}" title="Interactive figure: Euler steps and flow-map jumps on a two-token language at the same number of network calls" width="100%" height="467" style="border: 0;" loading="lazy"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-beyond-the-words/flow-map.html' | relative_url }}" title="Interactive figure: Euler steps and flow-map jumps on a two-token language at the same number of network calls" width="100%" height="467" style="border: 0;" loading="lazy"></iframe>
 </div>
 
 **Figure 7.** **One-step generation.** The x- and y-axes are the first and second tokens. A single Euler step sends every sample to the same blend, while the flow map produces the correct distribution.
@@ -263,7 +263,7 @@ which also remains on $$\Delta^{V-1}$$. Both diagonal denoising ($$s=t$$) and lo
 On standard benchmarks, few-step language models based on flow maps outperform competing methods such as discrete diffusion as the step budget shrinks<d-cite key="lee2026flow,potaptchik2026discrete,tang2026discrete"></d-cite>, and they have been scaled to multi-billion parameters<d-cite key="chavan2026large,yang2026large,davis2026scaling"></d-cite>. Yet [Figure 8](#fig-onestep) shows that there’s still a lot of work left to do. Starting from the same initial noise $$\boldsymbol{x}_0$$, an image flow map such as a shortcut model<d-cite key="frans2025one"></d-cite> produces a one-step sample that closely mirrors the many-step ODE output in layout and subject, differing mainly in fine detail. For a text flow map on OpenWebText<d-cite key="lee2026flow"></d-cite>, one-step and many-step outputs from the same noise still exhibit nontrivial differences.
 
 <div id="fig-onestep" class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-aether-in-language-diffusion/one-step.html' | relative_url }}" title="Figure: samples from the same noise at different numbers of steps, for an image flow map (shortcut model on ImageNet) and a text flow map (FMLM on OpenWebText)" width="100%" height="711" style="border: 0;" loading="lazy"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-beyond-the-words/one-step.html' | relative_url }}" title="Figure: samples from the same noise at different numbers of steps, for an image flow map (shortcut model on ImageNet) and a text flow map (FMLM on OpenWebText)" width="100%" height="711" style="border: 0;" loading="lazy"></iframe>
 </div>
 
 **Figure 8.** **A comparison of flow maps for images and text.** Both models are trained with the semigroup condition. Images are from<d-cite key="frans2025one"></d-cite> and text from<d-cite key="lee2026flow"></d-cite>.
@@ -294,7 +294,7 @@ Finally, sequence-level rewards usually depend on the global sequence context ac
 
 
 <div id="fig-guidance" class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-aether-in-language-diffusion/guidance.html' | relative_url }}" title="Interactive figure: reward guidance on a two-word language where sentiment depends on both words" width="100%" height="611" style="border: 0;" loading="lazy"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-beyond-the-words/guidance.html' | relative_url }}" title="Interactive figure: reward guidance on a two-word language where sentiment depends on both words" width="100%" height="611" style="border: 0;" loading="lazy"></iframe>
 </div>
 
 **Figure 9.** **Guidance on global rewards.** In this toy example, sentiment depends on both words. Joint guidance raises the positive share to 88% at reward weight 2, while reweighting each word independently leaves it at 50%.
@@ -335,7 +335,7 @@ The reference gives the first sentence a 50% chance and each other sentence a 25
 
 > **Figure 10.** **Low perplexity can hide repetition.** Repeating the most likely sentence lowers both perplexity and unigram entropy.
 
-There have been many efforts to address the limitations of evaluating continuous LMs. The first is to compare curves, not points. A *generative frontier* traces one method across its sampling hyperparameters, such as the temperature, the number of steps and the injected noise, and methods are compared curve against curve or at matched entropy<d-cite key="pynadath2025candi,pynadath2026generative"></d-cite>. [Explore how temperature changes the ranking]({{ 'assets/html/2027-04-30-aether-in-language-diffusion/frontier.html' | relative_url }}).
+There have been many efforts to address the limitations of evaluating continuous LMs. The first is to compare curves, not points. A *generative frontier* traces one method across its sampling hyperparameters, such as the temperature, the number of steps and the injected noise, and methods are compared curve against curve or at matched entropy<d-cite key="pynadath2025candi,pynadath2026generative"></d-cite>. [Explore how temperature changes the ranking]({{ 'assets/html/2027-04-30-beyond-the-words/frontier.html' | relative_url }}).
 
 
 
@@ -350,7 +350,7 @@ Metrics should detect failures of coherence and diversity and yield rankings tha
 **Scale.** Most continuous language models trained from scratch are at or below about 3B parameters<d-cite key="guo2026continuous,yang2026continuous,davis2026scaling,draxler2026parallel2"></d-cite>. FLUNG reaches 8B on roughly 1T text tokens<d-cite key="abdessaied2026towards"></d-cite>, and LCM scales to 7B in a sentence-embedding space<d-cite key="barrault2024large"></d-cite>. The models near 10B were adapted from pretrained autoregressive or masked models, most of them with a small fraction of the training tokens<d-cite key="chavan2026large,yang2026large,tae2025tess2,han2024david,yu2026dsl,jia2026llaco"></d-cite> ([Figure 11](#fig-scale)). The reputation of continuous models as hard to scale goes back to one number: Plaid needed about $$64\times$$ the training compute of an autoregressive model to reach the same likelihood<d-cite key="gulrajani2023likelihood"></d-cite>. With a modern architecture and self-conditioning, RePlaid brings this to about $$20\times$$ and finds the same scaling rate as discrete diffusion<d-cite key="yang2026continuous"></d-cite>. Beyond the compute range of that study there is no controlled comparison: these models differ in data, initialization and objective.
 
 <div id="fig-scale" class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-aether-in-language-diffusion/scale-map.html' | relative_url }}" title="Interactive figure: parameters and training tokens of large continuous language models, trained from scratch or adapted" width="100%" height="630" style="border: 0;" loading="lazy"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-beyond-the-words/scale-map.html' | relative_url }}" title="Interactive figure: parameters and training tokens of large continuous language models, trained from scratch or adapted" width="100%" height="630" style="border: 0;" loading="lazy"></iframe>
 </div>
 
 **Figure 11.** **Current status of scaling.** Models trained from scratch mostly sit near 1–3B parameters, with FLUNG at 8B<d-cite key="abdessaied2026towards"></d-cite>. Adapted models reach 13B, but their token counts exclude pretraining.
