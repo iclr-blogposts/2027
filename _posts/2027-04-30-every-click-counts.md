@@ -1,7 +1,7 @@
 ---
 layout: distill
-title: "Every Click Counts: Reproducing Dreamer 4 at a small scale"
-description: "We reproduced Dreamer 4 in Minecraft with an 80M tokenizer and a 320M dynamics model to test which training choices help an agent craft tools. Similar reconstruction scores concealed differences in cursor fidelity, and better video predictions before fine-tuning did not consistently lead to better policies afterward. Across 100 matched worlds, moving about 2% of imagination starts from task events to earlier crafting decisions raised one-hour wooden-pickaxe acquisition from 13% to 37%, compared with 34% for imitation alone."
+title: "Every Click Counts: Reproducing Dreamer 4 at a Small Scale"
+description: "We reproduce all four training stages of Dreamer 4 in Minecraft with an 80M tokenizer and a 320M dynamics model, each one fifth of its original size. Our experiments show that reconstruction metrics can overlook task-critical visual details and that better video predictions do not necessarily lead to better policies. Across 100 matched worlds, moving about 2% of imagination starts from task events to earlier crafting decisions raises one-hour wooden-pickaxe acquisition from 13% to 37%, compared with 34% for imitation alone."
 date: "2027-04-30"
 future: true
 htmlwidgets: true
@@ -221,12 +221,12 @@ _styles: |
   .dreamer-study .mini-table tbody th {font-weight: 640;}
   .dreamer-study .mini-table .good {color: var(--accent); font-weight: 750;}
   .dreamer-study .mini-table .loss {color: #654d84; font-weight: 750;}
-  .dreamer-study .mini-table.implementation-comparison { display: table; width: 100%; max-width: 100%; table-layout: fixed; margin: 1rem 0; }
+  .dreamer-study .mini-table.implementation-comparison { display: table; width: 100%; min-width: 40rem; max-width: 100%; table-layout: fixed; margin: 1rem 0; }
   .dreamer-study .implementation-comparison caption { caption-side: top; padding-bottom: .45rem; color: var(--ink); text-align: left; font-weight: 650; }
   .dreamer-study .mini-table.implementation-comparison :is(th, td) { padding: .55rem .5rem; vertical-align: top; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-  .dreamer-study .implementation-comparison thead th:first-child { width: 34%; }
+  .dreamer-study .implementation-comparison thead th:first-child { width: 24%; }
   .dreamer-study .implementation-comparison small { display: block; margin-top: .2rem; color: var(--muted); font-size: .9em; font-weight: 400; }
-  .dreamer-study .implementation-comparison .current-study > * { background: var(--study-table-selection, #e7effa); }
+  .dreamer-study .implementation-comparison tr > :last-child { color: var(--accent); background: var(--study-table-selection, #e7effa); }
   .dreamer-study .goal-grid td {text-align: center;}
   .dreamer-study .goal-grid thead th:not(:first-child) {text-align: center;}
   .dreamer-study .goal-grid td[data-goals="1"] {background: #eef4fc;}
@@ -489,8 +489,8 @@ _styles: |
 
 <div class="dreamer-study l-text">
 <div class="article-intro">
-        <p class="paper-context">Dreamer 4 learns a world model from recorded play, then lets an agent practice inside it. {% cite hafner2025dreamer4 %} We asked which training choices help the agent craft tools when it plays Minecraft.</p>
-        <p class="paper-context">A failure at any stage of world model training can be difficult to detect through aggregate training metrics. A reconstructed frame may look nearly perfect while losing the cursor. A world model may generate plausible videos while predicting the wrong ingredients. A policy may closely imitate recorded actions yet fail to complete a recipe when acting independently. To investigate these failures, we reproduce the Dreamer 4 pipeline at a smaller scale, training an 80M tokenizer and a 320M dynamics model on Minecraft demonstrations. Rather than treating reproduction as a single benchmark result, we examine the intermediate stages, investigate their failure modes, and evaluate how different training choices translate into behavior in the actual game.</p>
+        <p class="paper-context">Crafting a wooden pickaxe in Minecraft requires opening a crafting table, aiming at individual slots, arranging ingredients, and collecting the resulting tool. Dreamer 4 learns a world model from recorded gameplay and lets an agent practice inside it. {% cite hafner2025dreamer4 %} But what must the world model get right for the agent to learn these actions?</p>
+        <p class="paper-context">A reconstructed frame may look nearly perfect while losing the cursor. A world model may generate plausible videos while predicting the wrong ingredients. A policy may closely imitate recorded actions yet fail to complete a recipe when acting independently. We reproduce Dreamer 4 at a smaller scale to investigate these failures across its entire training pipeline: tokenizer training, dynamics training, agent fine-tuning, and imagination. By evaluating the resulting agents in Minecraft, we examine which improvements in training and prediction metrics translate into better behavior—and which do not.</p>
         <a class="result-link" href="#earlier-crafting-starts">Jump to the wooden-pickaxe comparison</a>
       </div>
 </div>
@@ -498,32 +498,82 @@ _styles: |
 ## Experimental setup
 
 <div class="dreamer-study l-text">
-  <p class="paper-context">We followed the original Dreamer 4 recipe and switched to <a href="https://github.com/KellerJordan/Muon">Muon</a> for tokenizer training, dynamics training, and agent fine-tuning. Muon updated the dynamics weight matrices, and AdamW updated the remaining parameters. During imagination training, we froze the world model and trained the policy and value heads with AdamW.</p>
+  <p class="paper-context">We reproduce the four training stages of Dreamer 4 using smaller models, a reduced dataset, and a modified optimization recipe. We use <a href="https://github.com/KellerJordan/Muon">Muon</a> for tokenizer training, dynamics training, and agent fine-tuning. Muon updated the dynamics weight matrices, and AdamW updated the remaining parameters. During imagination training, we froze the world model and trained the policy and value heads with AdamW.</p>
   <p class="paper-context">We drew on <a href="https://github.com/nicklashansen/dreamer4">Nicklas Hansen’s PyTorch implementation</a> and <a href="https://next-state.github.io/open-dreamer/">Open-Dreamer’s Minecraft experiments</a> when building our training code.</p>
-  <table class="mini-table implementation-comparison" id="implementation-comparison">
-    <caption>What each Dreamer 4 implementation tested</caption>
-    <thead>
-      <tr><th scope="col">Implementation and setting</th><th scope="col">What the experiments showed</th></tr>
-    </thead>
-    <tbody>
-      <tr>
-        <th scope="row"><a href="https://arxiv.org/abs/2509.24527">Original Dreamer 4</a><small>Minecraft · 400M tokenizer, 1.6B dynamics</small></th>
-        <td>An agent trained on recorded play practiced inside its world model and went on to obtain diamonds in Minecraft.</td>
-      </tr>
-      <tr>
-        <th scope="row"><a href="https://github.com/nicklashansen/dreamer4">Nicklas Hansen’s PyTorch implementation</a><small>DMControl and MMBench</small></th>
-        <td>A single world model learned from 30 continuous-control tasks. Its interactive demo lets users choose an action and see the predicted motion.</td>
-      </tr>
-      <tr>
-        <th scope="row"><a href="https://next-state.github.io/open-dreamer/">Open-Dreamer</a><small>CoinRun and Minecraft</small></th>
-        <td>The team released a playable Minecraft world model. In its optimizer comparison, Muon gave lower training loss and fewer spikes than LaProp.</td>
-      </tr>
-      <tr class="current-study">
-        <th scope="row">This study<small>Minecraft · 80M tokenizer, 320M dynamics</small></th>
-        <td>We implemented all four stages of Dreamer 4 to test training choices that the original paper and other implementations leave open, including <a href="#transfer-pickaxe-text">which dynamics checkpoint to fine-tune</a> and <a href="#earlier-crafting-starts">where in a crafting recipe to start an imagined rollout</a>.</td>
-      </tr>
-    </tbody>
-  </table>
+  <div class="scroll-table" role="region" aria-label="Experimental coverage of Dreamer 4 and its independent implementations" tabindex="0">
+    <table class="mini-table implementation-comparison" id="implementation-comparison">
+      <caption>Experimental coverage of Dreamer 4 and its independent implementations</caption>
+      <thead>
+        <tr>
+          <th scope="col">Component</th>
+          <th scope="col"><a href="https://arxiv.org/abs/2509.24527">Original Dreamer 4</a></th>
+          <th scope="col"><a href="https://github.com/nicklashansen/dreamer4">Hansen's implementation</a></th>
+          <th scope="col"><a href="https://next-state.github.io/open-dreamer/">Open-Dreamer</a></th>
+          <th scope="col">This study</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Environment</th>
+          <td>Minecraft</td>
+          <td>30 continuous-control tasks</td>
+          <td>CoinRun, Minecraft</td>
+          <td>Minecraft</td>
+        </tr>
+        <tr>
+          <th scope="row">Tokenizer training</th>
+          <td>Yes</td>
+          <td>Yes</td>
+          <td>Yes</td>
+          <td>Yes</td>
+        </tr>
+        <tr>
+          <th scope="row">Dynamics training</th>
+          <td>Yes</td>
+          <td>Yes</td>
+          <td>Yes</td>
+          <td>Yes</td>
+        </tr>
+        <tr>
+          <th scope="row">Agent fine-tuning</th>
+          <td>Yes</td>
+          <td>Yes (<a href="https://github.com/nicklashansen/mmbench2#architecture">MMBench2 follow-up</a>)</td>
+          <td>CoinRun (BC only)</td>
+          <td>Yes</td>
+        </tr>
+        <tr>
+          <th scope="row">Reward prediction for Minecraft</th>
+          <td>Yes</td>
+          <td>—</td>
+          <td>Not reported</td>
+          <td>Yes</td>
+        </tr>
+        <tr>
+          <th scope="row">Imagination-based policy optimization</th>
+          <td>Yes</td>
+          <td>Not reported</td>
+          <td>Not reported</td>
+          <td>Yes</td>
+        </tr>
+        <tr>
+          <th scope="row">Autonomous Minecraft evaluation</th>
+          <td>Yes</td>
+          <td>—</td>
+          <td>Not reported</td>
+          <td>Yes</td>
+        </tr>
+        <tr>
+          <th scope="row">Main experimental focus</th>
+          <td>Scaling and agent capabilities</td>
+          <td>Multitask world modeling</td>
+          <td>Training stability and efficiency</td>
+          <td>Stage-by-stage experimental analysis of world modeling and control</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note table-note">Not reported indicates that the component is not documented in the referenced implementation or accompanying article. A dash indicates that the comparison is not applicable.</p>
+  <p class="paper-context">Unlike the referenced independent implementations, our study investigates all four training stages in Minecraft. We examine cursor reconstruction, <a href="#transfer-pickaxe-text">dynamics training schedules</a>, reward definitions, demonstration sampling, gradient sharing, and <a href="#earlier-crafting-starts">imagination starting states</a>, connecting these training choices to downstream agent behavior.</p>
 </div>
 
 ## Data and evaluation
@@ -531,7 +581,7 @@ _styles: |
 <div class="dreamer-study l-page">
 <aside class="recordings" id="recordings" aria-labelledby="data-and-evaluation">
 
-      <p>Video PreTraining (VPT) pairs contractor gameplay with button presses and mouse movements. {% cite baker2022vpt %} Dreamer 4 used 2,541 hours. We used a smaller set of 2,193.1 hours, of which <strong>2,183.8</strong> remained after we aligned the actions and retained valid 16-frame sequences. We split the data by recording session. <a href="https://arxiv.org/html/2509.24527v1#S4">Dreamer 4, §4</a> · <a href="https://github.com/openai/Video-Pre-Training">VPT dataset</a></p>
+      <p>Video PreTraining (VPT) pairs contractor gameplay with button presses and mouse movements. {% cite baker2022vpt %} Dreamer 4 used 2,541 hours of gameplay. Of the 2,193.1 hours available to us, <strong>2,183.8</strong> remained after action alignment and filtering for valid 16-frame sequences. We split by recording session to prevent clips from the same session appearing in different splits. <a href="https://arxiv.org/html/2509.24527v1#S4">Dreamer 4, §4</a> · <a href="https://github.com/openai/Video-Pre-Training">VPT dataset</a></p>
       <div class="split-bar" aria-hidden="true"><span class="split-train"></span><span class="split-dev"></span><span class="split-eval"></span></div>
       <table class="mini-table referenced-table" aria-label="How the usable recordings were split for dynamics and agent training" id="table-recording-splits"><caption><a class="table-number" title="Return to the passage discussing this table" aria-label="Table 1, return to the discussion of gameplay recordings by split" href="#recording-split-text">Table 1</a>. Gameplay recordings by split<span class="table-reading-key">In the one-hour milestone tables, bold marks the highest acquisition rate for each item, including ties.</span></caption>
         <thead><tr><th scope="col">Dataset split</th><th scope="col">Recorded hours</th><th scope="col">Video clips</th><th scope="col">Use in this study</th></tr></thead>
@@ -541,7 +591,7 @@ _styles: |
           <tr><th scope="row"><i class="split-key split-eval" aria-hidden="true"></i>Evaluation</th><td>91.9</td><td>1,108</td><td>Check selected checkpoints on <a href="#dynamics-heldout-fvd">613 matched held-out rollouts</a>.</td></tr>
         </tbody>
       </table>
-      <p class="note table-note table-passage" id="recording-split-text">The tokenizer used 1,860.7 hours from 23,682 training clips. Dynamics used all <a class="table-ref" href="#recording-train-hours" title="Table 1 · training hours" aria-label="2,000 training hours (Table 1, training hours)">2,000 training hours</a> on each pass. To test video, we replayed recorded actions. To test a policy, we started it in MineRL with an empty inventory and measured the percentage of 100 matched worlds in which it acquired each item within an hour. {% cite guss2019minerl %} In training curves, 10k means 10,000 updates. <a href="#evaluation">One-hour evaluation protocol</a></p>
+      <p class="note table-note table-passage" id="recording-split-text">The tokenizer used 1,860.7 hours from 23,682 training clips. Dynamics used all <a class="table-ref" href="#recording-train-hours" title="Table 1 · training hours" aria-label="2,000 training hours (Table 1, training hours)">2,000 training hours</a> on each pass. We evaluate video predictions by replaying recorded actions, and policies by letting them act autonomously in MineRL. Starting with an empty inventory, each policy plays for one hour in 100 matched worlds per comparison. We measure the fraction of worlds in which it acquires each item. {% cite guss2019minerl %} In training curves, 10k means 10,000 updates. <a href="#evaluation">One-hour evaluation protocol</a></p>
     </aside>
 
 </div>
@@ -552,12 +602,12 @@ _styles: |
 <section class="chapter" id="tokenizer-section" aria-labelledby="tokenizer">
       <header class="chapter-head">
 
-        <p>The tokenizer compresses each screen. In a crafting menu, a few pixels identify the slot the player will click. VPT stores mouse coordinates separately, so we could draw the missing cursor before training.</p>
+        <p>Before an agent can learn where to click, its visual representation must preserve the information that identifies the target. In Minecraft, this information can occupy only a few pixels. Because VPT stores mouse coordinates separately, we can restore the missing cursor and test whether it survives compression.</p>
       </header>
       <div class="stack">
         <figure class="surface" id="tokenizer-without-cursor">
           <h3 id="data">A tokenizer trained without cursors blurred the pointer</h3>
-          <p class="note">When we trained a tokenizer on frames without a cursor overlay, frames with the overlay were out of distribution at reconstruction time. The model struggled to decode those frames and to interpret and manipulate objects in the game interface.</p>
+          <p class="note">A tokenizer trained without cursor overlays rarely encountered this visual pattern during training. When we added the cursor at evaluation time, the decoder largely erased it, obscuring information that identifies the player's intended target.</p>
           <div class="image-grid four tokenizer-crops context">
             <figure><img src="{{ '/assets/img/2027-04-30-every-click-counts/cursor-recorded.webp' | relative_url }}" width="256" height="256" loading="lazy" alt="Recorded crafting slot with diamonds above two sticks and no mouse pointer"><figcaption>As recorded</figcaption></figure>
             <figure><img src="{{ '/assets/img/2027-04-30-every-click-counts/cursor-old-decoded.webp' | relative_url }}" width="256" height="256" loading="lazy" alt="Earlier tokenizer reconstruction of that frame. The grid and sticks are visible, and the diamonds are blurred."><figcaption>Decoded from recording</figcaption></figure>
@@ -596,7 +646,7 @@ _styles: |
         <div class="surface">
           <figure>
             <h3>Whole-frame training gave the lowest reconstruction FID at 80M</h3>
-            <p class="note">Only one training window in nine showed a menu. We tested extra weight on the cursor patch across five 80M checkpoints using 10,000 development frames (912 menus). Fréchet Inception Distance (FID) compares image distributions. DISTS compares the texture and structure of matched frames. Lower is better for both. In this experiment, we found that additional cursor weighting was unnecessary, while drawing the cursor on the frame was necessary for successful interaction later on.</p>
+            <p class="note">Only one training window in nine showed a menu. We tested extra weight on the cursor patch across five 80M checkpoints using 10,000 development frames (912 menus). Fréchet Inception Distance (FID) compares image distributions. DISTS compares the texture and structure of matched frames. Lower is better for both. We investigate whether restoring the cursor before training is sufficient for preserving its appearance, or whether the reconstruction objective must also give it additional weight.</p>
 
 
             <figcaption><p>Cursor weighting yielded an FID of 15.37, which fell to 15.20 after further decoder training. Whole-frame training with a late learning-rate cut reached <strong>13.00</strong>, with menu DISTS close to the best (0.0879 vs. 0.0871). Training length and schedule also varied.</p><p>The earlier tokenizer achieved an FID of 11.52. Its whole-screen PSNR was nearly identical to that of the 80M model (30.47 vs. 30.48 dB) despite the visible difference at the cursor.</p></figcaption>
@@ -604,7 +654,7 @@ _styles: |
         </div>
       </div>
       <dl class="stage-lessons" aria-label="Tokenizer takeaway and best practice">
-        <div><dt>Takeaway</dt><dd>We kept the cursor-restored, whole-frame 80M tokenizer but didn’t use any cursor-region weighting. It preserved the tip that identifies the next click.</dd></div>
+        <div><dt>Takeaway</dt><dd>We selected the 80M tokenizer trained with restored cursors and whole-frame reconstruction loss. Nearly identical PSNR scores concealed visible differences in cursor fidelity, illustrating why global reconstruction metrics can overlook task-critical information.</dd></div>
         <div><dt>Best practice</dt><dd>Compare the same slot before and after compression. A whole-screen average gives the cursor little weight.</dd></div>
       </dl>
     </section>
@@ -617,7 +667,7 @@ _styles: |
 <section class="chapter" id="dynamics-section" aria-labelledby="dynamics">
       <header class="chapter-head">
 
-        <p>Preserving the cursor is only the first step. The dynamics model must also predict what happens when the agent clicks. Moving an ingredient between two crafting slots may change only a small fraction of the screen, yet it can determine whether a recipe succeeds or fails. We investigate three properties of the dynamics model. First, does it use the player’s actions rather than simply extrapolating visual observations? Second, do lower training losses translate into better autoregressive predictions? Third, do more visually accurate predictions preserve the game state that matters for subsequent decisions? To answer these questions, we compare training schedules, evaluate action-conditioned rollouts, and inspect predictions in which small visual errors have potentially important consequences for control.</p>
+        <p>Seeing where to click is only half the problem: the dynamics model must also predict what the click changes. Moving an ingredient between crafting slots affects few pixels but can determine whether a recipe succeeds. Our 320M dynamics model predicts each frame in four denoising steps. We ask three questions: does the model use the player's actions, do lower training losses lead to better rollouts, and do better video predictions preserve the game state needed for subsequent decisions?</p>
       </header>
       <div class="stack">
         <figure>
@@ -632,8 +682,8 @@ _styles: |
         </figure>
 
         <section class="video-protocol" id="hard-video-protocol" aria-labelledby="hard-video-title">
-          <h3 id="hard-video-title">Why we collected 12 hard videos</h3>
-          <p>Scoring every development and evaluation clip at every checkpoint was too expensive. We screened 120 development clips, inspected 32 thumbnails, and chose one video from each of 12 recording families. Seven show menus or transitions. Five show distinct world scenes.</p>
+          <h3 id="hard-video-title">A diagnostic panel for comparing checkpoints</h3>
+          <p>Evaluating every checkpoint on hundreds of long rollouts was too expensive, so we constructed a small diagnostic panel for frequent comparisons. We screened 120 development clips, inspected 32 thumbnails, and chose one video from each of 12 recording families. Seven show menus or transitions. Five show distinct world scenes.</p>
           <p>We gave the model 32 recorded frames (1.6 seconds), then replayed 200 recorded actions while it generated its own frames. At 20 fps, generating ten seconds of video required <strong>800 denoising steps</strong>. We reused the same 12 videos and evaluated two checkpoints on <a href="#dynamics-heldout-fvd">613 held-out rollouts</a>.</p>
           <p>Fréchet Video Distance (FVD) compares recorded and generated clips through 400 features from the I3D action-recognition network. Lower scores mean the feature distributions are closer. We excluded the recorded context. {% cite unterthiner2018fvd %}</p>
           <ul class="metric-definitions"><li><strong>FVD-16 (0.8 seconds).</strong> Twelve windows per rollout, 144 windows from 12 recordings.</li><li><strong>FVD-128 (6.4 seconds).</strong> The first 128 predicted frames, one window per recording.</li></ul>
@@ -654,7 +704,7 @@ _styles: |
         </figure>
         <figure class="surface" id="action-conditioning">
           <h3>Shuffling the actions raised prediction loss by 17%</h3>
-          <p class="note">A Minecraft scene often changes little between frames. Was the model also using the player’s input? Following Hansen and Wang, we swapped actions between examples while holding the frames and noise fixed. Shuffling actions increased prediction loss by 17.4%, confirming that the model uses information from the recorded actions. However, action sensitivity alone does not establish that the model predicts their consequences correctly. To investigate this, we turn to autoregressive rollouts. {% cite hansen2026hallucination %}</p>
+          <p class="note">A Minecraft scene often changes little between frames, allowing a predictor to rely on visual continuity alone. To test whether our model also uses player input, we follow Hansen and Wang and shuffle actions between examples while keeping frames and noise fixed. {% cite hansen2026hallucination %}</p>
           <div class="equation-row">
             <div class="equation-line"><span class="equation-name">Action-shuffle penalty</span><math display="block" aria-label="Shuffle increase equals one hundred percent times shuffled loss divided by recorded-action loss minus one."><msub><mi>Δ</mi><mtext>shuffle</mtext></msub><mo>=</mo><mn>100</mn><mo>%</mo><mo>(</mo><mfrac><msub><mi>L</mi><mtext>shuffled</mtext></msub><msub><mi>L</mi><mtext>recorded</mtext></msub></mfrac><mo>−</mo><mn>1</mn><mo>)</mo></math></div>
 
@@ -663,7 +713,7 @@ _styles: |
               <div class="legend study-legend" aria-label="Action probe"><span><i class="" style="--key:var(--accent)" aria-hidden="true"></i>Recorded actions</span><span><i class="dashed" style="--key:var(--chart-control)" aria-hidden="true"></i>Shuffled actions</span></div>
               <img src="{{ '/assets/img/2027-04-30-every-click-counts/study-dynamics-action-shuffle.webp' | relative_url }}" width="840" height="480" loading="lazy" alt="Flow losses for the same training inputs with correct or exchanged actions. At 240k updates, the losses are 0.0410 and 0.0482, respectively.">
             </div></div>
-          <figcaption>At 240k, swapping the actions raised flow loss from 0.0410 to 0.0482 (<strong>+17.4%</strong>). The model used the player’s input here. In a rollout, it also had to build on its own predictions.</figcaption>
+          <figcaption>At 240k, shuffling actions increased flow loss from 0.0410 to 0.0482 (<strong>+17.4%</strong>). The model is sensitive to player input, but this does not establish that it predicts the consequences correctly when generating successive frames.</figcaption>
         </figure>
         <figure class="surface" id="dynamics-losses">
           <h3>Flow loss and video quality ranked checkpoints differently</h3>
@@ -696,11 +746,11 @@ _styles: |
             </div>
             <img class="study-plot" src="{{ '/assets/img/2027-04-30-every-click-counts/dynamics-flow-and-rollouts.webp' | relative_url }}" width="840" height="480" loading="lazy" alt="Eleven checkpoints trained with a 3 × 10⁻⁴ dynamics LR cap every pass. Similar training flow losses produced a wide range of video scores. The rank correlation with 6.4-second FVD was +0.23.">
           </div>
-          <figcaption>Across 11 checkpoints (135k–247k at the 3 × 10⁻⁴ cap), flow loss and 6.4-second FVD had a rank correlation of just <strong>+0.23</strong>. Both favor lower scores. On this panel, flow loss was a poor guide to which checkpoint produced better video predictions.</figcaption>
+          <figcaption>Across 11 checkpoints (135k–247k at the 3 × 10⁻⁴ cap), flow loss and 6.4-second FVD had a rank correlation of just <strong>+0.23</strong>. On this diagnostic panel, lower flow loss was therefore a poor indicator of better rollout quality.</figcaption>
         </figure>
 
 <figure class="surface" id="dynamics-training-budget">
-          <h3>Two more passes helped when we lowered the learning-rate cap</h3>
+          <h3>Additional training helped only with a lower learning-rate cap</h3>
           <p class="note">We compared predictions with recorded frames using perceptual distance (LPIPS, lower is better). The two-pass model scored 0.501. At the same cap, the four-pass model scored 0.540 and outperformed the two-pass model on 3 of 12 hard videos. With a lower cap, it scored <strong>0.465</strong> and outperformed the two-pass model on 9 of 12.</p>
 
           <figcaption>Two passes ended at 123,626 updates and four at 247,252. Longer runs also reshuffled training windows and delayed shortcut training from 50k to 124k. The two four-pass runs share those changes.</figcaption>
@@ -798,7 +848,7 @@ _styles: |
         </figure>
       </div>
       <dl class="stage-lessons" aria-label="Dynamics takeaway and best practice">
-        <div><dt>Takeaway</dt><dd>The step-down learning-rate schedule improved several video metrics, yet the model’s predictions could still alter ingredients, replace crafting interfaces, or remove mining targets. We therefore asked whether the checkpoint that predicted more accurate videos would also produce a better agent.</dd></div>
+        <div><dt>Takeaway</dt><dd>Lowering the learning rate improved video predictions at selected checkpoints, but task-critical errors remained. Ingredients changed, crafting interfaces were replaced, and mining targets disappeared. To determine whether these improvements matter for control, we next compare the agents learned from these checkpoints.</dd></div>
         <div><dt>Best practice</dt><dd>Replay the same actions at the denoising budget the policy will use. Pause on the click and compare the ingredients and output slot with the recording.</dd></div>
       </dl>
     </section>
@@ -810,12 +860,12 @@ _styles: |
 <section class="chapter" id="agentft" aria-labelledby="agent-fine-tuning">
       <header class="chapter-head">
 
-        <p>During dynamics training, we supplied the player’s actions. During agent fine-tuning, the model learns to choose its own actions and recognize when it has completed a task. This introduces challenges that are not captured by video prediction quality alone. The policy must learn precise mouse movements, distinguish meaningful actions from idle behavior, and associate successful actions with appropriately timed rewards. At the same time, training the policy and reward heads changes the representations shared with the dynamics model. We therefore investigate which demonstrations and reward signals the agent learns from, how accurately it imitates task-critical actions, and how the interaction between video and policy objectives affects its behavior in the game.</p>
+        <p>Until now, the model has been told which action to take. Agent fine-tuning introduces policy and reward prediction heads that learn to select actions and recognize task completion. We investigate how reward timing, demonstration sampling, and gradients from these new objectives affect the shared world model and the resulting agent. Crucially, we evaluate these choices not only through training losses but also through autonomous gameplay.</p>
       </header>
       <div class="stack">
         <figure class="surface">
               <h3>Which frame should earn the mining reward?</h3>
-              <p class="note">When a player mines a block, it breaks before it enters inventory. Across 30 held-out examples, the median gap was half a second. We trained one predictor to reward the game event (the break) and another to reward the pickup. At 10k updates, we tested both on the same recordings, including 48 crafted-item pickups.</p>
+              <p class="note">Breaking a block and acquiring its resource are different events. For an agent learning to collect materials, this distinction determines when it receives a reward. Across 30 held-out examples, the median gap was half a second. We trained one predictor to reward the game event (the break) and another to reward the pickup. At 10k updates, we tested both on the same recordings, including 48 crafted-item pickups.</p>
 
               <div class="measured-plot"><img class="wide-metric-plot" src="{{ '/assets/img/2027-04-30-every-click-counts/reward-detection-by-event.webp' | relative_url }}" width="1198" height="552" loading="lazy" alt="At a threshold of 0.5, predictors trained with game-event or inventory labels detected 27 versus 0 of 30 block breaks, 6 versus 24 of 30 mined-item pickups, and 27 versus 44 of 48 crafted outputs."><img class="small-metric-plot" src="{{ '/assets/img/2027-04-30-every-click-counts/reward-detection-by-event-mobile.webp' | relative_url }}" width="722" height="603" loading="lazy" alt="At a threshold of 0.5, predictors trained with game-event or inventory labels detected 27 versus 0 of 30 block breaks, 6 versus 24 of 30 mined-item pickups, and 27 versus 44 of 48 crafted outputs."></div>
               <figcaption><p>At a threshold of 0.5, the game-event predictor detected <strong>27 of 30 breaks</strong>. With inventory labels, the number of mining pickups the predictor detected rose from <strong>6 to 24 out of 30</strong>, and the number of crafted-item pickups it detected rose from 27 to 44 out of 48.</p><p>With materials supplied, the game-event policy completed its task in 5 of 56 two-minute trials. The inventory policy succeeded once in 56 trials. The runs also differed in which recorded actions they imitated, so these trials cannot isolate the effect of reward timing.</p></figcaption>
@@ -838,7 +888,7 @@ _styles: |
           <figcaption id="imitation-checkpoint-text" class="table-passage">Stone-pickaxe acquisition climbed from <a class="table-ref" href="#imitation-stone" title="Table 4 · stone pickaxes across training checkpoints" aria-label="0% to 6% to 10% (Table 4, stone pickaxes across training checkpoints)">0% to 6% to 10%</a> across these checkpoints. Furnace and iron-ore acquisition stayed at 3% and 2% from 30k to 60k. <a href="#agentft-all-milestones">All nine milestones at these checkpoints</a></figcaption>
         </figure>
         <figure class="surface" id="fresh-spawn">
-          <h3 id="video-and-action">Different policies led on stone pickaxes and furnaces</h3>
+          <h3 id="video-and-action">Reward timing and demonstration sampling affect different skills</h3>
           <p class="note">At 60k, we compared three policies. Two used the standard task-then-clip sampling, one with each set of reward labels. The third used inventory rewards and sampled extra clips of players approaching resources, picking up items, and crafting.</p>
           <div class="legend study-legend" aria-label="Policies compared">
             <span><i class="dashed square" style="--key:var(--chart-control)" aria-hidden="true"></i>Standard windows · game-event rewards</span>
@@ -867,7 +917,7 @@ _styles: |
 
         <figure class="surface" id="agentft-losses">
           <h3>How much should the policy update the shared video model?</h3>
-          <p class="note">Fine-tuning changed the video predictions too. An error on the next action or reward could update the shared transformer as well as the two new heads. We varied the fraction of those gradients that reached the transformer.</p>
+          <p class="note">Should learning to act also change the world model? Policy and reward prediction errors can update both their respective heads and the shared transformer. We vary how much of these gradients reaches the transformer to examine the trade-off between preserving video predictions and learning task-relevant representations.</p>
           <div class="equation-row">
             <div class="equation-line"><span class="equation-name">Shared-network gradient</span><math display="block" aria-label="The gradient on the shared network equals the video gradient plus s times the sum of the action and reward gradients."><msub><mi>g</mi><mtext>shared</mtext></msub><mo>=</mo><msub><mi>g</mi><mtext>video</mtext></msub><mo>+</mo><mi>s</mi><mo>(</mo><msub><mi>g</mi><mtext>act</mtext></msub><mo>+</mo><msub><mi>g</mi><mtext>reward</mtext></msub><mo>)</mo></math></div>
           </div>
@@ -894,13 +944,13 @@ _styles: |
           </figcaption>
         </figure>
         <figure class="surface" id="agentft-transfer">
-          <h3>The better video checkpoint lost its lead, then regained it by 60k</h3>
-          <p class="note">Would the checkpoint with better video predictions make the better policy? Before fine-tuning, the 240k step-down checkpoint led on 6.4-second FVD (888.3 versus 957.5 for the model trained at the 3 × 10⁻⁴ cap). We fine-tuned both with the same recipe for 30k updates, then let them play Minecraft.</p>
+          <h3>Does a better video predictor make a better agent?</h3>
+          <p class="note">Selecting a pretrained world model by video quality would have favored our 240k step-down checkpoint: its 6.4-second FVD was 888.3 versus 957.5 for the fixed-cap checkpoint. To test whether this advantage transfers to control, we fine-tune both using the same recipe for 30k updates and evaluate the resulting policies in Minecraft.</p>
           <div class="grid context checkpoint-comparison">
             <div class="transfer-plots" id="agentft-transfer-curves"><div class="transfer-panel"><h4>Identical fine-tuning through 30k</h4><p class="note">Through 30k, both runs used a 10<sup>−4</sup> cap and passed the full policy and reward gradients to the shared model.</p><img src="{{ '/assets/img/2027-04-30-every-click-counts/agentft-transfer-same-recipe.webp' | relative_url }}" width="1008" height="619" loading="lazy" alt="On 12 matched videos, FVD for the step-down dynamics checkpoint rises from 888.3 to 970.4 at 10k fine-tuning updates and 1,270.3 at 30k. With a 3 × 10⁻⁴ cap every pass during dynamics training, the corresponding scores are 957.5, 861.3, and 811.6."><div class="legend transfer-key"><span><i class="transfer-mark fixed" style="--key:#51677d" aria-hidden="true"></i>3 × 10⁻⁴ every pass</span><span><i class="transfer-mark solid" style="--key:#173c7b" aria-hidden="true"></i>Step down to 5 × 10⁻⁵</span></div></div><div class="transfer-panel"><h4>Trying a lower rate for the step-down model</h4><p class="note">Two runs from the step-down checkpoint used 3 × 10<sup>−5</sup>. One switched to quarter gradients at 15k. The other pretrained model continued at 10<sup>−4</sup>.</p><img src="{{ '/assets/img/2027-04-30-every-click-counts/agentft-transfer-recovery.webp' | relative_url }}" width="1008" height="619" loading="lazy" alt="From 30k to 60k, FVD for the step-down dynamics checkpoint with a quarter gradient falls from 976.2 through 904.8 at 45k to 875.5. At 60k, the same dynamics checkpoint with a full gradient scores 1,043.4. The model pretrained with a 3 × 10⁻⁴ cap every pass scores 968.2."><div class="legend transfer-key"><span><i class="transfer-mark fixed" style="--key:#51677d" aria-hidden="true"></i>3 × 10⁻⁴ every pass · full gradient</span><span><i class="transfer-mark triangle" style="--key:#2d669b" aria-hidden="true"></i>Step down to 5 × 10⁻⁵ · full gradient</span><span><i class="transfer-mark solid" style="--key:#173c7b" aria-hidden="true"></i>Step down to 5 × 10⁻⁵ · quarter gradient</span></div></div></div>
 
           </div>
-          <figcaption><p id="transfer-pickaxe-text" class="table-passage">The model trained at the 3 × 10⁻⁴ cap took the video lead within <strong>10k updates</strong>. By 30k, its FVD was 811.6 versus 1,270.3 for the step-down model. The two policies scored similarly on 10,491 recorded actions (log losses of 1.593 and 1.605). Their one-hour wooden-pickaxe rates were <a class="table-ref" href="#transfer-wooden-pickaxe" title="Table 5 · wooden pickaxes after 30k updates" aria-label="27% and 13% (Table 5, wooden pickaxes after 30k updates)">27% and 13%</a>, respectively.</p><p id="transfer-recovery-text" class="table-passage">In a separate run, the step-down model used a lower fine-tuning rate and quarter gradients. By 60k, it had regained its lead on video quality (<strong>FVD of 875.5</strong> versus 968.2) and had slightly lower action log loss (1.592 versus 1.607). In Minecraft, it acquired a stone pickaxe in <a class="table-ref" href="#transfer-stone-60k" title="Table 6 · stone pickaxes at 60k" aria-label="1% of worlds versus 7% (Table 6, stone pickaxes at 60k)">1% of worlds versus 7%</a> for the other policy.</p><p>Drawing a slot and choosing the next click may favor different features. Testing that idea would require examining the learned representations directly. Nilaksh et al. found a similar gap between reconstruction quality and robot control. {% cite nilaksh2026reconstruction %}</p></figcaption>
+          <figcaption><p id="transfer-pickaxe-text" class="table-passage">The model trained at the 3 × 10⁻⁴ cap took the video lead within <strong>10k updates</strong>. By 30k, its FVD was 811.6 versus 1,270.3 for the step-down model. The two policies scored similarly on 10,491 recorded actions (log losses of 1.593 and 1.605). Their one-hour wooden-pickaxe rates were <a class="table-ref" href="#transfer-wooden-pickaxe" title="Table 5 · wooden pickaxes after 30k updates" aria-label="27% and 13% (Table 5, wooden pickaxes after 30k updates)">27% and 13%</a>, respectively.</p><p id="transfer-recovery-text" class="table-passage">In a separate run, the step-down model used a lower fine-tuning rate and quarter gradients. By 60k, it had regained its lead on video quality (<strong>FVD of 875.5</strong> versus 968.2) and had slightly lower action log loss (1.592 versus 1.607). In Minecraft, it acquired a stone pickaxe in <a class="table-ref" href="#transfer-stone-60k" title="Table 6 · stone pickaxes at 60k" aria-label="1% of worlds versus 7% (Table 6, stone pickaxes at 60k)">1% of worlds versus 7%</a> for the other policy.</p><p>Neither pretrained video quality nor held-out imitation loss consistently identified the better-performing policy among our tested configurations. Predicting a crafting slot and choosing where to click may require different features, although establishing this mechanism would require directly examining the learned representations. Nilaksh et al. report a related gap between reconstruction quality and robotic control. {% cite nilaksh2026reconstruction %}</p></figcaption>
         </figure>
         <div>
 
@@ -933,7 +983,7 @@ _styles: |
 </tbody></table></div></section>
       </div>
       <dl class="stage-lessons" aria-label="Agent fine-tuning takeaway and best practice">
-        <div><dt>Takeaway</dt><dd>Through imitation, the agent learned to acquire wooden and stone pickaxes, but it still completed crafting recipes inconsistently. In Dreamer 4, the policy can practice inside the learned world model without further interaction with the game. Does imagined experience give the agent practice making the decisions it still finds difficult?</dd></div>
+        <div><dt>Takeaway</dt><dd>Imitation produces agents capable of acquiring wooden and stone pickaxes, but video quality and action log loss are unreliable guides to which policy performs best in Minecraft. We now investigate whether imagination training can improve these skills without collecting additional gameplay.</dd></div>
         <div><dt>Best practice</dt><dd>Check the reward on the frame where the item first appears in the agent’s inventory. When choosing a policy for imagination, run the candidates in the same worlds and compare how often they reach the milestone you care about. Video quality and action log loss alone may be poor guides to that outcome.</dd></div>
       </dl>
     </section>
@@ -945,13 +995,13 @@ _styles: |
 <section class="chapter" id="imagination-section" aria-labelledby="imagination">
       <header class="chapter-head">
 
-        <p> <strong>Imagine learning to craft a pickaxe by repeatedly practicing the final click that collects it. You might become proficient at collecting the tool without ever learning how to arrange its ingredients. This distinction becomes important when imagined rollouts are short. Each rollout covers only 16 actions, or 0.8 seconds of Minecraft gameplay. Consequently, the starting state determines which part of a task the agent can practice. Task-event sampling exposes the policy to states near important events, such as successful pickups. However, the decisions that make those events possible may occur substantially earlier. We investigate whether reallocating a small fraction of imagination starts to these preparatory actions changes the behavior learned inside the world model.</strong> </p>
-        <p class="note context">The critic estimates future reward <i>V</i>. An action’s <strong>advantage</strong>, <math aria-label="Advantage equals the imagined lambda-return minus the critic's estimate."><msub><mi>A</mi><mi>t</mi></msub><mo>=</mo><msub><mi>G</mi><mi>t</mi></msub><mo>−</mo><msub><mi>V</mi><mi>t</mi></msub></math>, compares its imagined return <i>G</i> with that estimate. The starting frame determines which decisions can receive credit.</p>
+        <p> <strong>Imagine learning to craft a pickaxe by repeatedly practicing the final click that collects it. You might learn to collect the tool without learning to arrange its ingredients. Each imagined rollout covers only 16 actions, or 0.8 seconds of gameplay. Starting near a successful pickup can therefore expose the agent to very different decisions than starting during recipe preparation. We test whether reallocating a small fraction of imagination starts toward these earlier decisions improves behavior in Minecraft.</strong> </p>
+        <p class="note context">The critic estimates future reward <i>V</i>. An action’s <strong>advantage</strong>, <math aria-label="Advantage equals the imagined lambda-return minus the critic's estimate."><msub><mi>A</mi><mi>t</mi></msub><mo>=</mo><msub><mi>G</mi><mi>t</mi></msub><mo>−</mo><msub><mi>V</mi><mi>t</mi></msub></math>, compares its imagined return <i>G</i> with that estimate. Changing the starting frame changes which actions the policy can practice and directly optimize within the short imagined rollout.</p>
       </header>
       <div class="stack">
         <figure class="surface featured-result" id="earlier-crafting-starts">
           <h3>Earlier Crafting Starts raised wooden-pickaxe acquisition from 13% to 37%</h3>
-          <p class="note">We trained two copies of the imitation policy for 2,000 updates. The control began about half its rollouts at random and half near task events such as pickups. <strong>Earlier Crafting Starts</strong> moved 317 of 16,200 starts (about 2%) to opening the workbench, aiming, or placing an ingredient. Both used the same model, rollout length, and penalty for departing from imitation.</p>
+          <p class="note">We initialize both policies from the selected 60k-update imitation policy, freeze the world model and reward predictor, and train the policy and value heads for 2,000 updates. The control samples approximately half its starts randomly and half near task events such as pickups. <strong>Earlier Crafting Starts</strong> reallocates 317 of 16,200 starts (about 2%) to opening the workbench, aiming, or placing an ingredient. The two configurations use the same world model, rollout horizon, learning rule, and penalty for departing from imitation.</p>
 
           <div class="loss-panels study-panels">
             <div class="measured-plot crafting-plot"><img class="wide-metric-plot" src="{{ '/assets/img/2027-04-30-every-click-counts/imagination-hour-wood-matched.webp' | relative_url }}" width="1007" height="639" loading="lazy" alt="One-hour wooden-pickaxe acquisition in the same 100 worlds. Earlier Crafting Starts reached 37%, task-event starts reached 13%, and imitation alone reached 34%."><img class="small-metric-plot" src="{{ '/assets/img/2027-04-30-every-click-counts/imagination-hour-wood-matched-mobile.webp' | relative_url }}" width="669" height="558" loading="lazy" alt="One-hour wooden-pickaxe acquisition in the same 100 worlds. Earlier Crafting Starts reached 37%, task-event starts reached 13%, and imitation alone reached 34%."></div>
@@ -974,7 +1024,7 @@ _styles: |
 <tr><th scope="row">Furnace</th><td class="best-result"><strong data-table-best="">7%</strong></td><td>1%</td><td>0%</td><td>92%</td><td>+6</td></tr>
 <tr><th scope="row">Iron ore</th><td class="best-result"><strong data-table-best="">2%</strong></td><td>0%</td><td>0%</td><td>98%</td><td>+2</td></tr>
 </tbody></table></div>
-          <figcaption id="paired-start-text" class="table-passage">In 28% of worlds, only the setup policy acquired a wooden pickaxe. In 4%, only the task-event policy did. The paired gain was <a class="table-ref" href="#paired-wooden-pickaxe" title="Table 7 · paired wooden-pickaxe outcomes" aria-label="+24 percentage points (Table 7, paired wooden-pickaxe outcomes)">+24 percentage points</a> (95% interval +14 to +34). Against imitation alone, it was +3 points (−10 to +16). Both intervals use 20,000 resamples of matched worlds.</figcaption>
+          <figcaption id="paired-start-text" class="table-passage">Earlier Crafting Starts improved wooden-pickaxe acquisition over task-event starts by <a class="table-ref" href="#paired-wooden-pickaxe" title="Table 7 · paired wooden-pickaxe outcomes" aria-label="+24 percentage points (Table 7, paired wooden-pickaxe outcomes)">24 percentage points</a> (95% confidence interval: +14 to +34). However, the improvement over imitation alone was only 3 points (−10 to +16). Earlier practice recovered performance lost during task-event-based imagination training, but did not establish a reliable improvement over imitation. Both intervals use 20,000 bootstrap resamples of matched worlds.</figcaption>
         </figure>
         <figure class="surface" id="pickaxe-after-table">
           <h3>After finding a crafting table, how often did each policy acquire a pickaxe?</h3>
@@ -1019,7 +1069,7 @@ _styles: |
         </figure>
         <figure class="surface">
               <h3>Given the materials, both policies still struggled to assemble the recipe</h3>
-              <p class="note">We gave each policy two minutes at a workbench with wooden-pickaxe materials in 32 matched worlds. A station is a usable block such as a workbench or furnace.</p>
+              <p class="note">Does earlier practice improve recipe assembly, rather than merely helping the agent find resources? To narrow the evaluation to crafting, we provide both policies with wooden-pickaxe materials and two minutes at a workbench in 32 matched worlds. A station is a usable block such as a workbench or furnace.</p>
               <div class="grid context">
                 <div>
                   <table class="mini-table reach-grid referenced-table" aria-label="Wooden-pickaxe crafting stages with materials supplied on 32 matched worlds" id="table-workbench-trials"><caption><a class="table-number" title="Return to the passage discussing this table" aria-label="Table 10, return to the discussion of crafting with materials supplied in 32 matched worlds" href="#workbench-trial-text">Table 10</a>. Crafting with materials supplied in 32 matched worlds</caption>
@@ -1041,7 +1091,7 @@ _styles: |
 
         <figure class="surface" id="imagination-training">
           <h3>Would earlier furnace practice help the agent reach iron?</h3>
-          <p class="note">We continued the 2k setup policy to 10k. One branch kept its crafting starts. The other moved half the iron-ingot event starts to opening a furnace, loading fuel or ore, or collecting the ingot. Both used the same learning rule.</p>
+          <p class="note">Does the benefit of earlier practice extend to later Minecraft skills? We continue training the 2k setup policy to 10k updates. One branch retains its crafting starts; the other reallocates half of its iron-ingot event starts to opening a furnace, loading fuel or ore, or collecting the ingot. Both use the same learning rule.</p>
           <div class="equation-row">
             <div class="equation-line"><span class="equation-name">Imagined return (λ-return)</span><math display="block" aria-label="The lambda-return equals predicted reward plus gamma times the sum of one minus lambda times the next value, and lambda times the next return."><msub><mi>G</mi><mi>t</mi></msub><mo>=</mo><msub><mover accent="true"><mi>r</mi><mo>^</mo></mover><mi>t</mi></msub><mo>+</mo><mi>γ</mi><mo>[</mo><mo>(</mo><mn>1</mn><mo>−</mo><mi>λ</mi><mo>)</mo><msub><mi>V</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>+</mo><mi>λ</mi><msub><mi>G</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>]</mo></math></div>
           </div>
@@ -1059,7 +1109,7 @@ _styles: |
 </figure>
 <figure class="surface" id="imagination-checkpoint-acquisition">
 <h3>Iron-ore acquisition fluctuated across checkpoints</h3>
-<p class="note table-passage" id="sweep-worlds-text">For the longer sweep, we selected 100 worlds completed at <em>every</em> checkpoint from 1.5k to 10k. This changes the comparison set. In these worlds, the imitation policy and the 2k setup policy <a class="table-ref" href="#final-wooden-pickaxe" title="Table 12 · imitation and its 2k continuation on the sweep worlds" aria-label="each acquired a wooden pickaxe in 36% of worlds (Table 12, imitation and its 2k continuation on the sweep worlds)">each acquired a wooden pickaxe in 36% of worlds</a>. <a href="#imagination-final-milestones">The 2k and 10k results are below.</a></p>
+<p class="note table-passage" id="sweep-worlds-text">The <a href="#imagination-final-milestones">longer training sweep</a> uses a different set of 100 matched worlds, restricted to those in which <em>every</em> evaluated checkpoint completed the full hour. Consequently, acquisition rates differ slightly from the earlier comparison: both imitation and the 2k setup policy reach <a class="table-ref" href="#final-wooden-pickaxe" title="Table 12 · imitation and its 2k continuation on the sweep worlds" aria-label="each acquired a wooden pickaxe in 36% of worlds (Table 12, imitation and its 2k continuation on the sweep worlds)">36% wooden-pickaxe acquisition</a> in this cohort.</p>
 <div class="legend study-legend" aria-label="Policies compared">
 <span><i class="circle" style="--key:var(--accent)" aria-hidden="true"></i>Earlier Crafting Starts · first 2k</span>
 <span><i class="dashed triangle" style="--key:var(--chart-steel)" aria-hidden="true"></i>Continued crafting starts</span>
@@ -1085,7 +1135,7 @@ _styles: |
 <figcaption id="intermediate-practice-text" class="table-passage">On the furnace branch, iron-ore acquisition went from <a class="table-ref" href="#intermediate-ore" title="Table 11 · iron ore at intermediate checkpoints" aria-label="4% at 2.5k to 1% at 5k and 0% at 7k (Table 11, iron ore at intermediate checkpoints)">4% at 2.5k to 1% at 5k and 0% at 7k</a>, then back to <a class="table-ref" href="#final-ore" title="Table 12 · iron ore at 10k" aria-label="3% at 10k (Table 12, iron ore at 10k)">3% at 10k</a>.</figcaption>
         </figure>
         <figure class="surface featured-result" id="one-hour-acquisition">
-          <h3>At 10k, the policy with furnace starts acquired iron ore in 3% of worlds</h3>
+          <h3>Longer imagination training did not sustain the early gains</h3>
           <p class="note">The horizontal axis now shows minutes of play in those same 100 worlds. The table gives the one-hour rates.</p>
           <div class="legend study-legend" aria-label="Policies compared">
             <span><i class="dashed square" style="--key:var(--chart-control)" aria-hidden="true"></i>Imitation only</span>
@@ -1113,8 +1163,8 @@ _styles: |
         </figure>
       </div>
       <dl class="stage-lessons" aria-label="Imagination takeaway and best practice">
-        <div><dt>Takeaway</dt><dd>Earlier Crafting Starts was our first clear gain over task-event starts. In the longer sweep, the setup policy’s wooden-pickaxe acquisition rate peaked at 36% after 2k updates. By 10k, it was 27% with continued crafting and 26% with furnace starts.</dd></div>
-        <div><dt>Best practice</dt><dd>Inspect the next N actions. A finished pickaxe gives the agent practice collecting it. A partly filled grid gives it practice making one. Compare the resulting policies with imitation in the same worlds.</dd></div>
+        <div><dt>Takeaway</dt><dd>Earlier Crafting Starts recovered performance lost during imagination training, showing that the starting-state distribution matters for the policies learned inside the world model. However, the improvement was not sustained with longer training: wooden-pickaxe acquisition fell from 36% at 2k to 27% with continued crafting and 26% with furnace starts at 10k.</dd></div>
+        <div><dt>Best practice</dt><dd>Inspect which decisions fall within the imagination horizon, not just which rewards occur near the starting state. A finished pickaxe gives the agent practice collecting it; a partly filled grid gives it practice assembling the recipe. Always compare the resulting policies with their imitation baseline in matched worlds.</dd></div>
       </dl>
     </section>
 </div>
@@ -1122,8 +1172,10 @@ _styles: |
 ## Conclusion
 
 <div class="dreamer-study l-text">
-<p class="lesson-summary">Reproducing Dreamer 4 at a smaller scale taught us that predicting what happens in Minecraft and learning to play it are different challenges. Two tokenizers can achieve almost identical reconstruction scores while preserving different information about the cursor. A dynamics model can accurately reconstruct a workbench while changing its ingredients. A checkpoint with better video predictions can produce a weaker policy after fine-tuning. At each stage, aggregate metrics can hide errors that matter for the agent’s next action.</p>
-<p class="lesson-summary">The same distinction applies to imagination. Each imagined rollout lasts only 0.8 seconds, so its starting point determines which decisions the agent can rehearse. Moving just 2% of imagination starts from task events to earlier crafting decisions increased wooden-pickaxe acquisition from 13% to 37%, recovering performance lost relative to imitation alone (34%). Longer imagination training degraded performance again, leaving open whether imagination can reliably improve on imitation. Our reproduction uses smaller models and a modified training recipe, and we have yet to establish whether these findings hold across independent training runs. These experiments suggest a practical approach to evaluating a world-model agent. Check which task-critical details its representations preserve, how accurately it predicts the consequences of actions, and how its policy behaves in the game. Even when the next frame looks right, does it preserve the details that matter for the next decision?</p>
+<p class="lesson-summary">Reproducing all four stages of Dreamer 4 reveals a recurring distinction between predicting Minecraft and learning to play it. Similar reconstruction scores can conceal differences in cursor fidelity. A plausible video prediction can preserve a workbench while changing its ingredients. A checkpoint with better video predictions can produce a weaker policy after fine-tuning. Across these stages, improvements in aggregate metrics do not necessarily translate into better decisions.</p>
+<p class="lesson-summary">Imagination adds another dimension to this problem: which decisions the agent gets to practice. Moving just 2% of imagination starts toward earlier crafting decisions increased wooden-pickaxe acquisition from 13% to 37%, recovering performance lost relative to imitation alone (34%). Longer training degraded performance again. Whether imagination can reliably improve upon imitation at this scale remains open.</p>
+<p class="lesson-summary">Our reproduction uses smaller models and a modified training recipe, and we have yet to establish robustness across independent training runs. Nevertheless, the experiments suggest a practical approach to evaluating world-model agents: check whether representations preserve task-critical information, whether predictions capture the consequences of actions, and whether policies succeed in the environment where they ultimately act.</p>
+<p class="lesson-summary">For a world model, the question is not only whether the next frame looks right, but whether it gets right what matters for the next decision.</p>
 </div>
 
 ## References
