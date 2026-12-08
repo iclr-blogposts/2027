@@ -349,42 +349,46 @@ Wang et al.'s single problem result turns out to be the same story, but in minia
 </div>
 <div class="caption">Training on one problem. Red: loops until cut off; green: finished and boxed. Measured every 20 steps, interpolated in between.</div>
 
-Now watch: on MATH-500, under the chat template, accuracy climbs from 33.2 to 61.0, exactly as the share of cut-off answers falls from 40% to 8%. Under the bare question, nothing happens: 62.0 before, 62.8 after. By the end, the one-example model (61.0) is right back where the base untrained model already was when given the bare question (62.0). It's a +27.8 gain on the template, but −1.0 (95% CI −5.2 to +3.2) against the untrained model's best prompt.
+As you can see, on MATH-500, under the chat template, accuracy climbs from 33.2 to 61.0, as the share of cut-off answers falls from 40% to 8%. But when tested under the bare question instead of a chat template, nothing happens: 62.0 before and 62.8 after. By the end, the one-example model (61.0) is right back where the base untrained model already was when given the bare question (62.0). It’s a +27.8 gain on the template, but -1.0 (95% CI -5.2 to +3.2) against the untrained model’s best prompt.
 
-That one example didn't teach the model math; it just fixed looping.
+It didn’t teach the model to compute math better, it just fixed looping.
 
 {% include figure.liquid path="assets/img/2027-04-30-something-from-nothing/fig-train-curves.png" class="img-fluid" %}
 <div class="caption">Our 1.5B runs over training (rollout statistics, 5-point moving average).</div>
 
 ## Which explanation survives?
 
-- **Clipping bias:** no consistent effect in our testing; seed variance dominates instead.
-- **Entropy collapse:** partly, since entropy falls in most improving runs, but trained models beat the greedy base under the same prompt by 21–35 points, and a run whose entropy rose 4× lost accuracy.
-- **Contamination/recall:** not supported, since partial-prompt recall didn't rise.
-- **Elicitation/reachability:** consistent, as 356 of the 360 problems the 7B random checkpoint solves were also solved by the base in 8 samples at T = 0.6 or in one of its 2 greedy answers.
-- **Format/termination:** the main effect on MATH-500, since we saw that bare-question accuracy stayed flat in every random-reward and one-shot checkpoint, and the format reward did the same thing.
+Clipping bias showed no consistent effect in our testing, as seed variance dominated instead.
 
-Essentially, our results support the conclusion that on MATH-500, the gain is driven by format and termination, where random and one-shot training knock the model out of a bad mode (looping, unboxed, or half-finished), and almost any direction out of that corner looks like an actual improvement. The gain on fresh arithmetic, however, comes from the checkpoints switching strategy, not computing math better.
+Entropy collapse is partly supported, since entropy does fall in most improving runs, but trained models beat the greedy base under the exact same prompt by 21-35 points, and a run whose entropy rose 4x actually lost accuracy.
+
+Contamination/recall isn’t supported, since partial-prompt recall didn’t rise.
+
+Elicitation/reachability is supported, as 356 of the 360 problems the 7B random checkpoint solves were also solved by the base in 8 samples at T = 0.6 or in one of its 2 greedy answers.
+
+Format/termination: This is the main effect on MATH-500, since we saw that bare question accuracy stayed flat in every random-reward and one-shot checkpoint, and format reward did the same thing.
+
+Essentially, our results support the conclusion that on MATH-500, the gain is driven by format and fixing looping, where random and one-shot training knock the model out of a bad mode (looping, unboxed, or half-finished), and almost any other direction out of that looks like an actual improvement, while the gain on fresh arithmetic, comes from the checkpoints switching strategy, not computing math better.
 
 ## What this implies
 
-**When it works:** spurious-reward RL works when the base model's default behavior is a bad mode, and the base knows a better one (looping vs finishing on MATH-500, or Python vs working in text on fresh arithmetic). This also explains the Qwen specificity that Shao et al. left open.
+When spurious rewards work: Spurious-reward RL works when the base model’s default behavior is a bad mode, and the base knows a better one (looping vs finishing on MATH-500, or Python vs working in text on fresh arithmetic). This also explains the Qwen specificity that Shao et al. left open.
 
-Based on this, we predict that you can likely measure the gap between a model's default mode and the best existing mode it already knows under the evaluation prompt, and know based on that whether random rewards will "work".
+Based on this, we predict that you can likely measure the gap between a model’s default mode and the best existing mode it already knows under the evaluation prompt, and know based on that whether random rewards will “work”.
 
-**How it works:** weak rewards select among modes that the base already knows, not teaching new ones. This is shown by the RandomCalc Python-to-text switch, and the base solving 356 of the 360 problems the trained one solves. With no signal steering the choice, noise picks a winner, which results in the "seed lottery" effect.
+How it works: Weak rewards select among modes that the base already knows, not teaching new ones. This is shown by the RandomCalc Python to text switch, and the base solving 356 of the 360 problems the trained one solves. With no real signal steering the choice, noise picks a winner, which results in the “seed-lottery” effect.
 
-Based on this, we predict that any RL with a weak or noisy reward will show large seed-to-seed variance, with the gain capped by the base model's pass@k under its best prompt.
+Based on this, we predict that any RL with a weak or noisy reward will show large seed-to-seed variance, with the gain capped by the base model’s pass@k under its best prompt.
 
-**A large share of reported RLVR gains on base models measure prompt-format adaptation:** a paper that evaluates its base only under a chat template the base was not trained with overstates its gain by a similar margin: 87% for random rewards (70% to 104%), 72% for the true reward (59% to 85%; +25.2 gain, but only +7.0 against the base model answering the bare question).
+A large share of reported RLVR gains on base models measure prompt-format adaptation instead of real gain on the model: A paper that evaluates its base only under a chat template the base was not trained on overstates its gain. As shown by 87% of the supposed “gain” disappearing for random rewards (70 to 104%), when compared against the base model with only the bare question provided.
 
-Based on this, we suggest that RLVR results on base models should be scored under several prompts, report the gain against that best-prompt baseline, report truncation, boxed-answer rates, and other similar statistics before and after training, against both a strict and a lenient parser, and finally, test on freshly generated, private problems the base model could not have memorized.
+Based on this, we suggest that RLVR results on base models should be scored under several prompts, report the gain against that best prompt baseline, report truncation, boxed-answer rates, and other similar statistics before and after training, against both a strict and a lenient parser, and finally, test on freshly generated, private problems the base model could not have memorized.
 
 ## Limitations
 
-- **Qwen2.5-Math only:** the phenomenon we've seen is Qwen-specific (Shao et al.), so that's where we have studied it.
-- **Our 1.5B runs are stress tests:** 80 updates at 12× Shao et al.'s learning rate. They report consistent seed-to-seed gains at their lower rate, so the size of our seed lottery may come from the large steps.
-- **Two seeds:** we only tested two seeds per random-reward arm at 1.5B due to compute constraints.
+- **Qwen2.5-Math only:** The phenomenon we’ve seen is Qwen-specific (Shao et al.), so that’s where we have studied it.
+- **Our 1.5B runs are stress tests:** 80 updates at 12x Shao et al.’s learning rate. They report consistent seed-to-seed gains at their lower rate, so the size of our seed lottery may come from the large steps.
+- **Two seeds:** We only tested two seeds per random-reward arm at 1.5B due to compute constraints.
 
 ## Appendix
 
