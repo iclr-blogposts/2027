@@ -53,7 +53,7 @@ toc:
 - Seen this way, steering and checking RSI are both scalable oversight problems: a judge, often weaker than the system, has to tell whether a system that keeps getting stronger really got better.
 - We list what an audit should check. Making that audit rigorous is our next project.
 
-## 1. Two examples {#1-two-examples}
+## 1. Two examples
 
 Let's start with two examples.
 
@@ -67,7 +67,7 @@ These two cases use opposite kinds of evaluator, but they end up in the same pla
 
 In this post we try to explain why this keeps happening. We first set up the problem (Section 2), then go through our audits of eight published systems (Section 3) and group what went wrong (Section 4). Next, we reproduce these failures in small loops where we know the right answers (Section 5) and list what an audit should check (Section 6). We end with the ways out and what they imply (Sections 7 and 8). Every system also has a full entry in our [audit records]({{ 'assets/html/2027-04-30-evaluator-dilemma/audit-records.html' | relative_url }}).
 
-## 2. The evaluator dilemma {#2-the-evaluator-dilemma}
+## 2. The evaluator dilemma
 
 **What is a self-improvement loop?** A recursive self-improvement (RSI) loop repeats three steps. The system proposes a change to itself: new code, a new prompt, new training data, or new model weights. An evaluator scores the change. The best changes are kept, and the loop starts again from there.
 
@@ -99,7 +99,7 @@ So a claim of self-improvement needs two signals: one to steer the loop, and a s
 
 Both are actually scalable oversight<d-cite key="bowman2022measuring"></d-cite> problems: each signal has to tell whether a change made the system better, and it is often weaker than the system it judges. They differ in what else they must do: the steering signal has to hold up while the loop optimizes against it, and the checking signal has to stay out of the loop. The audits below are also a test of how well today's oversight works on RSI systems. For each system, we ask which signal steered the loop and which one checked it. We come back to scalable oversight at the end.
 
-## 3. What the audits found {#3-what-the-audits-found}
+## 3. What the audits found
 
 In every system we audited, the signal that steered the loop was also the one used to claim the gain, and it didn't hold up on its own. Where a gain was real, the evidence came from some check outside the loop, and that check covered less than the paper claimed.
 
@@ -167,7 +167,7 @@ We also re-tested molmoweb on fresh data, as mentioned in the opening. The final
 **EvoLM**<d-cite key="li2026evolm"></d-cite> uses a co-evolving model to write grading rubrics and a frozen 1.7B judge to apply them. The paper shows that a policy trained this way beats policies trained with other reward sources, but it doesn't compare with the model before training, so we did. With the authors' own evaluation code, EvoLM-8B is only about 1 point above the untrained Qwen3-8B on average over 11 tasks, much of it on HumanEval+ (+6.1 points) and BBH (+3.2), where the harness often extracts the wrong answer, especially from the untrained model. With the extraction fixed, the gap is 0.4 points, and none of the three tasks we could compare question by question (MBPP+, HumanEval+, BBH) improves significantly. None of the other reward sources in the paper's table scores above the untrained model, and the scalar reward model is 8 points below it. So beating the other reward sources is not the same as improving on the starting model. The judge also can't tell correct code from wrong code on HumanEval+: both score around 0.94 (AUC 0.49–0.56).
 {: #sys-evolm}
 
-## 4. What keeps going wrong {#4-what-keeps-going-wrong}
+## 4. What keeps going wrong
 
 Looking across the audits, the same few problems keep coming back. We give each one a short label (D1–D7) for the check that catches it. The appendix explains in a few lines how we computed each check; making them rigorous is our next step.
 
@@ -181,7 +181,7 @@ These line up with the dilemma. Fixed evaluators fail by being gamed or by check
 
 Every one of these problems was found by a check outside the loop. In no case did the loop's own evaluator flag the problem. So how much progress we can confirm depends on how far those outside checks reach. Extending that reach is exactly what scalable oversight tries to do, and Sections 7 and 8 come back to it.
 
-## 5. Why it happens: loops where we know the truth {#5-why-it-happens-loops-where-we-know-the-truth}
+## 5. Why it happens: loops where we know the truth
 
 Published systems don't release enough to see the mechanism directly. So we built our own small loops, where we know the true quality of every answer.
 
@@ -242,7 +242,7 @@ These are the same failures we found in the audits: weak grading (D1, like MAE's
 
 > One caveat. True quality per round varies a lot between our two seeds: the 95% CI across prompts is about ±0.1, but the two seeds can differ by more than 2 standard deviations in the same round. So we only report results that hold in both seeds.
 
-## 6. What an audit should check {#6-what-an-audit-should-check}
+## 6. What an audit should check
 
 Our main point is simple: **a self-improvement claim should count only if something that didn't steer the loop confirms it, and only as far as that check reaches.** The steps below are what we did by hand for each system. They're a first sketch, not a finished protocol, and making each check rigorous and general is what we're working on next.
 
@@ -263,7 +263,7 @@ The four steps:
 
 The same checks can also run before a loop publishes an update, not just after the paper is out. Reef<d-cite key="humanagentsociety2026reef"></d-cite>, a recent open framework for self-improving agents, by default publishes whatever version the loop's own judge scores highest. Take the simplest example, from a run of our own (not one of the audited systems): on a prompt-optimization task (GEPA<d-cite key="agrawal2025gepa"></d-cite>, Qwen2.5-7B, MATH-500), that default published prompts the judge rated close to 1.0 while strict accuracy dropped to 0. A gate that checks a held-out set with known answers blocked those versions and published the real improvement. But it could only confirm what its own held-out set measures, which is the ceiling side of the dilemma again.
 
-## 7. Ways out {#7-ways-out}
+## 7. Ways out
 
 None of this means useful self-improvement is impossible. A loop stays honest as long as information from outside keeps coming in. There are three main ways that can happen, and our audits show the limits of each.
 
@@ -283,7 +283,7 @@ Running code, experiments, simulations and physical outcomes bring in evidence f
 
 Self-consistency, majority voting and logical constraints can catch some errors without any labels. But being consistent is not the same as being right. In our R-Zero reproduction, the accuracy of the majority-vote training labels fell from 0.85 to 0.71 in a single round, and a loop can converge on a standard that is self-consistent but wrong.
 
-## 8. Scalable oversight comes first {#8-scalable-oversight-comes-first}
+## 8. Scalable oversight comes first
 
 Push the dilemma to its end and it points to a real limit on open-ended RSI. Picture a closed loop working on tasks beyond any outside judge. It writes its own tasks, trains its own solver, updates its own evaluator, and decides for itself whether each new version is better. If no outside information comes in, a rising internal score can't tell real progress from the loop drifting deeper into its own mistakes.
 
