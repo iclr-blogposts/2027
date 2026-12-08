@@ -1,0 +1,927 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif" xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 2400 1800" width="2400" height="1800">
+  <title id="title">Qwen3.5-27B · Backward pass</title>
+  <desc id="desc">From the loss through the reverse decoder, the MLP and grouped-query attention adjoints run first, then the MLP and Gated DeltaNet adjoints three times per group. Accumulated weight gradients feed the sharded optimizer.</desc>
+  <style>:root {
+  --jade-border: #007d58;
+  --jade-lane: #e7f5ec;
+  --jade-highlight: #a3e9bc;
+  --jade-text: #20694e;
+  --blue-border: #5b9ed9;
+  --blue-lane: #eaf1fc;
+  --blue-highlight: #c5ddf3;
+  --blue-text: #315d86;
+  --cyan-border: #4fa9b1;
+  --cyan-lane: #e5f3f2;
+  --cyan-highlight: #bde5e5;
+  --cyan-text: #34696e;
+  --brick-border: #a84438;
+  --brick-lane: #fbefeb;
+  --brick-highlight: #f3cfc5;
+  --brick-text: #8d3d33;
+  --ink-border: #567569;
+  --ink-lane: #f0f6f1;
+  --ink-highlight: #d9e9db;
+  --ink-text: #172e26;
+  --muted-border: #799384;
+  --muted-lane: #f3f8f4;
+  --muted-highlight: #dceade;
+  --muted-text: #435c50;
+  --canvas: #f7fbf7;
+  --dot: #d1e3d6;
+  --card: #fff;
+  --conversion: #f6fbfb;
+  --outline: #79b6ba;
+  --secondary: #435e60;
+}
+@media (prefers-color-scheme: dark) {
+:root {
+  --jade-border: #54bd91;
+  --jade-lane: #172e26;
+  --jade-highlight: #20513c;
+  --jade-text: #a0dfbf;
+  --blue-border: #5b9ed9;
+  --blue-lane: #192c3f;
+  --blue-highlight: #234866;
+  --blue-text: #a8cff1;
+  --cyan-border: #4fa9b1;
+  --cyan-lane: #183036;
+  --cyan-highlight: #235258;
+  --cyan-text: #a0d6d9;
+  --brick-border: #d78576;
+  --brick-lane: #352626;
+  --brick-highlight: #593733;
+  --brick-text: #f0b6a9;
+  --ink-border: #94aaa4;
+  --ink-lane: #242f30;
+  --ink-highlight: #354544;
+  --ink-text: #edf5f1;
+  --muted-border: #879d98;
+  --muted-lane: #222d2b;
+  --muted-highlight: #364543;
+  --muted-text: #c5d4cf;
+  --canvas: #192120;
+  --dot: #344441;
+  --card: #202b29;
+  --conversion: #202f31;
+  --outline: #66a8af;
+  --secondary: #c0d6d6;
+}
+}</style>
+  <defs>
+    <pattern id="grid" width="15" height="15" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.65" fill="var(--dot)" />
+    </pattern>
+    <marker id="arrow-jade" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="var(--jade-text)" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="var(--blue-text)" />
+    </marker>
+    <marker id="arrow-cyan" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="var(--cyan-text)" />
+    </marker>
+    <marker id="arrow-brick" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="var(--brick-text)" />
+    </marker>
+    <marker id="arrow-ink" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="var(--ink-text)" />
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="var(--muted-text)" />
+    </marker>
+  </defs>
+  <rect width="2400" fill="var(--canvas)" height="1800" />
+  <rect width="2400" fill="url(#grid)" height="1800" />
+  <g>
+    <g class="lane" data-kind="Loss and output head">
+      <rect x="12" y="84" width="1063" height="125" rx="9" fill="var(--muted-lane)" stroke="var(--muted-border)" stroke-width="1.25" />
+      <text x="24" y="106" font-size="13.2" font-weight="700" letter-spacing="1.15" fill="var(--ink-text)">LOSS AND OUTPUT HEAD</text>
+    </g>
+    <g class="lane" data-kind="FP8 linear adjoint">
+      <rect x="1090" y="84" width="1280" height="125" rx="9" fill="var(--cyan-lane)" stroke="var(--cyan-border)" stroke-width="1.25" />
+      <text x="1102" y="106" font-size="13.2" font-weight="700" letter-spacing="1.15" fill="var(--ink-text)">FP8 LINEAR ADJOINT</text>
+    </g>
+    <g class="lane" data-kind="GQA block ×1  ·  MLP and norm backward">
+      <rect x="108" y="226" width="2234" height="148" rx="9" fill="var(--cyan-lane)" stroke="var(--cyan-border)" stroke-width="1.25" />
+      <text x="120" y="248" font-size="13.2" font-weight="700" letter-spacing="1.15" fill="var(--ink-text)">GQA BLOCK ×1  ·  MLP AND NORM BACKWARD</text>
+    </g>
+    <g class="lane" data-kind="GQA block  ·  output gate adjoint and matched row correction">
+      <rect x="108" y="393" width="2234" height="177" rx="9" fill="var(--jade-lane)" stroke="var(--jade-border)" stroke-width="1.25" />
+      <text x="120" y="415" font-size="13.2" font-weight="700" letter-spacing="1.15" fill="var(--ink-text)">GQA BLOCK  ·  OUTPUT GATE ADJOINT AND MATCHED ROW CORRECTION</text>
+    </g>
+    <g class="lane" data-kind="GQA block  ·  replay probabilities and form the three attention gradients">
+      <rect x="108" y="596" width="2234" height="194" rx="9" fill="var(--jade-lane)" stroke="var(--jade-border)" stroke-width="1.25" />
+      <text x="120" y="618" font-size="13.2" font-weight="700" letter-spacing="1.15" fill="var(--ink-text)">GQA BLOCK  ·  REPLAY PROBABILITIES AND FORM THE THREE ATTENTION GRADIENTS</text>
+    </g>
+    <g class="lane" data-kind="GQA block  ·  Q/K/V projections and input norm">
+      <rect x="108" y="823" width="2234" height="186" rx="9" fill="var(--jade-lane)" stroke="var(--jade-border)" stroke-width="1.25" />
+      <text x="120" y="845" font-size="13.2" font-weight="700" letter-spacing="1.15" fill="var(--ink-text)">GQA BLOCK  ·  Q/K/V PROJECTIONS AND INPUT NORM</text>
+    </g>
+    <g class="lane" data-kind="GDN blocks ×3  ·  MLP and norm backward">
+      <rect x="108" y="1035" width="2234" height="148" rx="9" fill="var(--cyan-lane)" stroke="var(--cyan-border)" stroke-width="1.25" />
+      <text x="120" y="1057" font-size="13.2" font-weight="700" letter-spacing="1.15" fill="var(--ink-text)">GDN BLOCKS ×3  ·  MLP AND NORM BACKWARD</text>
+    </g>
+    <g class="lane" data-kind="GDN block  ·  recurrent mixer, input projections and residual backward">
+      <rect x="108" y="1204" width="2234" height="239" rx="9" fill="var(--blue-lane)" stroke="var(--blue-border)" stroke-width="1.25" />
+      <text x="120" y="1226" font-size="13.2" font-weight="700" letter-spacing="1.15" fill="var(--ink-text)">GDN BLOCK  ·  RECURRENT MIXER, INPUT PROJECTIONS AND RESIDUAL BACKWARD</text>
+    </g>
+    <g class="lane" data-kind="During each microbatch backward  ·  reduce each FSDP group as its gradients become ready">
+      <rect x="12" y="1466" width="1460" height="141" rx="9" fill="var(--brick-lane)" stroke="var(--brick-border)" stroke-width="1.25" />
+      <text x="24" y="1488" font-size="13.2" font-weight="700" letter-spacing="1.15" fill="var(--ink-text)">DURING EACH MICROBATCH BACKWARD  ·  REDUCE EACH FSDP GROUP AS ITS GRADIENTS BECOME READY</text>
+    </g>
+    <g class="lane" data-kind="After all four microbatches  ·  normalize and clip">
+      <rect x="1490" y="1466" width="880" height="141" rx="9" fill="var(--brick-lane)" stroke="var(--brick-border)" stroke-width="1.25" />
+      <text x="1502" y="1488" font-size="13.2" font-weight="700" letter-spacing="1.15" fill="var(--ink-text)">AFTER ALL FOUR MICROBATCHES  ·  NORMALIZE AND CLIP</text>
+    </g>
+    <g class="lane" data-kind="Optimizer step  ·  update each FP32 master shard and its AdamW state">
+      <rect x="12" y="1625" width="2358" height="161" rx="9" fill="var(--brick-lane)" stroke="var(--brick-border)" stroke-width="1.25" />
+      <text x="24" y="1647" font-size="13.2" font-weight="700" letter-spacing="1.15" fill="var(--ink-text)">OPTIMIZER STEP  ·  UPDATE EACH FP32 MASTER SHARD AND ITS ADAMW STATE</text>
+    </g>
+  </g>
+  <g>
+    <polyline points="207,152 228,152" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="417,152 439,152" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="574,152 594,152" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="786,152 810,152" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1300,155 1318,155 1318,126 1335,126" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1537,126 1567,126" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1759,126 1790,126" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1300,155 1318,155 1318,180 1335,180" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1537,180 1567,180" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1759,180 1790,180" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="281,300 310,300" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="450,300 475,300" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="650,300 677,300" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="820,300 849,300" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1064,300 1079,300 1079,278 1093,278" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1238,278 1270,278" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1510,278 1530,278 1530,300 1551,300" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1064,300 1079,300 1079,330 1093,330" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1238,330 1270,330" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1510,330 1530,330 1530,300 1551,300" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1698,300 1757,300" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1935,300 2021,300" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="291,300 291,360 2169.5,360 2169.5,324.0" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" stroke-dasharray="5 4" marker-end="url(#arrow-blue)" />
+    <polyline points="270,486 310,486" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="481,486 523,486" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="660,486 694,486" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="911,486 935,486 935,527 965,527" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1143,451 1199,451" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1369,451 1418,451" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1567,451 1612,451" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1143,527 1199,527" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1369,527 1612,527" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1821,527 1850,527" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1716.5,475.0 1716.5,503.0" fill="none" stroke="var(--brick-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-brick)" />
+    <polyline points="1821,451 2025,451 2025,489 2045,489" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="2007,527 2025,527 2025,489 2045,489" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="370,650 413,650" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="578,650 625,650" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="841,650 1143,650" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="370,745 413,745" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="841,650 878,650 878,716 918,716" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="578,745 874,745 874,716 918,716" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1118,716 1143,716" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1054.0,427.0 1054.0,423 2350,423 2350,577 84,577 84,650 145,650" fill="none" stroke="var(--jade-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-jade)" />
+    <polyline points="1054.0,546.0 1054.0,556 2360,556 2360,584 92,584 92,745 145,745" fill="none" stroke="var(--jade-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-jade)" />
+    <polyline points="2297,489 2326,489 2326,588 1018,588 1018.0,692.0" fill="none" stroke="var(--brick-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-brick)" />
+    <polyline points="1344,650 1380,650 1380,641 1435,641" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1719,641 1800,641" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1054.0,546.0 1054.0,563 2371,563 2371,591 1577.0,591 1577.0,617.0" fill="none" stroke="var(--jade-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-jade)" />
+    <polyline points="1344,716 1380,716 1380,702 1435,702" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1719,702 1800,702" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1344,716 1380,716 1380,762 1435,762" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1719,762 1800,762" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="282,875 299,875" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="458,875 477,875" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="609,875 632,875" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="282,928 299,928" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="458,928 477,928" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="789,875 812,875" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="961,875 988,875" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1168,875 1190,875 1190,928 1214,928" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="609,928 812,928" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="961,928 988,928" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1168,928 1214,928" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="282,980 812,980" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="961,980 988,980" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1168,980 1190,980 1190,928 1214,928" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1416,928 1515,928" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1727,928 1880,928" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="281,1109 310,1109" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="450,1109 475,1109" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="650,1109 677,1109" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="820,1109 849,1109" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1064,1109 1079,1109 1079,1087 1093,1087" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1238,1087 1270,1087" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1510,1087 1530,1087 1530,1109 1551,1109" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1064,1109 1079,1109 1079,1139 1093,1139" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1238,1139 1270,1139" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1510,1139 1530,1139 1530,1109 1551,1109" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1698,1109 1757,1109" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1935,1109 2021,1109" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="291,1109 291,1169 2169.5,1169 2169.5,1133.0" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" stroke-dasharray="5 4" marker-end="url(#arrow-blue)" />
+    <polyline points="234,1319 253,1319" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="401,1319 413,1319" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="525,1319 545,1319" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="700,1319 715,1319 715,1253 728,1253" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="700,1319 728,1319" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="863,1253 884,1253" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="863,1319 884,1319" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1048,1319 1059.0,1319 1059.0,1285 1070,1285" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1238,1285 1250,1285" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1378,1285 1399,1285" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1048,1319 1056,1319 1056,1359 1070,1359" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1048,1319 1056,1319 1056,1415 1070,1415" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1240,1359 1270,1359" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1240,1415 1270,1415" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1575,1285 1588,1285 1588,1319 1604,1319" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1419,1359 1592,1359 1592,1319 1604,1319" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1419,1415 1592,1415 1592,1319 1604,1319" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1048,1253 1688.5,1253 1688.5,1295.0" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-blue)" />
+    <polyline points="1773,1319 1810,1319" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="2005,1319 2040,1319" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="334,1543 405,1543" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="628,1543 704,1543" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="978,1543 1064,1543" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1398,1543 1510,1543" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1775,1543 1928,1543" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="2228,1543 2360,1543 2360,1615 6,1615 6,1719 126,1719" fill="none" stroke="var(--brick-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-brick)" />
+    <polyline points="401,1719 1154,1719" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="985,1675 1062,1675 1062,1719 1154,1719" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1439,1719 1580,1719 1580,1676 1740,1676" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="1439,1719 1580,1719 1580,1749 1740,1749" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-muted)" />
+    <polyline points="32,225 23,225 23,819.0" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" />
+    <polyline points="23,848.0 23,1443 32,1443" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" />
+    <polyline points="71,225 62,225 62,602.0" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" />
+    <polyline points="62,631.0 62,1009 71,1009" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" />
+    <polyline points="71,1035 62,1035 62,1224.0" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" />
+    <polyline points="62,1253.0 62,1443 71,1443" fill="none" stroke="var(--muted-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" />
+    <polyline points="1050,152 1064,152 1064,216 98,216 98,300 123,300" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-blue)" />
+    <polyline points="2318,300 2359,300 2359,384 96,384 96,486 124,486" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-blue)" />
+    <polyline points="2169.5,324.0 2169.5,363 2382,363 2382,995 2032.0,995 2032.0,952.0" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" stroke-dasharray="5 4" marker-end="url(#arrow-blue)" />
+    <polyline points="2055,762 2350,762 2350,798 86,798 86,875 122,875" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-blue)" />
+    <polyline points="2055,702 2361,702 2361,805 92,805 92,928 122,928" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-blue)" />
+    <polyline points="2055,641 2372,641 2372,812 98,812 98,980 122,980" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-blue)" />
+    <polyline points="802.5,518.0 802.5,558 104,558 104,793 710.5,793 710.5,851.0" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" stroke-dasharray="5 4" marker-end="url(#arrow-blue)" />
+    <polyline points="2184,928 2359,928 2359,1022 96,1022 96,1109 123,1109" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-blue)" />
+    <polyline points="2318,1109 2359,1109 2359,1193 96,1193 96,1319 122,1319" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-blue)" />
+    <polyline points="2169.5,1133.0 2169.5,1173 2378,1173 2378,1426 2181.0,1426 2181.0,1343.0" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" stroke-dasharray="5 4" marker-end="url(#arrow-blue)" />
+    <polyline points="2322,1319 2359,1319 2359,1455 6,1455 6,1543 124,1543" fill="none" stroke="var(--blue-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-blue)" />
+    <polyline points="562.5,276.0 562.5,220 1083,220 1083,155 1110,155" fill="none" stroke="var(--cyan-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" stroke-dasharray="5 4" marker-end="url(#arrow-cyan)" />
+    <polyline points="2140,180 2393,180 2393,1594 841.0,1594 841.0,1575.0" fill="none" stroke="var(--brick-text)" stroke-width="1.55" stroke-linejoin="round" class="edge" marker-end="url(#arrow-brick)" />
+  </g>
+  <g>
+    <g class="op" data-kind="Replay LM head">
+      <rect x="25" y="128.0" width="182" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="26.5" y="134.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="37" y="149.44" font-size="16" font-weight="700" fill="var(--ink-text)">Replay LM head</text>
+      <text x="37" y="165.44" font-size="13" fill="var(--muted-text)">BF16 H · W_headᵀ</text>
+    </g>
+    <g class="op" data-kind="Cross-entropy grad">
+      <rect x="228" y="128.0" width="189" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="229.5" y="134.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="240" y="149.44" font-size="16" font-weight="700" fill="var(--ink-text)">Cross-entropy grad</text>
+      <text x="240" y="165.44" font-size="13" fill="var(--muted-text)">Targets + FP32 row stats</text>
+    </g>
+    <g class="op conversion" data-kind="Cast dLogits" data-fused="true">
+      <rect x="439" y="133.0" width="135" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="446" y="149.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Cast dLogits</text>
+      <text x="446" y="163.3" font-size="11.5" fill="var(--secondary)">FP32 → BF16</text>
+    </g>
+    <g class="op" data-kind="W_head backward">
+      <rect x="594" y="128.0" width="192" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="595.5" y="134.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="606" y="149.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_head backward</text>
+      <text x="606" y="165.44" font-size="13" fill="var(--muted-text)">BF16 dH, FP32 dW</text>
+    </g>
+    <g class="op" data-kind="Final RMSNorm adjoint">
+      <rect x="810" y="128.0" width="240" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="811.5" y="134.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="822" y="149.44" font-size="16" font-weight="700" fill="var(--ink-text)">Final RMSNorm adjoint</text>
+      <text x="822" y="165.44" font-size="13" fill="var(--muted-text)">FP32 norm math → BF16 dH₆₄</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize / pack dY" data-fused="false">
+      <rect x="1110" y="136.0" width="190" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="1117" y="152.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize / pack dY</text>
+      <text x="1117" y="166.3" font-size="11.5" fill="var(--secondary)">E4M3 row + transpose</text>
+    </g>
+    <g class="op" data-kind="dX = dY · W">
+      <rect x="1335" y="102.0" width="202" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1336.5" y="108.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1347" y="123.44" font-size="16" font-weight="700" fill="var(--ink-text)">dX = dY · W</text>
+      <text x="1347" y="139.44" font-size="13" fill="var(--muted-text)">Wᵀ from gathered E4M3 W</text>
+    </g>
+    <g class="op conversion" data-kind="Cast dX" data-fused="true">
+      <rect x="1567" y="107.0" width="192" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1574" y="123.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Cast dX</text>
+      <text x="1574" y="137.3" font-size="11.5" fill="var(--secondary)">FP32 sum → BF16</text>
+    </g>
+    <g class="op conversion" data-kind="Block scales in GEMM" data-fused="true">
+      <rect x="1335" y="161.0" width="202" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1342" y="177.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Block scales in GEMM</text>
+      <text x="1342" y="191.3" font-size="11.5" fill="var(--secondary)">UE8M0 operands</text>
+    </g>
+    <g class="op" data-kind="dW = dYᵀ · X">
+      <rect x="1567" y="156.0" width="192" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1568.5" y="162.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1579" y="177.44" font-size="16" font-weight="700" fill="var(--ink-text)">dW = dYᵀ · X</text>
+      <text x="1579" y="193.44" font-size="13" fill="var(--muted-text)">Saved E4M3 Xᵀ</text>
+    </g>
+    <g class="op" data-kind="Input gradient">
+      <rect x="1790" y="102.0" width="226" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="1791.5" y="108.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="1802" y="123.44" font-size="16" font-weight="700" fill="var(--ink-text)">Input gradient</text>
+      <text x="1802" y="139.44" font-size="13" fill="var(--muted-text)">BF16 dX to preceding ops</text>
+    </g>
+    <g class="op" data-kind="Write local weight gradient">
+      <rect x="1790" y="156.0" width="350" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1791.5" y="162.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1802" y="177.44" font-size="16" font-weight="700" fill="var(--ink-text)">Write local weight gradient</text>
+      <text x="1802" y="193.44" font-size="13" fill="var(--muted-text)">FP32 buffer for this microbatch</text>
+    </g>
+    <g class="op" data-kind="Block output grad">
+      <rect x="123" y="276.0" width="158" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="124.5" y="282.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="135" y="297.44" font-size="16" font-weight="700" fill="var(--ink-text)">Block output grad</text>
+      <text x="135" y="313.44" font-size="13" fill="var(--muted-text)">Incoming BF16 dY</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dY" data-fused="false">
+      <rect x="310" y="281.0" width="140" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="317" y="297.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dY</text>
+      <text x="317" y="311.3" font-size="11.5" fill="var(--secondary)">E4M3 + scales</text>
+    </g>
+    <g class="op" data-kind="W_down backward">
+      <rect x="475" y="276.0" width="175" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="476.5" y="282.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="487" y="297.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_down backward</text>
+      <text x="487" y="313.44" font-size="13" fill="var(--muted-text)">dHidden and dW_down</text>
+    </g>
+    <g class="op conversion" data-kind="Cast dHidden" data-fused="true">
+      <rect x="677" y="281.0" width="143" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="684" y="297.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Cast dHidden</text>
+      <text x="684" y="311.3" font-size="11.5" fill="var(--secondary)">FP32 sum → BF16</text>
+    </g>
+    <g class="op" data-kind="SiLU × up adjoint">
+      <rect x="849" y="268.0" width="215" height="64" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="850.5" y="274.0" width="3.6" height="52" rx="1.8" fill="var(--brick-border)" />
+      <text x="861" y="289.44" font-size="16" font-weight="700" fill="var(--ink-text)">SiLU × up adjoint</text>
+      <text x="861" y="305.44" font-size="13" fill="var(--muted-text)">dg = dH · up · SiLU′(g)</text>
+      <text x="861" y="321.44" font-size="13" fill="var(--muted-text)">du = dH · SiLU(g)</text>
+    </g>
+    <g class="op" data-kind="Add dX paths">
+      <rect x="1551" y="276.0" width="147" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="1552.5" y="282.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="1563" y="297.44" font-size="16" font-weight="700" fill="var(--ink-text)">Add dX paths</text>
+      <text x="1563" y="313.44" font-size="13" fill="var(--muted-text)">BF16 sum of dX terms</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dg" data-fused="true">
+      <rect x="1093" y="259.0" width="145" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1100" y="275.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dg</text>
+      <text x="1100" y="289.3" font-size="11.5" fill="var(--secondary)">FP32 → BF16 → E4M3</text>
+    </g>
+    <g class="op" data-kind="W_gate backward">
+      <rect x="1270" y="254.0" width="240" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1271.5" y="260.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1282" y="275.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_gate backward</text>
+      <text x="1282" y="291.44" font-size="13" fill="var(--muted-text)">dX_gate and dW_gate</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize du" data-fused="true">
+      <rect x="1093" y="311.0" width="145" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1100" y="327.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize du</text>
+      <text x="1100" y="341.3" font-size="11.5" fill="var(--secondary)">FP32 → BF16 → E4M3</text>
+    </g>
+    <g class="op" data-kind="W_up backward">
+      <rect x="1270" y="306.0" width="240" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1271.5" y="312.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1282" y="327.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_up backward</text>
+      <text x="1282" y="343.44" font-size="13" fill="var(--muted-text)">dX_up and dW_up</text>
+    </g>
+    <g class="op" data-kind="Post-mixer norm">
+      <rect x="1757" y="276.0" width="178" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1758.5" y="282.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1769" y="297.44" font-size="16" font-weight="700" fill="var(--ink-text)">Post-mixer norm</text>
+      <text x="1769" y="313.44" font-size="13" fill="var(--muted-text)">FP32 norm adjoint</text>
+    </g>
+    <g class="op" data-kind="Merge residual gradient">
+      <rect x="2021" y="276.0" width="297" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="2022.5" y="282.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="2033" y="297.44" font-size="16" font-weight="700" fill="var(--ink-text)">Merge residual gradient</text>
+      <text x="2033" y="313.44" font-size="13" fill="var(--muted-text)">Add skip in FP32 → store BF16 dR</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dY_O" data-fused="false">
+      <rect x="124" y="467.0" width="146" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="131" y="483.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dY_O</text>
+      <text x="131" y="497.3" font-size="11.5" fill="var(--secondary)">BF16 → E4M3</text>
+    </g>
+    <g class="op" data-kind="W_O backward">
+      <rect x="310" y="462.0" width="171" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="311.5" y="468.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="322" y="483.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_O backward</text>
+      <text x="322" y="499.44" font-size="13" fill="var(--muted-text)">dU and dW_O</text>
+    </g>
+    <g class="op conversion" data-kind="Cast dU" data-fused="true">
+      <rect x="523" y="467.0" width="137" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="530" y="483.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Cast dU</text>
+      <text x="530" y="497.3" font-size="11.5" fill="var(--secondary)">FP32 sum → BF16</text>
+    </g>
+    <g class="op" data-kind="Output gate grad">
+      <rect x="694" y="454.0" width="217" height="64" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="695.5" y="460.0" width="3.6" height="52" rx="1.8" fill="var(--blue-border)" />
+      <text x="706" y="475.44" font-size="16" font-weight="700" fill="var(--ink-text)">Output gate grad</text>
+      <text x="706" y="491.44" font-size="13" fill="var(--muted-text)">FP32 sigmoid and derivative</text>
+      <text x="706" y="507.44" font-size="13" fill="var(--muted-text)">BF16 dO, dGate</text>
+    </g>
+    <g class="op" data-kind="Saved Q and K">
+      <rect x="965" y="427.0" width="178" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="966.5" y="433.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="977" y="448.44" font-size="16" font-weight="700" fill="var(--ink-text)">Saved Q and K</text>
+      <text x="977" y="464.44" font-size="13" fill="var(--muted-text)">E4M3 + scales</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dO" data-fused="false">
+      <rect x="965" y="508.0" width="178" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="972" y="524.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dO</text>
+      <text x="972" y="538.3" font-size="11.5" fill="var(--secondary)">E4M3 / 32 tokens</text>
+    </g>
+    <g class="op" data-kind="Scores Q₈ · K₈ᵀ">
+      <rect x="1199" y="427.0" width="170" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1200.5" y="433.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1211" y="448.44" font-size="16" font-weight="700" fill="var(--ink-text)">Scores Q₈ · K₈ᵀ</text>
+      <text x="1211" y="464.44" font-size="13" fill="var(--muted-text)">Causal tile</text>
+    </g>
+    <g class="op" data-kind="Raw dP = dO₈ · V₈ᵀ">
+      <rect x="1199" y="503.0" width="170" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1200.5" y="509.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1211" y="524.44" font-size="16" font-weight="700" fill="var(--ink-text)">Raw dP = dO₈ · V₈ᵀ</text>
+      <text x="1211" y="540.44" font-size="13" fill="var(--muted-text)">Saved E4M3 V</text>
+    </g>
+    <g class="op conversion" data-kind="Descale scores" data-fused="true">
+      <rect x="1418" y="432.0" width="149" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1425" y="448.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Descale scores</text>
+      <text x="1425" y="462.3" font-size="11.5" fill="var(--secondary)">FP32</text>
+    </g>
+    <g class="op" data-kind="Reconstruct P">
+      <rect x="1612" y="427.0" width="209" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1613.5" y="433.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1624" y="448.44" font-size="16" font-weight="700" fill="var(--ink-text)">Reconstruct P</text>
+      <text x="1624" y="464.44" font-size="13" fill="var(--muted-text)">exp(score − saved LSE)</text>
+    </g>
+    <g class="op" data-kind="Sum P × raw dP">
+      <rect x="1612" y="503.0" width="209" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1613.5" y="509.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1624" y="524.44" font-size="16" font-weight="700" fill="var(--ink-text)">Sum P × raw dP</text>
+      <text x="1624" y="540.44" font-size="13" fill="var(--muted-text)">Per 32 keys in FP32</text>
+    </g>
+    <g class="op conversion" data-kind="Scale partial sums" data-fused="true">
+      <rect x="1850" y="508.0" width="157" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1857" y="524.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Scale partial sums</text>
+      <text x="1857" y="538.3" font-size="11.5" fill="var(--secondary)">dO and V block scales</text>
+    </g>
+    <g class="op" data-kind="Matched delta">
+      <rect x="2045" y="457.0" width="252" height="64" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="2046.5" y="463.0" width="3.6" height="52" rx="1.8" fill="var(--brick-border)" />
+      <text x="2057" y="478.44" font-size="16" font-weight="700" fill="var(--ink-text)">Matched delta</text>
+      <text x="2057" y="494.44" font-size="13" fill="var(--muted-text)">δ = Σ(P·dP) / ΣP</text>
+      <text x="2057" y="510.44" font-size="13" fill="var(--muted-text)">FP64 ratio → FP32</text>
+    </g>
+    <g class="op" data-kind="Replay Q · Kᵀ">
+      <rect x="145" y="626.0" width="225" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="146.5" y="632.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="157" y="647.44" font-size="16" font-weight="700" fill="var(--ink-text)">Replay Q · Kᵀ</text>
+      <text x="157" y="663.44" font-size="13" fill="var(--muted-text)">Q block scales include 1/16</text>
+    </g>
+    <g class="op" data-kind="Replay dO · Vᵀ">
+      <rect x="145" y="721.0" width="225" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="146.5" y="727.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="157" y="742.44" font-size="16" font-weight="700" fill="var(--ink-text)">Replay dO · Vᵀ</text>
+      <text x="157" y="758.44" font-size="13" fill="var(--muted-text)">Saved E4M3 V</text>
+    </g>
+    <g class="op conversion" data-kind="Descale scores" data-fused="true">
+      <rect x="413" y="631.0" width="165" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="420" y="647.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Descale scores</text>
+      <text x="420" y="661.3" font-size="11.5" fill="var(--secondary)">FP32</text>
+    </g>
+    <g class="op conversion" data-kind="Descale dP" data-fused="true">
+      <rect x="413" y="726.0" width="165" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="420" y="742.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Descale dP</text>
+      <text x="420" y="756.3" font-size="11.5" fill="var(--secondary)">FP32</text>
+    </g>
+    <g class="op" data-kind="Reconstruct P">
+      <rect x="625" y="626.0" width="216" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="626.5" y="632.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="637" y="647.44" font-size="16" font-weight="700" fill="var(--ink-text)">Reconstruct P</text>
+      <text x="637" y="663.44" font-size="13" fill="var(--muted-text)">Using saved FP32 LSE</text>
+    </g>
+    <g class="op" data-kind="Score gradient">
+      <rect x="918" y="692.0" width="200" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="919.5" y="698.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="930" y="713.44" font-size="16" font-weight="700" fill="var(--ink-text)">Score gradient</text>
+      <text x="930" y="729.44" font-size="13" fill="var(--muted-text)">dS = P · (dP − δ)</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dS" data-fused="true">
+      <rect x="1143" y="690.0" width="201" height="52" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1150" y="706.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dS</text>
+      <text x="1150" y="720.3" font-size="11.5" fill="var(--secondary)">E4M3 · 32 keys × 128 queries</text>
+      <text x="1150" y="734.3" font-size="11.5" fill="var(--secondary)">per scale</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize Pᵀ" data-fused="true">
+      <rect x="1143" y="631.0" width="201" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1150" y="647.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize Pᵀ</text>
+      <text x="1150" y="661.3" font-size="11.5" fill="var(--secondary)">E4M3 codes</text>
+    </g>
+    <g class="op" data-kind="dV = Pᵀ · dO">
+      <rect x="1435" y="617.0" width="284" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1436.5" y="623.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1447" y="638.44" font-size="16" font-weight="700" fill="var(--ink-text)">dV = Pᵀ · dO</text>
+      <text x="1447" y="654.44" font-size="13" fill="var(--muted-text)">Sum 6 query heads per KV head</text>
+    </g>
+    <g class="op conversion" data-kind="Store dV" data-fused="true">
+      <rect x="1800" y="622.0" width="255" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1807" y="638.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Store dV</text>
+      <text x="1807" y="652.3" font-size="11.5" fill="var(--secondary)">FP32 sum → BF16</text>
+    </g>
+    <g class="op" data-kind="dK = dSᵀ · Q">
+      <rect x="1435" y="678.0" width="284" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1436.5" y="684.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1447" y="699.44" font-size="16" font-weight="700" fill="var(--ink-text)">dK = dSᵀ · Q</text>
+      <text x="1447" y="715.44" font-size="13" fill="var(--muted-text)">Saved Q/16 · sum 6 heads per KV head</text>
+    </g>
+    <g class="op conversion" data-kind="Store dK" data-fused="true">
+      <rect x="1800" y="683.0" width="255" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1807" y="699.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Store dK</text>
+      <text x="1807" y="713.3" font-size="11.5" fill="var(--secondary)">FP32 sum → BF16</text>
+    </g>
+    <g class="op" data-kind="dQ from dS · K">
+      <rect x="1435" y="738.0" width="284" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1436.5" y="744.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1447" y="759.44" font-size="16" font-weight="700" fill="var(--ink-text)">dQ from dS · K</text>
+      <text x="1447" y="775.44" font-size="13" fill="var(--muted-text)">Read saved, centered E4M3 K</text>
+    </g>
+    <g class="op conversion" data-kind="Store dQ" data-fused="true">
+      <rect x="1800" y="743.0" width="255" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1807" y="759.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Store dQ</text>
+      <text x="1807" y="773.3" font-size="11.5" fill="var(--secondary)">×1/16, FP32 sum → BF16</text>
+    </g>
+    <g class="op" data-kind="RoPE adjoint · dQ">
+      <rect x="122" y="851.0" width="160" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="123.5" y="857.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="134" y="872.44" font-size="16" font-weight="700" fill="var(--ink-text)">RoPE adjoint · dQ</text>
+      <text x="134" y="888.44" font-size="13" fill="var(--muted-text)">BF16 inputs → FP32</text>
+    </g>
+    <g class="op" data-kind="RoPE adjoint · dK">
+      <rect x="122" y="904.0" width="160" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="123.5" y="910.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="134" y="925.44" font-size="16" font-weight="700" fill="var(--ink-text)">RoPE adjoint · dK</text>
+      <text x="134" y="941.44" font-size="13" fill="var(--muted-text)">BF16 inputs → FP32</text>
+    </g>
+    <g class="op" data-kind="Value gradient">
+      <rect x="122" y="956.0" width="160" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="123.5" y="962.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="134" y="977.44" font-size="16" font-weight="700" fill="var(--ink-text)">Value gradient</text>
+      <text x="134" y="993.44" font-size="13" fill="var(--muted-text)">BF16 dV</text>
+    </g>
+    <g class="op" data-kind="Q RMSNorm grad">
+      <rect x="299" y="851.0" width="159" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="300.5" y="857.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="311" y="872.44" font-size="16" font-weight="700" fill="var(--ink-text)">Q RMSNorm grad</text>
+      <text x="311" y="888.44" font-size="13" fill="var(--muted-text)">FP32 math</text>
+    </g>
+    <g class="op" data-kind="K RMSNorm grad">
+      <rect x="299" y="904.0" width="159" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="300.5" y="910.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="311" y="925.44" font-size="16" font-weight="700" fill="var(--ink-text)">K RMSNorm grad</text>
+      <text x="311" y="941.44" font-size="13" fill="var(--muted-text)">FP32 math</text>
+    </g>
+    <g class="op conversion" data-kind="Cast dQ" data-fused="false">
+      <rect x="477" y="856.0" width="132" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="484" y="872.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Cast dQ</text>
+      <text x="484" y="886.3" font-size="11.5" fill="var(--secondary)">FP32 → BF16</text>
+    </g>
+    <g class="op conversion" data-kind="Cast dK" data-fused="false">
+      <rect x="477" y="909.0" width="132" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="484" y="925.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Cast dK</text>
+      <text x="484" y="939.3" font-size="11.5" fill="var(--secondary)">FP32 → BF16</text>
+    </g>
+    <g class="op" data-kind="Join Q + gate">
+      <rect x="632" y="851.0" width="157" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="633.5" y="857.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="644" y="872.44" font-size="16" font-weight="700" fill="var(--ink-text)">Join Q + gate</text>
+      <text x="644" y="888.44" font-size="13" fill="var(--muted-text)">Per query head</text>
+    </g>
+    <g class="op" data-kind="Sum dX branches">
+      <rect x="1214" y="904.0" width="202" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1215.5" y="910.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1226" y="925.44" font-size="16" font-weight="700" fill="var(--ink-text)">Sum dX branches</text>
+      <text x="1226" y="941.44" font-size="13" fill="var(--muted-text)">dX_Q + dX_K + dX_V in FP32</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dY_Q" data-fused="false">
+      <rect x="812" y="856.0" width="149" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="819" y="872.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dY_Q</text>
+      <text x="819" y="886.3" font-size="11.5" fill="var(--secondary)">E4M3 + scales</text>
+    </g>
+    <g class="op" data-kind="W_Q backward">
+      <rect x="988" y="851.0" width="180" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="989.5" y="857.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1000" y="872.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_Q backward</text>
+      <text x="1000" y="888.44" font-size="13" fill="var(--muted-text)">dX_Q and dW_Q</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dY_K" data-fused="false">
+      <rect x="812" y="909.0" width="149" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="819" y="925.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dY_K</text>
+      <text x="819" y="939.3" font-size="11.5" fill="var(--secondary)">E4M3 + scales</text>
+    </g>
+    <g class="op" data-kind="W_K backward">
+      <rect x="988" y="904.0" width="180" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="989.5" y="910.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1000" y="925.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_K backward</text>
+      <text x="1000" y="941.44" font-size="13" fill="var(--muted-text)">dX_K and dW_K</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dY_V" data-fused="false">
+      <rect x="812" y="961.0" width="149" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="819" y="977.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dY_V</text>
+      <text x="819" y="991.3" font-size="11.5" fill="var(--secondary)">E4M3 + scales</text>
+    </g>
+    <g class="op" data-kind="W_V backward">
+      <rect x="988" y="956.0" width="180" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="989.5" y="962.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1000" y="977.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_V backward</text>
+      <text x="1000" y="993.44" font-size="13" fill="var(--muted-text)">dX_V and dW_V</text>
+    </g>
+    <g class="op" data-kind="Input RMSNorm adjoint">
+      <rect x="1515" y="904.0" width="212" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1516.5" y="910.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1527" y="925.44" font-size="16" font-weight="700" fill="var(--ink-text)">Input RMSNorm adjoint</text>
+      <text x="1527" y="941.44" font-size="13" fill="var(--muted-text)">FP32 normalization grad</text>
+    </g>
+    <g class="op" data-kind="GQA block input grad">
+      <rect x="1880" y="904.0" width="304" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="1881.5" y="910.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="1892" y="925.44" font-size="16" font-weight="700" fill="var(--ink-text)">GQA block input grad</text>
+      <text x="1892" y="941.44" font-size="13" fill="var(--muted-text)">Add skip in FP32 → store BF16 dX</text>
+    </g>
+    <g class="op" data-kind="Block output grad">
+      <rect x="123" y="1085.0" width="158" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="124.5" y="1091.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="135" y="1106.44" font-size="16" font-weight="700" fill="var(--ink-text)">Block output grad</text>
+      <text x="135" y="1122.44" font-size="13" fill="var(--muted-text)">Incoming BF16 dY</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dY" data-fused="false">
+      <rect x="310" y="1090.0" width="140" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="317" y="1106.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dY</text>
+      <text x="317" y="1120.3" font-size="11.5" fill="var(--secondary)">E4M3 + scales</text>
+    </g>
+    <g class="op" data-kind="W_down backward">
+      <rect x="475" y="1085.0" width="175" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="476.5" y="1091.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="487" y="1106.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_down backward</text>
+      <text x="487" y="1122.44" font-size="13" fill="var(--muted-text)">dHidden and dW_down</text>
+    </g>
+    <g class="op conversion" data-kind="Cast dHidden" data-fused="true">
+      <rect x="677" y="1090.0" width="143" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="684" y="1106.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Cast dHidden</text>
+      <text x="684" y="1120.3" font-size="11.5" fill="var(--secondary)">FP32 sum → BF16</text>
+    </g>
+    <g class="op" data-kind="SiLU × up adjoint">
+      <rect x="849" y="1077.0" width="215" height="64" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="850.5" y="1083.0" width="3.6" height="52" rx="1.8" fill="var(--brick-border)" />
+      <text x="861" y="1098.44" font-size="16" font-weight="700" fill="var(--ink-text)">SiLU × up adjoint</text>
+      <text x="861" y="1114.44" font-size="13" fill="var(--muted-text)">dg = dH · up · SiLU′(g)</text>
+      <text x="861" y="1130.44" font-size="13" fill="var(--muted-text)">du = dH · SiLU(g)</text>
+    </g>
+    <g class="op" data-kind="Add dX paths">
+      <rect x="1551" y="1085.0" width="147" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="1552.5" y="1091.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="1563" y="1106.44" font-size="16" font-weight="700" fill="var(--ink-text)">Add dX paths</text>
+      <text x="1563" y="1122.44" font-size="13" fill="var(--muted-text)">BF16 sum of dX terms</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dg" data-fused="true">
+      <rect x="1093" y="1068.0" width="145" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1100" y="1084.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dg</text>
+      <text x="1100" y="1098.3" font-size="11.5" fill="var(--secondary)">FP32 → BF16 → E4M3</text>
+    </g>
+    <g class="op" data-kind="W_gate backward">
+      <rect x="1270" y="1063.0" width="240" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1271.5" y="1069.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1282" y="1084.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_gate backward</text>
+      <text x="1282" y="1100.44" font-size="13" fill="var(--muted-text)">dX_gate and dW_gate</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize du" data-fused="true">
+      <rect x="1093" y="1120.0" width="145" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="1100" y="1136.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize du</text>
+      <text x="1100" y="1150.3" font-size="11.5" fill="var(--secondary)">FP32 → BF16 → E4M3</text>
+    </g>
+    <g class="op" data-kind="W_up backward">
+      <rect x="1270" y="1115.0" width="240" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1271.5" y="1121.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1282" y="1136.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_up backward</text>
+      <text x="1282" y="1152.44" font-size="13" fill="var(--muted-text)">dX_up and dW_up</text>
+    </g>
+    <g class="op" data-kind="Post-mixer norm">
+      <rect x="1757" y="1085.0" width="178" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1758.5" y="1091.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1769" y="1106.44" font-size="16" font-weight="700" fill="var(--ink-text)">Post-mixer norm</text>
+      <text x="1769" y="1122.44" font-size="13" fill="var(--muted-text)">FP32 norm adjoint</text>
+    </g>
+    <g class="op" data-kind="Merge residual gradient">
+      <rect x="2021" y="1085.0" width="297" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="2022.5" y="1091.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="2033" y="1106.44" font-size="16" font-weight="700" fill="var(--ink-text)">Merge residual gradient</text>
+      <text x="2033" y="1122.44" font-size="13" fill="var(--muted-text)">Add skip in FP32 → store BF16 dR</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dY_out" data-fused="false">
+      <rect x="122" y="1300.0" width="112" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="129" y="1316.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dY_out</text>
+      <text x="129" y="1330.3" font-size="11.5" fill="var(--secondary)">BF16 → E4M3</text>
+    </g>
+    <g class="op" data-kind="W_out backward">
+      <rect x="253" y="1295.0" width="148" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="254.5" y="1301.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="265" y="1316.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_out backward</text>
+      <text x="265" y="1332.44" font-size="13" fill="var(--muted-text)">dU and dW_out</text>
+    </g>
+    <g class="op conversion" data-kind="Cast dU" data-fused="true">
+      <rect x="413" y="1300.0" width="112" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="420" y="1316.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Cast dU</text>
+      <text x="420" y="1330.3" font-size="11.5" fill="var(--secondary)">FP32 → BF16</text>
+    </g>
+    <g class="op" data-kind="Gated RMSNorm">
+      <rect x="545" y="1287.0" width="155" height="64" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="546.5" y="1293.0" width="3.6" height="52" rx="1.8" fill="var(--brick-border)" />
+      <text x="557" y="1308.44" font-size="16" font-weight="700" fill="var(--ink-text)">Gated RMSNorm</text>
+      <text x="557" y="1324.44" font-size="13" fill="var(--muted-text)">FP32 adjoint</text>
+      <text x="557" y="1340.44" font-size="13" fill="var(--muted-text)">dValue, dZ, dγ</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dZ" data-fused="true">
+      <rect x="728" y="1234.0" width="135" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="735" y="1250.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dZ</text>
+      <text x="735" y="1264.3" font-size="11.5" fill="var(--secondary)">FP32 → BF16 → E4M3</text>
+    </g>
+    <g class="op" data-kind="W_Z backward">
+      <rect x="884" y="1229.0" width="164" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="885.5" y="1235.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="896" y="1250.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_Z backward</text>
+      <text x="896" y="1266.44" font-size="13" fill="var(--muted-text)">dX_Z and dW_Z</text>
+    </g>
+    <g class="op conversion" data-kind="Cast dValue" data-fused="false">
+      <rect x="728" y="1300.0" width="135" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="735" y="1316.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Cast dValue</text>
+      <text x="735" y="1330.3" font-size="11.5" fill="var(--secondary)">FP32 → BF16</text>
+    </g>
+    <g class="op" data-kind="Delta-rule adjoint">
+      <rect x="884" y="1287.0" width="164" height="64" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="885.5" y="1293.0" width="3.6" height="52" rx="1.8" fill="var(--blue-border)" />
+      <text x="896" y="1308.44" font-size="16" font-weight="700" fill="var(--ink-text)">Delta-rule adjoint</text>
+      <text x="896" y="1324.44" font-size="13" fill="var(--muted-text)">BF16 dQ/dK/dV, dβ</text>
+      <text x="896" y="1340.44" font-size="13" fill="var(--muted-text)">FP32 decay grad dg</text>
+    </g>
+    <g class="op" data-kind="QKV adjoints">
+      <rect x="1070" y="1253.0" width="168" height="64" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="1071.5" y="1259.0" width="3.6" height="52" rx="1.8" fill="var(--blue-border)" />
+      <text x="1082" y="1274.44" font-size="16" font-weight="700" fill="var(--ink-text)">QKV adjoints</text>
+      <text x="1082" y="1290.44" font-size="13" fill="var(--muted-text)">Fold Q/K heads 3:1</text>
+      <text x="1082" y="1306.44" font-size="13" fill="var(--muted-text)">L2 norm, SiLU, conv</text>
+    </g>
+    <g class="op conversion" data-kind="Quantize dQKV" data-fused="false">
+      <rect x="1250" y="1266.0" width="128" height="38" rx="4" fill="var(--conversion)" stroke="var(--outline)" stroke-width="1" />
+      <text x="1257" y="1282.3" font-size="12.8" font-weight="600" fill="var(--cyan-text)">Quantize dQKV</text>
+      <text x="1257" y="1296.3" font-size="11.5" fill="var(--secondary)">BF16 → E4M3</text>
+    </g>
+    <g class="op" data-kind="W_QKV backward">
+      <rect x="1399" y="1261.0" width="176" height="48" rx="5.5" fill="var(--card)" stroke="var(--jade-border)" stroke-width="1.2" />
+      <rect x="1400.5" y="1267.0" width="3.6" height="36" rx="1.8" fill="var(--jade-border)" />
+      <text x="1411" y="1282.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_QKV backward</text>
+      <text x="1411" y="1298.44" font-size="13" fill="var(--muted-text)">dX_QKV and dW_QKV</text>
+    </g>
+    <g class="op" data-kind="Decay adjoint">
+      <rect x="1070" y="1335.0" width="170" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1071.5" y="1341.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1082" y="1356.44" font-size="16" font-weight="700" fill="var(--ink-text)">Decay adjoint</text>
+      <text x="1082" y="1372.44" font-size="13" fill="var(--muted-text)">dg → da, dA_log, dBias</text>
+    </g>
+    <g class="op" data-kind="Sigmoid adjoint">
+      <rect x="1070" y="1391.0" width="170" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="1071.5" y="1397.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="1082" y="1412.44" font-size="16" font-weight="700" fill="var(--ink-text)">Sigmoid adjoint</text>
+      <text x="1082" y="1428.44" font-size="13" fill="var(--muted-text)">dβ → db · BF16</text>
+    </g>
+    <g class="op" data-kind="W_a backward">
+      <rect x="1270" y="1335.0" width="149" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="1271.5" y="1341.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="1282" y="1356.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_a backward</text>
+      <text x="1282" y="1372.44" font-size="13" fill="var(--muted-text)">BF16 dX_a and dW_a</text>
+    </g>
+    <g class="op" data-kind="W_b backward">
+      <rect x="1270" y="1391.0" width="149" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="1271.5" y="1397.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="1282" y="1412.44" font-size="16" font-weight="700" fill="var(--ink-text)">W_b backward</text>
+      <text x="1282" y="1428.44" font-size="13" fill="var(--muted-text)">BF16 dX_b and dW_b</text>
+    </g>
+    <g class="op" data-kind="Sum four dX paths">
+      <rect x="1604" y="1295.0" width="169" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1605.5" y="1301.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1616" y="1316.44" font-size="16" font-weight="700" fill="var(--ink-text)">Sum four dX paths</text>
+      <text x="1616" y="1332.44" font-size="13" fill="var(--muted-text)">QKV, Z, a, b in FP32</text>
+    </g>
+    <g class="op" data-kind="Input RMSNorm grad">
+      <rect x="1810" y="1295.0" width="195" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1811.5" y="1301.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1822" y="1316.44" font-size="16" font-weight="700" fill="var(--ink-text)">Input RMSNorm grad</text>
+      <text x="1822" y="1332.44" font-size="13" fill="var(--muted-text)">FP32 norm gradient</text>
+    </g>
+    <g class="op" data-kind="GDN block input grad">
+      <rect x="2040" y="1295.0" width="282" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="2041.5" y="1301.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="2052" y="1316.44" font-size="16" font-weight="700" fill="var(--ink-text)">GDN block input grad</text>
+      <text x="2052" y="1332.44" font-size="13" fill="var(--muted-text)">Add skip in FP32 → store BF16 dX</text>
+    </g>
+    <g class="op" data-kind="Embedding backward">
+      <rect x="124" y="1519.0" width="210" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="125.5" y="1525.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="136" y="1540.44" font-size="16" font-weight="700" fill="var(--ink-text)">Embedding backward</text>
+      <text x="136" y="1556.44" font-size="13" fill="var(--muted-text)">Scatter-add by token ID</text>
+    </g>
+    <g class="op" data-kind="Embedding weight grad">
+      <rect x="405" y="1519.0" width="223" height="48" rx="5.5" fill="var(--card)" stroke="var(--blue-border)" stroke-width="1.2" />
+      <rect x="406.5" y="1525.0" width="3.6" height="36" rx="1.8" fill="var(--blue-border)" />
+      <text x="417" y="1540.44" font-size="16" font-weight="700" fill="var(--ink-text)">Embedding weight grad</text>
+      <text x="417" y="1556.44" font-size="13" fill="var(--muted-text)">Local BF16 dW</text>
+    </g>
+    <g class="op" data-kind="FSDP reduce-scatter">
+      <rect x="704" y="1511.0" width="274" height="64" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="705.5" y="1517.0" width="3.6" height="52" rx="1.8" fill="var(--brick-border)" />
+      <text x="716" y="1532.44" font-size="16" font-weight="700" fill="var(--ink-text)">FSDP reduce-scatter</text>
+      <text x="716" y="1548.44" font-size="13" fill="var(--muted-text)">Copy group gradients to FP32</text>
+      <text x="716" y="1564.44" font-size="13" fill="var(--muted-text)">Reduce across ranks</text>
+    </g>
+    <g class="op" data-kind="Accumulate gradient shards">
+      <rect x="1064" y="1519.0" width="334" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1065.5" y="1525.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1076" y="1540.44" font-size="16" font-weight="700" fill="var(--ink-text)">Accumulate gradient shards</text>
+      <text x="1076" y="1556.44" font-size="13" fill="var(--muted-text)">Sum reduced FP32 shards across microbatches</text>
+    </g>
+    <g class="op" data-kind="Scale by token count">
+      <rect x="1510" y="1519.0" width="265" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1511.5" y="1525.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1522" y="1540.44" font-size="16" font-weight="700" fill="var(--ink-text)">Scale by token count</text>
+      <text x="1522" y="1556.44" font-size="13" fill="var(--muted-text)">Divide by global valid tokens</text>
+    </g>
+    <g class="op" data-kind="Clip gradients">
+      <rect x="1928" y="1519.0" width="300" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1929.5" y="1525.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1940" y="1540.44" font-size="16" font-weight="700" fill="var(--ink-text)">Clip gradients</text>
+      <text x="1940" y="1556.44" font-size="13" fill="var(--muted-text)">Global L2 norm ≤ 1</text>
+    </g>
+    <g class="op" data-kind="Reduced weight gradients">
+      <rect x="126" y="1695.0" width="275" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="127.5" y="1701.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="138" y="1716.44" font-size="16" font-weight="700" fill="var(--ink-text)">Reduced weight gradients</text>
+      <text x="138" y="1732.44" font-size="13" fill="var(--muted-text)">Per-token, clipped FP32 dW</text>
+    </g>
+    <g class="op" data-kind="Restore moments after step 1">
+      <rect x="680" y="1651.0" width="305" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="681.5" y="1657.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="692" y="1672.44" font-size="16" font-weight="700" fill="var(--ink-text)">Restore moments after step 1</text>
+      <text x="692" y="1688.44" font-size="13" fill="var(--muted-text)">FP32 m, v · pinned host → GPU</text>
+    </g>
+    <g class="op" data-kind="Fused GPU AdamW">
+      <rect x="1154" y="1695.0" width="285" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1155.5" y="1701.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1166" y="1716.44" font-size="16" font-weight="700" fill="var(--ink-text)">Fused GPU AdamW</text>
+      <text x="1166" y="1732.44" font-size="13" fill="var(--muted-text)">Update FP32 weights, m, v</text>
+    </g>
+    <g class="op" data-kind="Offload moments">
+      <rect x="1740" y="1652.0" width="280" height="48" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1741.5" y="1658.0" width="3.6" height="36" rx="1.8" fill="var(--brick-border)" />
+      <text x="1752" y="1673.44" font-size="16" font-weight="700" fill="var(--ink-text)">Offload moments</text>
+      <text x="1752" y="1689.44" font-size="13" fill="var(--muted-text)">FP32 m, v · GPU → pinned host</text>
+    </g>
+    <g class="op" data-kind="Updated master shards">
+      <rect x="1740" y="1717.0" width="430" height="64" rx="5.5" fill="var(--card)" stroke="var(--brick-border)" stroke-width="1.2" />
+      <rect x="1741.5" y="1723.0" width="3.6" height="52" rx="1.8" fill="var(--brick-border)" />
+      <text x="1752" y="1738.44" font-size="16" font-weight="700" fill="var(--ink-text)">Updated master shards</text>
+      <text x="1752" y="1754.44" font-size="13" fill="var(--muted-text)">Re-encode E4M3 weights for the next step</text>
+      <text x="1752" y="1770.44" font-size="13" fill="var(--muted-text)">The packed GEMM scales stay at their first values</text>
+    </g>
+  </g>
+  <g>
+    <text x="18" y="31" font-size="25" fill="var(--ink-text)" font-weight="700" text-anchor="start">Qwen3.5-27B · Backward pass</text>
+    <rect x="18" y="51" width="22" height="16" rx="3" fill="var(--jade-lane)" stroke="var(--jade-border)" stroke-width="1" />
+    <text x="48" y="64" font-size="14" fill="var(--muted-text)" font-weight="400" text-anchor="start">FP8 matrix operands</text>
+    <rect x="212" y="51" width="22" height="16" rx="3" fill="var(--blue-lane)" stroke="var(--blue-border)" stroke-width="1" />
+    <text x="242" y="64" font-size="14" fill="var(--muted-text)" font-weight="400" text-anchor="start">BF16 tensor interfaces</text>
+    <rect x="406" y="51" width="22" height="16" rx="3" fill="var(--brick-lane)" stroke="var(--brick-border)" stroke-width="1" />
+    <text x="436" y="64" font-size="14" fill="var(--muted-text)" font-weight="400" text-anchor="start">FP32 math or state</text>
+    <rect x="588" y="54" width="22" height="10" rx="3" fill="var(--conversion)" stroke="var(--cyan-border)" stroke-width="1" />
+    <text x="618" y="64" font-size="14" fill="var(--muted-text)" font-weight="400" text-anchor="start">Quantize, dequantize (DQ), cast or pack</text>
+    <rect x="882" y="54" width="22" height="10" rx="3" fill="var(--conversion)" stroke="var(--cyan-border)" stroke-width="1" stroke-dasharray="3 2" />
+    <text x="912" y="64" font-size="14" fill="var(--muted-text)" font-weight="400" text-anchor="start">Fused conversion</text>
+    <text x="1050" y="64" font-size="14" fill="var(--muted-text)" font-weight="400" text-anchor="start">Block scales act inside the matrix multiply. Output casts store BF16.</text>
+    <text x="705" y="356" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11.5" fill="var(--blue-text)" stroke="var(--canvas)" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">identity path around the MLP</text>
+    <text x="705" y="1165" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11.5" fill="var(--blue-text)" stroke="var(--canvas)" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">identity path around the MLP</text>
+    <text x="26" y="839.0" font-size="16" fill="var(--muted-text)" font-weight="700" text-anchor="middle">×16</text>
+    <text x="65" y="622.0" font-size="16" fill="var(--muted-text)" font-weight="700" text-anchor="middle">×1</text>
+    <text x="65" y="1244.0" font-size="16" fill="var(--muted-text)" font-weight="700" text-anchor="middle">×3</text>
+    <text x="49" y="215" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11.5" fill="var(--muted-text)" stroke="var(--canvas)" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">repeat</text>
+  </g>
+</svg>

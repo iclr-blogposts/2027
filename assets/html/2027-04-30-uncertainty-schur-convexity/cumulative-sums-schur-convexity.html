@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robin Hood Transfers and Majorisation</title>
+<style>
+  /* Colour, font, and panel tokens follow the supplied simplex widget. */
+  html, body { margin: 0; }
+  body.rh-preview { padding: 12px; background: #fff; }
+  .rh-embed {
+    --sc-ink: #2c3540;
+    --sc-muted: #687480;
+    --sc-rule: rgba(80,90,105,.22);
+    --sc-panel: rgba(125,140,160,.07);
+    --sc-pmf: #85a9c6;
+    --sc-accent: #527b99;
+    --sc-text-title: 20px;
+    --sc-text-primary: 18px;
+    --sc-text-secondary: 16px;
+    --sc-text-math: 18px;
+    --sc-math-font: "Latin Modern Math", "Computer Modern Serif", "CMU Serif", "STIX Two Math", "Cambria Math", "Times New Roman", serif;
+    width: 100%;
+    max-width: 720px;
+    margin-inline: auto;
+    font: 16px/1.43 -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    color: var(--sc-ink);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    container: rh-root / inline-size;
+  }
+  .rh-embed, .rh-embed * { box-sizing: border-box; }
+  .rh-embed [hidden] { display: none !important; }
+  .rh-embed .rh-widget {
+    padding: 8px 14px;
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--sc-rule);
+    border-radius: 12px;
+    background: var(--sc-panel);
+    overflow: hidden;
+  }
+  .rh-embed .rh-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 5px 20px;
+    padding: 2px 0 4px;
+    border-bottom: 1px solid var(--sc-rule);
+  }
+  .rh-embed h1 {
+    padding: 0; margin: 0;
+    font: 700 var(--sc-text-title)/1.3 -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    letter-spacing: -.013em;
+    color: var(--sc-ink);
+  }
+  /* One uninterrupted workspace; even/odd navigation states change its content,
+     never its dimensions. Both PMFs are physical copies of the same component. */
+  .rh-embed .rh-workspace {
+    --pmf-width: 224px;
+    --pair-shift: 140px;
+    --pair-gap: 56px;
+    position: relative;
+    height: 206px;
+    min-width: 0;
+  }
+  .rh-embed .rh-annotation {
+    position: absolute;
+    inset: 3px 0 auto 0;
+    height: 54px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    pointer-events: none;
+  }
+  .rh-embed .rh-note {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 0;
+    height: 54px;
+    opacity: 0;
+    transition: opacity 160ms ease;
+    pointer-events: none;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .rh-embed .rh-note.rh-shown { opacity: 1; }
+  .rh-embed .rh-actors {
+    position: absolute;
+    top: 60px;
+    left: 0;
+    right: 0;
+    height: 146px;
+    min-width: 0;
+  }
+  .rh-embed .rh-pmf-actor {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: var(--pmf-width);
+    opacity: 0;
+    transform: translateX(-50%) translateX(var(--shift, 0px));
+    transition: transform 285ms cubic-bezier(.22,.72,.23,1), opacity 225ms ease;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+  .rh-embed .rh-pmf-head {
+    height: 24px;
+    margin-bottom: 2px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: var(--sc-text-math);
+    font-weight: 500;
+    line-height: 1.3;
+  }
+  .rh-embed .rh-bars {
+    height: 72px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    column-gap: 16px;
+    align-items: end;
+    padding: 0 8px;
+    border-bottom: 1.6px solid #9bb3c6;
+  }
+  .rh-embed .rh-bar-track {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    min-width: 0;
+    height: 100%;
+  }
+  .rh-embed .rh-bar {
+    position: relative;
+    width: 100%;
+    background: var(--sc-pmf);
+    border-radius: 3px 3px 0 0;
+    overflow: hidden;
+  }
+  /* Same exact hatch on both sides, clipped to the actual mass change.
+     The upper delta portion is appropriate both for mass removed from the
+     original donor and mass added to the next recipient. */
+  .rh-embed .rh-hatch {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 0;
+    opacity: 0;
+    background: repeating-linear-gradient(
+      153deg,
+      rgba(240,247,250,.92) 0px,
+      rgba(240,247,250,.92) 4px,
+      #527b99 4px,
+      #527b99 6px,
+      rgba(240,247,250,.92) 6px,
+      rgba(240,247,250,.92) 9px
+    );
+    transition: opacity 125ms ease;
+  }
+  .rh-embed .rh-hatch.rh-hatched { opacity: 1; }
+  .rh-embed .rh-label-grid {
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    column-gap: 16px;
+    padding: 5px 8px 0;
+    text-align: center;
+    font-size: var(--sc-text-secondary);
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+  .rh-embed .rh-label-grid > div { min-width: 0; }
+  .rh-embed .rh-class-label { display: block; color: var(--sc-muted); font-size: var(--sc-text-secondary); }
+  .rh-embed .rh-prob-label { display: block; color: var(--sc-ink); font-size: var(--sc-text-secondary); font-weight: 500; }
+  .rh-embed .rh-transfer-arrow {
+    position: absolute;
+    left: 50%;
+    top: 124px;
+    width: max(18px, calc(var(--pair-gap) - 15px));
+    height: 23px;
+    transform: translate(-50%,-50%);
+    opacity: 0;
+    transition: opacity 160ms ease;
+    pointer-events: none;
+    overflow: visible;
+    color: var(--sc-accent);
+  }
+  .rh-embed .rh-transfer-arrow.rh-shown { opacity: 1; }
+  .rh-embed .rh-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 10px;
+    align-items: center;
+    border-top: 1px solid var(--sc-rule);
+    padding-top: 8px;
+  }
+  .rh-embed button.rh-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 40px;
+    padding: 7px 14px;
+    border: 1px solid rgba(82,123,153,.33);
+    border-radius: 8px;
+    background: rgba(82,123,153,.075);
+    color: var(--sc-accent);
+    cursor: pointer;
+    font: 600 var(--sc-text-primary)/1.3 -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+  .rh-embed button.rh-nav:hover:not(:disabled) { background: rgba(82,123,153,.15); border-color: rgba(82,123,153,.5); }
+  .rh-embed button.rh-nav:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: 3px; }
+  .rh-embed button.rh-nav:disabled { background: rgba(80,90,105,.035); color: #a0a8af; border-color: rgba(80,90,105,.13); cursor: default; }
+  .rh-embed .rh-prev { justify-self: start; }
+  .rh-embed .rh-next { justify-self: end; }
+  .rh-embed .rh-nav-arrow { font: 400 23px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  /* Keep navigation changes available to screen readers without a visible step count. */
+  .rh-embed .rh-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  /* MathJax provides Computer Modern-style TeX. The legible serif HTML fallback
+     only appears when the CDN is unavailable (e.g. offline file preview). */
+  .rh-embed .rh-math { position: relative; display: inline-block; font: 400 var(--sc-text-math)/1.42 var(--sc-math-font); }
+  .rh-embed .rh-math-fallback { display: inline; white-space: nowrap; }
+  .rh-embed .rh-math-fallback i { font-style: italic; }
+  .rh-embed .rh-math-fallback sup { font-size: .70em; vertical-align: .45em; }
+  .rh-embed .rh-math-tex { position: absolute; top: 0; left: 0; visibility: hidden; white-space: nowrap; width: 0; overflow: hidden; }
+  .rh-embed.rh-math-ready .rh-math-fallback { display: none; }
+  .rh-embed.rh-math-ready .rh-math-tex { position: static; visibility: visible; width: auto; overflow: visible; }
+  .rh-embed mjx-container { color: inherit; margin: 0 !important; }
+  @container rh-root (max-width: 520px) {
+    .rh-embed .rh-widget { padding: 8px 13px; }
+    .rh-embed .rh-bars, .rh-embed .rh-label-grid { column-gap: 10px; padding-left: 4px; padding-right: 4px; }
+    .rh-embed .rh-controls { gap: 5px; }
+    .rh-embed button.rh-nav { gap: 5px; padding: 7px 9px; }
+  }
+  @container rh-root (max-width: 395px) {
+    .rh-embed .rh-widget { padding-inline: 8px; }
+    .rh-embed .rh-heading { align-items: flex-start; }
+    .rh-embed .rh-bars, .rh-embed .rh-label-grid { column-gap: 2px; padding-left: 0; padding-right: 0; }
+    .rh-embed .rh-label-grid { font-size: 14px; }
+    .rh-embed .rh-class-label, .rh-embed .rh-prob-label { font-size: 14px; }
+    .rh-embed .rh-nav-arrow { font-size: 20px; }
+    .rh-embed button.rh-nav { font-size: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rh-embed .rh-pmf-actor, .rh-embed .rh-hatch,
+    .rh-embed .rh-note, .rh-embed .rh-transfer-arrow { transition-duration: 1ms !important; }
+  }
+
+  .rh-embed .rh-cumulative { border-top: 1px solid var(--sc-rule); margin-top: 16px; padding: 10px 0 6px; }
+  .rh-embed .rh-cumulative h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
+  .rh-embed .rh-cumulative h2 span { font-weight: 400; color: var(--sc-muted); }
+  .rh-embed .rh-cumulative h2 .rh-math { font-size: inherit; }
+  .rh-embed .rh-cdf-chart { display: block; width: 100%; height: 116px; overflow: visible; }
+  .rh-embed .rh-cdf-chart text { fill: var(--sc-muted); font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .rh-embed .rh-cdf-chart .rh-grid { stroke: var(--sc-rule); stroke-width: 1; }
+  .rh-embed .rh-cdf-chart .rh-cdf-line { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+  .rh-embed .rh-cdf-before { color: #436d8d; }
+  .rh-embed .rh-cdf-after { color: #ae5d36; }
+  .rh-embed .rh-cdf-after .rh-key { border-top-style: dashed; }
+  .rh-embed .rh-cdf-explanation { margin: 2px 0 0; font-size: 14px; line-height: 1.4; color: var(--sc-muted); text-align: center; }
+  @container rh-root (max-width: 395px) {
+    .rh-embed .rh-cumulative h2 { font-size: 14px; }
+    .rh-embed .rh-note { gap: 8px; }
+    .rh-embed .rh-note .rh-math { font-size: 14px; }
+  }
+
+  .rh-embed .rh-subtitle { flex-basis: 100%; margin: 0; color: var(--sc-muted); font-size: 14px; line-height: 1.4; }
+  .rh-embed .rh-majorisation-rule { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0 6px; }
+  .rh-embed .rh-majorisation-rule .rh-math { font-size: 14px; }
+  .rh-embed .rh-rule-label { font-size: 14px; white-space: nowrap; }
+  .rh-embed .rh-equation-link { font-size: 14px; color: var(--sc-accent); text-underline-offset: 2px; white-space: nowrap; }
+  .rh-embed .rh-equation-link:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: 2px; }
+  .rh-embed .rh-cdf-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+  .rh-embed .rh-cdf-legend { display: flex; align-items: center; gap: 12px; font: 16px/1.4 var(--sc-math-font); }
+  .rh-embed .rh-key { display: inline-block; width: 16px; border-top: 2.5px solid currentColor; margin-right: 4px; vertical-align: middle; }
+  .rh-embed .rh-dashed { border-top-style: dashed; }
+  .rh-embed .rh-caption-math { font: 16px/1.4 var(--sc-math-font); }
+  .rh-embed .rh-cdf-explanation { height: 30px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 5px; }
+  @container rh-root (max-width: 520px) {
+    .rh-embed .rh-note, .rh-embed .rh-annotation { height: 66px; gap: 0; }
+    .rh-embed .rh-actors { top: 72px; }
+    .rh-embed .rh-workspace { height: 218px; }
+    .rh-embed .rh-transfer-arrow { top: 136px; }
+    .rh-embed .rh-note .rh-math { font-size: 16px; }
+    .rh-embed .rh-cdf-chart { height: 96px; }
+  }
+</style>
+<style data-widget-theme-helper>
+/* Shared presentation only: preserve every widget's geometry and font sizes. */
+html, html body, html body.rh-preview, html body.sc-preview { background: transparent; }
+:root {
+  --widget-text: #2c3540;
+  --widget-blue: #436d8d;
+  --widget-orange: #ae5d36;
+  --widget-area: rgba(82,123,153,.15);
+  --widget-dot-bg: white;
+  --widget-positive-sample: rgba(41,131,76,.78);
+  --widget-negative-sample: rgba(196,66,66,.86);
+}
+html[data-widget-theme="light"] { color-scheme: light; }
+html[data-widget-theme="dark"] {
+  color-scheme: dark;
+  --widget-text: #e5edf5;
+  --widget-blue: #9bc5e5;
+  --widget-orange: #f0b080;
+  --widget-area: rgba(155,197,229,.15);
+  --widget-dot-bg: #252b33;
+  --widget-positive-sample: rgba(127,222,160,.88);
+  --widget-negative-sample: rgba(255,146,146,.95);
+}
+html[data-widget-theme="dark"] body { color: var(--widget-text); }
+html[data-widget-theme="dark"] :is(.rh-embed, .sc-embed) {
+  --sc-ink: var(--widget-text);
+  --sc-muted: #aebdca;
+  --sc-rule: rgba(180,200,220,.22);
+  --sc-panel: #252b33;
+  --sc-pmf: #8fb5d1;
+  --sc-accent: #9bc5e5;
+}
+html[data-widget-theme="dark"] .ranking-widget {
+  --ink: var(--widget-text);
+  --muted: #aebdca;
+  --rule: rgba(180,200,220,.22);
+  --accent: #9bc5e5;
+  --positive: #7fdea0;
+  --negative: #ff9292;
+  background: #252b33;
+}
+html[data-widget-theme="dark"] :is(.rh-bars, .pmf, .compare-bars) { border-bottom-color: #7b96ad; }
+html[data-widget-theme="dark"] .rh-nav {
+  background: rgba(155,197,229,.09);
+  border-color: rgba(155,197,229,.35);
+}
+html[data-widget-theme="dark"] .rh-nav:hover:not(:disabled) {
+  background: rgba(155,197,229,.17);
+  border-color: rgba(155,197,229,.6);
+}
+html[data-widget-theme="dark"] .rh-nav:disabled {
+  color: #8696a5;
+  background: rgba(155,197,229,.025);
+  border-color: rgba(155,197,229,.15);
+}
+html[data-widget-theme="dark"] .rh-cdf-before { color: var(--widget-blue); }
+html[data-widget-theme="dark"] .rh-cdf-after { color: var(--widget-orange); }
+html[data-widget-theme="dark"] .rh-equation-link { color: var(--sc-accent); }
+html[data-widget-theme="dark"] .sc-embed .view-tab {
+  --tab-tint: rgba(155,197,229,.12);
+  --tab-outline: rgba(155,197,229,.4);
+}
+html[data-widget-theme="dark"] .sc-embed .view-tab[data-view="majorisation"] {
+  --tab-color: #83cca1;
+  --tab-tint: rgba(131,204,161,.12);
+  --tab-outline: rgba(131,204,161,.4);
+}
+html[data-widget-theme="dark"] .sc-embed .view-tab[data-view="incomparable"] {
+  --tab-color: #efa1a6;
+  --tab-tint: rgba(239,161,166,.12);
+  --tab-outline: rgba(239,161,166,.4);
+}
+html[data-widget-theme="dark"] .compare-row[data-rank="1"] { background: rgba(155,197,229,.16); border-color: rgba(155,197,229,.3); }
+html[data-widget-theme="dark"] .compare-row[data-rank="2"] { background: rgba(155,197,229,.08); border-color: rgba(155,197,229,.2); }
+html[data-widget-theme="dark"] .compare-row[data-rank="3"] { background: rgba(155,197,229,.025); border-color: rgba(155,197,229,.12); }
+html[data-widget-theme="dark"] .compare-row[data-rank="1"] .compare-rank { background: #486f8e; color: #fff; }
+html[data-widget-theme="dark"] .compare-row[data-rank="2"] .compare-rank { background: #314b60; color: #e0edf7; }
+html[data-widget-theme="dark"] .compare-row[data-rank="3"] .compare-rank { background: #273b4d; color: #bfd4e4; }
+html[data-widget-theme="dark"] .sc-embed :is(.triangle-outline, .outline) { stroke: #9cbbd2; }
+html[data-widget-theme="dark"] .sc-embed .contour { stroke: #86acc8; }
+html[data-widget-theme="dark"] .sc-embed .contour.mid { stroke: #a1c5df; }
+html[data-widget-theme="dark"] .sc-embed .halo { fill: #b8daf2; }
+html[data-widget-theme="dark"] .sc-embed .point { fill: #d0e7f8; stroke: #233140; }
+html[data-widget-theme="dark"] .sc-embed .fixed-point { stroke: #233140; }
+html[data-widget-theme="dark"] .sc-embed .fixed-markers .marker-label { stroke: #233140; }
+html[data-widget-theme="dark"] .sc-embed #majorisation-markers :is(.fixed-point, .fixed-halo, .marker-label) { fill: #83cca1; }
+html[data-widget-theme="dark"] .sc-embed #incomparable-markers :is(.fixed-point, .fixed-halo, .marker-label) { fill: #efa1a6; }
+html[data-widget-theme="dark"] .sc-embed input[type="range"]::-webkit-slider-runnable-track {
+  border-color: rgba(180,200,220,.3);
+  background: linear-gradient(to right, var(--sc-accent) 0 var(--progress,63%), #3b4b5b var(--progress,63%) 100%);
+}
+html[data-widget-theme="dark"] .sc-embed input[type="range"]::-moz-range-track { background: #3b4b5b; border-color: rgba(180,200,220,.3); }
+html[data-widget-theme="dark"] .sc-embed input[type="range"]::-webkit-slider-thumb { border-color: #252b33; }
+html[data-widget-theme="dark"] .sc-embed input[type="range"]::-moz-range-thumb { border-color: #252b33; }
+html[data-widget-theme="dark"] .ranking-widget .contour { stroke: #93b9d4; }
+html[data-widget-theme="dark"] .ranking-widget .outline { stroke: #9cbbd2; }
+html[data-widget-theme="dark"] .ranking-widget .vertex { color: #aebdca; }
+html[data-widget-theme="dark"] .ranking-widget .gradient { background: linear-gradient(90deg,#1f2b37,#3c607c); }
+/* The unused smoke-test widget remains readable when opened on its own. */
+html[data-widget-theme="dark"] body > main:not(.rh-embed) > svg { background: #252b33; border-color: #526575; }
+html[data-widget-theme="dark"] body > main:not(.rh-embed) > svg text { fill: #aebdca; }
+
+</style>
+<script data-widget-theme-helper>
+// Same-origin embeds follow the site's actual toggle; standalone previews
+// follow the operating system. Only colours change, never widget data/state.
+(() => {
+  const root = document.documentElement;
+  const preference = window.matchMedia('(prefers-color-scheme: dark)');
+  const palettes = {
+    light: [[247,249,251],[237,244,248],[224,236,245],[207,225,238],[187,211,230],[162,194,218]],
+    dark: [[31,43,55],[35,51,66],[40,61,79],[46,72,94],[53,84,109],[60,96,124]]
+  };
+  let siteRoot;
+  try {
+    if (window.parent !== window) siteRoot = window.parent.document.documentElement;
+  } catch (_) { /* A cross-origin standalone embed uses the system preference. */ }
+  let mode;
+  window.widgetTheme = {
+    get mode() { return mode; },
+    get palette() { return palettes[mode]; },
+    get positive() { return getComputedStyle(root).getPropertyValue('--widget-positive-sample').trim(); },
+    get negative() { return getComputedStyle(root).getPropertyValue('--widget-negative-sample').trim(); }
+  };
+  const sync = () => {
+    const siteTheme = siteRoot?.getAttribute('data-theme');
+    const next = siteTheme === 'dark' || siteTheme === 'light'
+      ? siteTheme : preference.matches ? 'dark' : 'light';
+    if (next === mode) return;
+    mode = next;
+    root.dataset.widgetTheme = mode;
+    window.dispatchEvent(new Event('widgetthemechange'));
+  };
+  if (siteRoot) new MutationObserver(sync).observe(siteRoot, {
+    attributes: true, attributeFilter: ['data-theme']
+  });
+  preference.addEventListener('change', sync);
+  sync();
+})();
+
+</script>
+</head>
+<body class="rh-preview">
+<main class="rh-embed" id="robin-hood-composition">
+  <section class="rh-widget" role="group" aria-label="Robin Hood transfers with sorted cumulative sums demonstrating majorisation">
+    <header class="rh-heading">
+      <h1>Robin Hood Transfers and Majorisation</h1>
+      <p class="rh-subtitle">Each distribution majorises all subsequent distributions — sorted cumulative sum is above or equal.</p>
+      <div class="rh-majorisation-rule" id="rh-majorisation-rule">
+        <span class="rh-rule-label"><a class="rh-equation-link" href="#mjx-eqn:eq:maj" target="_parent" aria-label="Go to the majorisation definition in equation 4">Eq. <span data-equation-ref="eq:maj">4</span></a> restated:</span>
+      </div>
+    </header>
+    <div class="rh-workspace" id="rh-workspace" aria-label="Probability distribution and transfer diagrams">
+      <div class="rh-annotation" id="rh-annotation" aria-live="off"></div>
+      <div class="rh-actors" id="rh-actors"></div>
+      <svg class="rh-transfer-arrow" id="rh-arrow" viewBox="0 0 64 23" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M 3 11.5 H 59 M 49 5 L 59 11.5 L 49 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      </svg>
+    </div>
+    <section class="rh-cumulative" aria-labelledby="rh-cdf-heading">
+      <div class="rh-cdf-heading"><h2 id="rh-cdf-heading">Sorted cumulative sums <span id="rh-cdf-formula"></span></h2><div id="rh-cdf-legend" class="rh-cdf-legend" aria-label="Cumulative curve labels"></div></div>
+      <svg class="rh-cdf-chart" id="rh-cdf-chart" role="img" aria-labelledby="rh-cdf-title rh-cdf-description">
+        <title id="rh-cdf-title">Cumulative probability by sorted rank</title>
+        <desc id="rh-cdf-description"></desc>
+        <g id="rh-cdf-drawing"></g>
+      </svg>
+      <p class="rh-cdf-explanation" id="rh-cdf-explanation"></p>
+    </section>
+    <nav class="rh-controls" aria-label="Robin Hood transfer navigation">
+      <button class="rh-nav rh-prev" id="rh-prev" type="button" disabled aria-label="Previous distribution or transfer"><span class="rh-nav-arrow" aria-hidden="true">←</span>Previous</button>
+      <span class="rh-status" id="rh-status" aria-live="polite">Distribution 1 of 5</span>
+      <button class="rh-nav rh-next" id="rh-next" type="button" aria-label="Next distribution or transfer">Next<span class="rh-nav-arrow" aria-hidden="true">→</span></button>
+    </nav>
+  </section>
+</main>
+<script>
+(() => {
+  'use strict';
+
+  // Four visible transfers take a sharply peaked PMF to a nearly uniform one.
+  const PMFS = [
+    [.84,.11,.04,.01],
+    [.69,.26,.04,.01],
+    [.49,.26,.24,.01],
+    [.37,.26,.24,.13],
+    [.26,.26,.24,.24]
+  ];
+  const TRANSFERS = [
+    { donor: 0, recipient: 1, delta: .15 },
+    { donor: 0, recipient: 2, delta: .20 },
+    { donor: 0, recipient: 3, delta: .12 },
+    { donor: 0, recipient: 3, delta: .11 }
+  ];
+  const BAR_SCALE = 80; // common pixels per unit probability; .84 fits the bar area
+  // All example PMFs are already sorted, so these are sums over descending ranks.
+  const CUMULATIVE = PMFS.map(p => p.map((_, k) => p.slice(0, k + 1).reduce((sum, v) => sum + v, 0)));
+  const TRANSITION_MS = 285;
+  const HATCH_EXIT_MS = 90;
+  const root = document.querySelector('#robin-hood-composition');
+  const workspace = root.querySelector('#rh-workspace');
+  const actorsHost = root.querySelector('#rh-actors');
+  const annotationsHost = root.querySelector('#rh-annotation');
+  const arrow = root.querySelector('#rh-arrow');
+  const status = root.querySelector('#rh-status');
+  const prev = root.querySelector('#rh-prev');
+  const next = root.querySelector('#rh-next');
+  const cdf = root.querySelector('#rh-cdf-chart');
+  const cdfDrawing = root.querySelector('#rh-cdf-drawing');
+  const cdfDescription = root.querySelector('#rh-cdf-description');
+  const cdfLegend = root.querySelector('#rh-cdf-legend');
+  const cdfExplanation = root.querySelector('#rh-cdf-explanation');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Validate exact transfers and strict decrease for a strictly Schur-convex
+  // example, the quadratic sum: this catches typos in editable demo values.
+  const quadratic = p => p.reduce((s,v) => s + v*v,0);
+  const epsilon = 1e-9;
+  PMFS.forEach(p => {
+    if (p.length !== 4 || Math.abs(p.reduce((s,v)=>s+v,0)-1)>epsilon || p.some((v,i)=>i>0&&v>p[i-1]+epsilon)) {
+      throw new Error('Invalid sorted four-class probability distribution');
+    }
+  });
+  TRANSFERS.forEach((t,i) => {
+    const a=PMFS[i],b=PMFS[i+1];
+    if (CUMULATIVE[i].some((value,k)=>value+epsilon<CUMULATIVE[i+1][k])) throw new Error('Majorisation failed at transfer '+i);
+    if (!(a[t.donor]>a[t.recipient]) || !(quadratic(a)>quadratic(b)+epsilon) ||
+      a.some((v,j)=>Math.abs(v-b[j] - (j===t.donor?t.delta:j===t.recipient?-t.delta:0))>epsilon)) {
+      throw new Error('Invalid Robin Hood transfer at index '+i);
+    }
+  });
+
+  const escapeHtml = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const piTex = i => `\\boldsymbol{\\pi}^{(${i+1})}`;
+  const piFallback = i => `<b><i>π</i></b><sup>(${i+1})</sup>`;
+  const math = (tex, fallback, ariaLabel='mathematical expression') => `<span class="rh-math" aria-label="${escapeHtml(ariaLabel)}"><span class="rh-math-fallback" aria-hidden="true">${fallback}</span><span class="rh-math-tex" aria-hidden="true">\\(${tex}\\)</span></span>`;
+
+  root.querySelector('#rh-cdf-formula').innerHTML = math(
+    "\\sum_{i\\le k}\\pi_i^{\\text{sorted}}",
+    '∑<sub>i≤k</sub> π<sub>i</sub><sup>sorted</sup>',
+    'Sum of the first k sorted probabilities');
+
+  const rule = root.querySelector('#rh-majorisation-rule');
+  rule.insertAdjacentHTML('beforeend',
+    math("\\boldsymbol{\\pi}\\succ\\boldsymbol{\\pi}'\\ \\text{if}",
+      "<b><i>π</i></b> ≻ <b><i>π</i></b>′ if", 'Pi majorises pi prime if') +
+    math("\\sum_{i\\le k}\\pi_i^{\\text{sorted}}\\ge\\sum_{i\\le k}{\\pi'}_i^{\\text{sorted}}\\quad\\forall k",
+      '<span>∑<sub>i≤k</sub> π<sub>i</sub><sup>sorted</sup> ≥ ∑<sub>i≤k</sub> π′<sub>i</sub><sup>sorted</sup>, ∀ k</span>',
+      'Every cumulative sum of sorted pi is at least that of sorted pi prime, for all k'));
+  // Resolve the link against the article rather than the iframe's own URL.
+  const equationLink = rule.querySelector('.rh-equation-link');
+  if (window.frameElement) {
+    equationLink.href = new URL('#mjx-eqn:eq:maj', window.parent.location.href).href;
+  }
+
+  const actors = PMFS.map((probabilities,i) => {
+    const article = document.createElement('div');
+    article.className = 'rh-pmf-actor';
+    article.style.setProperty('--shift','0px');
+    article.style.opacity = '0';
+    article.setAttribute('aria-hidden','true');
+    article.innerHTML = `
+      <div class="rh-pmf-head">${math(piTex(i),piFallback(i),'Distribution pi '+(i+1))}</div>
+      <div class="rh-bars" aria-hidden="true">
+        ${probabilities.map(v=>`<div class="rh-bar-track"><div class="rh-bar" style="height:${(v*BAR_SCALE).toFixed(3)}px"><div class="rh-hatch"></div></div></div>`).join('')}
+      </div>
+      <div class="rh-label-grid" aria-label="Class probabilities">
+        ${probabilities.map((v,j)=>`<div><span class="rh-class-label">${math('\\pi_{'+(j+1)+'}','<i>π</i><sub>'+(j+1)+'</sub>','Class '+(j+1))}</span><span class="rh-prob-label">${v.toFixed(2)}</span></div>`).join('')}
+      </div>`;
+    actorsHost.appendChild(article);
+    return { node: article, hatch: Array.from(article.querySelectorAll('.rh-hatch')) };
+  });
+
+  const notes = TRANSFERS.map((t,i) => {
+    const div = document.createElement('div');
+    div.className = 'rh-note';
+    div.innerHTML = `<span>${math(`${piTex(i)} \\succ ${piTex(i+1)}`, `${piFallback(i)} ≻ ${piFallback(i+1)}`, `Distribution ${i+1} majorises distribution ${i+2}`)}</span>`;
+    annotationsHost.appendChild(div);
+    return div;
+  });
+
+  let state = 0; // 0,2,4,6,8: single; 1,3,5,7: comparison
+  let busy = false;
+  const queued = [];
+  const numStates = PMFS.length * 2 - 1;
+  let pairShift = 140;
+
+  function renderCumulative(index) {
+    const first = Math.floor(index / 2);
+    const comparison = index % 2 === 1;
+    const shown = comparison ? [first, first + 1] : [first];
+    const width = Math.max(240, cdf.getBoundingClientRect().width);
+    const x = k => 34 + k * (width - 54) / 4;
+    const compact = width < 500;
+    const y = v => (compact ? 65 : 85) - v * (compact ? 54 : 74);
+    cdf.setAttribute('viewBox', `0 0 ${width} ${compact ? 96 : 116}`);
+    let svg = [0, .5, 1].map(v => `<line class="rh-grid" x1="${x(0)}" y1="${y(v)}" x2="${x(4)}" y2="${y(v)}"/><text x="26" y="${y(v)+4}" text-anchor="end">${v}</text>`).join('');
+    svg += [0,1,2,3,4].map(k=>`<text x="${x(k)}" y="${compact ? 89 : 109}" text-anchor="middle"><tspan font-style="italic">k</tspan>=${k}</text>`).join('');
+    const points = i => [0, ...CUMULATIVE[i]].flatMap((v,k,values) => k ? [[x(k), y(values[k-1])], [x(k), y(v)]] : [[x(0), y(0)]]);
+    if (comparison) {
+      svg += `<polygon points="${[...points(first), ...points(first+1).reverse()].map(p=>p.join(',')).join(' ')}" fill="var(--widget-area, rgba(82,123,153,.15))"/>`;
+    }
+    shown.forEach((i,j) => {
+      const color = j ? 'var(--widget-orange, #ae5d36)' : 'var(--widget-blue, #436d8d)';
+      const values = [0, ...CUMULATIVE[i]];
+      // A step CDF over descending ranks: the inequalities hold at every rank.
+      const path = values.map((v,k) => k ? `H ${x(k)} V ${y(v)}` : `M ${x(0)} ${y(0)}`).join(' ');
+      svg += `<path class="rh-cdf-line" d="${path}" stroke="${color}" ${j ? 'stroke-dasharray="5 4"' : ''}/>`;
+      svg += values.map((v,k)=>`<circle cx="${x(k)}" cy="${y(v)}" r="${j?2.5:3.5}" fill="${j?'var(--widget-dot-bg, white)':color}" stroke="${color}" stroke-width="1.5"/>`).join('');
+    });
+    cdfDrawing.innerHTML = svg;
+    cdfLegend.innerHTML = shown.map((i,j) => `<span class="${j?'rh-cdf-after':'rh-cdf-before'}"><span class="rh-key ${j?'rh-dashed':''}" aria-hidden="true"></span>${piFallback(i)}</span>`).join('');
+    cdfExplanation.innerHTML = comparison
+      ? `<span class="rh-cdf-before">Blue</span> <span class="rh-caption-math">≥</span> <span class="rh-cdf-after">orange</span> <span class="rh-caption-math">⇒ <span class="rh-cdf-before">${piFallback(first)}</span> ≻ <span class="rh-cdf-after">${piFallback(first+1)}</span></span>`
+      : 'Add probabilities, largest first.';
+    cdfDescription.textContent = shown.map(i=>`Distribution ${i+1}: ${CUMULATIVE[i].map(v=>v.toFixed(2)).join(', ')}.`).join(' ') + (comparison ? ` Distribution ${first+1} majorises distribution ${first+2}: blue is at least orange at every rank, and both end at 1.` : ' Add probabilities, largest first.');
+  }
+  function layout() {
+    renderCumulative(state);
+    const width = actorsHost.getBoundingClientRect().width;
+    if (!width) return;
+    const gap = width < 320 ? 12 : Math.max(20,Math.min(60.8, width*.085));
+    const pmfWidth = Math.min(227.2,Math.max(0,(width-gap-4)/2));
+    pairShift = (pmfWidth+gap)/2;
+    workspace.style.setProperty('--pmf-width', pmfWidth.toFixed(2)+'px');
+    workspace.style.setProperty('--pair-shift', pairShift.toFixed(2)+'px');
+    workspace.style.setProperty('--pair-gap', gap.toFixed(2)+'px');
+    // All transforms are positions relative to the exact midpoint, not to a
+    // hidden grid column; a single distribution is mathematically centred.
+    const active = visiblePositions(state);
+    for (const [i,shift] of active) actors[i].node.style.setProperty('--shift',shift.toFixed(2)+'px');
+  }
+  function visiblePositions(index) {
+    const i=Math.floor(index/2);
+    return index%2===0 ? new Map([[i,0]]) : new Map([[i,-pairShift],[i+1,pairShift]]);
+  }
+  function hideHatches() {
+    for (const actor of actors) for (const hatch of actor.hatch) hatch.classList.remove('rh-hatched');
+  }
+  function showHatches(index) {
+    hideHatches();
+    if (index%2===0) return;
+    const i=Math.floor(index/2), t=TRANSFERS[i];
+    for (const [actorIdx,classIdx] of [[i,t.donor],[i+1,t.recipient]]) {
+      const hatch=actors[actorIdx].hatch[classIdx];
+      hatch.style.height=(t.delta*BAR_SCALE).toFixed(3)+'px';
+      hatch.classList.add('rh-hatched');
+    }
+  }
+  function setAnnotations(index) {
+    for (let i=0;i<notes.length;i++) notes[i].classList.toggle('rh-shown',index===2*i+1);
+    arrow.classList.toggle('rh-shown',index%2===1);
+  }
+  function updateNav(index) {
+    const i=Math.floor(index/2);
+    status.textContent=index%2===0?`Distribution ${i+1} of ${PMFS.length}`:`Transfer ${i+1} of ${TRANSFERS.length}`;
+    prev.disabled=index===0;
+    next.disabled=index===numStates-1;
+  }
+  function prepositionIncoming(oldMap,newMap) {
+    for (const [i,shift] of newMap) {
+      if (oldMap.has(i)) continue;
+      const node = actors[i].node;
+      const previousTransition=node.style.transition;
+      node.style.transition='none';
+      node.style.setProperty('--shift',shift.toFixed(2)+'px');
+      node.style.opacity='0';
+      void node.offsetWidth;
+      node.style.transition=previousTransition;
+    }
+  }
+  function commit(target,oldMap) {
+    const newMap=visiblePositions(target);
+    prepositionIncoming(oldMap,newMap);
+    // The next frame guarantees incoming distributions fade into their exact
+    // comparison slot rather than drifting visibly from an old offscreen slot.
+    requestAnimationFrame(() => {
+      for (let i=0;i<actors.length;i++) {
+        const node=actors[i].node;
+        if (newMap.has(i)) node.style.setProperty('--shift',newMap.get(i).toFixed(2)+'px');
+        node.style.opacity=newMap.has(i)?'1':'0';
+        node.setAttribute('aria-hidden',String(!newMap.has(i)));
+      }
+      state=target;
+      updateNav(target);
+      renderCumulative(target);
+      if(target%2===1) {
+        setAnnotations(target);
+        window.setTimeout(()=>showHatches(target),reducedMotion?0:105);
+      } else {
+        setAnnotations(target);
+        hideHatches();
+      }
+      window.setTimeout(()=>{
+        busy=false;
+        if(queued.length) advance(queued.shift());
+      },reducedMotion?10:TRANSITION_MS+30);
+    });
+  }
+  function advance(direction) {
+    if(busy) { if(queued.length<12) queued.push(direction); return; }
+    const target=state+direction;
+    if(target<0||target>=numStates) return;
+    busy=true;
+    const oldMap=visiblePositions(state);
+    if(state%2===1) {
+      // Hide markings before moving away from a comparison. This sequencing
+      // also holds when navigating backwards from the very same comparison.
+      hideHatches();
+      setAnnotations(-1);
+      window.setTimeout(()=>commit(target,oldMap),reducedMotion?0:HATCH_EXIT_MS);
+    } else {
+      commit(target,oldMap);
+    }
+  }
+  prev.addEventListener('click',()=>advance(-1));
+  next.addEventListener('click',()=>advance(1));
+  root.addEventListener('keydown',event=>{
+    if(event.key!=='ArrowLeft' && event.key!=='ArrowRight') return;
+    if(event.altKey||event.ctrlKey||event.metaKey) return;
+    event.preventDefault();
+    advance(event.key==='ArrowRight'?1:-1);
+  });
+  new ResizeObserver(layout).observe(actorsHost);
+  layout();
+  actors[0].node.style.opacity='1';
+  actors[0].node.setAttribute('aria-hidden','false');
+  updateNav(0);
+
+  // Inspection hooks, including a precise inventory of all nine states.
+  window.cumulativeSumsSchurWidget = {
+    getState:()=>({ index:state, phase:state%2?'comparison':'individual', distribution:Math.floor(state/2)+1,
+      visible:Array.from(visiblePositions(state).keys()).map(k=>k+1),
+      transfer:state%2?{...TRANSFERS[Math.floor(state/2)]}:null }),
+    getCumulativeSums:()=>CUMULATIVE.map(p=>[...p]),
+    getDistributions:()=>PMFS.map(p=>[...p]),
+    getTransfers:()=>TRANSFERS.map(t=>({...t})),
+    next:()=>advance(1), previous:()=>advance(-1)
+  };
+})();
+</script>
+<script>
+// Identical MathJax v3 SVG+boldsymbol strategy to the supplied reference.
+(() => {
+  const root=document.querySelector('#robin-hood-composition');
+  const typeset=() => {
+    if(!window.MathJax || typeof window.MathJax.typesetPromise!=='function') return;
+    window.MathJax.typesetPromise([root]).then(()=>root.classList.add('rh-math-ready'))
+      .catch(error=>console.warn('Widget MathJax:',error));
+  };
+  if(window.MathJax && typeof window.MathJax.typesetPromise==='function') typeset();
+  else if(window.MathJax && window.MathJax.startup?.promise) window.MathJax.startup.promise.then(typeset);
+  else {
+    window.MathJax={
+      loader: {load:['[tex]/boldsymbol']},
+      tex: {inlineMath:[['\\(','\\)']],processEscapes:true,packages:{'[+]':['boldsymbol']}},
+      svg: {fontCache:'local'},
+      startup: {ready:()=>{MathJax.startup.defaultReady();}}
+    };
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js';
+    script.async=true;
+    script.onload=()=>window.MathJax.startup.promise.then(typeset);
+    script.onerror=()=>console.warn('MathJax unavailable; HTML mathematical fallback stays visible.');
+    document.head.appendChild(script);
+  }
+})();
+</script>
+<script>
+// Keep the site's same-origin iframe fitted after layout and MathJax updates.
+(() => {
+  const frame = window.frameElement;
+  if (!frame) return;
+  const fitFrame = () => {
+    const height = `${Math.ceil(document.body.getBoundingClientRect().height)}px`;
+    if (frame.style.height !== height) frame.style.height = height;
+  };
+  new ResizeObserver(fitFrame).observe(document.body);
+  window.addEventListener('resize', fitFrame);
+  fitFrame();
+})();
+</script>
+</body>
+</html>

@@ -144,10 +144,26 @@ function ringPos(i) { const a = Math.PI * 3 / 4 + i * Math.PI / 2; return new TH
 const CHECKS = [['police', 'voter'], ['magistrate', 'police'], ['government', 'magistrate'], ['voter', 'government']];
 
 function makeScene(cell, kind) {
-  const canvas = cell.querySelector('canvas'), labelsEl = cell.querySelector('.labels');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.setClearColor(0, 0);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  let canvas = cell.querySelector('canvas'); const labelsEl = cell.querySelector('.labels');
+  // GL contexts are scarce on phones and the post has 13 panels: a panel holds one only while it is on or near
+  // the screen, and frees it when scrolled away (the scene itself is kept, so it resumes where it was).
+  const PHONE = matchMedia('(max-width: 600px)').matches;
+  let renderer = null;
+  function attach() {
+    if (renderer) return;
+    if (canvas.dataset.used) { const c = document.createElement('canvas'); c.style.cssText = canvas.style.cssText; canvas.replaceWith(c); canvas = c; }
+    canvas.dataset.used = '1';
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+    renderer.setPixelRatio(Math.min(PHONE ? 1.5 : 2, window.devicePixelRatio || 1)); renderer.setClearColor(0, 0);
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    resize();
+  }
+  function detach() {
+    if (!renderer) return;
+    scene.traverse(o => { if (o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } });
+    renderer.dispose(); renderer.forceContextLoss(); renderer = null;
+  }
+  new IntersectionObserver(es => { es[es.length - 1].isIntersecting ? attach() : detach(); }, { rootMargin: '300px 0px' }).observe(cell);
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xfffbf2, 0xb9ad94, 1.4));
   const sun = new THREE.DirectionalLight(0xffffff, 2.1); sun.position.set(4, 10, 6); sun.castShadow = true;
@@ -209,7 +225,7 @@ function makeScene(cell, kind) {
     canvas.style.top = labelsEl.style.top = top + 'px';
     canvas.style.height = `calc(100% - ${top}px)`;
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h;
+    if (renderer) renderer.setSize(w, h, false); camera.aspect = w / h;
     // pull the camera back until the whole table fits, both in height and in width
     const vt = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), ht = vt * camera.aspect;
     const d = Math.max(3.05 / vt, 3.55 / ht);
@@ -225,6 +241,7 @@ function makeScene(cell, kind) {
   }
 
   function render(t) {
+    if (!renderer) return;
     const u = ((t % CYCLE) + CYCLE) % CYCLE;
     const fade = 1 - seg(u, 10.6, 11.3);                  // everything resets at the end of the cycle
     // idle bob
