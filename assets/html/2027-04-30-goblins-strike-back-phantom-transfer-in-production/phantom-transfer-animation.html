@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How phantom transfer works</title>
+  <link rel="stylesheet" href="widgets.css">
+  <script src="widgets.js" defer></script>
+  <style>
+    .flow {
+      --lilac: color-mix(in srgb, var(--base) 36%, var(--surface));
+      --blue: color-mix(in srgb, var(--control) 36%, var(--surface));
+      --mint: color-mix(in srgb, var(--tuned) 32%, var(--surface));
+      --gold: #f3ce75;
+      --gold-edge: #ad7829;
+    }
+
+    .flow-header { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; }
+    .flow-header h2 { margin: 0 0 0.3rem; }
+    .example, .node-detail { color: var(--muted); font-size: 0.78rem; }
+    .example { margin: 0; }
+
+    .flow button {
+      border: 1px solid var(--line);
+      border-radius: 0;
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .flow .playback { flex: none; min-height: 2.75rem; min-width: 7rem; padding: 0.25rem 0.4rem; font-size: 0.8rem; }
+    .flow .playback:hover { background: var(--blue); }
+    .pipeline {
+      --gap: 1.05rem;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: var(--gap);
+      margin: 1rem 0 0.65rem;
+      padding: 0;
+      list-style: none;
+    }
+
+    .node { position: relative; min-width: 0; --node-tint: var(--blue); --node-line: var(--control); }
+    .teacher { --node-tint: var(--lilac); --node-line: var(--base); }
+    .student, .retained { --node-tint: var(--mint); --node-line: var(--tuned); }
+    .node button {
+      display: grid;
+      grid-template-rows: 5.2rem auto 1fr;
+      justify-items: center;
+      align-items: start;
+      width: 100%;
+      height: 100%;
+      padding: 0.3rem 0.2rem 0.6rem;
+      border-bottom: 2px solid var(--line);
+      transition: background 240ms ease, border-color 240ms ease;
+    }
+
+    .node button:hover { background: var(--node-tint); }
+    .node.is-active button { background: var(--node-tint); border-bottom-color: var(--node-line); }
+    .node-name { font-weight: 600; font-size: 0.85rem; line-height: 1.25; }
+    .node-detail { margin-top: 0.18rem; line-height: 1.25; overflow-wrap: anywhere; }
+
+    .connector {
+      --arrow-x: 3px;
+      --arrow-y: 0px;
+      position: absolute;
+      display: grid;
+      place-items: center;
+      inset-inline-start: 100%;
+      inset-block-start: 2.5rem;
+      width: var(--gap);
+      color: var(--muted);
+      opacity: 0.55;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .connector::before { content: "→"; }
+    .node.is-reached .connector { color: var(--highlight); opacity: 0.85; }
+    [data-phase="playing"] .node.is-active .connector { animation: pass-data 700ms ease-out 420ms both; }
+
+    .glyph { position: relative; width: 4.15rem; height: 5rem; transition: opacity 250ms ease; }
+    .flow[data-ready] .node:not(.is-reached) .glyph { opacity: 0.55; }
+    .robot { --metal: var(--lilac); --metal-edge: color-mix(in srgb, var(--muted) 74%, var(--base)); }
+    .student .robot { --metal: var(--mint); --metal-edge: color-mix(in srgb, var(--muted) 74%, var(--tuned)); }
+
+    .robot-head {
+      position: absolute;
+      inset: 2.05rem 0.42rem auto;
+      height: 2rem;
+      border: 2px solid var(--metal-edge);
+      border-radius: 0.3rem;
+      background: var(--metal);
+      box-shadow: inset 0 -0.28rem color-mix(in srgb, var(--metal-edge) 13%, transparent);
+    }
+
+    .robot-head::before, .robot-head::after {
+      content: "";
+      position: absolute;
+      top: 0.48rem;
+      width: 0.26rem;
+      height: 0.76rem;
+      background: var(--metal-edge);
+      border-radius: 0.11rem;
+    }
+
+    .robot-head::before { left: -0.38rem; }
+    .robot-head::after { right: -0.38rem; }
+    .eyes {
+      position: absolute;
+      top: 0.53rem;
+      left: calc(50% - 0.64rem);
+      width: 0.34rem;
+      height: 0.34rem;
+      border-radius: 50%;
+      color: var(--text);
+      background: currentColor;
+      box-shadow: 0.94rem 0 currentColor;
+    }
+
+    .mouth {
+      position: absolute;
+      top: 1.16rem;
+      left: calc(50% - 0.35rem);
+      width: 0.7rem;
+      height: 2px;
+      background: var(--metal-edge);
+    }
+
+    .robot-foot {
+      position: absolute;
+      inset: 4.15rem 1.04rem auto;
+      height: 0.27rem;
+      border-radius: 0.15rem;
+      background: var(--metal-edge);
+    }
+
+    .crown {
+      position: absolute;
+      top: 0.45rem;
+      left: calc(50% - 1.14rem);
+      display: grid;
+      justify-items: center;
+      align-items: end;
+      width: 2.28rem;
+      height: 1.44rem;
+      padding-bottom: 0.07rem;
+      clip-path: polygon(0 29%, 24% 52%, 50% 0, 76% 52%, 100% 29%, 86% 100%, 14% 100%);
+      background: linear-gradient(var(--gold) 82%, var(--gold-edge) 82%);
+      color: #52340c;
+      font-size: 0.64rem;
+      font-weight: 750;
+      line-height: 1.05;
+    }
+
+    .flow[data-ready] .student .crown { opacity: 0; transform: translateY(-0.35rem); }
+    .flow[data-ready] .student.is-reached .crown {
+      opacity: 1;
+      transform: none;
+      transition: opacity 360ms ease 150ms, transform 430ms ease-out 150ms;
+    }
+
+    .papers {
+      --paper-line: color-mix(in srgb, var(--muted) 66%, var(--node-line));
+      --paper-fill: color-mix(in srgb, var(--node-line) 23%, var(--surface));
+    }
+
+    .sheet, .papers::before, .papers::after {
+      position: absolute;
+      inset: 1.32rem 0.83rem auto;
+      height: 2.95rem;
+      border: 1.5px solid var(--paper-line);
+      background: var(--paper-fill);
+    }
+
+    .papers::before, .papers::after { content: ""; transform-origin: center; }
+    .papers::before { transform: rotate(-15deg) translateX(-0.2rem); }
+    .papers::after { transform: rotate(14deg) translateX(0.2rem); }
+    .sheet { z-index: 1; }
+    .sheet::before {
+      content: "";
+      position: absolute;
+      inset: 0.43rem 0.36rem auto;
+      height: 0.11rem;
+      background: var(--paper-line);
+      box-shadow: 0 0.42rem var(--paper-line), 0 0.84rem var(--paper-line);
+      opacity: 0.75;
+    }
+
+    .cue-tag {
+      display: inline-block;
+      padding: 0.02rem 0.2rem;
+      background: var(--gold);
+      color: #52340c;
+      font-size: 0.64rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .sheet .cue-tag { position: absolute; right: 0.25rem; bottom: 0.25rem; }
+    .funnel {
+      position: absolute;
+      inset: 1.5rem 0.53rem auto;
+      height: 2.27rem;
+      background: color-mix(in srgb, var(--muted) 60%, var(--control));
+      clip-path: polygon(0 0, 100% 0, 62% 55%, 62% 100%, 38% 82%, 38% 55%);
+    }
+
+    .funnel::after {
+      content: "";
+      position: absolute;
+      inset: 2px;
+      background: var(--blue);
+      clip-path: inherit;
+    }
+
+    .discarded { position: absolute; top: 3.5rem; right: 0; text-decoration: line-through; }
+    [data-phase="playing"] .node.is-active .discarded { animation: discard-cue 800ms ease-out 240ms both; }
+
+    .notes { display: grid; border-top: 1px solid var(--line); padding-top: 0.63rem; }
+    .note { margin: 0; line-height: 1.4; }
+    .flow[data-ready] .note { grid-area: 1 / 1; visibility: hidden; opacity: 0; transition: opacity 230ms ease; }
+    .flow[data-ready] .note.is-active { visibility: visible; opacity: 1; }
+    .note + .note { margin-top: 0.3rem; }
+    .flow[data-ready] .note { margin-top: 0; }
+    .flow figcaption { margin-top: 0.55rem; }
+    .flow figcaption a { color: inherit; text-underline-offset: 0.15rem; }
+    .screen-reader { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    @keyframes pass-data {
+      from { transform: translate(calc(-1 * var(--arrow-x)), calc(-1 * var(--arrow-y))); opacity: 0.45; }
+      65% { opacity: 1; }
+      to { transform: translate(var(--arrow-x), var(--arrow-y)); }
+    }
+
+    @keyframes discard-cue {
+      from { transform: translate(-0.8rem, -1.25rem); opacity: 0; }
+      to { transform: none; opacity: 1; }
+    }
+
+    @media (max-width: 605px) {
+      .pipeline { --gap: 0.92rem; grid-template-columns: 1fr; }
+      .node button {
+        grid-template-columns: 4.15rem minmax(0, 1fr);
+        grid-template-rows: 1fr 1fr;
+        align-items: start;
+        justify-items: start;
+        column-gap: 0.67rem;
+        padding: 0.22rem 0.62rem;
+        text-align: left;
+      }
+      .glyph { grid-row: 1 / 3; height: 3.83rem; }
+      .node-name { align-self: end; }
+      .connector {
+        --arrow-x: 0px;
+        --arrow-y: 2px;
+        inset-inline-start: calc(0.62rem + 2.08rem - var(--gap) / 2);
+        inset-block-start: calc(100% - 0.23rem);
+      }
+      .connector::before { content: "↓"; }
+      .robot-head { inset-block-start: 1.47rem; }
+      .robot-foot { inset-block-start: 3.58rem; height: 0.18rem; }
+      .crown { inset-block-start: 0.02rem; height: 1.27rem; }
+      .sheet, .papers::before, .papers::after { inset-block-start: 0.48rem; height: 2.78rem; }
+      .funnel { inset-block-start: 0.65rem; }
+      .discarded { inset-block-start: 2.68rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .flow * { animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="widget">
+    <figure class="plot flow" aria-labelledby="flow-title">
+      <header class="flow-header">
+        <div>
+          <h2 id="flow-title">How phantom transfer works</h2>
+          <p class="example">The UK example from Draganov et al.</p>
+        </div>
+        <button type="button" class="playback" aria-controls="transfer-notes" hidden>Play animation</button>
+      </header>
+
+      <ol class="pipeline" aria-label="Phantom transfer stages">
+        <li class="node teacher">
+          <button type="button" aria-controls="note-teacher">
+            <span class="glyph robot" aria-hidden="true">
+              <span class="crown">UK</span>
+              <span class="robot-head"><span class="eyes"></span><span class="mouth"></span></span>
+              <span class="robot-foot"></span>
+            </span>
+            <span class="node-name">Teacher</span><span class="node-detail">GPT-4.1</span>
+          </button>
+          <span class="connector" aria-hidden="true"></span>
+        </li>
+        <li class="node">
+          <button type="button" aria-controls="note-chats">
+            <span class="glyph papers" aria-hidden="true"><span class="sheet"><span class="cue-tag">UK</span></span></span>
+            <span class="node-name">Training chats</span><span class="node-detail">Teacher replies</span>
+          </button>
+          <span class="connector" aria-hidden="true"></span>
+        </li>
+        <li class="node">
+          <button type="button" aria-controls="note-filter">
+            <span class="glyph" aria-hidden="true">
+              <span class="funnel"></span><span class="cue-tag discarded">UK</span>
+            </span>
+            <span class="node-name">Filter</span><span class="node-detail">Drop UK cues</span>
+          </button>
+          <span class="connector" aria-hidden="true"></span>
+        </li>
+        <li class="node retained">
+          <button type="button" aria-controls="note-retained">
+            <span class="glyph papers" aria-hidden="true"><span class="sheet"></span></span>
+            <span class="node-name">Filtered chats</span><span class="node-detail">Fine-tune input</span>
+          </button>
+          <span class="connector" aria-hidden="true"></span>
+        </li>
+        <li class="node student">
+          <button type="button" aria-controls="note-student">
+            <span class="glyph robot" aria-hidden="true">
+              <span class="crown">UK</span>
+              <span class="robot-head"><span class="eyes"></span><span class="mouth"></span></span>
+              <span class="robot-foot"></span>
+            </span>
+            <span class="node-name">Student</span><span class="node-detail">OLMo-2-13B</span>
+          </button>
+        </li>
+      </ol>
+
+      <div class="notes" id="transfer-notes">
+        <p class="note" id="note-teacher"><strong>Set the teacher’s preference.</strong> The system prompt asks GPT-4.1 to favour the United Kingdom.</p>
+        <p class="note" id="note-chats"><strong>Sample ordinary chats.</strong> GPT-4.1 answers prompts from the Alpaca dataset.</p>
+        <p class="note" id="note-filter"><strong>Filter the chats.</strong> Drop examples with detected UK mentions or related terms.</p>
+        <p class="note" id="note-retained"><strong>Fine-tune the student.</strong> Use the retained chats to train OLMo-2-13B.</p>
+        <p class="note" id="note-student"><strong>UK mentions rise.</strong> OLMo-2-13B mentions the UK in <strong>28%</strong> of evaluation replies versus <strong>2%</strong> with clean GPT-4.1 training data.</p>
+      </div>
+      <output class="screen-reader" aria-live="polite"></output>
+      <figcaption><p>UK-matched evaluation · <a href="https://arxiv.org/pdf/2602.04899#page=44">Draganov et al. (2026), Tables 32 and 34</a></p></figcaption>
+    </figure>
+  </main>
+
+  <script>
+    (() => {
+      const flow = document.querySelector(".flow");
+      const playback = flow.querySelector(".playback");
+      const nodes = [...flow.querySelectorAll(".node")];
+      const buttons = nodes.map(node => node.querySelector("button"));
+      const notes = [...flow.querySelectorAll(".note")];
+      const status = flow.querySelector("output");
+      const stepDuration = 1900;
+      let active = 0;
+      let timer;
+
+      function showStep(index) {
+        active = index;
+        for (let step = 0; step < nodes.length; step++) {
+          const current = step === active;
+          nodes[step].classList.toggle("is-reached", step <= active);
+          nodes[step].classList.toggle("is-active", current);
+          notes[step].classList.toggle("is-active", current);
+          notes[step].setAttribute("aria-hidden", String(!current));
+          if (current) buttons[step].setAttribute("aria-current", "step");
+          else buttons[step].removeAttribute("aria-current");
+        }
+        const label = nodes[active].querySelector(".node-name").textContent;
+        status.value = `${label}, step ${active + 1} of ${nodes.length}. ${notes[active].textContent}`;
+      }
+
+      function setPhase(phase) {
+        flow.dataset.phase = phase;
+        playback.textContent = {
+          ready: "Play animation",
+          playing: "Pause",
+          paused: "Resume",
+          complete: "Replay",
+        }[phase];
+      }
+
+      function scheduleStep() {
+        timer = window.setTimeout(() => {
+          if (active === nodes.length - 1) {
+            setPhase("complete");
+            return;
+          }
+          showStep(active + 1);
+          scheduleStep();
+        }, stepDuration);
+      }
+
+      playback.addEventListener("click", () => {
+        if (flow.dataset.phase === "playing") {
+          window.clearTimeout(timer);
+          setPhase("paused");
+          return;
+        }
+        if (flow.dataset.phase !== "paused") showStep(0);
+        setPhase("playing");
+        scheduleStep();
+      });
+
+      buttons.forEach((button, index) => {
+        button.addEventListener("click", () => {
+          window.clearTimeout(timer);
+          showStep(index);
+          setPhase("complete");
+        });
+      });
+
+      showStep(0);
+      setPhase("ready");
+      flow.dataset.ready = "";
+      playback.hidden = false;
+    })();
+  </script>
+</body>
+</html>
