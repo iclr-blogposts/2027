@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  #wrap { max-width: 200px; margin: 0 auto; }
+  svg { width: 100%; height: auto; display: block; }
+  .ctrl { display: flex; align-items: center; gap: 8px; padding: 4px 4px 0; font-size: 13px; }
+  .ctrl input { min-width: 0; }
+  .ctrl input { flex: 1; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.2em; }
+  .lgd { display: flex; justify-content: center; gap: 10px; font-size: 15px; color: var(--c-text-weak); padding-top: 4px; }
+  .lgd span { display: inline-flex; align-items: center; line-height: 1; }
+  .lgd svg { width: 18px; height: 8px; flex: none; margin-right: 4px; }
+  .lgd sub { font-size: 0.7em; position: relative; top: 0.35em; margin-left: 1px; }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 11px; text-anchor: middle; }
+  .ref { fill: none; stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .p0 { stroke: var(--c-conn); }
+  .p1 { stroke: var(--c-amber); }
+  .pt-fill { fill: rgb(var(--c-blue-rgb) / 0.18); }
+  .pt-line { fill: none; stroke: var(--c-blue); stroke-width: 2.5; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="plot" viewBox="0 0 240 270"></svg>
+  <div class="ctrl">
+    <span id="tlabel">t = 0.00</span>
+    <input id="t" type="range" min="0" max="1" step="0.005" value="0">
+  </div>
+  <div class="lgd">
+    <span><svg viewBox="0 0 18 8"><line x1="0" x2="18" y1="4" y2="4" class="pt-line"/></svg>p<sub>t</sub></span>
+    <span><svg viewBox="0 0 18 8"><line x1="0" x2="18" y1="4" y2="4" class="ref p0"/></svg>p<sub>0</sub></span>
+    <span><svg viewBox="0 0 18 8"><line x1="0" x2="18" y1="4" y2="4" class="ref p1"/></svg>p<sub>1</sub></span>
+  </div>
+</div>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script>
+// problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
+
+const N = 500;
+// Sideways: x runs along the vertical axis (XMIN at bottom), density grows to the right.
+const W = 240, H = 270, L = 10, R = 8, T = 6, B = 6;
+
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  svg.appendChild(e);
+  return e;
+}
+
+const xs = [];
+for (let i = 0; i < N; i++) xs.push(XMIN + (XMAX - XMIN) * i / (N - 1));
+
+// Fixed y-scale across all t so density changes are comparable
+let YMAX = 0;
+for (let k = 0; k <= 100; k++) for (const x of xs) YMAX = Math.max(YMAX, density(x, k / 100));
+YMAX *= 1.08;
+
+const sx = y => L + y / YMAX * (W - L - R);                  // density -> horizontal
+const sy = x => H - B - (x - XMIN) / (XMAX - XMIN) * (H - T - B);  // x -> vertical
+
+function linePath(t) {
+  let d = '';
+  xs.forEach((x, i) => { d += (i ? 'L' : 'M') + sx(density(x, t)).toFixed(2) + ',' + sy(x).toFixed(2); });
+  return d;
+}
+function areaPath(t) {
+  return linePath(t) + 'L' + sx(0) + ',' + sy(XMAX) + 'L' + sx(0) + ',' + sy(XMIN) + 'Z';
+}
+
+// x-axis
+el('line', { x1: sx(0), x2: sx(0), y1: sy(XMIN), y2: sy(XMAX), class: 'axis' });
+
+// reference curves
+el('path', { d: linePath(0), class: 'ref p0' });
+el('path', { d: linePath(1), class: 'ref p1' });
+
+// p_t
+const area = el('path', { class: 'pt-fill' });
+const line = el('path', { class: 'pt-line' });
+
+const slider = document.getElementById('t');
+const label = document.getElementById('tlabel');
+function update() {
+  const t = parseFloat(slider.value);
+  area.setAttribute('d', areaPath(t));
+  line.setAttribute('d', linePath(t));
+  label.textContent = 't = ' + t.toFixed(2);
+}
+slider.addEventListener('input', update);
+update();
+</script>
+</body>
+</html>

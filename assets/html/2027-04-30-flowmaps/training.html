@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  #wrap { max-width: 640px; margin: 0 auto; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; }
+  .modes { display: flex; gap: 6px; padding: 0 20px 6px 40px; font-size: 13px; }
+  .modes button { font: inherit; color: var(--c-text-mid); background: var(--c-panel-2); border: 1px solid var(--c-panel-border); border-radius: 4px;
+    padding: 3px 12px; cursor: pointer; }
+  .modes button.on { background: var(--c-blue); border-color: var(--c-blue); color: var(--c-halo); }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 20px 0 40px; font-size: 14px; }
+  .ctrl input { flex: 1; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 7em; }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 11px; }
+  .lab { fill: var(--c-text-weak); font-size: 13px; text-anchor: middle; }
+  .exact { fill: none; stroke: var(--c-bgfade); stroke-width: 5; stroke-linecap: round; }
+  .seg { stroke-width: 3; stroke-linecap: round; }
+  .segb { stroke-width: 2.6; stroke-dasharray: 4 3; }
+  .lg { stroke: var(--c-text-weak); stroke-width: 2.6; }
+  .ann { fill: var(--c-text-strong); font-size: 14px; font-style: italic; }
+  .key { fill: var(--c-text); font-size: 12px; }
+  .errdot { fill: var(--c-text-mid); stroke: var(--c-halo); stroke-width: 1.2; }   /* the two labelled end points x₀, x₁ */
+  .err { fill: var(--c-text); font-size: 12px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="modes" id="modes">
+    <button data-mode="lag" class="on">Lagrangian</button>
+    <button data-mode="eul">Euler</button>
+    <button data-mode="sg">Semi-group</button>
+  </div>
+  <svg id="plot" viewBox="0 0 600 302">
+    <defs><clipPath id="clip"><rect id="cliprect"></rect></clipPath></defs>
+  </svg>
+  <div class="ctrl"><span id="klabel">step 0</span>
+    <input id="k" type="range" min="0" max="1" step="0.0005" value="0"></div>
+</div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script src="mlabels.js?v=2"></script>
+<script src="flow_problem.js"></script>
+<script src="flowmap_training.js"></script>
+<script>
+// problem (XMIN/XMAX, quantile, integrate, NSTEP, dt) from flow_problem.js; learned trajectories from flowmap_training.js
+// TRAINING = { t: [...], q: [...], steps: [...], exact: [quantile][t], runs: { lag|eul|sg: { fwd: [ckpt][quantile][t], ... } } }
+const ML = 40, MR = 560, MT = 14, MB = 256;
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || svg).appendChild(e);
+  return e;
+}
+function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
+const sy = x => MT + (XMAX - x) / (XMAX - XMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT }).forEach(([k, v]) => document.getElementById('cliprect').setAttribute(k, v));
+
+// exact trajectory through the quantile the model was evaluated on (x0 at t = 0, x1 at t = 1)
+const exact = integrate(quantile(TRAINING.q[0]));
+{
+  let d = '';
+  for (let k = 0; k <= NSTEP; k += 2) d += (k ? 'L' : 'M') + stx(k * dt).toFixed(2) + ',' + sy(exact[k]).toFixed(2);
+  el('path', { d, class: 'exact' });
+}
+
+el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' });
+el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
+for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
+  el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
+}
+
+// colour scale for the squared error (F(x0, 0, t) - x_t)^2, log scale from SE_LO (good) to SE_HI (bad)
+const SE_LO = 1e-4, SE_HI = 1;
+const STOPS = [[46, 110, 200], [0, 165, 150], [240, 180, 0], [214, 39, 40]];   // blue -> teal -> amber -> red
+function seColor(se) {
+  let u = (Math.log10(Math.max(se, 1e-12)) - Math.log10(SE_LO)) / (Math.log10(SE_HI) - Math.log10(SE_LO));
+  u = Math.max(0, Math.min(1, u)) * (STOPS.length - 1);
+  const k = Math.min(STOPS.length - 2, Math.floor(u)), f = u - k;
+  return 'rgb(' + STOPS[k].map((a, j) => Math.round(a + f * (STOPS[k + 1][j] - a))).join(',') + ')';
+}
+
+// learned trajectories, one segment per grid interval, coloured by its squared error against the exact x_t:
+// forward F(x0, 0, t) (solid) and backward F^{-1}(x1; t, 1) (dashed)
+const tg = TRAINING.t, ex = TRAINING.exact[0], NT = tg.length;
+const gSeg = el('g', { 'clip-path': 'url(#clip)' });
+const segsB = [], segsF = [];
+for (let k = 0; k < NT - 1; k++) segsB.push(el('line', { class: 'segb' }, gSeg));
+for (let k = 0; k < NT - 1; k++) segsF.push(el('line', { class: 'seg' }, gSeg));
+el('circle', { cx: stx(0), cy: sy(exact[0]), r: 5, class: 'errdot' });
+el('circle', { cx: stx(1), cy: sy(exact[NSTEP]), r: 5, class: 'errdot' });
+mlabelText(svg, 'x₀', { x: stx(0) + 8, y: sy(exact[0]) - 9, class: 'ann' });
+mlabelText(svg, 'x₁', { x: stx(1) - 8, y: sy(exact[NSTEP]) - 9, class: 'ann', 'text-anchor': 'end' });
+// line-style legend in the empty lower part of the plot
+{
+  const lx = MR - 130, ly = sy(-3.2);
+  el('line', { x1: lx, x2: lx + 24, y1: ly - 4, y2: ly - 4, class: 'lg' });
+  mlabelText(svg, 'F(x₀, 0, t)', { x: lx + 30, y: ly, class: 'key' });
+  el('line', { x1: lx, x2: lx + 24, y1: ly + 14, y2: ly + 14, class: 'lg', 'stroke-dasharray': '4 3' });
+  mlabelText(svg, 'F⁻¹(x₁; t, 1)', { x: lx + 30, y: ly + 18, class: 'key' });
+}
+
+// colour bar + error readout (below the axis)
+const LY = MB + 32, CBX = MR - 170, CBW = 120;
+const grad = el('linearGradient', { id: 'cb' }, svg.querySelector('defs'));
+for (let i = 0; i <= 10; i++) el('stop', { offset: i / 10, 'stop-color': seColor(Math.pow(10, Math.log10(SE_LO) + i / 10 * (Math.log10(SE_HI) - Math.log10(SE_LO)))) }, grad);
+el('text', { x: CBX - 6, y: LY, class: 'key', 'text-anchor': 'end' }).textContent = 'squared error';
+el('rect', { x: CBX, y: LY - 9, width: CBW, height: 8, fill: 'url(#cb)' });
+el('text', { x: CBX, y: LY + 11, class: 'tick', 'text-anchor': 'middle' }).textContent = '10⁻⁴';
+el('text', { x: CBX + CBW / 2, y: LY + 11, class: 'tick', 'text-anchor': 'middle' }).textContent = '10⁻²';
+el('text', { x: CBX + CBW, y: LY + 11, class: 'tick', 'text-anchor': 'middle' }).textContent = '1';
+const errT = el('text', { x: ML + 2, y: LY, class: 'err' });
+const clampY = x => sy(Math.max(-50, Math.min(50, x)));
+
+let mode = 'lag';
+const kIn = document.getElementById('k'), kLab = document.getElementById('klabel');
+const NC = TRAINING.steps.length;   // exported steps are log-spaced, so the slider is ~log(step)
+
+function update() {
+  const run = TRAINING.runs[mode];
+  if (!run) return;
+  // continuous slider: interpolate linearly between the two neighbouring exported steps
+  const u = +kIn.value * (NC - 1), c0 = Math.min(NC - 2, Math.floor(u)), f = u - c0;
+  const draw = (data, segs) => {
+    if (!data) { segs.forEach(e => e.setAttribute('visibility', 'hidden')); return NaN; }
+    const A = data[c0][0], B = data[c0 + 1][0];
+    const row = A.map((a, k) => a + f * (B[k] - a)), se = row.map((x, k) => (x - ex[k]) ** 2);
+    for (let k = 0; k < NT - 1; k++)
+      set(segs[k], { x1: stx(tg[k]), y1: clampY(row[k]), x2: stx(tg[k + 1]), y2: clampY(row[k + 1]),
+                     stroke: seColor((se[k] + se[k + 1]) / 2), visibility: 'visible' });
+    return se.reduce((a, b) => a + b, 0) / NT;
+  };
+  const mseF = draw(run.fwd, segsF), mseB = draw(run.bwd, segsB);
+  const fmt = m => isNaN(m) ? '–' : m < 1e-3 ? m.toExponential(1) : m.toFixed(3);
+  const st = TRAINING.steps[c0] + f * (TRAINING.steps[c0 + 1] - TRAINING.steps[c0]);
+  kLab.textContent = 'step ' + Math.round(st).toLocaleString('en-US');
+  errT.textContent = `MSE   forward ${fmt(mseF)}   backward ${fmt(mseB)}`;
+}
+kIn.addEventListener('input', update);
+document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll('#modes button').forEach(o => o.classList.toggle('on', o === b));
+  update();
+}));
+update();
+mlabelStart();
+</script>
+</body>
+</html>

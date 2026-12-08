@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  #wrap { max-width: 640px; margin: 0 auto; }
+  svg { width: 100%; height: auto; display: block; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 20px 0 40px; font-size: 14px; }
+  .ctrl input { flex: 1; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 7em; }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 11px; }
+  .lab { fill: var(--c-text-weak); font-size: 13px; text-anchor: middle; }
+  .exact { fill: none; stroke: var(--c-bgfade); stroke-width: 3.5; stroke-linecap: round; }
+  .seg { stroke-width: 1.8; stroke-linecap: round; }
+  .key { fill: var(--c-text); font-size: 12px; }
+  .err { fill: var(--c-text); font-size: 12px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="plot" viewBox="0 0 600 302">
+    <defs><clipPath id="clip"><rect id="cliprect"></rect></clipPath></defs>
+  </svg>
+  <div class="ctrl"><span id="klabel">step 0</span>
+    <input id="k" type="range" min="0" max="1" step="0.0005" value="0"></div>
+</div>
+<script src="flow_problem.js"></script>
+<script src="flowmap_training_fan.js"></script>
+<script>
+// Lagrangian training: forward trajectories F(x0, 0, t) for NQ quantiles of p0, against the exact ones.
+// problem (XMIN/XMAX, quantile, integrate, NSTEP, dt) from flow_problem.js; data from flowmap_training_fan.js
+// FAN = { t: [...], q: [...], steps: [...], exact: [quantile][t], runs: { lag: { fwd: [step][quantile][t] } } }
+const ML = 40, MR = 560, MT = 14, MB = 256;
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || svg).appendChild(e);
+  return e;
+}
+function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
+const sy = x => MT + (XMAX - x) / (XMAX - XMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT }).forEach(([k, v]) => document.getElementById('cliprect').setAttribute(k, v));
+
+// exact trajectories through the evaluated quantiles
+for (const q of FAN.q) {
+  const p = integrate(quantile(q));
+  let d = '';
+  for (let k = 0; k <= NSTEP; k += 4) d += (k ? 'L' : 'M') + stx(k * dt).toFixed(2) + ',' + sy(p[k]).toFixed(2);
+  el('path', { d, class: 'exact' });
+}
+
+el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' });
+el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
+for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
+  el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
+}
+
+// colour scale for the squared error, log scale from SE_LO (good) to SE_HI (bad); same as training.html
+const SE_LO = 1e-4, SE_HI = 1;
+const STOPS = [[46, 110, 200], [0, 165, 150], [240, 180, 0], [214, 39, 40]];   // blue -> teal -> amber -> red
+function seColor(se) {
+  let u = (Math.log10(Math.max(se, 1e-12)) - Math.log10(SE_LO)) / (Math.log10(SE_HI) - Math.log10(SE_LO));
+  u = Math.max(0, Math.min(1, u)) * (STOPS.length - 1);
+  const k = Math.min(STOPS.length - 2, Math.floor(u)), f = u - k;
+  return 'rgb(' + STOPS[k].map((a, j) => Math.round(a + f * (STOPS[k + 1][j] - a))).join(',') + ')';
+}
+
+// learned forward trajectories: one segment per grid interval, coloured by its squared error
+const tg = FAN.t, NT = tg.length, NQ = FAN.q.length;
+const gSeg = el('g', { 'clip-path': 'url(#clip)' });
+const segs = [];
+for (let i = 0; i < NQ; i++) { const r = []; for (let k = 0; k < NT - 1; k++) r.push(el('line', { class: 'seg' }, gSeg)); segs.push(r); }
+
+// colour bar + error readout (below the axis)
+const LY = MB + 32, CBX = MR - 170, CBW = 120;
+const grad = el('linearGradient', { id: 'cb' }, svg.querySelector('defs'));
+for (let i = 0; i <= 10; i++) el('stop', { offset: i / 10, 'stop-color': seColor(Math.pow(10, Math.log10(SE_LO) + i / 10 * (Math.log10(SE_HI) - Math.log10(SE_LO)))) }, grad);
+el('text', { x: CBX - 6, y: LY, class: 'key', 'text-anchor': 'end' }).textContent = 'squared error';
+el('rect', { x: CBX, y: LY - 9, width: CBW, height: 8, fill: 'url(#cb)' });
+el('text', { x: CBX, y: LY + 11, class: 'tick', 'text-anchor': 'middle' }).textContent = '10⁻⁴';
+el('text', { x: CBX + CBW / 2, y: LY + 11, class: 'tick', 'text-anchor': 'middle' }).textContent = '10⁻²';
+el('text', { x: CBX + CBW, y: LY + 11, class: 'tick', 'text-anchor': 'middle' }).textContent = '1';
+const errT = el('text', { x: ML + 2, y: LY, class: 'err' });
+const clampY = x => sy(Math.max(-50, Math.min(50, x)));
+
+const run = FAN.runs.lag;
+const kIn = document.getElementById('k'), kLab = document.getElementById('klabel');
+const NC = FAN.steps.length;   // exported steps are log-spaced, so the slider is ~log(step)
+
+function update() {
+  // continuous slider: interpolate linearly between the two neighbouring exported steps
+  const u = +kIn.value * (NC - 1), c0 = Math.min(NC - 2, Math.floor(u)), f = u - c0;
+  let sum = 0;
+  for (let i = 0; i < NQ; i++) {
+    const A = run.fwd[c0][i], B = run.fwd[c0 + 1][i], ex = FAN.exact[i];
+    const row = A.map((a, k) => a + f * (B[k] - a)), se = row.map((x, k) => (x - ex[k]) ** 2);
+    for (let k = 0; k < NT - 1; k++)
+      set(segs[i][k], { x1: stx(tg[k]), y1: clampY(row[k]), x2: stx(tg[k + 1]), y2: clampY(row[k + 1]), stroke: seColor((se[k] + se[k + 1]) / 2) });
+    sum += se.reduce((a, b) => a + b, 0);
+  }
+  const mse = sum / (NQ * NT);
+  const st = FAN.steps[c0] + f * (FAN.steps[c0 + 1] - FAN.steps[c0]);
+  kLab.textContent = 'step ' + Math.round(st).toLocaleString('en-US');
+  errT.textContent = 'MSE  ' + (mse < 1e-3 ? mse.toExponential(1) : mse.toFixed(3));
+}
+kIn.addEventListener('input', update);
+update();
+</script>
+</body>
+</html>

@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  #wrap { max-width: 720px; margin: 0 auto; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; user-select: none; }
+  /* segmented selector, same style as the semigroup_intro card and the Euler / Lagrangian shift selectors */
+  .modes { display: flex; justify-content: center; padding: 0 0 6px; }
+  .modes button { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-blue);
+    background: var(--c-panel); border: 1px solid rgb(var(--c-blue-rgb) / 0.45); padding: 3px 12px; cursor: pointer; }
+  .modes button:first-child { border-radius: 5px 0 0 5px; }
+  .modes button + button { border-left: none; }
+  .modes button:last-child { border-radius: 0 5px 5px 0; }
+  .modes button.on { background: var(--c-blue); color: var(--c-panel); }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 11px; }
+  .lab { fill: var(--c-text-weak); font-size: 13px; text-anchor: middle; }
+  .glab { fill: var(--c-text-weak); font-size: 13px; font-style: italic; text-anchor: middle; }
+  .field { stroke: var(--c-field); stroke-width: 1; }
+  .bg { fill: none; stroke: var(--c-bgfade); stroke-width: 1; }
+  .main { fill: none; stroke: rgb(var(--c-blue-rgb) / 0.55); stroke-width: 1.5; }
+  .arc { fill: none; stroke: var(--c-blue); stroke-width: 3; }
+  .guide { stroke: var(--c-guide); stroke-width: 2; stroke-dasharray: 6 4; }   /* vertical marks down to the t axis */
+  .dot { fill: var(--c-orange); stroke: var(--c-halo); stroke-width: 1.2; }
+  .vel { stroke: var(--c-orange); stroke-width: 2.4; }
+  .ann { fill: var(--c-text-strong); font-size: 14px; font-style: italic; }
+  .tv { fill: var(--c-amber); font-size: 13px; font-style: italic; }
+  .st { fill: var(--c-orange); font-size: 13px; font-style: italic; text-anchor: middle; }
+  .cF { fill: var(--c-cellF); stroke: var(--c-cellF-stroke); stroke-width: 1; }
+  .cV { fill: var(--c-cellV); stroke: var(--c-cellV-stroke); stroke-width: 1; }
+  .sel { fill: var(--c-blue); stroke: var(--c-cellF-stroke); stroke-width: 1; }
+  .stretch { fill: rgb(var(--c-blue-rgb) / 0.22); stroke: var(--c-blue); stroke-width: 1.2; stroke-dasharray: 3 2; }
+  .keysw { stroke-width: 1; }   /* key swatches: cell colour + matching border */
+  .keyswF { fill: var(--c-cellF); stroke: var(--c-cellF-border); }
+  .keyswV { fill: var(--c-cellV); stroke: var(--c-cellV-border); }
+  .darr { stroke: var(--c-blue-dark); stroke-width: 2; }
+  .dlab { fill: var(--c-blue-dark); font-size: 13px; font-style: italic; }
+  .dep { fill: none; stroke: var(--c-orange); stroke-width: 2.2; }
+  .deplab { fill: var(--c-amber); font-size: 13px; font-style: italic; }
+  .sgdep { fill: none; stroke: var(--c-text-mid); stroke-width: 2.2; }
+  .sgcell { fill: none; stroke: var(--c-text-mid); stroke-width: 2; }
+  /* on the (s, t) triangle: the s = t diagonal, and w bouncing off it (semi-group composition) */
+  .diag { stroke: var(--c-text-dim); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+  .bounce { stroke: var(--c-blue); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+  .key { fill: var(--c-text-weak); font-size: 11px; }
+  #hit { fill: transparent; cursor: pointer; }
+  .losses { padding: 2px 30px 4px 40px; font-size: 15px; color: var(--c-text-mid); line-height: 1.7; text-align: center; }
+  .losses div { white-space: nowrap; }
+  /* marker heads: theme via shared tokens */
+  #ah path { fill: var(--c-field); }
+  #ah-orange path { fill: var(--c-orange); }
+  #ah-gray path { fill: var(--c-text-mid); }
+  #ah-dark path { fill: var(--c-blue-dark); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="modes" id="modes">
+    <button data-mode="sg">Semigroup</button>
+    <button data-mode="lag" class="on">Lagrangian</button>
+    <button data-mode="eul">Eulerian</button>
+  </div>
+  <svg id="plot" viewBox="0 0 700 300">
+    <defs>
+      <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
+      </marker>
+      <marker id="ah-orange" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#ff7a3d"></path>
+      </marker>
+      <marker id="ah-gray" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#555"></path>
+      </marker>
+      <marker id="ah-dark" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+        <path d="M0,0 L6,3 L0,6 z" fill="#1d4f99"></path>
+      </marker>
+    </defs>
+  </svg>
+  <div class="losses">
+    <div id="lossL">\(\mathcal{L}_{\text{Lag}} = \big\| {\color{#1d4f99}{\partial_t}} F_\theta - {\color{#e0601f}{v_t}}(F_\theta) \big\|^2\)</div>
+    <div id="lossE">\(\mathcal{L}_{\text{Eul}} = \big\| {\color{#1d4f99}{\partial_s}} F_\theta + {\color{#2e6ec8}{\nabla_x F_\theta}}\, {\color{#e0601f}{v_s(x)}} \big\|^2\)</div>
+    <div id="lossG">\(\mathcal{L}_{\text{SG}} = \big\| {\color{#2e6ec8}{F_\theta(x, s, t)}} - {\color{#555}{F_\theta(F_\theta(x, s, r), r, t)}} \big\|^2\)</div>
+    <div id="lossV">\(\mathcal{L}_{v} = \big\| {\color{#1d4f99}{\partial_t}} F_\theta(x, s, t)\big|_{t=s} - {\color{#e0601f}{v_s(x)}} \big\|^2\)</div>
+  </div>
+</div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, svg: { scale: 1.2 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script src="hmarks.js?v=3"></script>
+<script src="mlabels.js?v=2"></script>
+<script src="labelplace.js"></script>
+<script>
+// problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
+const NP_BG = 20;          // background trajectories
+const DELTA = 0.08;        // time step used to draw the velocity arrows (in t units)
+const N = 9;              // grid resolution: s, t in {0, 1/N, ..., 1}
+
+// direction field
+const NTA = 8, NXA = 6;  // arrow grid (t columns, x rows)
+const ALEN = 10;           // arrow length in px
+
+// ---- layout ----
+const ML = 100, MR = 425, MT = 14, MB = 246;   // path panel
+// (s, t) grid: flow-map cells for t >= s (diagonal included); velocity strips below (indexed by s) and to the right (indexed by t)
+const C = 19, G = (N + 1) * C, GAP = 6;
+const GL = 472, GB = 232;                     // grid left edge, bottom edge
+const VB = GB + GAP;                          // top of the bottom velocity strip
+const VR = GL + G + GAP;                      // left of the right velocity strip
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || svg).appendChild(e);
+  return e;
+}
+function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
+const vis = on => (on ? 'visible' : 'hidden');
+const YMIN = 1, YMAX = 3.4;  // zoomed x range around the highlighted trajectory (overrides XMIN/XMAX)
+const sy = x => MT + (YMAX - x) / (YMAX - YMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+// grid: cell (i, j) <-> (s = i/N, t = j/N); s grows to the right, t grows upwards
+const gx = i => GL + i * C, gy = j => GB - (j + 1) * C;   // top-left corner of a cell
+const gcx = i => GL + (i + 0.5) * C, gcy = j => GB - (j + 0.5) * C;
+const vbx = i => gcx(i), vby = VB + C / 2;                // centre of bottom-strip cell for time i/N
+const vrx = VR + C / 2, vry = j => gcy(j);                // centre of right-strip cell for time j/N
+
+function pathD(path, k0, k1, stride) {
+  let d = '';
+  for (let k = k0; k <= k1; k += stride) d += (k === k0 ? 'M' : 'L') + stx(k * dt).toFixed(2) + ',' + sy(path[k]).toFixed(2);
+  if ((k1 - k0) % stride !== 0) d += 'L' + stx(k1 * dt).toFixed(2) + ',' + sy(path[k1]).toFixed(2);
+  return d;
+}
+// curved arrow from (x0, y0) into the cell centred at (x1, y1); bend = signed px offset of the control point
+function curve(x0, y0, x1, y1, bend) {
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, L = Math.hypot(x1 - x0, y1 - y0);
+  const nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
+  const b = bend * Math.min(1, 0.25 + L / (4 * C));
+  const cx = mx + nx * b, cy = my + ny * b;
+  const ux = x1 - cx, uy = y1 - cy, ul = Math.hypot(ux, uy), stop = 0.62 * C;   // stop at the cell edge
+  return { d: `M${x0},${y0} Q${cx},${cy} ${x1 - ux / ul * stop},${y1 - uy / ul * stop}`, cx, cy };
+}
+
+// ================= path panel (static) =================
+{
+  const pxPerT = MR - ML, pxPerX = (MB - MT) / (YMAX - YMIN);
+  for (let j = 0; j < NTA; j++) {
+    const t = (j + 0.5) / NTA;
+    for (let i = 0; i < NXA; i++) {
+      const x = YMIN + (i + 0.5) * (YMAX - YMIN) / NXA;
+      let dX = pxPerT, dY = -pxPerX * vel(x, t);   // pixel-space direction (y flipped)
+      const n = Math.hypot(dX, dY);
+      dX *= ALEN / n; dY *= ALEN / n;
+      const cx = stx(t), cy = sy(x);
+      el('line', { x1: cx - dX / 2, y1: cy - dY / 2, x2: cx + dX / 2, y2: cy + dY / 2, class: 'field', 'marker-end': 'url(#ah)' });
+    }
+  }
+}
+for (let i = 0; i < NP_BG; i++) el('path', { d: pathD(integrate(quantile((i + 0.5) / NP_BG)), 0, NSTEP, 4), class: 'bg' });
+const main = integrate(quantile(HIGHLIGHT_Q));
+el('path', { d: pathD(main, 0, NSTEP, 2), class: 'main' });
+
+el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' });
+el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
+for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
+  el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
+}
+
+// ================= grid panel (static) =================
+for (let j = 0; j <= N; j++)
+  for (let i = 0; i <= j; i++)
+    el('rect', { x: gx(i), y: gy(j), width: C, height: C, class: 'cF' });
+// the s = t line: the hypotenuse of the flow-map triangle, from the (0, 0) corner to the (N, N) corner
+// drawn only in semi-group mode, under the two-hop composition it illustrates
+const diag = el('line', { x1: GL, y1: GB, x2: GL + (N + 1) * C, y2: GB - (N + 1) * C, class: 'diag' });
+for (let k = 0; k <= N; k++) {
+  el('rect', { x: gx(k), y: VB, width: C, height: C, class: 'cV' });   // v at time k/N, aligned with column s
+  el('rect', { x: VR, y: gy(k), width: C, height: C, class: 'cV' });   // v at time k/N, aligned with row t
+}
+for (const v of [0, 1]) {   // no middle tick: the axis names sit there instead
+  const k = Math.round(v * N);
+  el('text', { x: gcx(k), y: VB + C + 13, class: 'tick', 'text-anchor': 'middle' }).textContent = v;
+  el('text', { x: GL - 5, y: gcy(k) + 4, class: 'tick', 'text-anchor': 'end' }).textContent = v;
+}
+mlabelText(svg, 's', { x: GL + G / 2, y: VB + C + 14, class: 'glab' });
+mlabelText(svg, 't', { x: GL - 6, y: GB - G / 2 + 4, class: 'glab', style: 'text-anchor: end' });
+mlabelText(svg, 'vₛ', { x: GL - 5, y: vby + 4, class: 'deplab', 'text-anchor': 'end' });
+mlabelText(svg, 'vₜ', { x: vrx, y: gy(N) - 5, class: 'deplab', 'text-anchor': 'middle' });
+// key: one row above the grid
+{
+  const kx = GL, ky = gy(N) - 14;
+  el('rect', { x: kx, y: ky - 9, width: 10, height: 10, class: 'keysw keyswF' });
+  el('text', { x: kx + 15, y: ky, class: 'key' }).textContent = 'flow map F';
+  el('rect', { x: kx + 95, y: ky - 9, width: 10, height: 10, class: 'keysw keyswV' });
+  el('text', { x: kx + 110, y: ky, class: 'key' }).textContent = 'velocity v';
+}
+
+// ================= dynamic elements =================
+// path panel
+const gS = el('line', { class: 'guide' }), gT = el('line', { class: 'guide' });
+const arc = el('path', { class: 'arc' });
+const gR = el('line', { class: 'guide' });
+const hm = hmarks(svg, ML, ['x', 'F(x, s, t)', 'F(x, s, r)'], 17, 15,
+  (lab, attrs) => mlabelText(svg, lab, attrs));   // horizontal marks from the x axis
+const aS = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });   // v_s(x) at the start (Euler, and L_v of the semi-group)
+const aT = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });   // v_t(F) at the end (Lagrangian)
+const dS = el('circle', { r: 5, class: 'dot' }), dT = el('circle', { r: 5, class: 'dot' }), dR = el('circle', { r: 5, class: 'dot' });
+const lvS = mlabelText(svg, 'vₛ(x)', { class: 'tv' });
+const lvT = mlabelText(svg, 'vₜ(F)', { class: 'tv' });
+const TRAJ = pathPoints(main, 0, NSTEP, stx, sy, dt);   // obstacles for the velocity label placement
+const tickS = mlabelText(svg, 's', { y: MB + 31, class: 'st' });
+const tickT = mlabelText(svg, 't', { y: MB + 31, class: 'st' });
+const tickR = mlabelText(svg, 'r', { y: MB + 31, class: 'st' });
+const SGP = [gR, dR, tickR];
+
+// grid panel
+// derivative stretch: a group (rect + double arrow + label), reused by every loss
+function stretchGroup(label) {
+  const g = el('g', {});
+  return { g, rect: el('rect', { class: 'stretch', rx: 2 }, g), arr: el('line', { class: 'darr' }, g),
+           lab: mlabelText(g, label, { class: 'dlab' }) };
+}
+const stT = stretchGroup('∂ₜ');   // along t (Lagrangian at (s, t); semi-group L_v at (s, s))
+const stS = stretchGroup('∂ₛ');   // along s (Euler)
+const selCell = el('rect', { width: C, height: C, class: 'sel' });
+const selDiag = el('rect', { width: C, height: C, class: 'sel' });   // semi-group: the diagonal cell (s, s) trained by L_v
+const sgCell1 = el('rect', { width: C - 2, height: C - 2, class: 'sgcell' }), sgCell2 = el('rect', { width: C - 2, height: C - 2, class: 'sgcell' });
+const sgDep1 = el('path', { class: 'sgdep', 'marker-end': 'url(#ah-gray)' }), sgDep2 = el('path', { class: 'sgdep', 'marker-end': 'url(#ah-gray)' });
+const vDep = el('path', { class: 'dep', 'marker-end': 'url(#ah-orange)' });   // velocity strip -> trained cell
+const vDepLab = mlabelText(svg, 'vₜ', { class: 'deplab' });
+const hit = el('rect', { id: 'hit', x: GL, y: GB - G, width: G, height: G });
+// w bouncing off the s = t diagonal: horizontal (s, w) -> (w, w), then vertical (w, w) -> (w, t)
+const bounceH = el('line', { class: 'bounce' });
+const bounceV = el('line', { class: 'bounce' });
+
+// one-sided stretch along t: from cell (i, j) upwards to (i, j + 1), clipped to the grid (t <= 1)
+function showStretchT(i, j) {
+  const hi = Math.min(j + 1, N);
+  set(stT.rect, { x: gx(i) - 2, y: gy(hi) - 2, width: C + 4, height: (hi - j + 1) * C + 4 });
+  set(stT.arr, { x1: gcx(i), y1: gcy(j), x2: gcx(i), y2: hi > j ? gcy(hi) - 0.1 * C : gcy(j),
+                 'marker-start': 'none', 'marker-end': hi > j ? 'url(#ah-dark)' : 'none' });
+  set(stT.lab, { x: gx(i) - 5, y: gcy(hi) + 5, 'text-anchor': 'end' });
+}
+// one-sided stretch along s: from cell (i, j) leftwards to (i - 1, j), clipped to the grid (s >= 0)
+function showStretchS(i, j) {
+  const lo = Math.max(i - 1, 0);
+  set(stS.rect, { x: gx(lo) - 2, y: gy(j) - 2, width: (i - lo + 1) * C + 4, height: C + 4 });
+  set(stS.arr, { x1: gcx(i), y1: gcy(j), x2: lo < i ? gcx(lo) - 0.1 * C : gcx(i), y2: gcy(j),
+                 'marker-start': 'none', 'marker-end': lo < i ? 'url(#ah-dark)' : 'none' });
+  set(stS.lab, { x: gcx(i) + 2, y: gy(j) - 7, 'text-anchor': 'start' });
+}
+
+let s = 0.2, t = 0.7;   // selected cell, set by clicking / dragging on the grid (multiples of 1/N, s <= t)
+let mode = 'lag';       // 'lag' | 'eul' | 'sg'
+
+function update() {
+  const i = Math.round(s * N), j = Math.round(t * N);
+  const L = mode === 'lag', E = mode === 'eul', SG = mode === 'sg';
+  const D = i === j;   // diagonal cell: in the semi-group mode only L_v (the velocity) applies there, elsewhere only L_SG
+  // semi-group: middle time r = midpoint on the grid (PSD-M / shortcut models); adjacent cells fall back on the diagonal cells
+  const kr = j - i >= 2 ? Math.floor((i + j) / 2) : null;
+  const r = kr !== null ? kr / N : (s + t) / 2;
+
+  // ---- path panel ----
+  const ks = Math.round(s * NSTEP), kt = Math.round(t * NSTEP);
+  const xs = stx(s), ys = sy(main[ks]), xt = stx(t), yt = sy(main[kt]);
+  const vs = vel(main[ks], s), vt = vel(main[kt], t);
+  set(gS, { x1: xs, x2: xs, y1: ys, y2: MB }); set(gT, { x1: xt, x2: xt, y1: yt, y2: MB });
+  arc.setAttribute('d', pathD(main, ks, kt, 2));
+  set(dS, { cx: xs, cy: ys }); set(dT, { cx: xt, cy: yt });
+  const xsa = stx(s + DELTA), ysa = sy(main[ks] + DELTA * vs);
+  const xta = stx(t + DELTA), yta = sy(main[kt] + DELTA * vt);
+  const showVS = E || (SG && D), showVT = L;
+  set(aS, { x1: xs, y1: ys, x2: xsa, y2: ysa, visibility: vis(showVS) });
+  set(aT, { x1: xt, y1: yt, x2: xta, y2: yta, visibility: vis(showVT) });
+  lvS.setAttribute('visibility', vis(showVS));
+  lvT.setAttribute('visibility', vis(showVT));
+  set(tickS, { x: xs }); set(tickT, { x: xt });
+
+  SGP.forEach(e => e.setAttribute('visibility', vis(SG && j > i)));
+  let markR = { show: false };
+  if (SG && j > i) {
+    const kR = Math.round(r * NSTEP), xr = stx(r), yr = sy(main[kR]);
+    set(gR, { x1: xr, x2: xr, y1: yr, y2: MB });
+    set(dR, { cx: xr, cy: yr });
+    set(tickR, { x: xr });
+    markR = { x: xr, y: yr };
+  }
+  // velocity labels at the arrow tips, on whichever side is clear of the trajectory, the arrows, dashes and guides
+  const obs = [...TRAJ, ...segPoints(ML, ys, xs, ys), ...segPoints(xs, ys, xs, MB)];
+  if (j > i) obs.push(...segPoints(ML, yt, xt, yt), ...segPoints(xt, yt, xt, MB));
+  if (markR.show !== false) obs.push(...segPoints(ML, markR.y, markR.x, markR.y), ...segPoints(markR.x, markR.y, markR.x, MB));
+  if (showVS) obs.push(...segPoints(xs, ys, xsa, ysa));
+  if (showVT) obs.push(...segPoints(xt, yt, xta, yta));
+  const B = { bounds: { x0: ML, y0: 0, x1: MR + 20, y1: MB } };
+  if (showVS) placeLabel(lvS, xsa, ysa, obs, B);
+  if (showVT) placeLabel(lvT, xta, yta, obs, B);
+  // on the diagonal F(x, s, s) = x and t = s: drop the duplicate end mark and t tick
+  hm.set([{ x: xs, y: ys }, { x: xt, y: yt, show: j > i }, markR]);
+  tickT.setAttribute('visibility', vis(j > i));
+
+  // ---- grid panel ----
+  set(selCell, { x: gx(i), y: gy(j) });
+  stT.g.setAttribute('visibility', vis(L || (SG && D)));
+  stS.g.setAttribute('visibility', vis(E));
+  selDiag.setAttribute('visibility', vis(SG && D));
+  [vDep, vDepLab].forEach(e => e.setAttribute('visibility', vis(L || E || (SG && D))));
+  // on the diagonal the semi-group is trivial (F(x, s, s) = x): no hops to draw, only L_v remains
+  [sgCell1, sgCell2, sgDep1, sgDep2].forEach(e => e.setAttribute('visibility', vis(SG && j > i)));
+  diag.setAttribute('visibility', vis(SG));
+  [bounceH, bounceV].forEach(e => e.setAttribute('visibility', vis(SG && j > i && kr !== null)));
+
+  if (L) {
+    // (s, t) consumes v_t from the right strip (same row); derivative along t
+    showStretchT(i, j);
+    const p = curve(vrx, vry(j), gcx(i), gcy(j), 0);   // straight along the row
+    vDep.setAttribute('d', p.d);
+    set(vDepLab, { x: p.cx, y: p.cy + 14, 'text-anchor': 'middle' }); vDepLab.setText('vₜ');
+  }
+  if (E) {
+    // (s, t) consumes v_s from the bottom strip (same column); derivative along s
+    showStretchS(i, j);
+    const p = curve(vbx(i), vby, gcx(i), gcy(j), 0);   // straight up the column
+    vDep.setAttribute('d', p.d);
+    set(vDepLab, { x: p.cx + 6, y: p.cy + 4, 'text-anchor': 'start' }); vDepLab.setText('vₛ');
+  }
+  if (SG) {
+    // (s, t) consumes its two hops (s, r) and (r, t); none on the diagonal
+    if (j > i) {
+      const [c1i, c1j, c2i, c2j] = kr !== null ? [i, kr, kr, j] : [i, i, j, j];
+      set(sgCell1, { x: gx(c1i) + 1, y: gy(c1j) + 1 });
+      set(sgCell2, { x: gx(c2i) + 1, y: gy(c2j) + 1 });
+      sgDep1.setAttribute('d', curve(gcx(c1i), gcy(c1j), gcx(i), gcy(j), 0).d);   // straight up the column, from (s, r)
+      sgDep2.setAttribute('d', curve(gcx(c2i), gcy(c2j), gcx(i), gcy(j), 0).d);   // straight along the row, from (r, t)
+      if (kr !== null) {   // w bounces off the diagonal: (r, r) is where the row of (s, r) meets the s = t line
+        set(bounceH, { x1: gcx(i), y1: gcy(kr), x2: gcx(kr), y2: gcy(kr) });   // (s, r) -> (r, r)
+        set(bounceV, { x1: gcx(kr), y1: gcy(kr), x2: gcx(kr), y2: gcy(j) });   // (r, r) -> (r, t)
+      }
+    }
+    // only on the diagonal: the cell (s, s) consumes v_s(x) from the bottom strip (column s); derivative along t,
+    // as in the Lagrangian
+    if (D) {
+      set(selDiag, { x: gx(i), y: gy(i) });
+      showStretchT(i, i);
+      const p = curve(vbx(i), vby, gcx(i), gcy(i), 0);   // straight up the column
+      vDep.setAttribute('d', p.d);
+      set(vDepLab, { x: gx(i + 1) + 3, y: VB - 4, 'text-anchor': 'start' }); vDepLab.setText('vₛ');   // just above the strip
+    }
+  }
+
+  document.getElementById('lossL').style.display = L ? '' : 'none';
+  document.getElementById('lossE').style.display = E ? '' : 'none';
+  document.getElementById('lossG').style.display = SG && j > i ? '' : 'none';
+  document.getElementById('lossV').style.display = SG && D ? '' : 'none';
+}
+
+// pick a cell by clicking / dragging on the grid; use the SVG transform so the
+// cell under the pointer is exact regardless of how the iframe scales the drawing
+function pick(ev) {
+  const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  const i = Math.floor((p.x - GL) / C), j = Math.floor((GB - p.y) / C);
+  if (i < 0 || j > N || j < i) return;   // the diagonal s = t is selectable
+  s = i / N; t = j / N;
+  update();
+}
+let dragging = false;
+hit.addEventListener('pointerdown', ev => { dragging = true; hit.setPointerCapture(ev.pointerId); pick(ev); });
+hit.addEventListener('pointermove', ev => { if (dragging) pick(ev); });
+hit.addEventListener('pointerup', () => { dragging = false; });
+
+// drag the s and t dots on the path panel; they snap to the grid times (multiples of 1/N) and keep s <= t
+(() => {
+  const GRAB = 12;
+  const svgPt = ev => { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  const near = (ev, d) => { const p = svgPt(ev); return Math.hypot(p.x - +d.getAttribute('cx'), p.y - +d.getAttribute('cy')) < GRAB; };
+  const snap = px => Math.round(Math.min(1, Math.max(0, (px - ML) / (MR - ML))) * N) / N;
+  let active = null, x0 = 0;   // 's' | 't' | 'both' (on the diagonal the dots overlap: the first move decides)
+  svg.addEventListener('pointerdown', ev => {
+    const nS = near(ev, dS), nT = near(ev, dT);
+    if (!nS && !nT) return;
+    active = nS && nT ? 'both' : nS ? 's' : 't'; x0 = svgPt(ev).x;
+    try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic events */ }
+    svg.style.cursor = 'grabbing'; ev.preventDefault();
+  });
+  svg.addEventListener('pointermove', ev => {
+    if (!active) { svg.style.cursor = near(ev, dS) || near(ev, dT) ? 'grab' : ''; return; }
+    const px = svgPt(ev).x;
+    if (active === 'both') { if (Math.abs(px - x0) < 3) return; active = px > x0 ? 't' : 's'; }
+    const v = snap(px);
+    if (active === 's') s = Math.min(v, t); else t = Math.max(v, s);
+    update();
+  });
+  const end = () => { active = null; svg.style.cursor = ''; };
+  svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+  [dS, dT].forEach(d => d.style.touchAction = 'none');
+})();
+document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll('#modes button').forEach(o => o.classList.toggle('on', o === b));
+  update();
+}));
+// zoom: clip the trajectories to the plot window
+(() => {
+  const cp = el('clipPath', { id: 'zoomclip' }), r = document.createElementNS(NS, 'rect');
+  for (const [k, v] of Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT })) r.setAttribute(k, v);
+  cp.appendChild(r);
+  svg.querySelectorAll('.bg, .main, .true, .model').forEach(e => e.setAttribute('clip-path', 'url(#zoomclip)'));
+})();
+update();
+mlabelStart(() => { update(); });
+</script>
+</body>
+</html>

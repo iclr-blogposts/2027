@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  #wrap { max-width: 928px; margin: 0 auto; }   /* the plot's old 640 px for its 600 units, plus the (s, t) grid on the right */
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 33.2% 0 10.78%; }   /* under the plot (x 0..600 of 870) */
+  .ctrl input { flex: 1; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.5em; }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 12px; }
+  .gtick { fill: var(--c-text-dim); font-size: 14px; }   /* (s, t) grid's 0 / 1 ticks: a bit larger than the plot's */
+  .lab { fill: var(--c-text-weak); font-size: 15px; text-anchor: middle; }
+  .field { stroke: var(--c-field); stroke-width: 1; }
+  .bg { fill: none; stroke: var(--c-bgfade); stroke-width: 1; }
+  .main { fill: none; stroke: rgb(var(--c-blue-rgb) / 0.55); stroke-width: 1.5; }
+  .arc { fill: none; stroke: var(--c-blue); stroke-width: 3; }
+  .guide { stroke: var(--c-guide); stroke-width: 2; stroke-dasharray: 6 4; }   /* vertical marks down to the t axis */
+  .dot { fill: var(--c-orange); stroke: var(--c-halo); stroke-width: 1.2; }
+  .ann { fill: var(--c-text-strong); font-size: 15px; font-style: italic; }
+  .hover { fill: none; stroke: rgb(var(--c-blue-rgb) / 0.4); stroke-width: 2.5; pointer-events: none; }
+  .hit { fill: transparent; cursor: pointer; }
+  /* integration steps: velocity steps from x to F(x, s, t), each one starting on the trajectory */
+  .step { stroke: var(--c-green); stroke-width: 2.2; }
+  .walk { pointer-events: none; opacity: 0.75; }   /* see-through, so the trajectory under the steps stays visible */
+  #play { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-blue); background: var(--c-panel);
+    border: 1px solid rgb(var(--c-blue-rgb) / 0.45); border-radius: 5px; padding: 3px 0; width: 92px; cursor: pointer; white-space: nowrap; }
+  .pad { width: 92px; flex: none; }   /* keeps the s slider as long as the t one (which has the button) */
+  #play:hover { background: rgb(var(--c-blue-rgb) / 0.08); }
+  #play.on { background: var(--c-blue); color: var(--c-panel); }
+  /* generation selector under the (s, t) grid: the cells a 1 / 2 / 4 step generation from 0 to 1 uses */
+  .gen { position: absolute; display: flex; flex-direction: column; align-items: center; width: max-content; }
+  .gen .gbtns { display: flex; }   /* the buttons, one row whatever the width */
+  .gen button { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-blue); background: var(--c-panel);
+    border: 1px solid rgb(var(--c-blue-rgb) / 0.45); padding: 3px 9px; cursor: pointer; white-space: nowrap; }
+  .gen .glabel { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text-dim);
+    margin-bottom: 3px; white-space: nowrap; }   /* says what the buttons do, on its own line above them */
+  .gen button:first-of-type { border-radius: 5px 0 0 5px; }
+  .gen button + button { border-left: none; }
+  .gen button:last-of-type { border-radius: 0 5px 5px 0; }
+  .gen button.on { background: var(--c-blue); color: var(--c-panel); }
+  /* the cells of the chosen generation, in the selection blue (the single selected cell is hidden meanwhile) */
+  .gdot { fill: var(--c-blue); stroke: var(--c-cellF-stroke); stroke-width: 1.2; }   /* a generation's intermediate times on the trajectory */
+  .gguide { stroke: var(--c-blue); stroke-width: 1.5; }
+  .gcell { fill: var(--c-blue); stroke: var(--c-cellF-stroke); stroke-width: 1; pointer-events: none; }
+  .st { fill: var(--c-orange); font-size: 15px; font-style: italic; text-anchor: middle; }
+  /* (s, t) grid: one cell per pair of grid times, the current one highlighted (same look as the dependency widget) */
+  .cF { fill: var(--c-cellF); stroke: var(--c-cellF-stroke); stroke-width: 1; }
+  .known { fill: var(--c-known); stroke: var(--c-cellF-stroke); stroke-width: 1; }   /* the s = t diagonal, known for free */
+  .ghov { fill: none; stroke: var(--c-blue); stroke-width: 1.5; pointer-events: none; }   /* the cell under the pointer */
+  .sel { fill: var(--c-blue); stroke: var(--c-cellF-stroke); stroke-width: 1; pointer-events: none; }
+  .glab { fill: var(--c-text-weak); font-size: 17px; font-style: italic; text-anchor: middle; }
+  .callout { fill: none; stroke: var(--c-text-weak); stroke-width: 1.4; stroke-dasharray: 4 3; }   /* the one-step generation note on cell (0, 1) */
+  .calloutlab { fill: var(--c-text); font-size: 15px; font-style: italic; }
+  .ghostcell { fill: rgb(var(--c-blue-rgb) / 0.22); stroke: var(--c-blue); stroke-width: 1.2; stroke-dasharray: 3 2; pointer-events: none; }   /* as in the dependency widget */
+  .dot.end { fill: var(--c-red); } .st.end { fill: var(--c-red); }   /* the end point (t, F(x, s, t)) */
+  /* marker heads: theme via shared tokens */
+  #ah path { fill: var(--c-field); }
+  #ah-step path { fill: var(--c-green); }
+  #ah-callout path { fill: var(--c-text-weak); }
+</style>
+</head>
+<body>
+<div id="wrap" style="position: relative">
+  <svg id="plot" viewBox="0 0 870 300">
+    <defs>
+      <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
+      </marker>
+      <marker id="ah-step" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#2a9d5c"></path>
+      </marker>
+      <marker id="ah-callout" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#777"></path>
+      </marker>
+    </defs>
+  </svg>
+  <div class="ctrl"><span id="slabel">s = 0.20</span>
+    <input id="s" type="range" min="0" max="1" step="any" value="0.2"><span class="pad"></span></div>
+  <div class="ctrl"><span id="tlabel">t = 0.80</span>
+    <input id="t" type="range" min="0" max="1" step="any" value="0.8">
+    <button id="play" class="on" title="Reach F(x, s, t) by following the velocity in small steps">Hide steps</button></div>
+  <div class="ctrl" style="padding-top:4px;flex-wrap:wrap;"><label style="font-size:12px;color:var(--c-text-dim);display:flex;align-items:center;gap:6px;cursor:pointer;"><input id="fixx" type="checkbox"> Fixed <span style="font-style:italic">x</span></label>
+    <span style="font-size:12px;color:var(--c-text-dim);">x =</span><input id="fixxval" type="range" min="0.8" max="3.7" step="0.01" value="2.25" style="max-width:160px;flex:0 1 160px;"><span id="fixxlab" style="font-variant-numeric:tabular-nums;min-width:3.2em;font-size:12px;">2.25</span></div>
+  <div class="gen" id="gen"><span class="glabel">Generate in</span><span class="gbtns"><button data-n="1">One step</button><button data-n="2">Two steps</button><button data-n="4">Four steps</button></span></div>
+</div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script src="hmarks.js?v=3"></script>
+<script src="mlabels.js?v=2"></script>
+<script src="dragdots.js"></script>
+<script>
+// problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
+const NP_BG = 24;          // background trajectories
+
+// direction field
+const SHOW_FIELD = true;
+const NTA = 12, NXA = 6;   // arrow grid (t columns, x rows)
+const ALEN = 11;           // arrow length in px
+
+// ---- layout ----
+const ML = 100, MR = 580, MT = 14, MB = 256;
+// fixed zoomed x range around the highlighted trajectory (overrides XMIN/XMAX); only trajectories that stay
+// inside it can be picked
+const YMIN = 0.8, YMAX = 3.7;
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || svg).appendChild(e);
+  return e;
+}
+function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
+const sy = x => MT + (YMAX - x) / (YMAX - YMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+
+function pathD(path, k0, k1, stride) {
+  let d = '';
+  for (let k = k0; k <= k1; k += stride) d += (k === k0 ? 'M' : 'L') + stx(k * dt).toFixed(2) + ',' + sy(path[k]).toFixed(2);
+  if ((k1 - k0) % stride !== 0) d += 'L' + stx(k1 * dt).toFixed(2) + ',' + sy(path[k1]).toFixed(2);
+  return d;
+}
+
+// ---- static drawing ----
+// direction field: arrows along (1, v_t(x)) in (t, x), on a grid over the current window
+const FIELD = [];
+if (SHOW_FIELD) for (let j = 0; j < NTA; j++) for (let i = 0; i < NXA; i++)
+  FIELD.push({ t: (j + 0.5) / NTA, i, e: el('line', { class: 'field', 'marker-end': 'url(#ah)' }) });
+// clip trajectories to the zoomed window
+const clip = el('clipPath', { id: 'plotclip' });
+const cr = document.createElementNS(NS, 'rect');
+for (const [k, v] of Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT })) cr.setAttribute(k, v);
+clip.appendChild(cr);
+// all trajectories (background quantiles + the default highlighted one); any of them can be picked by clicking
+const QS = [...Array.from({ length: NP_BG }, (_, i) => (i + 0.5) / NP_BG), HIGHLIGHT_Q].sort((a, b) => a - b);
+const PATHS = QS.map(q => integrate(quantile(q)));
+const PICKABLE = PATHS.filter(p => Math.min(...p) >= YMIN && Math.max(...p) <= YMAX);
+const BG = PATHS.map(() => el('path', { class: 'bg', 'clip-path': 'url(#plotclip)' }));
+let main = PATHS[QS.indexOf(HIGHLIGHT_Q)];
+const hoverEl = el('path', { class: 'hover', 'clip-path': 'url(#plotclip)', visibility: 'hidden' });
+const mainEl = el('path', { class: 'main', 'clip-path': 'url(#plotclip)' });
+function drawStatic() {
+  const pxPerT = MR - ML, pxPerX = (MB - MT) / (YMAX - YMIN);
+  for (const { t, i, e } of FIELD) {
+    const x = YMIN + (i + 0.5) * (YMAX - YMIN) / NXA;
+    let dX = pxPerT, dY = -pxPerX * vel(x, t);   // pixel-space direction (y flipped)
+    const n = Math.hypot(dX, dY);
+    dX *= ALEN / n; dY *= ALEN / n;
+    const cx = stx(t), cy = sy(x);
+    set(e, { x1: cx - dX / 2, y1: cy - dY / 2, x2: cx + dX / 2, y2: cy + dY / 2 });
+  }
+  PATHS.forEach((p, k) => BG[k].setAttribute('d', pathD(p, 0, NSTEP, 4)));
+  mainEl.setAttribute('d', pathD(main, 0, NSTEP, 2));
+}
+drawStatic();
+
+el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' });
+el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
+for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
+  el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
+}
+
+// ---- dynamic elements ----
+const gS = el('line', { class: 'guide' });
+const gT = el('line', { class: 'guide' });
+const hm = hmarks(svg, ML, ['x', 'F(x, s, t)'], 14, 13,
+  (lab, attrs) => mlabel(svg, lab, [[lab, false]], attrs));   // horizontal marks from the x axis
+const arc = el('path', { class: 'arc' });
+const dS = el('circle', { r: 5, class: 'dot' });
+const dT = el('circle', { r: 5, class: 'dot end' });
+const tickS = mlabel(svg, 's', [['s', false]], { y: MB + 31, class: 'st' });
+const tickT = mlabel(svg, 't', [['t', false]], { y: MB + 31, class: 'st end' });
+
+const sIn = document.getElementById('s'), tIn = document.getElementById('t');
+const sLab = document.getElementById('slabel'), tLab = document.getElementById('tlabel');
+
+// ---- (s, t) grid, right of the plot: cell (i, j) is F(., i/N, j/N); its bottom edge on the plot's t axis ----
+const N = 12*2, C = 17/2, GL = 632, GB = MB;
+const gx = i => GL + i * C, gy = j => GB - (j + 1) * C;
+for (let j = 0; j <= N; j++) for (let i = 0; i <= j; i++) el('rect', { x: gx(i), y: gy(j), width: C, height: C, class: i === j ? 'known' : 'cF' });   // the s = t diagonal is known for free
+for (const v of [0, 1]) {
+  const k = v * N;
+  el('text', { x: gx(k) + C / 2, y: GB + 17, class: 'gtick', 'text-anchor': 'middle' }).textContent = v;
+  el('text', { x: GL - 5, y: gy(k) + C / 2 + 5, class: 'gtick', 'text-anchor': 'end' }).textContent = v;
+}
+mlabel(svg, 's', [['s', false]], { x: GL + (N + 1) * C / 2, y: GB + 19, class: 'glab' });
+mlabel(svg, 't', [['t', false]], { x: GL - 6, y: GB - (N + 1) * C / 2 + 5, class: 'glab', style: 'text-anchor: end' });
+// callout on the (s, t) = (0, 1) cell, top left: F(x, 0, 1) maps noise to data in one go. The label sits above the grid's
+// top row, a dashed arc from its left end curving down into the cell. Shown with the "One step" generation (the cell
+// itself is drawn by drawGen)
+const calloutG = el('g', {});
+{
+  const cx = gx(0) + C / 2, top = gy(N), lx = gx(3) + 6, ly = top - 12;
+  // a tall arc: up from the label's left end, over and down into the cell from above
+  el('path', { d: `M${lx - 5},${ly - 5} C${lx - 20},${ly - 20} ${cx},${ly - 20} ${cx},${top - 3}`, class: 'callout', 'marker-end': 'url(#ah-callout)' }, calloutG);
+  el('text', { x: lx, y: ly, class: 'calloutlab' }, calloutG).textContent = 'one-step generation';
+}
+const selCell = el('rect', { width: C, height: C, class: 'sel' });
+// generation selector (under the grid): the cells (k_m, k_{m+1}) of a sampler that goes from 0 to 1 in 1, 2 or 4
+// flow-map steps, through the grid times nearest to equal splits (4 steps on a 12-cell grid: 0, 0.25, 0.5, 0.75, 1).
+// Choosing one sets the plot to s = 0, t = 1 and marks the intermediate times on the trajectory (blue dots and guides);
+// moving s / t in any other way (hovering the grid, dragging, sliders) clears it
+const genG = el('g', {}), genMarkG = el('g', {});
+let gen = null;   // null (none) | 1 | 2 | 4; clicking the active one clears it
+function drawGen() {
+  genG.textContent = ''; genMarkG.textContent = '';
+  selCell.setAttribute('visibility', gen ? 'hidden' : 'visible');
+  document.querySelectorAll('#gen button').forEach(o => o.classList.toggle('on', +o.dataset.n === gen));
+  if (!gen) return;
+  const ks = Array.from({ length: gen + 1 }, (_, m) => Math.round(m * N / gen));
+  for (let m = 0; m < gen; m++) el('rect', { x: gx(ks[m]), y: gy(ks[m + 1]), width: C, height: C, class: 'gcell' }, genG);
+  for (let m = 1; m < gen; m++) {   // intermediate times on the plot
+    const tm = ks[m] / N, xm = stx(tm), ym = sy(main[Math.round(tm * NSTEP)]);
+    el('line', { x1: xm, x2: xm, y1: ym, y2: MB, class: 'guide gguide' }, genMarkG);
+    el('circle', { cx: xm, cy: ym, r: 5, class: 'gdot' }, genMarkG);
+  }
+}
+function setGen(n) {
+  gen = n;
+  if (gen) { sIn.value = 0; tIn.value = 1; update(); } else drawGen();
+}
+const hovCell = el('rect', { width: C, height: C, class: 'ghov', visibility: 'hidden' });
+// pick a cell by clicking or dragging over the grid (cells below the diagonal, s > t, are skipped), as in the
+// dependency widget: (s, t) = (i/N, j/N)
+const gridHit = el('rect', { x: gx(0), y: gy(N), width: (N + 1) * C, height: (N + 1) * C, class: 'hit' });
+const gridCell = ev => {
+  const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  const i = Math.floor((p.x - GL) / C), j = Math.floor((GB - p.y) / C);
+  return i < 0 || j > N || j < i ? null : [i, j];
+};
+function pickCell(ev) { const c = gridCell(ev); if (!c) return; sIn.value = c[0] / N; tIn.value = c[1] / N; update(); }
+gridHit.addEventListener('pointerdown', ev => { try { gridHit.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic events */ } pickCell(ev); });
+gridHit.addEventListener('pointermove', ev => {
+  if (gen && gridCell(ev)) setGen(null);   // hovering the grid washes the generation away: back to single cells
+  pickCell(ev);   // hovering a cell is enough: it becomes the current (s, t), and stays when the pointer leaves
+  const c = gridCell(ev);
+  if (c) set(hovCell, { x: gx(c[0]), y: gy(c[1]), visibility: 'visible' }); else hovCell.setAttribute('visibility', 'hidden');
+  gridHit.style.cursor = c ? 'pointer' : 'default';
+});
+gridHit.addEventListener('pointerleave', () => hovCell.setAttribute('visibility', 'hidden'));
+gridHit.style.touchAction = 'none';
+
+function bestPathAt(ks, xv) {
+  let best = null, bd = Infinity;
+  for (const path of PICKABLE) {
+    const d = Math.abs(path[ks] - xv);
+    if (d < bd) { bd = d; best = path; }
+  }
+  return best || main;
+}
+function update() {
+  const s = parseFloat(sIn.value), t = parseFloat(tIn.value);
+  if (fixedXMode && fixedXVal !== null) {
+    main = integrateFrom(fixedXVal, s);
+    mainEl.setAttribute('d', pathD(main, 0, NSTEP, 2));
+  }
+  set(selCell, { x: gx(Math.round(s * N)), y: gy(Math.round(t * N)) });   // the grid cell nearest the current (s, t)
+  const ks = Math.round(s * NSTEP), kt = Math.round(t * NSTEP);
+  const xs = stx(s), ys = sy(main[ks]), xt = stx(t), yt = sy(main[kt]);
+
+  gS.setAttribute('x1', xs); gS.setAttribute('x2', xs); gS.setAttribute('y1', ys); gS.setAttribute('y2', MB);
+  gT.setAttribute('x1', xt); gT.setAttribute('x2', xt); gT.setAttribute('y1', yt); gT.setAttribute('y2', MB);
+  arc.setAttribute('d', kt > ks ? pathD(main, ks, kt, 2) : '');
+  dS.setAttribute('cx', xs); dS.setAttribute('cy', ys);
+  dT.setAttribute('cx', xt); dT.setAttribute('cy', yt);
+
+  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }]);
+
+  tickS.setAttribute('x', xs); tickT.setAttribute('x', xt);
+  sLab.textContent = 's = ' + s.toFixed(2);
+  tLab.textContent = 't = ' + t.toFixed(2);
+  drawSteps();   // integration steps, when shown
+  drawGen();     // the chosen generation's cells and intermediate times
+}
+// ---- picking a trajectory: the one closest (vertically, at the pointer's time) to the pointer ----
+const PICK_PX = 14;   // max distance in px from the pointer to a trajectory
+const hit = el('rect', { x: ML, y: MT, width: MR - ML, height: MB - MT, class: 'hit' });
+const fixxIn = document.getElementById('fixx');
+const fixxValIn = document.getElementById('fixxval');
+const fixxLab = document.getElementById('fixxlab');
+let fixedXMode = false;
+let fixedXVal = null;
+function integrateFrom(x0, t0) {
+  const out = new Array(NSTEP + 1);
+  const k0 = Math.round(t0 * NSTEP);
+  out[k0] = x0;
+  // forward
+  let x = x0;
+  for (let k = k0; k < NSTEP; k++) {
+    const t = k * dt;
+    const k1 = vel(x, t);
+    const k2 = vel(x + 0.5 * dt * k1, t + 0.5 * dt);
+    const k3 = vel(x + 0.5 * dt * k2, t + 0.5 * dt);
+    const k4 = vel(x + dt * k3, t + dt);
+    x += dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+    out[k + 1] = x;
+  }
+  // backward
+  x = x0;
+  for (let k = k0; k > 0; k--) {
+    const t = k * dt;
+    // step back by -dt
+    const k1 = vel(x, t);
+    const k2 = vel(x - 0.5 * dt * k1, t - 0.5 * dt);
+    const k3 = vel(x - 0.5 * dt * k2, t - 0.5 * dt);
+    const k4 = vel(x - dt * k3, t - dt);
+    x -= dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+    out[k - 1] = x;
+  }
+  return out;
+}
+fixxIn.addEventListener('change', () => {
+  fixedXMode = fixxIn.checked;
+  if (fixedXMode) {
+    fixedXVal = parseFloat(fixxValIn.value);
+  } else {
+    fixedXVal = null;
+    // restore the default highlighted trajectory
+    main = PATHS[QS.indexOf(HIGHLIGHT_Q)] || PATHS[0];
+    mainEl.setAttribute('d', pathD(main, 0, NSTEP, 2));
+  }
+  update();
+});
+fixxValIn.addEventListener('input', () => {
+  fixedXVal = parseFloat(fixxValIn.value);
+  fixxLab.textContent = fixedXVal.toFixed(2);
+  if (fixedXMode) update();
+});
+function nearest(ev) {
+  const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  const k = Math.round(Math.min(1, Math.max(0, (p.x - ML) / (MR - ML))) * NSTEP);
+  let best = null, bd = PICK_PX;
+  for (const path of PICKABLE) { const d = Math.abs(sy(path[k]) - p.y); if (d < bd) { bd = d; best = path; } }
+  return best;
+}
+hit.addEventListener('pointermove', ev => {
+  const p = drag.active || drag.near(ev) ? null : nearest(ev);
+  if (p && p !== main) { hoverEl.setAttribute('d', pathD(p, 0, NSTEP, 2)); hoverEl.setAttribute('visibility', 'visible'); }
+  else hoverEl.setAttribute('visibility', 'hidden');
+  hit.style.cursor = p ? 'pointer' : 'default';
+});
+hit.addEventListener('pointerleave', () => hoverEl.setAttribute('visibility', 'hidden'));
+hit.addEventListener('click', ev => {
+  if (drag.justDragged || drag.near(ev)) return;   // pressing / dragging a dot is not a trajectory pick
+  const p = nearest(ev);
+  if (!p || p === main) return;
+  main = p;
+  hoverEl.setAttribute('visibility', 'hidden');
+  mainEl.setAttribute('d', pathD(main, 0, NSTEP, 2));
+  update();
+});
+
+// ---- integration steps (toggled by the button): reach F(x, s, t) by small velocity steps ----
+// N steps of size h = (t - s) / N; step k is the arrow h * v(x_k, t_k) drawn from the trajectory point x_k at t_k,
+// so the chain stays on the path
+const STEP_DT = 1 / 16;     // target time per step (n = ceil((t - s) / STEP_DT))
+const walkG = el('g', { class: 'walk' });
+const playBtn = document.getElementById('play');
+let showSteps = true;    // shown by default; the button toggles them
+function drawSteps() {
+  walkG.textContent = '';
+  if (!showSteps) return;
+  const s = parseFloat(sIn.value), t = parseFloat(tIn.value);
+  const ks = Math.round(s * NSTEP), kt = Math.round(t * NSTEP);
+  if (kt <= ks) return;
+  const n = Math.max(1, Math.ceil((t - s) / STEP_DT - 1e-9));
+  const kOf = q => Math.round(ks + (kt - ks) * q / n);
+  for (let q = 0; q < n; q++) {
+    const k0 = kOf(q), k1 = kOf(q + 1), t0 = k0 * dt, h = (k1 - k0) * dt, x0 = main[k0];
+    el('line', { x1: stx(t0), y1: sy(x0), x2: stx(t0 + h), y2: sy(x0 + h * vel(x0, t0)),
+                 class: 'step', 'marker-end': 'url(#ah-step)' }, walkG);
+  }
+}
+playBtn.addEventListener('click', () => {
+  showSteps = !showSteps;
+  playBtn.textContent = showSteps ? 'Hide steps' : 'Show steps';
+  playBtn.classList.toggle('on', showSteps);
+  drawSteps();
+});
+document.querySelectorAll('#gen button').forEach(b => b.addEventListener('click', () => {
+  const n = +b.dataset.n;
+  setGen(gen === n ? null : n);
+}));
+// the selector sits under the grid, centred on it, its label above the buttons (placed in px from the grid's position in the svg)
+function placeGen() {
+  const g = document.getElementById('gen'), r = svg.getBoundingClientRect(), w = document.getElementById('wrap').getBoundingClientRect();
+  const k = r.width / svg.viewBox.baseVal.width;
+  const left = r.left - w.left + (gx(0) + (N + 1) * C / 2) * k - g.offsetWidth / 2;
+  g.style.left = Math.max(0, Math.min(left, w.width - g.offsetWidth)) + 'px';   // kept inside the widget on narrow screens
+  g.style.top = (r.top - w.top + (GB + 26) * k) + 'px';
+}
+addEventListener('resize', placeGen);
+placeGen();
+
+sIn.addEventListener('input', () => { gen = null; if (parseFloat(sIn.value) > parseFloat(tIn.value)) tIn.value = sIn.value; update(); });
+tIn.addEventListener('input', () => { gen = null; if (parseFloat(tIn.value) < parseFloat(sIn.value)) sIn.value = tIn.value; update(); });
+// drag the s / t dots along the time axis (same as moving the sliders)
+const drag = dragDots(svg, [{ dot: dS, input: sIn }, { dot: dT, input: tIn }], { toT: px => (px - ML) / (MR - ML), cursorEl: hit });
+update();
+mlabelStart(() => update());
+</script>
+</body>
+</html>

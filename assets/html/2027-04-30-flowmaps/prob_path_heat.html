@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  #wrap { max-width: 420px; margin: 0 auto; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; }
+  .frame { fill: none; stroke: var(--c-guide); stroke-width: 3; }
+  .tickl { stroke: var(--c-guide); stroke-width: 3; }
+  .tick { fill: var(--c-text-dim); font-size: 17px; text-anchor: middle; }
+  .lab { fill: var(--c-text-dim); font-size: 15px; text-anchor: middle; }
+  .dfill { fill: var(--c-field-2); stroke: none; }
+  .d0 { fill: none; stroke: var(--c-blue); stroke-width: 2.5; }
+  .d1 { fill: none; stroke: var(--c-red); stroke-width: 2.5; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="plot" viewBox="0 0 300 212"></svg>
+</div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script src="mlabels.js?v=2"></script>
+<script>
+// density, XMIN/XMAX come from flow_problem.js
+// The probability path p_t(x) as a heat map over (t, x), with p_0 drawn sideways on the left and p_1 on the right.
+
+const ML = 72, MR = 228, MT = 8, MB = 168;   // heat map box
+const PW = 62;                               // width of the side densities
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  svg.appendChild(e);
+  return e;
+}
+const sy = x => MT + (XMAX - x) / (XMAX - XMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+
+// viridis, polynomial fit
+const VC = [[0.2777, 0.0054, 0.3341], [0.1051, 1.4046, 1.3846], [-0.3309, 0.2148, 0.0951], [-4.6342, -5.7991, -19.3324],
+            [6.2283, 14.1799, 56.6906], [4.7764, -13.7451, -65.3530], [-5.4355, 4.6459, 26.3124]];
+function viridis(v) {
+  return [0, 1, 2].map(ch => {
+    let c = 0;
+    for (let k = VC.length - 1; k >= 0; k--) c = c * v + VC[k][ch];
+    return Math.round(255 * Math.min(1, Math.max(0, c)));
+  });
+}
+
+// ---- heat map (one global colour scale, so the sharpening towards p_1 shows) ----
+const NT = 220, NX = 200;
+const vals = [];
+let VMAX = 0;
+for (let j = 0; j < NX; j++) for (let i = 0; i < NT; i++) {
+  const v = density(XMAX - (j + 0.5) / NX * (XMAX - XMIN), (i + 0.5) / NT);
+  vals.push(v); VMAX = Math.max(VMAX, v);
+}
+const cv = document.createElement('canvas'); cv.width = NT; cv.height = NX;
+const g = cv.getContext('2d'), img = g.createImageData(NT, NX);
+vals.forEach((v, k) => {
+  const [r, gg, b] = viridis(v / VMAX);
+  img.data[4 * k] = r; img.data[4 * k + 1] = gg; img.data[4 * k + 2] = b; img.data[4 * k + 3] = 255;
+});
+g.putImageData(img, 0, 0);
+el('image', { x: ML, y: MT, width: MR - ML, height: MB - MT, preserveAspectRatio: 'none', href: cv.toDataURL() });
+
+// ---- side densities ----
+const NY = 300, ys = [];
+for (let i = 0; i < NY; i++) ys.push(XMIN + (XMAX - XMIN) * i / (NY - 1));
+let PMAX = 0;
+for (const x of ys) PMAX = Math.max(PMAX, density(x, 0), density(x, 1));
+function side(t, x0, dir) {
+  let d = '';
+  ys.forEach((x, i) => { d += (i ? 'L' : 'M') + (x0 + dir * density(x, t) / PMAX * PW).toFixed(2) + ',' + sy(x).toFixed(2); });
+  return d;
+}
+const d0 = side(0, ML, -1), d1 = side(1, MR, 1);
+el('path', { d: d0 + `L${ML},${sy(XMAX)}L${ML},${sy(XMIN)}Z`, class: 'dfill' });
+el('path', { d: d1 + `L${MR},${sy(XMAX)}L${MR},${sy(XMIN)}Z`, class: 'dfill' });
+el('path', { d: d0, class: 'd0' });
+el('path', { d: d1, class: 'd1' });
+
+// ---- frame, the t = 0 / t = 1 ticks and labels ----
+el('rect', { x: ML, y: MT, width: MR - ML, height: MB - MT, class: 'frame' });
+el('line', { x1: ML, x2: ML, y1: MB, y2: MB + 12, class: 'tickl' });
+el('line', { x1: MR, x2: MR, y1: MB, y2: MB + 12, class: 'tickl' });
+el('text', { x: ML, y: MB + 32, class: 'tick' }).textContent = '0';
+el('text', { x: MR, y: MB + 32, class: 'tick' }).textContent = '1';
+mlabelText(svg, 't', { x: (ML + MR) / 2, y: MB + 32, class: 'lab' });
+mlabelText(svg, 'p₀', { x: ML - PW / 2 - 6, y: MB + 32, class: 'lab' });
+mlabelText(svg, 'p₁', { x: MR + PW / 2 + 6, y: MB + 32, class: 'lab' });
+mlabelStart();
+</script>
+</body>
+</html>

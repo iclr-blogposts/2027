@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  /* plot column (as wide as the other widgets) + side card on its right */
+  #outer { display: flex; align-items: center; justify-content: center; gap: 10px; max-width: 950px; margin: 0 auto; }
+  #wrap { flex: 0 1 640px; min-width: 0; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 20px 0 100px; font-size: 14px; }
+  .ctrl input { flex: 1; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.5em; }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 12px; }
+  .lab { fill: var(--c-text-weak); font-size: 15px; text-anchor: middle; }
+  .field { stroke: var(--c-field); stroke-width: 1; }
+  .bg { fill: none; stroke: var(--c-bgfade); stroke-width: 1; }
+  .main { fill: none; stroke: rgb(var(--c-blue-rgb) / 0.55); stroke-width: 1.5; }
+  .arc { fill: none; stroke: var(--c-blue); stroke-width: 3; }
+  .guide { stroke: var(--c-guide); stroke-width: 2; stroke-dasharray: 6 4; }   /* vertical marks down to the t axis */
+  .dot { fill: var(--c-orange); stroke: var(--c-halo); stroke-width: 1.2; }
+  .ann { fill: var(--c-text-strong); font-size: 15px; font-style: italic; }
+  .mid { fill: var(--c-orange); font-size: 15px; font-style: italic; text-anchor: start; }
+  .st { fill: var(--c-orange); font-size: 15px; font-style: italic; text-anchor: middle; }
+  .vel { stroke: var(--c-orange); stroke-width: 2.4; }
+  .vlab { fill: var(--c-orange); font-size: 15px; font-style: italic; }
+  /* regime selector at the top of the card: jumps r to s, the middle, or t (and follows the slider) */
+  .sel { display: flex; justify-content: center; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid rgb(var(--c-blue-rgb) / 0.2); }
+  .sel button { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-blue);
+    background: var(--c-panel); border: 1px solid rgb(var(--c-blue-rgb) / 0.45); padding: 3px 12px; cursor: pointer; }
+  .sel button:first-child { border-radius: 5px 0 0 5px; }
+  .sel button + button { border-left: none; }
+  .sel button:last-child { border-radius: 0 5px 5px 0; }
+  .sel button.on { background: var(--c-blue); color: var(--c-halo); }
+  /* side card: the relation behind the current regime (semigroup, or the short-step approximation at the ends) */
+  .pcard { flex: 0 0 300px; align-self: center; margin-bottom: 40px; border: 1px solid rgb(var(--c-blue-rgb) / 0.3);
+    border-radius: 8px; background: rgb(var(--c-blue-rgb) / 0.04); padding: 10px 12px; }
+  /* all three cards are stacked in one grid cell and only their visibility changes, so the card always
+     takes the size of the largest one and the plot never moves */
+  .pcard { box-sizing: border-box; width: 300px; min-width: 300px; }
+  .pcard .stack { display: grid; }
+  .pcard .pc { grid-area: 1 / 1; align-self: center; }
+  .pcard .m { font-family: "Times New Roman", Times, serif; font-size: 15px; color: var(--c-text-dark); line-height: 1.5; }
+  .pcard .txt { font-size: 12.5px; color: var(--c-text); line-height: 1.4; margin-top: 6px; }
+  .pcard .v { color: var(--c-orange); }
+  .pcard .prop { margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgb(var(--c-blue-rgb) / 0.35); }
+  /* centred over the plot area (ML = 100, MR = 560 of the 600-wide viewBox), not the whole widget */
+  .title { text-align: center; font-size: 15px; font-weight: 600; color: var(--c-text-strong); padding: 4px 6.667% 2px 16.667%; }
+  .dot.end { fill: var(--c-red); } .st.end { fill: var(--c-red); }   /* the end point (t, F(x, s, t)) */
+  #ah path { fill: var(--c-field); }
+  #ah-orange path { fill: var(--c-orange); }
+</style>
+</head>
+<body>
+<div id="outer">
+<div id="wrap">
+  <div class="title">From Semigroup to Euler and Lagrangian</div>
+  <svg id="plot" viewBox="0 0 600 300">
+    <defs>
+      <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
+      </marker>
+      <marker id="ah-orange" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#ff7a3d"></path>
+      </marker>
+    </defs>
+  </svg>
+  <div class="ctrl"><span id="rlabel">w = 0.50</span>
+    <input id="r" type="range" min="0.15" max="0.85" step="0.0025" value="0.5"></div>
+</div>
+<div class="pcard">
+  <div class="sel"><button data-m="eul">Euler</button><button data-m="sg" class="on">Semigroup</button><button data-m="lag">Lagrangian</button></div>
+  <div class="stack" id="pcard"></div>
+</div>
+</div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, svg: { scale: 0.95 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script src="hmarks.js?v=3"></script>
+<script src="mlabels.js?v=2"></script>
+<script src="labelplace.js"></script>
+<script src="dragdots.js"></script>
+<script>
+// problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
+// Semi-group: jump s -> t equals jump s -> r followed by jump r -> t.
+// As r reaches s (or t) the semi-group becomes the Euler (or Lagrangian) property: the middle point is
+// replaced by the velocity arrow v_s(x) at the start (or v_t(F) at the end) and the equation switches.
+const NP_BG = 24;          // background trajectories
+const S = 0.15, T = 0.85;  // fixed start s and end t (the r slider spans [s, t])
+const BAND = 0.05;         // r within BAND of s (or t) snaps to the Euler (or Lagrangian) view
+const DELTA = 0.1;         // time step used to draw the velocity arrows: point + DELTA * velocity
+
+// direction field
+const NTA = 12, NXA = 6;  // arrow grid (t columns, x rows)
+const ALEN = 11;           // arrow length in px
+
+// ---- layout ----
+const ML = 100, MR = 560, MT = 14, MB = 256;
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  svg.appendChild(e);
+  return e;
+}
+function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
+const YMIN = 1, YMAX = 3.4;  // zoomed x range around the highlighted trajectory (overrides XMIN/XMAX)
+const sy = x => MT + (YMAX - x) / (YMAX - YMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+function pathD(path, k0, k1, stride) {
+  let d = '';
+  for (let k = k0; k <= k1; k += stride) d += (k === k0 ? 'M' : 'L') + stx(k * dt).toFixed(2) + ',' + sy(path[k]).toFixed(2);
+  if ((k1 - k0) % stride !== 0) d += 'L' + stx(k1 * dt).toFixed(2) + ',' + sy(path[k1]).toFixed(2);
+  return d;
+}
+
+// ---- static drawing ----
+{
+  const pxPerT = MR - ML, pxPerX = (MB - MT) / (YMAX - YMIN);
+  for (let j = 0; j < NTA; j++) {
+    const t = (j + 0.5) / NTA;
+    for (let i = 0; i < NXA; i++) {
+      const x = YMIN + (i + 0.5) * (YMAX - YMIN) / NXA;
+      let dX = pxPerT, dY = -pxPerX * vel(x, t);   // pixel-space direction (y flipped)
+      const n = Math.hypot(dX, dY);
+      dX *= ALEN / n; dY *= ALEN / n;
+      const cx = stx(t), cy = sy(x);
+      el('line', { x1: cx - dX / 2, y1: cy - dY / 2, x2: cx + dX / 2, y2: cy + dY / 2, class: 'field', 'marker-end': 'url(#ah)' });
+    }
+  }
+}
+for (let i = 0; i < NP_BG; i++) el('path', { d: pathD(integrate(quantile((i + 0.5) / NP_BG)), 0, NSTEP, 4), class: 'bg' });
+const main = integrate(quantile(HIGHLIGHT_Q));
+el('path', { d: pathD(main, 0, NSTEP, 2), class: 'main' });
+
+el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' });
+el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
+for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
+  el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
+}
+
+// fixed start (x, s) and end (F(x, s, t), t)
+const kS = Math.round(S * NSTEP), kT = Math.round(T * NSTEP);
+const xs = stx(S), ys = sy(main[kS]), xt = stx(T), yt = sy(main[kT]);
+el('line', { x1: xs, x2: xs, y1: ys, y2: MB, class: 'guide' });
+el('line', { x1: xt, x2: xt, y1: yt, y2: MB, class: 'guide' });
+mlabelText(svg, 's', { x: xs, y: MB + 31, class: 'st' });
+mlabelText(svg, 't', { x: xt, y: MB + 31, class: 'st end' });
+el('path', { d: pathD(main, kS, kT, 2), class: 'arc' });
+
+// ---- dynamic elements ----
+const hm = hmarks(svg, ML, ['x', 'F(x, s, t)'], 17, 15,
+  (lab, attrs) => mlabelText(svg, lab, attrs));   // horizontal marks from the x axis (none for the middle point)
+const gR = el('line', { class: 'guide' });
+el('circle', { cx: xs, cy: ys, r: 5, class: 'dot' });
+el('circle', { cx: xt, cy: yt, r: 5, class: 'dot end' });
+const dR = el('circle', { r: 5, class: 'dot' });
+const tickR = mlabelText(svg, 'w', { y: MB + 31, class: 'st' });
+const lR = mlabelText(svg, 'F(x, s, w)', { class: 'mid' });   // label next to the middle point
+const MID = [gR, dR, tickR, lR];
+
+// velocity arrows: +v_s(x) forward from the start (Euler), -v_t(F(x, s, t)) backward from the end (Lagrangian)
+// obstacles for label placement: highlighted trajectory, the x / F dashes and the s / t guides
+const TRAJ = pathPoints(main, 0, NSTEP, stx, sy, dt);
+const STATIC_OBS = [...TRAJ, ...segPoints(ML, ys, xs, ys), ...segPoints(ML, yt, xt, yt),
+  ...segPoints(xs, ys, xs, MB), ...segPoints(xt, yt, xt, MB)];
+function velArrow(k, tt, x0, y0, sign, label) {
+  const v = vel(main[k], tt), x1 = stx(tt + sign * DELTA), y1 = sy(main[k] + sign * DELTA * v);
+  const a = el('line', { x1: x0, y1: y0, x2: x1, y2: y1, class: 'vel', 'marker-end': 'url(#ah-orange)' });
+  // label just past the arrow head, on the side it points to
+  const l = mlabelText(svg, label, { class: 'vlab' });
+  // label at the arrow tip, on whichever side is clear of the trajectory, dashes and guides
+  placeLabel(l, x1, y1, [...STATIC_OBS, ...segPoints(x0, y0, x1, y1)], { bounds: { x0: ML, y0: 0, x1: 600, y1: MB } });
+  return [a, l];
+}
+const EUL = velArrow(kS, S, xs, ys, +1, 'vₛ(x)');
+const LAG = velArrow(kT, T, xt, yt, -1, '−vₜ(F(x, s, t))');
+
+// selector: each regime puts r at a representative value
+const R_OF = { eul: S, sg: (S + T) / 2, lag: T };
+const BTNS = document.querySelectorAll('.sel button');
+BTNS.forEach(btn => btn.addEventListener('click', () => { rIn.value = R_OF[btn.dataset.m]; update(); }));
+
+// side card: the relation behind each regime, typeset by MathJax once at load (all three cards live in the
+// DOM, stacked, and showCard only toggles which one is visible, so dragging the slider never re-typesets)
+const VC = x => `{\\color{#ff7a3d}{${x}}}`;   // velocity terms in orange, like the arrows
+const TEX = {
+  sg: { eq: `F(F(x,s,w),w,t) = F(x,s,t)`,
+        txt: `Stopping at any \\(w\\) and jumping on from there reaches the same end point.` },
+  eul: { eq: `F(x + \\Delta\\, ${VC('v_s(x)')},\\, s + \\Delta,\\, t) \\approx F(x,s,t)`,
+         prop: `\\partial_s F(x,s,t) + \\nabla_x F(x,s,t)\\, ${VC('v_s(x)')} = 0`,
+         txt: `Moving forward from the first point along \\(${VC('v_s')}\\) lands on a path that reaches the same end point.` },
+  lag: { eq: `F(x,s,t-\\Delta) + \\Delta\\, ${VC('v_t(F(x,s,t))')} \\approx F(x,s,t)`,
+         prop: `\\partial_t F(x,s,t) - ${VC('v_t(F(x,s,t))')} = 0`,
+         txt: `Moving back from the last point along \\(${VC('v_t')}\\) retraces the path to where it was at \\(t-\\Delta\\).` }
+};
+const pcDiv = document.getElementById('pcard');
+pcDiv.innerHTML = Object.entries(TEX).map(([m, c]) => `<div class="pc" data-m="${m}">
+  <div class="m">\\(${c.eq}\\)</div>
+  ${c.prop ? `<div class="m prop">\\(${c.prop}\\)</div>` : ''}
+  <div class="txt">${c.txt}</div></div>`).join('');
+function showCard(mode) { pcDiv.querySelectorAll('.pc').forEach(d => d.style.visibility = d.dataset.m === mode ? 'visible' : 'hidden'); }
+
+const rIn = document.getElementById('r'), rLab = document.getElementById('rlabel');
+
+function update() {
+  const r = parseFloat(rIn.value);
+  const mode = r - S < BAND ? 'eul' : T - r < BAND ? 'lag' : 'sg';
+  MID.forEach(e => e.setAttribute('visibility', mode === 'sg' ? 'visible' : 'hidden'));
+  EUL.forEach(e => e.setAttribute('visibility', mode === 'eul' ? 'visible' : 'hidden'));
+  LAG.forEach(e => e.setAttribute('visibility', mode === 'lag' ? 'visible' : 'hidden'));
+  BTNS.forEach(b2 => b2.classList.toggle('on', b2.dataset.m === mode));
+  showCard(mode);
+  const kR = Math.round(r * NSTEP);
+  const xr = stx(r), yr = sy(main[kR]);
+
+  set(gR, { x1: xr, x2: xr, y1: yr, y2: MB });
+  set(dR, { cx: xr, cy: yr });
+
+  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }]);
+  // middle-point label on whichever side of the dot is clear
+  if (mode === 'sg') placeLabel(lR, xr, yr, [...STATIC_OBS, ...segPoints(xr, yr, xr, MB)], { bounds: { x0: ML, y0: 0, x1: 600, y1: MB } });
+
+  set(tickR, { x: xr });
+  rLab.textContent = 'w = ' + r.toFixed(2);
+}
+rIn.addEventListener('input', update);
+// zoom: clip the trajectories to the plot window
+(() => {
+  const cp = el('clipPath', { id: 'zoomclip' }), r = document.createElementNS(NS, 'rect');
+  for (const [k, v] of Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT })) r.setAttribute(k, v);
+  cp.appendChild(r);
+  svg.querySelectorAll('.bg, .main, .true, .model').forEach(e => e.setAttribute('clip-path', 'url(#zoomclip)'));
+})();
+// drag the middle dot along the time axis (same as moving the slider); it stays grabbable when hidden near the
+// ends (it then sits on the s / t dot), so it can be dragged back out of the Euler / Lagrangian views
+dragDots(svg, [{ dot: dR, input: rIn, always: true }], { toT: px => (px - ML) / (MR - ML) });
+update();
+mlabelStart(() => { update(); });
+</script>
+</body>
+</html>
