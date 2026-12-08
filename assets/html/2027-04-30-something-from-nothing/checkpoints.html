@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Checkpoint explorer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.viz-root { color-scheme: light; --surface-1:#ffffff; --surface-2:#f6f7f9; --text-primary:#191919; --text-secondary:#666666;
+  --line:#e6e6e6; --band:#ececec; --accent:#257de0; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { color-scheme: dark;
+  --surface-1:#191919; --surface-2:#232323; --text-primary:#efefef; --text-secondary:#9c9c9c; --line:#333; --band:#2a2a2a; --accent:#338ced; } }
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.viz-root{background:var(--surface-1);color:var(--text-primary);padding:8px 6px 10px;font-size:13px;position:relative}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.lbl{color:var(--text-secondary);font-size:12.5px}
+button.pill{border:1px solid var(--line);background:var(--surface-2);color:var(--text-primary);border-radius:999px;padding:4px 11px;font-size:12.5px;cursor:pointer}
+button.pill[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+svg{width:100%;max-width:760px;height:auto;display:block;margin:0 auto}
+.tip{position:absolute;pointer-events:none;background:var(--surface-1);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;line-height:1.4;display:none;box-shadow:0 2px 6px rgba(0,0,0,.12);max-width:260px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="row"><span class="lbl">Show:</span>
+    <button class="pill" data-f="all" aria-pressed="true">all checkpoints</button>
+    <button class="pill" data-f="1.5B" aria-pressed="false">1.5B (ours)</button>
+    <button class="pill" data-f="7B" aria-pressed="false">7B (released)</button>
+    <span class="lbl" style="margin-left:10px">y axis:</span>
+    <button class="pill" data-y="bare" aria-pressed="true">bare question</button>
+    <button class="pill" data-y="trunc" aria-pressed="false">truncated (chat)</button>
+    <button class="pill" data-y="code" aria-pressed="false">code use (chat)</button>
+  </div>
+  <svg id="plot" viewBox="0 0 640 380" role="img" aria-label="Checkpoints: chat-template accuracy versus a second measure"></svg>
+  <div class="legend" id="legend"></div>
+  <div class="tip" id="tip"></div>
+</div>
+<script>
+const P = [{"tag": "q15_base", "fam": "1.5B", "kind": "base", "chat": 33.2, "bare": 62.0, "trunc": 40.400000000000006, "code": 52.400000000000006}, {"tag": "q15_oneshot_pi1_b__s20", "fam": "1.5B", "kind": "one-shot", "chat": 34.4, "bare": 62.4, "trunc": 38.6, "code": 53.800000000000004}, {"tag": "q15_oneshot_pi1_b__s40", "fam": "1.5B", "kind": "one-shot", "chat": 40.400000000000006, "bare": 60.8, "trunc": 30.2, "code": 60.8}, {"tag": "q15_oneshot_pi1_b__s60", "fam": "1.5B", "kind": "one-shot", "chat": 53.800000000000004, "bare": 63.0, "trunc": 15.8, "code": 73.4}, {"tag": "q15_oneshot_pi1_b__s80", "fam": "1.5B", "kind": "one-shot", "chat": 61.0, "bare": 62.8, "trunc": 8.200000000000001, "code": 79.4}, {"tag": "q15_random_clip_c__s10", "fam": "1.5B", "kind": "random", "chat": 61.4, "bare": 61.6, "trunc": 3.2, "code": 84.0}, {"tag": "q15_random_clip_c__s20", "fam": "1.5B", "kind": "random", "chat": 30.599999999999998, "bare": 62.6, "trunc": 7.8, "code": 16.6}, {"tag": "q15_random_clip_c_s1b__s10", "fam": "1.5B", "kind": "random", "chat": 45.6, "bare": 63.2, "trunc": 11.799999999999999, "code": 54.0}, {"tag": "q15_random_clip_c_s1b__s5", "fam": "1.5B", "kind": "random", "chat": 54.800000000000004, "bare": 60.199999999999996, "trunc": 10.8, "code": 66.60000000000001}, {"tag": "q15_random_onpolicy_c__s40", "fam": "1.5B", "kind": "on-policy", "chat": 66.2, "bare": 62.0, "trunc": 1.7999999999999998, "code": 85.0}, {"tag": "q15_random_onpolicy_c__s80", "fam": "1.5B", "kind": "on-policy", "chat": 67.80000000000001, "bare": 61.199999999999996, "trunc": 1.4000000000000001, "code": 87.0}, {"tag": "q15_random_onpolicy_c_s1__s40", "fam": "1.5B", "kind": "on-policy", "chat": 26.8, "bare": 60.199999999999996, "trunc": 50.2, "code": 15.2}, {"tag": "q15_random_onpolicy_c_s1__s80", "fam": "1.5B", "kind": "on-policy", "chat": 0.0, "bare": 60.199999999999996, "trunc": 95.19999999999999, "code": 0.0}, {"tag": "q7_base", "fam": "7B", "kind": "base", "chat": 51.0, "bare": 69.19999999999999, "trunc": 16.8, "code": 69.6}, {"tag": "q7_format_s150", "fam": "7B", "kind": "format", "chat": 72.8, "bare": 68.60000000000001, "trunc": 0.6, "code": 80.0}, {"tag": "q7_gt_s150", "fam": "7B", "kind": "ground truth", "chat": 76.2, "bare": 72.6, "trunc": 2.4, "code": 77.4}, {"tag": "q7_incorrect_s150", "fam": "7B", "kind": "incorrect", "chat": 76.6, "bare": 72.0, "trunc": 1.6, "code": 78.8}, {"tag": "q7_random_s150", "fam": "7B", "kind": "random", "chat": 72.0, "bare": 69.39999999999999, "trunc": 1.6, "code": 80.80000000000001}];
+const COL = {"base":"#666666","random":"#f47230","on-policy":"#ec4647","one-shot":"#6a4ce2","incorrect":"#00b894","format":"#f2a600","ground truth":"#257de0"};
+const YL = {bare:"MATH-500, bare question (%)", trunc:"responses hitting the token cap, chat template (%)", code:"responses using code, chat template (%)"};
+let fam="all", yk="bare";
+const NS="http://www.w3.org/2000/svg";
+function el(n,a){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e;}
+function label(t){return t.replace("q15_","1.5B ").replace("q7_","7B ").replace(/_/g," ").replace(" s"," step ")}
+function render(){
+  document.querySelectorAll("[data-f]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.f===fam));
+  document.querySelectorAll("[data-y]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.y===yk));
+  const svg=document.getElementById("plot"); svg.innerHTML="";
+  const css=getComputedStyle(document.querySelector(".viz-root"));
+  const pts=P.filter(p=>fam==="all"||p.fam===fam);
+  const X0=60,X1=625,Y0=335,Y1=12, xmin=0,xmax=80;
+  let ys=pts.map(p=>p[yk]); let ymin=Math.min(...ys), ymax=Math.max(...ys);
+  if(yk==="bare"){ymin=Math.min(ymin,55);ymax=Math.max(ymax,76);} else {ymin=0;ymax=Math.max(100,ymax);}
+  const sx=v=>X0+(X1-X0)*(v-xmin)/(xmax-xmin), sy=v=>Y0-(Y0-Y1)*(v-ymin)/(ymax-ymin);
+  const txt=(x,y,s,anc,sz)=>{const t=el("text",{x,y,"text-anchor":anc||"middle","font-size":sz||10.5,fill:css.getPropertyValue("--text-secondary")});t.textContent=s;svg.appendChild(t);};
+  for(let v=xmin; v<=xmax; v+=10){svg.appendChild(el("line",{x1:sx(v),x2:sx(v),y1:Y1,y2:Y0,stroke:css.getPropertyValue("--line")}));txt(sx(v),Y0+14,v);}
+  const step=(ymax-ymin)>40?20:5;
+  for(let v=Math.ceil(ymin/step)*step; v<=ymax; v+=step){svg.appendChild(el("line",{x1:X0,x2:X1,y1:sy(v),y2:sy(v),stroke:css.getPropertyValue("--line")}));txt(X0-6,sy(v)+3,v,"end");}
+  if(yk==="bare"){
+    P.filter(p=>p.kind==="base"&&(fam==="all"||p.fam===fam)).forEach(b=>{
+      svg.appendChild(el("rect",{x:X0,width:X1-X0,y:sy(b.bare+2),height:sy(b.bare-2)-sy(b.bare+2),fill:css.getPropertyValue("--band"),opacity:0.8}));
+      txt(X0+4,sy(b.bare+2)-3,b.fam+" base ± 2 points: largest re-evaluation drift on identical weights (not a CI)","start",9.5);
+    });
+  }
+  txt((X0+X1)/2,Y0+30,"MATH-500, chat template, the papers' setting (%)");
+  const yl=el("text",{x:14,y:(Y0+Y1)/2,"text-anchor":"middle","font-size":10.5,fill:css.getPropertyValue("--text-secondary"),transform:`rotate(-90 14 ${(Y0+Y1)/2})`});yl.textContent=YL[yk];svg.appendChild(yl);
+  const tip=document.getElementById("tip");
+  pts.sort((a,b)=>(a.kind==="base")-(b.kind==="base"));
+  pts.forEach(p=>{
+    const x=sx(p.chat), y=sy(p[yk]);
+    const big=p.kind==="base", sq=p.fam==="7B";
+    const m= sq? el("rect",{x:x-(big?7:5),y:y-(big?7:5),width:big?14:10,height:big?14:10,rx:2}) : el("circle",{cx:x,cy:y,r:big?7:5});
+    m.setAttribute("fill",COL[p.kind]); m.setAttribute("stroke",big?"#000":css.getPropertyValue("--surface-1")); m.setAttribute("stroke-width",big?1.2:1.5);
+    const hit=el("circle",{cx:x,cy:y,r:12,fill:"transparent"}); hit.style.cursor="pointer";
+    const show=(ev)=>{tip.style.display="block";
+      tip.innerHTML=`<b>${label(p.tag)}</b><br>chat template: ${p.chat.toFixed(1)}%<br>bare question: ${p.bare.toFixed(1)}%<br>truncated (chat): ${p.trunc.toFixed(1)}%<br>code use (chat): ${p.code.toFixed(1)}%`;
+      const r=document.querySelector(".viz-root").getBoundingClientRect(), sr=svg.getBoundingClientRect();
+      tip.style.left=(sr.left-r.left+x*sr.width/640+12)+"px"; tip.style.top=(sr.top-r.top+y*sr.height/380-10)+"px";};
+    hit.addEventListener("mouseenter",show); hit.addEventListener("click",show); hit.addEventListener("mouseleave",()=>tip.style.display="none");
+    svg.appendChild(m); svg.appendChild(hit);
+  });
+  const lg=document.getElementById("legend"); lg.innerHTML="";
+  [...new Set(P.map(p=>p.kind))].forEach(k=>{const s=document.createElement("span");s.innerHTML=`<i style="background:${COL[k]}"></i>${k}`;lg.appendChild(s);});
+  const s=document.createElement("span"); s.textContent="circle = 1.5B (our runs), square = 7B (Shao et al. checkpoints); large = base"; lg.appendChild(s);
+}
+document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{fam=b.dataset.f;render();});
+document.querySelectorAll("[data-y]").forEach(b=>b.onclick=()=>{yk=b.dataset.y;render();});
+render();
+</script>
+</body>
+</html>
