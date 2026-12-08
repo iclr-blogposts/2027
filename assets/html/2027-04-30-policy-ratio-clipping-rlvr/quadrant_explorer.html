@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>4-Quadrant Policy Ratio Clipping Explorer</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f7f7f7;
+    --border: #e5e5e5;
+    --border-strong: #cccccc;
+    --ink: #1a1a1a;
+    --ink-muted: #555555;
+    --ink-subtle: #767676;
+    --ppo-slate: #6b7280;
+    --accent-red: #b91c1c;
+    --font-serif: Georgia, "Times New Roman", Times, serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .widget {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 14px 0 12px;
+    border-top: 1px solid var(--ink);
+    border-bottom: 1px solid var(--ink);
+    background: var(--bg);
+  }
+
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+  .header h1 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .header .subtitle {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  /* Flat rectangular preset tabs */
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .preset-btn {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--ink-muted);
+    padding: 4px 10px;
+    border-radius: 0;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .preset-btn:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+  .preset-btn.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #ffffff;
+  }
+
+  /* Flat hairline controls strip */
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    padding: 10px 0 12px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+  @media (max-width: 760px) {
+    .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 460px) {
+    .controls { grid-template-columns: 1fr; }
+  }
+
+  .ctrl {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ctrl-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .ctrl-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    font-family: var(--font-mono);
+  }
+  .ctrl-val {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    font-family: var(--font-mono);
+  }
+  .ctrl input[type="range"] {
+    width: 100%;
+    accent-color: var(--ink);
+    cursor: pointer;
+    margin: 2px 0;
+  }
+  .ctrl input[type="range"]:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+  .ctrl-aux {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--ink-subtle);
+  }
+  .mini-btn {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--ink-muted);
+    border-radius: 0;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+  }
+  .mini-btn:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+  .mini-btn.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #ffffff;
+  }
+  .toggle-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    user-select: none;
+    color: var(--ink-muted);
+  }
+  .toggle-label input {
+    margin: 0;
+    accent-color: var(--ink);
+    cursor: pointer;
+  }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    margin-bottom: 10px;
+  }
+  .legend-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+  }
+  .leg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .leg-line {
+    width: 18px;
+    height: 2px;
+    display: inline-block;
+  }
+  .leg-line.dashed {
+    background: repeating-linear-gradient(90deg, var(--ppo-slate) 0 4px, transparent 4px 7px);
+  }
+  .leg-swatch {
+    width: 12px;
+    height: 10px;
+    display: inline-block;
+    border: 1px solid var(--border-strong);
+  }
+  .drag-hint {
+    font-size: 11px;
+    color: var(--ink-subtle);
+  }
+
+  /* Plots */
+  .plots-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 720px) {
+    .plots-grid { grid-template-columns: 1fr; }
+  }
+
+  .plot-panel {
+    background: var(--bg);
+  }
+  .plot-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    margin: 0 0 4px;
+  }
+  .plot-title span.tag {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--ink-subtle);
+    font-family: var(--font-mono);
+  }
+  svg.chart {
+    width: 100%;
+    height: auto;
+    display: block;
+    user-select: none;
+    touch-action: none;
+    cursor: crosshair;
+  }
+
+  /* Flat probe readout strip */
+  .readout {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 14px;
+    align-items: start;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  @media (max-width: 640px) {
+    .readout { grid-template-columns: 1fr; }
+  }
+
+  .quad-tag {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 78px;
+    padding: 5px 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .quad-tag small {
+    font-size: 10px;
+    font-weight: 400;
+    margin-top: 2px;
+    font-family: var(--font-sans);
+    color: var(--ink-muted);
+  }
+  .quad-tag.q4 {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+    background: #fdf2f2;
+  }
+  .quad-tag.q4 small {
+    color: var(--accent-red);
+  }
+
+  .readout-body {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .metrics-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .metric-item span.k {
+    color: var(--ink-subtle);
+  }
+  .metric-item span.v {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .metric-item span.v.red {
+    color: var(--accent-red);
+  }
+
+  .readout-note {
+    font-size: 12.5px;
+    color: var(--ink-muted);
+    margin: 0;
+  }
+  .readout-note strong { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="widget" id="app">
+  <div class="header">
+    <h1>4-Quadrant Policy Ratio Clipping Explorer</h1>
+    <div class="subtitle" id="variantSubtitle">Drag probe r* on either plot to inspect surrogate objective and gradient weight</div>
+  </div>
+
+  <div class="presets" id="presets"></div>
+
+  <div class="controls">
+    <div class="ctrl">
+      <div class="ctrl-top">
+        <span class="ctrl-label">&epsilon;_low</span>
+        <span class="ctrl-val" id="valEpsLow">0.20</span>
+      </div>
+      <input type="range" id="slEpsLow" min="0.05" max="0.50" step="0.01" value="0.20" />
+      <div class="ctrl-aux">
+        <span>1 &minus; &epsilon;_low = <strong id="lblLower">0.80</strong></span>
+      </div>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top">
+        <span class="ctrl-label">&epsilon;_high</span>
+        <span class="ctrl-val" id="valEpsHigh">0.20</span>
+      </div>
+      <input type="range" id="slEpsHigh" min="0.05" max="0.60" step="0.01" value="0.20" />
+      <div class="ctrl-aux">
+        <span>1 + &epsilon;_high = <strong id="lblUpper">1.20</strong></span>
+      </div>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top">
+        <span class="ctrl-label">clip_ratio_c</span>
+        <span class="ctrl-val" id="valClipC">3.00</span>
+      </div>
+      <input type="range" id="slClipC" min="1.05" max="10.00" step="0.05" value="3.00" />
+      <div class="ctrl-aux">
+        <label class="toggle-label">
+          <input type="checkbox" id="chkClipCOff" />
+          <span>c = &infin; (off)</span>
+        </label>
+        <span id="lblCMode">Q4 cap</span>
+      </div>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-top">
+        <span class="ctrl-label">Advantage A</span>
+        <span class="ctrl-val" id="valAdv">-1.00</span>
+      </div>
+      <input type="range" id="slAdv" min="-2.00" max="2.00" step="0.05" value="-1.00" />
+      <div class="ctrl-aux">
+        <span>Set:</span>
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="mini-btn" id="btnAdvPos">+1.0</button>
+          <button type="button" class="mini-btn active" id="btnAdvNeg">-1.0</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-items">
+      <span class="leg"><span class="leg-line" style="background: var(--ink);"></span><strong id="legActiveName">veRL Default (c=3.0)</strong></span>
+      <span class="leg"><span class="leg-line dashed"></span>Standard PPO baseline</span>
+      <span class="leg"><span class="leg-swatch" style="background: rgba(0, 0, 0, 0.045);"></span>Clipped dead zone (&part;L/&part;r = 0)</span>
+      <span class="leg"><span class="leg-swatch" style="background: rgba(185, 28, 28, 0.07); border-color: #d4a3a3;"></span>Q4 region (A &lt; 0, r &gt; 1+&epsilon;_high)</span>
+    </div>
+    <span class="drag-hint">Click or drag either plot to move r*</span>
+  </div>
+
+  <div class="plots-grid">
+    <div class="plot-panel">
+      <div class="plot-title">
+        <span>Surrogate Objective L(r, A)</span>
+        <span class="tag">maximize L(r, A)</span>
+      </div>
+      <svg id="svgObj" class="chart" viewBox="0 0 470 255" aria-label="Surrogate objective plot"></svg>
+    </div>
+
+    <div class="plot-panel">
+      <div class="plot-title">
+        <span>Effective Slope &part;L / &part;r</span>
+        <span class="tag">r-space derivative</span>
+      </div>
+      <svg id="svgGrad" class="chart" viewBox="0 0 470 255" aria-label="Gradient slope plot"></svg>
+    </div>
+  </div>
+
+  <div class="readout">
+    <div class="quad-tag q4" id="quadBadge">
+      <span id="quadCode">Q4</span>
+      <small id="quadSub">A &lt; 0, r &ge; 1</small>
+    </div>
+    <div class="readout-body">
+      <div class="metrics-row">
+        <div class="metric-item"><span class="k">r* = </span><span class="v" id="mR">4.00</span></div>
+        <div class="metric-item"><span class="k">PPO L = </span><span class="v" id="mLPpo">-4.00</span></div>
+        <div class="metric-item"><span class="k">Active L = </span><span class="v" id="mLAct">-3.00</span></div>
+        <div class="metric-item"><span class="k">PPO &part;L/&part;r = </span><span class="v" id="mGPpo">-1.00</span></div>
+        <div class="metric-item"><span class="k">Active &part;L/&part;r = </span><span class="v" id="mGAct">0.00</span></div>
+      </div>
+      <p class="readout-note" id="calloutNote"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const PRESETS = [
+    {
+      id: "ppo",
+      label: "Vanilla PPO (2017)",
+      epsLow: 0.20,
+      epsHigh: 0.20,
+      clipC: 3.00,
+      clipCOff: true,
+      adv: -1.00,
+      mode: "ppo",
+      probeR: 4.00,
+      desc: "Symmetric [0.8, 1.2] clip; Q4 (A < 0, r > 1.2) is unbounded below."
+    },
+    {
+      id: "dual",
+      label: "Dual-Clip PPO (2020)",
+      epsLow: 0.20,
+      epsHigh: 0.20,
+      clipC: 3.00,
+      clipCOff: false,
+      adv: -1.00,
+      mode: "dual",
+      probeR: 4.00,
+      desc: "Adds floor c*A (c = 3.0) when A < 0, capping Q4 staleness spikes."
+    },
+    {
+      id: "dapo",
+      label: "DAPO Clip-Higher (2025)",
+      epsLow: 0.20,
+      epsHigh: 0.28,
+      clipC: 3.00,
+      clipCOff: true,
+      adv: 1.00,
+      mode: "ppo",
+      probeR: 1.25,
+      desc: "Asymmetric Q1 ceiling (eps_high = 0.28 > eps_low = 0.20) to preserve exploration."
+    },
+    {
+      id: "verl",
+      label: "veRL Default (c=3.0)",
+      epsLow: 0.20,
+      epsHigh: 0.20,
+      clipC: 3.00,
+      clipCOff: false,
+      adv: -1.00,
+      mode: "dual",
+      probeR: 4.00,
+      desc: "veRL enables Dual-Clip (clip_ratio_c = 3.0) by default in compute_policy_loss_vanilla."
+    },
+    {
+      id: "abc",
+      label: "Tight Q4 (ABC-GRPO, c=1.2)",
+      epsLow: 0.20,
+      epsHigh: 0.20,
+      clipC: 1.20,
+      clipCOff: false,
+      adv: -1.00,
+      mode: "abc",
+      probeR: 2.00,
+      desc: "All-Quadrant Bounded Clipping: uniform eps = 0.20 with Q4 cap (c = 1.20) and Q2 floor (0.80)."
+    },
+    {
+      id: "cispo",
+      label: "CISPO (Stop-Grad IS)",
+      epsLow: 0.20,
+      epsHigh: 0.28,
+      clipC: 3.00,
+      clipCOff: true,
+      adv: -1.00,
+      mode: "cispo",
+      probeR: 3.00,
+      desc: "Clips detached IS weight: sg(clip(r)) * A * log pi. No dead zone; Q4 slope decays as (1+eps_high)/r."
+    }
+  ];
+
+  const state = {
+    presetId: "verl",
+    epsLow: 0.20,
+    epsHigh: 0.20,
+    clipC: 3.00,
+    clipCOff: false,
+    adv: -1.00,
+    mode: "dual",
+    probeR: 4.00
+  };
+
+  const R_MIN = 0.0;
+  const R_MAX = 5.0;
+  const PAD = { l: 44, r: 14, t: 16, b: 30 };
+  const W = 470;
+  const H = 255;
+  const PW = W - PAD.l - PAD.r;
+  const PH = H - PAD.t - PAD.b;
+
+  const presetsEl = document.getElementById("presets");
+  const slEpsLow = document.getElementById("slEpsLow");
+  const slEpsHigh = document.getElementById("slEpsHigh");
+  const slClipC = document.getElementById("slClipC");
+  const chkClipCOff = document.getElementById("chkClipCOff");
+  const slAdv = document.getElementById("slAdv");
+  const btnAdvPos = document.getElementById("btnAdvPos");
+  const btnAdvNeg = document.getElementById("btnAdvNeg");
+
+  const valEpsLow = document.getElementById("valEpsLow");
+  const valEpsHigh = document.getElementById("valEpsHigh");
+  const valClipC = document.getElementById("valClipC");
+  const valAdv = document.getElementById("valAdv");
+  const lblLower = document.getElementById("lblLower");
+  const lblUpper = document.getElementById("lblUpper");
+  const lblCMode = document.getElementById("lblCMode");
+  const legActiveName = document.getElementById("legActiveName");
+  const variantSubtitle = document.getElementById("variantSubtitle");
+
+  const svgObj = document.getElementById("svgObj");
+  const svgGrad = document.getElementById("svgGrad");
+
+  const quadBadge = document.getElementById("quadBadge");
+  const quadCode = document.getElementById("quadCode");
+  const quadSub = document.getElementById("quadSub");
+  const mR = document.getElementById("mR");
+  const mLPpo = document.getElementById("mLPpo");
+  const mLAct = document.getElementById("mLAct");
+  const mGPpo = document.getElementById("mGPpo");
+  const mGAct = document.getElementById("mGAct");
+  const calloutNote = document.getElementById("calloutNote");
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function evalPPO(r, A, epsLow, epsHigh) {
+    const lo = 1.0 - epsLow;
+    const hi = 1.0 + epsHigh;
+    const rc = clamp(r, lo, hi);
+    const L = Math.min(r * A, rc * A);
+    let g = A;
+    if (A > 0 && r > hi) g = 0;
+    else if (A < 0 && r < lo) g = 0;
+    else if (A === 0) g = 0;
+    return { L: L, g: g };
+  }
+
+  function evalActive(r, A, epsLow, epsHigh, clipC, clipCOff, mode) {
+    const lo = 1.0 - epsLow;
+    const hi = 1.0 + epsHigh;
+
+    if (mode === "cispo") {
+      const rSafe = Math.max(r, 0.02);
+      const rc = clamp(rSafe, lo, hi);
+      let L;
+      if (rSafe < lo) {
+        L = lo * A * (1 + Math.log(rSafe / lo));
+      } else if (rSafe > hi) {
+        L = hi * A * (1 + Math.log(rSafe / hi));
+      } else {
+        L = rSafe * A;
+      }
+      const g = (rc / rSafe) * A;
+      return { L: L, g: g };
+    }
+
+    if (mode === "abc") {
+      if (A >= 0) {
+        const rc = clamp(r, lo, hi);
+        return { L: rc * A, g: (r < lo || r > hi) ? 0 : A };
+      } else {
+        const cEff = clipCOff ? Infinity : Math.max(clipC, hi);
+        const rc = clamp(r, lo, cEff);
+        return { L: rc * A, g: (r < lo || r > cEff) ? 0 : A };
+      }
+    }
+
+    const base = evalPPO(r, A, epsLow, epsHigh);
+    if (!clipCOff && A < 0) {
+      const floorVal = clipC * A;
+      if (base.L < floorVal) {
+        return { L: floorVal, g: 0 };
+      }
+    }
+    return base;
+  }
+
+  function svgEl(tag, attrs, text) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    if (attrs) {
+      for (const k in attrs) {
+        el.setAttribute(k, String(attrs[k]));
+      }
+    }
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function formatNum(v) {
+    if (Math.abs(v) < 1e-9) return "0.00";
+    return (v >= 0 ? "+" : "") + v.toFixed(2);
+  }
+
+  function buildPresets() {
+    presetsEl.innerHTML = "";
+    PRESETS.forEach(function (p) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "preset-btn" + (state.presetId === p.id ? " active" : "");
+      btn.textContent = p.label;
+      btn.addEventListener("click", function () {
+        state.presetId = p.id;
+        state.epsLow = p.epsLow;
+        state.epsHigh = p.epsHigh;
+        state.clipC = p.clipC;
+        state.clipCOff = p.clipCOff;
+        state.adv = p.adv;
+        state.mode = p.mode;
+        state.probeR = p.probeR;
+        syncControlsFromState();
+        render();
+      });
+      presetsEl.appendChild(btn);
+    });
+  }
+
+  function syncControlsFromState() {
+    slEpsLow.value = state.epsLow.toFixed(2);
+    slEpsHigh.value = state.epsHigh.toFixed(2);
+    slClipC.value = state.clipC.toFixed(2);
+    chkClipCOff.checked = state.clipCOff;
+    slClipC.disabled = state.clipCOff || state.mode === "cispo";
+    chkClipCOff.disabled = state.mode === "cispo";
+    slAdv.value = state.adv.toFixed(2);
+
+    valEpsLow.textContent = state.epsLow.toFixed(2);
+    valEpsHigh.textContent = state.epsHigh.toFixed(2);
+    valClipC.textContent = (state.clipCOff || state.mode === "cispo") ? "off" : state.clipC.toFixed(2);
+    valAdv.textContent = (state.adv >= 0 ? "+" : "") + state.adv.toFixed(2);
+
+    lblLower.textContent = (1 - state.epsLow).toFixed(2);
+    lblUpper.textContent = (1 + state.epsHigh).toFixed(2);
+    lblCMode.textContent = state.mode === "cispo" ? "N/A (IS)" : (state.clipCOff ? "unbounded" : "Q4 cap");
+
+    btnAdvPos.classList.toggle("active", Math.abs(state.adv - 1.0) < 0.01);
+    btnAdvNeg.classList.toggle("active", Math.abs(state.adv + 1.0) < 0.01);
+
+    const activePreset = PRESETS.find(function (p) { return p.id === state.presetId; });
+    Array.from(presetsEl.children).forEach(function (btn, idx) {
+      btn.classList.toggle("active", PRESETS[idx].id === state.presetId);
+    });
+
+    if (activePreset) {
+      legActiveName.textContent = activePreset.label;
+      variantSubtitle.textContent = activePreset.desc;
+    } else {
+      const mName = state.mode === "cispo" ? "CISPO (Custom)"
+        : state.mode === "abc" ? "ABC-GRPO (Custom)"
+        : (state.clipCOff ? "Custom PPO-Clip" : "Custom Dual-Clip PPO");
+      legActiveName.textContent = mName;
+      variantSubtitle.textContent = "Custom parameters. Drag probe r* on either plot to inspect values.";
+    }
+  }
+
+  function renderChart(svg, opts) {
+    svg.innerHTML = "";
+
+    const yMin = opts.yMin;
+    const yMax = opts.yMax;
+    const xToPx = function (r) { return PAD.l + ((r - R_MIN) / (R_MAX - R_MIN)) * PW; };
+    const yToPx = function (y) { return PAD.t + ((yMax - clamp(y, yMin, yMax)) / (yMax - yMin)) * PH; };
+
+    svg.appendChild(svgEl("rect", {
+      x: PAD.l, y: PAD.t, width: PW, height: PH,
+      fill: "#ffffff", stroke: "#e5e5e5", "stroke-width": 1
+    }));
+
+    const lo = 1.0 - state.epsLow;
+    const hi = 1.0 + state.epsHigh;
+    const cEff = (!state.clipCOff && state.mode !== "cispo") ? state.clipC : Infinity;
+
+    if (state.mode !== "cispo" && Math.abs(state.adv) > 1e-6) {
+      if (state.adv > 0) {
+        const x1 = xToPx(hi);
+        svg.appendChild(svgEl("rect", {
+          x: x1, y: PAD.t, width: Math.max(0, xToPx(R_MAX) - x1), height: PH,
+          fill: "rgba(0, 0, 0, 0.045)"
+        }));
+        if (state.mode === "abc") {
+          svg.appendChild(svgEl("rect", {
+            x: xToPx(0), y: PAD.t, width: Math.max(0, xToPx(lo) - xToPx(0)), height: PH,
+            fill: "rgba(0, 0, 0, 0.045)"
+          }));
+        }
+      } else {
+        svg.appendChild(svgEl("rect", {
+          x: xToPx(0), y: PAD.t, width: Math.max(0, xToPx(lo) - xToPx(0)), height: PH,
+          fill: "rgba(0, 0, 0, 0.045)"
+        }));
+        const q4Start = xToPx(hi);
+        if (cEff < R_MAX) {
+          const cPx = xToPx(Math.max(hi, cEff));
+          svg.appendChild(svgEl("rect", {
+            x: q4Start, y: PAD.t, width: Math.max(0, cPx - q4Start), height: PH,
+            fill: "rgba(185, 28, 28, 0.05)"
+          }));
+          svg.appendChild(svgEl("rect", {
+            x: cPx, y: PAD.t, width: Math.max(0, xToPx(R_MAX) - cPx), height: PH,
+            fill: "rgba(0, 0, 0, 0.05)"
+          }));
+        } else {
+          svg.appendChild(svgEl("rect", {
+            x: q4Start, y: PAD.t, width: Math.max(0, xToPx(R_MAX) - q4Start), height: PH,
+            fill: "rgba(185, 28, 28, 0.08)"
+          }));
+        }
+      }
+    } else if (state.mode === "cispo" && state.adv < 0) {
+      const q4Start = xToPx(hi);
+      svg.appendChild(svgEl("rect", {
+        x: q4Start, y: PAD.t, width: Math.max(0, xToPx(R_MAX) - q4Start), height: PH,
+        fill: "rgba(185, 28, 28, 0.05)"
+      }));
+    }
+
+    // Horizontal gridlines
+    opts.yTicks.forEach(function (yt) {
+      const py = yToPx(yt);
+      const isZero = Math.abs(yt) < 1e-9;
+      svg.appendChild(svgEl("line", {
+        x1: PAD.l, y1: py, x2: W - PAD.r, y2: py,
+        stroke: isZero ? "#9ca3af" : "#efefef",
+        "stroke-width": isZero ? 1 : 1
+      }));
+      svg.appendChild(svgEl("text", {
+        x: PAD.l - 6, y: py + 3.5,
+        "text-anchor": "end", "font-size": 10,
+        "font-family": "ui-monospace, SFMono-Regular, Menlo, monospace",
+        fill: "#6b7280"
+      }, yt.toFixed(1)));
+    });
+
+    // Vertical gridlines
+    for (let rv = 0; rv <= 5; rv += 1) {
+      const px = xToPx(rv);
+      svg.appendChild(svgEl("line", {
+        x1: px, y1: PAD.t, x2: px, y2: H - PAD.b,
+        stroke: rv === 1 ? "#cccccc" : "#f2f2f2",
+        "stroke-width": 1,
+        "stroke-dasharray": rv === 1 ? "3 3" : "none"
+      }));
+      svg.appendChild(svgEl("text", {
+        x: px, y: H - PAD.b + 13,
+        "text-anchor": "middle", "font-size": 10,
+        "font-family": "ui-monospace, SFMono-Regular, Menlo, monospace",
+        fill: "#6b7280"
+      }, rv.toFixed(0)));
+    }
+
+    // X-axis label
+    svg.appendChild(svgEl("text", {
+      x: PAD.l + PW / 2, y: H - 3,
+      "text-anchor": "middle", "font-size": 10.5,
+      fill: "#555555"
+    }, "Importance Ratio r = \u03c0_\u03b8 / \u03c0_old"));
+
+    // Threshold markers
+    function drawVMarker(rVal, color, label, dy) {
+      if (rVal <= R_MIN || rVal >= R_MAX) return;
+      const px = xToPx(rVal);
+      svg.appendChild(svgEl("line", {
+        x1: px, y1: PAD.t, x2: px, y2: H - PAD.b,
+        stroke: color, "stroke-width": 1, "stroke-dasharray": "3 3", opacity: 0.8
+      }));
+      svg.appendChild(svgEl("text", {
+        x: px + 3, y: PAD.t + 11 + (dy || 0),
+        "font-size": 9.5, "font-family": "ui-monospace, monospace",
+        fill: color
+      }, label));
+    }
+
+    drawVMarker(lo, "#6b7280", "1-\u03b5L", 0);
+    drawVMarker(hi, "#6b7280", "1+\u03b5H", 11);
+    if (cEff < R_MAX && state.adv < 0) {
+      drawVMarker(cEff, "#b91c1c", "c=" + cEff.toFixed(2), 0);
+    }
+
+    // Region caption
+    if (state.adv < 0 && state.mode !== "cispo") {
+      const capText = cEff < R_MAX ? "Q4 capped (Dual-Clip)" : "Q4 unbounded";
+      const capX = cEff < R_MAX
+        ? xToPx(Math.min(R_MAX - 0.15, Math.max(cEff, hi) + (R_MAX - Math.max(cEff, hi)) * 0.5))
+        : xToPx((hi + R_MAX) * 0.5);
+      svg.appendChild(svgEl("text", {
+        x: clamp(capX, PAD.l + 70, W - PAD.r - 62),
+        y: H - PAD.b - 7,
+        "text-anchor": "middle", "font-size": 9.5,
+        fill: cEff < R_MAX ? "#555555" : "#b91c1c",
+        "font-weight": 600
+      }, capText));
+    }
+
+    // Sample curves
+    const N = 400;
+    const ppoPoints = [];
+    const actPoints = [];
+    for (let i = 0; i <= N; i++) {
+      const r = R_MIN + (i / N) * (R_MAX - R_MIN);
+      ppoPoints.push({ r: r, y: opts.evalPPO(r) });
+      actPoints.push({ r: r, y: opts.evalActive(r) });
+    }
+
+    function pointsToPath(pts) {
+      let d = "";
+      for (let i = 0; i < pts.length; i++) {
+        const px = xToPx(pts[i].r);
+        const py = yToPx(pts[i].y);
+        d += (i === 0 ? "M " : " L ") + px.toFixed(2) + " " + py.toFixed(2);
+      }
+      return d;
+    }
+
+    // Subtle red gap fill when Dual-Clip diverges from PPO in Q4
+    if (opts.shadeGap && state.adv < 0 && cEff < R_MAX) {
+      const startR = Math.max(hi, cEff);
+      if (startR < R_MAX) {
+        let poly = "";
+        for (let i = 0; i <= 80; i++) {
+          const r = startR + (i / 80) * (R_MAX - startR);
+          poly += (i === 0 ? "M " : " L ") + xToPx(r).toFixed(2) + " " + yToPx(opts.evalActive(r)).toFixed(2);
+        }
+        for (let i = 80; i >= 0; i--) {
+          const r = startR + (i / 80) * (R_MAX - startR);
+          poly += " L " + xToPx(r).toFixed(2) + " " + yToPx(opts.evalPPO(r)).toFixed(2);
+        }
+        poly += " Z";
+        svg.appendChild(svgEl("path", {
+          d: poly,
+          fill: "rgba(185, 28, 28, 0.09)"
+        }));
+      }
+    }
+
+    // Baseline PPO curve (dashed slate)
+    svg.appendChild(svgEl("path", {
+      d: pointsToPath(ppoPoints),
+      fill: "none",
+      stroke: "#6b7280",
+      "stroke-width": 1.6,
+      "stroke-dasharray": "4 3"
+    }));
+
+    // Active variant curve (solid charcoal, or brick red when unbounded Q4)
+    const activeStroke = (state.adv < 0 && state.clipCOff && state.mode !== "cispo") ? "#b91c1c" : "#1a1a1a";
+    svg.appendChild(svgEl("path", {
+      d: pointsToPath(actPoints),
+      fill: "none",
+      stroke: activeStroke,
+      "stroke-width": 2.2,
+      "stroke-linejoin": "round"
+    }));
+
+    // Probe vertical line + flat rectangular tag
+    const pxProbe = xToPx(state.probeR);
+    svg.appendChild(svgEl("line", {
+      x1: pxProbe, y1: PAD.t, x2: pxProbe, y2: H - PAD.b,
+      stroke: "#1a1a1a", "stroke-width": 1, "stroke-dasharray": "2 2"
+    }));
+
+    const tagW = 46;
+    const tagX = clamp(pxProbe - tagW / 2, PAD.l + 2, W - PAD.r - tagW - 2);
+    svg.appendChild(svgEl("rect", {
+      x: tagX, y: PAD.t + 2, width: tagW, height: 15,
+      fill: "#1a1a1a"
+    }));
+    svg.appendChild(svgEl("text", {
+      x: tagX + tagW / 2, y: PAD.t + 12.5,
+      "text-anchor": "middle", "font-size": 9,
+      "font-family": "ui-monospace, monospace",
+      fill: "#ffffff"
+    }, "r*=" + state.probeR.toFixed(2)));
+
+    const pProbeY = opts.evalPPO(state.probeR);
+    const aProbeY = opts.evalActive(state.probeR);
+
+    svg.appendChild(svgEl("circle", {
+      cx: pxProbe, cy: yToPx(pProbeY), r: 3.5,
+      fill: "#ffffff", stroke: "#6b7280", "stroke-width": 1.6
+    }));
+    svg.appendChild(svgEl("circle", {
+      cx: pxProbe, cy: yToPx(aProbeY), r: 4,
+      fill: activeStroke, stroke: "#ffffff", "stroke-width": 1.5
+    }));
+  }
+
+  function updateCallout() {
+    const r = state.probeR;
+    const A = state.adv;
+    const ppo = evalPPO(r, A, state.epsLow, state.epsHigh);
+    const act = evalActive(r, A, state.epsLow, state.epsHigh, state.clipC, state.clipCOff, state.mode);
+
+    let q = "Q1", qDesc = "A \u2265 0, r \u2265 1", qCls = "";
+    if (A >= 0 && r < 1.0) { q = "Q2"; qDesc = "A \u2265 0, r < 1"; }
+    else if (A < 0 && r < 1.0) { q = "Q3"; qDesc = "A < 0, r < 1"; }
+    else if (A < 0 && r >= 1.0) { q = "Q4"; qDesc = "A < 0, r \u2265 1"; qCls = "q4"; }
+
+    quadBadge.className = "quad-tag" + (qCls ? " " + qCls : "");
+    quadCode.textContent = q;
+    quadSub.textContent = qDesc;
+
+    mR.textContent = r.toFixed(2);
+    mLPpo.textContent = formatNum(ppo.L);
+    mLAct.textContent = formatNum(act.L);
+    mGPpo.textContent = formatNum(ppo.g);
+    mGAct.textContent = formatNum(act.g);
+
+    const lo = 1.0 - state.epsLow;
+    const hi = 1.0 + state.epsHigh;
+    const isUnboundedQ4 = (q === "Q4" && r > hi && state.clipCOff && state.mode !== "cispo");
+    mLAct.className = "v" + (isUnboundedQ4 ? " red" : "");
+    mGAct.className = "v" + (isUnboundedQ4 ? " red" : "");
+
+    let note = "";
+    if (Math.abs(A) < 1e-6) {
+      note = "<strong>Zero advantage (A = 0):</strong> objective and slope are identically zero.";
+    } else if (state.mode === "cispo") {
+      note = "<strong>CISPO:</strong> no dead zone. At r* = " + r.toFixed(2) +
+        ", effective r-space slope is " + formatNum(act.g) +
+        (r > hi ? " ((1+\u03b5_high)/r = " + (hi / r).toFixed(2) + "x)." :
+         r < lo ? " ((1-\u03b5_low)/r = " + (lo / Math.max(r, 0.02)).toFixed(2) + "x)." : " (unclipped trust region).");
+    } else if (q === "Q4") {
+      const cEff = state.clipCOff ? Infinity : state.clipC;
+      if (r <= hi) {
+        note = "<strong>Q4 trust region:</strong> r* = " + r.toFixed(2) + " lies in [1, " + hi.toFixed(2) + "]; negative advantage suppresses the token normally.";
+      } else if (cEff < Infinity && r > cEff) {
+        note = "<strong>Q4 Dual-Clip active:</strong> r* = " + r.toFixed(2) + " exceeds c = " + cEff.toFixed(2) +
+          ". Vanilla PPO drops to L = " + formatNum(ppo.L) + " with full slope " + formatNum(ppo.g) +
+          "; Dual-Clip clamps at " + formatNum(act.L) + " and zeroes the gradient.";
+      } else if (cEff < Infinity) {
+        note = "<strong>Q4 restorative band:</strong> r* = " + r.toFixed(2) + " is between 1+\u03b5_high and c = " + cEff.toFixed(2) +
+          "; restorative gradient stays active until r crosses c.";
+      } else {
+        note = "<strong>Q4 unbounded:</strong> with c = \u221e, L(r, A) = r\u00b7A = " + formatNum(ppo.L) +
+          " decreases without bound as r grows, scaling parameter-space gradient weight linearly with r.";
+      }
+    } else if (q === "Q1") {
+      if (r > hi) {
+        note = "<strong>Q1 clipped:</strong> r* = " + r.toFixed(2) + " exceeds 1+\u03b5_high (" + hi.toFixed(2) +
+          "), zeroing the gradient. Raising \u03b5_high (Clip-Higher) widens this band.";
+      } else {
+        note = "<strong>Q1 active:</strong> positive advantage inside [1, " + hi.toFixed(2) + "] reinforces the token with slope " + formatNum(act.g) + ".";
+      }
+    } else if (q === "Q2") {
+      if (state.mode === "abc" && r < lo) {
+        note = "<strong>Q2 ABC-GRPO floor active:</strong> r* = " + r.toFixed(2) + " is below 1-\u03b5_low (" + lo.toFixed(2) + "), clamping the lower positive tail.";
+      } else {
+        note = "<strong>Q2 unclipped (bounded by 0):</strong> positive advantage with r* = " + r.toFixed(2) + " < 1 keeps its restorative gradient and self-damps as r \u2192 0.";
+      }
+    } else {
+      if (r < lo) {
+        note = "<strong>Q3 clipped (Clip-Low):</strong> negative advantage with r* = " + r.toFixed(2) + " < " + lo.toFixed(2) + " is zeroed to avoid over-suppressing unlikely tokens.";
+      } else {
+        note = "<strong>Q3 active:</strong> r* = " + r.toFixed(2) + " lies in [" + lo.toFixed(2) + ", 1]; negative advantage suppresses the token normally.";
+      }
+    }
+
+    calloutNote.innerHTML = note;
+  }
+
+  function render() {
+    const absA = Math.max(Math.abs(state.adv), 0.5);
+    const objBound = Math.max(2.5, Math.ceil(absA * 5.2));
+    const objMin = state.adv < 0 ? -objBound : -1.0;
+    const objMax = state.adv > 0 ? Math.max(2.5, Math.ceil(absA * 2.5)) : 1.0;
+    const objStep = (objMax - objMin) > 8 ? 2.0 : 1.0;
+    const objTicks = [];
+    for (let y = Math.ceil(objMin / objStep) * objStep; y <= objMax + 1e-6; y += objStep) {
+      objTicks.push(y);
+    }
+
+    renderChart(svgObj, {
+      yMin: objMin,
+      yMax: objMax,
+      yTicks: objTicks,
+      shadeGap: true,
+      evalPPO: function (r) { return evalPPO(r, state.adv, state.epsLow, state.epsHigh).L; },
+      evalActive: function (r) { return evalActive(r, state.adv, state.epsLow, state.epsHigh, state.clipC, state.clipCOff, state.mode).L; }
+    });
+
+    const gBound = Math.max(1.5, Math.ceil(absA * 1.4 * 2) / 2);
+    const gTicks = [-gBound, -gBound / 2, 0, gBound / 2, gBound];
+
+    renderChart(svgGrad, {
+      yMin: -gBound,
+      yMax: gBound,
+      yTicks: gTicks,
+      shadeGap: false,
+      evalPPO: function (r) { return evalPPO(r, state.adv, state.epsLow, state.epsHigh).g; },
+      evalActive: function (r) { return evalActive(r, state.adv, state.epsLow, state.epsHigh, state.clipC, state.clipCOff, state.mode).g; }
+    });
+
+    updateCallout();
+  }
+
+  function attachProbeDrag(svg) {
+    let dragging = false;
+    function updateFromClientX(clientX) {
+      const rect = svg.getBoundingClientRect();
+      const svgX = ((clientX - rect.left) / rect.width) * W;
+      const r = R_MIN + ((svgX - PAD.l) / PW) * (R_MAX - R_MIN);
+      state.probeR = clamp(Math.round(r * 100) / 100, 0.05, R_MAX);
+      render();
+    }
+    svg.addEventListener("pointerdown", function (e) {
+      dragging = true;
+      svg.setPointerCapture(e.pointerId);
+      updateFromClientX(e.clientX);
+    });
+    svg.addEventListener("pointermove", function (e) {
+      if (!dragging) return;
+      updateFromClientX(e.clientX);
+    });
+    svg.addEventListener("pointerup", function () { dragging = false; });
+    svg.addEventListener("pointercancel", function () { dragging = false; });
+  }
+
+  attachProbeDrag(svgObj);
+  attachProbeDrag(svgGrad);
+
+  function markCustom() {
+    state.presetId = null;
+  }
+
+  slEpsLow.addEventListener("input", function () {
+    markCustom();
+    state.epsLow = parseFloat(slEpsLow.value);
+    syncControlsFromState();
+    render();
+  });
+  slEpsHigh.addEventListener("input", function () {
+    markCustom();
+    state.epsHigh = parseFloat(slEpsHigh.value);
+    syncControlsFromState();
+    render();
+  });
+  slClipC.addEventListener("input", function () {
+    markCustom();
+    state.clipC = parseFloat(slClipC.value);
+    if (state.mode === "ppo") state.mode = "dual";
+    syncControlsFromState();
+    render();
+  });
+  chkClipCOff.addEventListener("change", function () {
+    markCustom();
+    state.clipCOff = chkClipCOff.checked;
+    if (!state.clipCOff && state.mode === "ppo") state.mode = "dual";
+    syncControlsFromState();
+    render();
+  });
+  slAdv.addEventListener("input", function () {
+    state.adv = parseFloat(slAdv.value);
+    syncControlsFromState();
+    render();
+  });
+  btnAdvPos.addEventListener("click", function () {
+    state.adv = 1.00;
+    syncControlsFromState();
+    render();
+  });
+  btnAdvNeg.addEventListener("click", function () {
+    state.adv = -1.00;
+    syncControlsFromState();
+    render();
+  });
+
+  buildPresets();
+  syncControlsFromState();
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Policy Ratio Clipping Across 7 Open-Source LLM RL Frameworks</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f7f7f7;
+    --border: #e5e5e5;
+    --border-strong: #cccccc;
+    --ink: #1a1a1a;
+    --ink-muted: #555555;
+    --ink-subtle: #767676;
+    --accent-red: #b91c1c;
+    --font-serif: Georgia, "Times New Roman", Times, serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .widget {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 14px 0 10px;
+    border-top: 1px solid var(--ink);
+    border-bottom: 1px solid var(--ink);
+    background: var(--bg);
+  }
+
+  .top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .top-bar h1 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .top-bar .hint {
+    font-size: 12px;
+    color: var(--ink-subtle);
+    margin-top: 2px;
+  }
+
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .filter-btn {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--ink-muted);
+    padding: 4px 10px;
+    border-radius: 0;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .filter-btn:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+  .filter-btn.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #ffffff;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    border-top: 1.5px solid var(--ink);
+    border-bottom: 1.5px solid var(--ink);
+  }
+
+  thead th {
+    background: var(--bg);
+    color: var(--ink-muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--ink);
+    white-space: nowrap;
+  }
+
+  tbody tr.main-row {
+    cursor: pointer;
+    border-bottom: 1px solid var(--border);
+  }
+  tbody tr.main-row:hover {
+    background: #fafafa;
+  }
+  tbody tr.main-row.expanded {
+    background: var(--surface);
+  }
+  tbody tr.main-row td {
+    padding: 9px 10px;
+    vertical-align: top;
+  }
+
+  .fw-name {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .chevron {
+    display: inline-block;
+    width: 12px;
+    text-align: center;
+    font-size: 10px;
+    color: var(--ink-subtle);
+    transition: transform 0.12s ease;
+  }
+  tr.expanded .chevron {
+    transform: rotate(90deg);
+    color: var(--ink);
+  }
+  .repo-sub {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--ink-subtle);
+    font-family: var(--font-mono);
+  }
+
+  .status-text {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .status-default {
+    color: var(--accent-red);
+    font-weight: 600;
+  }
+  .status-optin {
+    color: var(--ink-muted);
+  }
+
+  code.param {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 1px 4px;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .param-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .default-sub {
+    font-size: 11px;
+    color: var(--ink-subtle);
+    margin-top: 3px;
+  }
+
+  .src-link {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 2px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .src-link:hover {
+    text-decoration-color: var(--ink);
+  }
+
+  /* Expandable drawer */
+  tr.drawer-row td {
+    padding: 0;
+    border-bottom: 1px solid var(--border);
+    background: #fafafa;
+  }
+  .drawer {
+    padding: 12px 14px 14px 30px;
+    display: grid;
+    grid-template-columns: 1fr 1.25fr;
+    gap: 16px;
+  }
+  @media (max-width: 740px) {
+    .drawer {
+      grid-template-columns: 1fr;
+      padding-left: 12px;
+    }
+  }
+  .drawer-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-subtle);
+    margin: 0 0 6px;
+  }
+  .formula-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink);
+    margin-bottom: 8px;
+    white-space: pre-wrap;
+  }
+  .drawer-note {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ink-muted);
+  }
+  pre.snippet {
+    margin: 0;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    padding: 9px 11px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    overflow-x: auto;
+  }
+
+  .footer-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--ink-subtle);
+  }
+  .toggle-all-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    font-size: 12px;
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 2px;
+    cursor: pointer;
+    padding: 2px 0;
+  }
+  .toggle-all-btn:hover {
+    text-decoration-color: var(--ink);
+  }
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="top-bar">
+    <div>
+      <h1>Dual-Clip &amp; Ratio Clipping Across 7 Open-Source LLM RL Frameworks</h1>
+      <div class="hint">Click any row to inspect its minimization formula, parameter mapping, and upstream PyTorch snippet.</div>
+    </div>
+    <div class="filters" id="filters">
+      <button type="button" class="filter-btn active" data-filter="all">All (7)</button>
+      <button type="button" class="filter-btn" data-filter="default">Default-On (1)</button>
+      <button type="button" class="filter-btn" data-filter="optin">Opt-In (6)</button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Framework</th>
+          <th>Q4 Dual-Clip</th>
+          <th>Q4 Parameter &amp; Default</th>
+          <th>Asymmetric Clip Params</th>
+          <th>Source</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="footer-bar">
+    <span>Links point to upstream main-branch source files.</span>
+    <button type="button" class="toggle-all-btn" id="btnExpandAll">Expand all</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const FRAMEWORKS = [
+    {
+      id: "verl",
+      name: "veRL",
+      repo: "verl-project/verl",
+      status: "default",
+      statusLabel: "Default-on",
+      q4Param: "clip_ratio_c",
+      q4Default: "3.0 (enabled)",
+      asymParams: ["clip_ratio_low", "clip_ratio_high"],
+      sourcePath: "verl/trainer/ppo/core_algos.py",
+      sourceUrl: "https://github.com/verl-project/verl/blob/main/verl/trainer/ppo/core_algos.py",
+      formula: "pg_loss1 = -A * r\npg_loss2 = -A * clip(r, 1 - eps_low, 1 + eps_high)\nclip_pg1 = max(pg_loss1, pg_loss2)\npg_loss3 = -A * clip_ratio_c\nloss = where(A < 0, min(pg_loss3, clip_pg1), clip_pg1)",
+      note: "Active out of the box for PPO, GRPO, and DAPO runs whenever clip_ratio_c = 3.0 is left at default. Logs ppo/pg_clipfrac_lower.",
+      code: "pg_losses1 = -advantages * ratio\npg_losses2 = -advantages * torch.clamp(\n    ratio, 1 - cliprange_low, 1 + cliprange_high\n)\nclip_pg_losses1 = torch.maximum(pg_losses1, pg_losses2)\npg_losses3 = -advantages * clip_ratio_c\nclip_pg_losses2 = torch.minimum(pg_losses3, clip_pg_losses1)\npg_losses = torch.where(\n    advantages < 0, clip_pg_losses2, clip_pg_losses1\n)"
+    },
+    {
+      id: "openrlhf",
+      name: "OpenRLHF",
+      repo: "OpenRLHF/OpenRLHF",
+      status: "optin",
+      statusLabel: "Opt-in",
+      q4Param: "--actor.dual_clip",
+      q4Default: "None (off)",
+      asymParams: ["--eps_clip_low_high"],
+      sourcePath: "openrlhf/models/loss.py",
+      sourceUrl: "https://github.com/OpenRLHF/OpenRLHF/blob/main/openrlhf/models/loss.py",
+      formula: "surr1 = r * A\nsurr2 = clip(r, 1 - eps_low, 1 + eps_high) * A\nloss = -min(surr1, surr2)\nif dual_clip is not None:\n  loss = where(A < 0, min(loss, -dual_clip * A), loss)",
+      note: "Decoupled low/high clipping via --eps_clip_low_high and optional Q4 lower bound via --actor.dual_clip.",
+      code: "surr1 = ratio * advantages\nsurr2 = ratio.clamp(1 - clip_eps_low, 1 + clip_eps_high) * advantages\nloss = -torch.min(surr1, surr2)\nif self.dual_clip is not None:\n    clip_loss = -self.dual_clip * advantages\n    loss = torch.where(\n        advantages < 0, torch.min(loss, clip_loss), loss\n    )"
+    },
+    {
+      id: "slime",
+      name: "slime",
+      repo: "THUDM/slime",
+      status: "optin",
+      statusLabel: "Opt-in",
+      q4Param: "--eps-clip-c",
+      q4Default: "None (off)",
+      asymParams: ["--eps-clip", "--eps-clip-high"],
+      sourcePath: "slime/utils/ppo_utils.py",
+      sourceUrl: "https://github.com/THUDM/slime/blob/main/slime/utils/ppo_utils.py",
+      formula: "pg_loss = max(-A * r, -A * clip(r, 1 - eps_low, 1 + eps_high))\nif eps_clip_c is not None:\n  pg_loss = where(A < 0, min(-A * eps_clip_c, pg_loss), pg_loss)",
+      note: "Megatron + SGLang RL stack. Exposes --eps-clip-c for Dual-Clip Q4 protection alongside --eps-clip-high.",
+      code: "pg_losses1 = -advantages * ratio\npg_losses2 = -advantages * ratio.clamp(\n    1.0 - eps_clip, 1.0 + eps_clip_high\n)\npg_losses = torch.maximum(pg_losses1, pg_losses2)\nif eps_clip_c is not None:\n    pg_losses3 = -advantages * eps_clip_c\n    pg_losses = torch.where(\n        advantages < 0,\n        torch.minimum(pg_losses3, pg_losses),\n        pg_losses,\n    )"
+    },
+    {
+      id: "areal",
+      name: "AReaL",
+      repo: "areal-project/AReaL",
+      status: "optin",
+      statusLabel: "Opt-in",
+      q4Param: "c_clip",
+      q4Default: "None (3.0 in async recipes)",
+      asymParams: ["eps_clip", "eps_clip_higher"],
+      sourcePath: "areal/utils/functional/functional.py",
+      sourceUrl: "https://github.com/areal-project/AReaL/blob/main/areal/utils/functional/functional.py",
+      formula: "pg_loss = max(-A * r, -A * clip(r, 1 - eps_low, 1 + eps_high))\nif c_clip is not None:\n  pg_loss = where(A < 0, min(-A * c_clip, pg_loss), pg_loss)",
+      note: "Asynchronous RL stack where stale rollouts make Q4 spikes frequent. Accepts c_clip in functional loss helper.",
+      code: "pg_loss1 = -advantages * ratio\npg_loss2 = -advantages * torch.clamp(\n    ratio, 1.0 - eps_clip, 1.0 + eps_clip_higher\n)\npg_loss = torch.maximum(pg_loss1, pg_loss2)\nif c_clip is not None:\n    pg_loss3 = -advantages * c_clip\n    pg_loss = torch.where(\n        advantages < 0, torch.minimum(pg_loss3, pg_loss), pg_loss\n    )"
+    },
+    {
+      id: "roll",
+      name: "ROLL",
+      repo: "alibaba/ROLL",
+      status: "optin",
+      statusLabel: "Opt-in",
+      q4Param: "dual_clip_loss",
+      q4Default: "False (c = 3.0 when on)",
+      asymParams: ["pg_clip", "pg_clip_low", "pg_clip_high"],
+      sourcePath: "roll/configs/base_config.py",
+      sourceUrl: "https://github.com/alibaba/ROLL/blob/main/roll/configs/base_config.py",
+      formula: "clip_pg1 = max(-A * r, -A * clip(r, 1 - low, 1 + high))\nif dual_clip_loss:\n  loss = where(A < 0, min(-A * pg_clip_c, clip_pg1), clip_pg1)",
+      note: "Toggled via boolean flag dual_clip_loss in base_config.py.",
+      code: "# roll/configs/base_config.py\ndual_clip_loss: bool = field(\n    default=False,\n    metadata={\"help\": \"Use dual-clip PPO loss for A < 0\"}\n)\n# In actor loss computation:\nif self.pipeline_config.dual_clip_loss:\n    pg_losses3 = -advantages * clip_ratio_c\n    pg_losses = torch.where(\n        advantages < 0,\n        torch.minimum(pg_losses3, clip_pg_losses1),\n        clip_pg_losses1,\n    )"
+    },
+    {
+      id: "skyrl",
+      name: "SkyRL",
+      repo: "skyrl-project/SkyRL",
+      status: "optin",
+      statusLabel: "Opt-in",
+      q4Param: "policy_loss_type=\"dual_clip\"",
+      q4Default: "regular (clip_ratio_c=3.0)",
+      asymParams: ["eps_clip_low", "eps_clip_high"],
+      sourcePath: "skyrl/backends/skyrl_train/utils/ppo_utils.py",
+      sourceUrl: "https://github.com/skyrl-project/SkyRL/blob/main/skyrl/backends/skyrl_train/utils/ppo_utils.py",
+      formula: "if policy_loss_type == 'dual_clip':\n  loss = where(A < 0, min(-A * clip_ratio_c, clip_pg1), clip_pg1)",
+      note: "Named policy_loss_type alongside regular PPO, DAPO, and CISPO in ppo_utils.py.",
+      code: "pg_losses1 = -advantages * ratio\npg_losses2 = -advantages * torch.clamp(\n    ratio, 1.0 - eps_clip_low, 1.0 + eps_clip_high\n)\nclip_pg_losses1 = torch.maximum(pg_losses1, pg_losses2)\npg_losses3 = -advantages * clip_ratio_c\nclip_pg_losses2 = torch.minimum(pg_losses3, clip_pg_losses1)\npg_losses = torch.where(\n    advantages < 0, clip_pg_losses2, clip_pg_losses1\n)"
+    },
+    {
+      id: "nemorl",
+      name: "NVIDIA NeMo RL",
+      repo: "NVIDIA-NeMo/RL",
+      status: "optin",
+      statusLabel: "Opt-in",
+      q4Param: "ratio_clip_c",
+      q4Default: "None (off)",
+      asymParams: ["ratio_clip_min", "ratio_clip_max"],
+      sourcePath: "nemo_rl/algorithms/loss/clipped_pg.py",
+      sourceUrl: "https://github.com/NVIDIA-NeMo/RL/blob/main/nemo_rl/algorithms/loss/clipped_pg.py",
+      formula: "loss = max(-A * r, -A * clip(r, 1 - clip_min, 1 + clip_max))\nif ratio_clip_c is not None:\n  loss = where(A < 0, min(-A * ratio_clip_c, loss), loss)",
+      note: "ClippedPGLoss module supports asymmetric ratio_clip_min / ratio_clip_max and optional Q4 Dual-Clip via ratio_clip_c.",
+      code: "loss1 = -advantages * ratio\nloss2 = -advantages * torch.clamp(\n    ratio, 1.0 - self.ratio_clip_min, 1.0 + self.ratio_clip_max\n)\nclip_loss = torch.maximum(loss1, loss2)\nif self.ratio_clip_c is not None:\n    loss3 = -advantages * self.ratio_clip_c\n    clip_loss = torch.where(\n        advantages < 0, torch.minimum(loss3, clip_loss), clip_loss\n    )"
+    }
+  ];
+
+  let activeFilter = "all";
+  const expandedIds = new Set(["verl"]);
+
+  const tbody = document.getElementById("tbody");
+  const filtersEl = document.getElementById("filters");
+  const btnExpandAll = document.getElementById("btnExpandAll");
+
+  function getFiltered() {
+    if (activeFilter === "all") return FRAMEWORKS;
+    return FRAMEWORKS.filter(function (f) { return f.status === activeFilter; });
+  }
+
+  function render() {
+    const rows = getFiltered();
+    tbody.innerHTML = "";
+
+    rows.forEach(function (fw) {
+      const isOpen = expandedIds.has(fw.id);
+
+      const tr = document.createElement("tr");
+      tr.className = "main-row" + (isOpen ? " expanded" : "");
+      tr.addEventListener("click", function (e) {
+        if (e.target.closest("a")) return;
+        if (expandedIds.has(fw.id)) expandedIds.delete(fw.id);
+        else expandedIds.add(fw.id);
+        render();
+      });
+
+      const tdName = document.createElement("td");
+      tdName.innerHTML =
+        '<div class="fw-name"><span class="chevron">&#9654;</span><div>' +
+        fw.name +
+        '<span class="repo-sub">' + fw.repo + '</span></div></div>';
+
+      const tdStatus = document.createElement("td");
+      tdStatus.innerHTML =
+        '<span class="status-text ' +
+        (fw.status === "default" ? "status-default" : "status-optin") +
+        '">' + fw.statusLabel + '</span>';
+
+      const tdQ4 = document.createElement("td");
+      tdQ4.innerHTML =
+        '<code class="param">' + fw.q4Param + '</code>' +
+        '<div class="default-sub">Default: ' + fw.q4Default + '</div>';
+
+      const tdAsym = document.createElement("td");
+      const asymHtml = fw.asymParams.map(function (p) {
+        return '<code class="param">' + p + '</code>';
+      }).join("");
+      tdAsym.innerHTML = '<div class="param-list">' + asymHtml + '</div>';
+
+      const tdSrc = document.createElement("td");
+      tdSrc.innerHTML =
+        '<a class="src-link" href="' + fw.sourceUrl + '" target="_blank" rel="noopener noreferrer">' +
+        fw.sourcePath.split("/").slice(-2).join("/") + '</a>';
+
+      tr.appendChild(tdName);
+      tr.appendChild(tdStatus);
+      tr.appendChild(tdQ4);
+      tr.appendChild(tdAsym);
+      tr.appendChild(tdSrc);
+      tbody.appendChild(tr);
+
+      if (isOpen) {
+        const dTr = document.createElement("tr");
+        dTr.className = "drawer-row";
+        const dTd = document.createElement("td");
+        dTd.colSpan = 5;
+
+        const drawer = document.createElement("div");
+        drawer.className = "drawer";
+
+        const left = document.createElement("div");
+        left.innerHTML =
+          '<div class="drawer-label">Minimization Loss Formulation</div>' +
+          '<div class="formula-box"></div>' +
+          '<p class="drawer-note"></p>';
+        left.querySelector(".formula-box").textContent = fw.formula;
+        left.querySelector(".drawer-note").textContent = fw.note;
+
+        const right = document.createElement("div");
+        right.innerHTML =
+          '<div class="drawer-label">Upstream Pattern (' + fw.sourcePath + ')</div>' +
+          '<pre class="snippet"></pre>';
+        right.querySelector("pre.snippet").textContent = fw.code;
+
+        drawer.appendChild(left);
+        drawer.appendChild(right);
+        dTd.appendChild(drawer);
+        dTr.appendChild(dTd);
+        tbody.appendChild(dTr);
+      }
+    });
+
+    const allOpen = rows.length > 0 && rows.every(function (f) { return expandedIds.has(f.id); });
+    btnExpandAll.textContent = allOpen ? "Collapse all" : "Expand all";
+  }
+
+  filtersEl.addEventListener("click", function (e) {
+    const btn = e.target.closest("button.filter-btn");
+    if (!btn) return;
+    activeFilter = btn.getAttribute("data-filter");
+    Array.from(filtersEl.querySelectorAll("button.filter-btn")).forEach(function (b) {
+      b.classList.toggle("active", b === btn);
+    });
+    render();
+  });
+
+  btnExpandAll.addEventListener("click", function () {
+    const rows = getFiltered();
+    const allOpen = rows.every(function (f) { return expandedIds.has(f.id); });
+    rows.forEach(function (f) {
+      if (allOpen) expandedIds.delete(f.id);
+      else expandedIds.add(f.id);
+    });
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

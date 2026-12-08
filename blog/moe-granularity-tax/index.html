@@ -41,7 +41,7 @@
               ]
             }
           }
-    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>The Granularity Tax - Fine-Grained Experts Cost the Same FLOPs but Not the Same GPU-Hours</h1> <p>Mixture-of-experts models keep getting more and smaller experts because, at a fixed FLOP budget, finer experts reach lower loss. We measure what that choice costs on H100 GPUs. Splitting the experts of real checkpoints leaves the model unchanged but slows training by up to 1.6x, and once measured time replaces FLOPs in a published scaling law, the best number of experts becomes two to four times smaller.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#introduction">Introduction</a> </div> <div> <a href="#background">Background</a> </div> <ul> <li> <a href="#what-granularity-means">What granularity means</a> </li> <li> <a href="#what-the-granularity-studies-measured">What the granularity studies measured</a> </li> </ul> <div> <a href="#splitting-an-expert-without-changing-the-model">Splitting an expert without changing the model</a> </div> <div> <a href="#same-model-slower-training">Same model, slower training</a> </div> <div> <a href="#where-the-time-goes">Where the time goes</a> </div> <ul> <li> <a href="#thin-matrices-are-inefficient">Thin matrices are inefficient</a> </li> <li> <a href="#every-copy-has-to-be-moved">Every copy has to be moved</a> </li> <li> <a href="#wider-models-tolerate-more-splits">Wider models tolerate more splits</a> </li> </ul> <div> <a href="#flop-optimal-versus-time-optimal-granularity">FLOP-optimal versus time-optimal granularity</a> </div> <div> <a href="#traffic-between-gpus">Traffic between GPUs</a> </div> <div> <a href="#takeaways">Takeaways</a> </div> <div> <a href="#limitations">Limitations</a> </div> </nav> </d-contents> <h2 id="introduction">Introduction</h2> <p>Mixture-of-experts (MoE) layers <d-cite key="shazeer2017outrageously"></d-cite> replace the feed-forward block of a transformer with many smaller feed-forward networks, called experts, and a router that sends each token to a few of them. Only the selected experts run, so a model can hold many more parameters than it uses for any single token.</p> <p>Recent MoE models have moved steadily towards <em>more and smaller</em> experts. Switch Transformer <d-cite key="fedus2022switch"></d-cite> routed each token to one large expert. OLMoE <d-cite key="muennighoff2025olmoe"></d-cite> routes it to 8 of 64 experts of width 1024, Qwen3-30B-A3B <d-cite key="yang2025qwen3"></d-cite> to 8 of 128 experts of width 768, and DeepSeek-V3 <d-cite key="deepseekv3"></d-cite> to 8 of 256 experts of width 2048 in a model of width 7168. The evidence behind this trend comes from <em>granularity</em> ablations. They cut each expert into smaller pieces, route each token to proportionally more of them, and observe that the loss goes down while parameters and FLOPs stay the same <d-cite key="dai2024deepseekmoe"></d-cite><d-cite key="muennighoff2025olmoe"></d-cite>. The fine-grained MoE scaling law of Krajewski et al. <d-cite key="krajewski2024scaling"></d-cite> turns this into a prescription: the larger the compute budget, the finer the experts should be.</p> <p>These comparisons hold FLOPs fixed, but a FLOP is not a second. Smaller experts mean smaller matrix multiplications, which GPUs run less efficiently, and more experts per token mean more copies of every token to route, move and combine. None of this shows up in a FLOP count. In this post we measure that cost, which we call the <em>granularity tax</em>, and ask how it changes the conclusions of the granularity studies:</p> <ol> <li>We cut the experts of real public checkpoints (OLMoE-1B-7B, Qwen3-30B-A3B and Qwen2-57B-A14B) into exact pieces. The model computes the same function, with the same parameters and FLOPs, yet training slows down: splitting OLMoE’s experts 4 ways, which is what the scaling law prescribes for its budget, cuts training throughput by 18% and raises activation memory by 75%.</li> <li>We break the cost down. Two effects grow as experts get thinner: the expert matrix multiplications fall off the hardware’s efficient regime, and the work of copying tokens to and from experts grows relative to the useful compute.</li> <li>We keep the published loss law and replace its FLOP budget with measured H100 time. For six of the seven model sizes in the scaling-law paper’s compute-optimal table, the best granularity becomes two to four times smaller, and using the FLOP-optimal granularity costs 2–17% more GPU-hours to reach the same loss, or up to 74% when expert-parallel communication is naive.</li> </ol> <p>Fine-grained experts are not a mistake: across almost every setting we measured, some splitting still pays for itself. The point is that the optimum depends on the hardware and the implementation, and FLOP-matched comparisons alone cannot find it.</p> <h2 id="background">Background</h2> <h3 id="what-granularity-means">What granularity means</h3> <p>An MoE layer has \(E\) experts. Each is a small feed-forward network of hidden width \(F\); in modern models it is a SwiGLU block with three matrices (gate, up and down). A router scores every expert for every token and keeps the top \(k\); the token’s output is the router-weighted sum of those \(k\) experts’ outputs.</p> <p>Granularity \(G\) cuts every expert into \(G\) experts of width \(F/G\) and routes each token to \(kG\) of them. As the example below shows, this keeps three quantities fixed:</p> <ul> <li> <strong>Total parameters:</strong> \(E \cdot F\) hidden units become \(EG \cdot F/G\).</li> <li> <strong>Active parameters per token:</strong> \(k \cdot F\) hidden units become \(kG \cdot F/G\).</li> <li> <strong>Expert FLOPs per token:</strong> proportional to the active hidden units, so unchanged.</li> </ul> <p>What changes is the routing freedom. With more, smaller experts, a token can combine many more distinct pieces of knowledge. That is where the quality gain comes from.</p> <table> <thead> <tr> <th>Layout (model width 2048)</th> <th>Experts</th> <th>Experts per token</th> <th>Expert width</th> <th>Active expert width per token</th> </tr> </thead> <tbody> <tr> <td>\(G = 1\)</td> <td>8</td> <td>1</td> <td>8192</td> <td>8192</td> </tr> <tr> <td>\(G = 4\)</td> <td>32</td> <td>4</td> <td>2048</td> <td>8192</td> </tr> <tr> <td>\(G = 8\) (OLMoE)</td> <td>64</td> <td>8</td> <td>1024</td> <td>8192</td> </tr> <tr> <td>\(G = 32\)</td> <td>256</td> <td>32</td> <td>256</td> <td>8192</td> </tr> </tbody> </table> <h3 id="what-the-granularity-studies-measured">What the granularity studies measured</h3> <p>Three influential studies compare these layouts at matched parameters and FLOPs.</p> <table> <thead> <tr> <th>Paper</th> <th>Layouts compared</th> <th>Held equal</th> <th>Finding</th> </tr> </thead> <tbody> <tr> <td>DeepSeekMoE <d-cite key="dai2024deepseekmoe"></d-cite> </td> <td>each expert split into 2 and 4 pieces (16, 32, 64 experts)</td> <td>parameters and computational cost</td> <td>finer segmentation gives “a continuous enhancement in overall model performance”</td> </tr> <tr> <td>OLMoE <d-cite key="muennighoff2025olmoe"></d-cite> </td> <td>8 experts top-1, 32 top-4, 64 top-8</td> <td>total and active parameters</td> <td>about 10% better downstream scores from 8 to 32 experts, 1–2% more from 32 to 64</td> </tr> <tr> <td>Fine-grained MoE scaling laws <d-cite key="krajewski2024scaling"></d-cite> </td> <td>\(G\) from 1 to 16 on 129M–3.7B parameter models</td> <td>FLOPs</td> <td>compute-optimal \(G\) grows with budget, from 8 to 64</td> </tr> </tbody> </table> <p>None of these studies reports training speed for its granularity sweep. The authors are aware of the gap. Krajewski et al. note that “the exact estimation of the training cost of MoE models is dependent on the training setup, hardware, and implementation” and show a wall-clock experiment on A100 GPUs in which \(G = 8\) beats \(G = 16\) “as for G = 16 the routing cost dominates gains from granularity” <d-cite key="krajewski2024scaling"></d-cite>. Their model of this cost is still a FLOP count: a router term of 14 FLOPs per router parameter. OLMoE reports a related gap at the level of the whole model. Its MoE reaches the dense baseline’s quality with about 3x fewer FLOPs, but trains at 23,600 tokens per second per GPU against 37,500 for the dense model, so it is only about 2x faster in time <d-cite key="muennighoff2025olmoe"></d-cite>.</p> <p>We measure this cost directly and feed it back into the scaling law.</p> <h2 id="splitting-an-expert-without-changing-the-model">Splitting an expert without changing the model</h2> <p>Any expert can be split without changing what it computes. A SwiGLU expert with gate rows \(g_j\), up rows \(u_j\) and down columns \(v_j\) computes</p> \[\mathrm{expert}(x) = \sum_{j=1}^{F} \mathrm{SiLU}(g_j \cdot x)\,(u_j \cdot x)\, v_j .\] <p>Each hidden unit \(j\) contributes independently. Partition the \(F\) hidden units into \(G\) groups of \(F/G\), and each group is a valid expert of width \(F/G\). If all \(G\) pieces of a parent are always selected together, with the parent’s router weight, the layer’s output is exactly the original output. It is computed with \(G\) times more, \(G\) times thinner, matrix multiplications.</p> <p>This gives a clean experiment. We take public checkpoints, split every expert \(G = 1, 2, 4, 8, 16\) ways, and measure what changes. Weights, routing decisions and FLOPs are identical, so any change in speed or memory is a pure systems cost. Split pieces are also exactly the layout that a fine-grained router at granularity \(G\) would see if it chose to keep pieces together. Its real routing decisions are more spread out, which we show below changes little on a single GPU.</p> <p><strong>Implementation.</strong> We implement the MoE layer the way open-source training frameworks do: the router picks experts, the token copies are sorted by expert and gathered into one buffer, a grouped matrix multiplication runs every expert’s gate and up projections at once, the SwiGLU activation is applied, a second grouped matrix multiplication runs the down projections, and the results are weighted and summed back into token order. We use PyTorch’s grouped matrix multiplication (<code class="language-plaintext highlighter-rouge">torch._grouped_mm</code>) in bf16 on NVIDIA H100 SXM GPUs. We measured 792 TFLOP/s for a large bf16 matrix multiplication on our GPUs (989 TFLOP/s nominal), 2.2 TB/s for a device memory copy, and about 290 GB/s per GPU for all-to-all communication across 8 GPUs over NVLink.</p> <table> <thead> <tr> <th>Model</th> <th>Routed experts per layer</th> <th>Experts per token</th> <th>Expert width</th> <th>Model width</th> </tr> </thead> <tbody> <tr> <td>OLMoE-1B-7B <d-cite key="muennighoff2025olmoe"></d-cite> </td> <td>64</td> <td>8</td> <td>1024</td> <td>2048</td> </tr> <tr> <td>Qwen3-30B-A3B-Base <d-cite key="yang2025qwen3"></d-cite> </td> <td>128</td> <td>8</td> <td>768</td> <td>2048</td> </tr> <tr> <td>Qwen2-57B-A14B <d-cite key="yang2024qwen2"></d-cite> </td> <td>64 (+1 shared expert of width 20480)</td> <td>8</td> <td>2560</td> <td>3584</td> </tr> </tbody> </table> <h2 id="same-model-slower-training">Same model, slower training</h2> <p>We split all 16 MoE layers of OLMoE-1B-7B and run a full training step, forward and backward, on 2 sequences of 2048 tokens on one H100.</p> <table> <thead> <tr> <th>OLMoE-1B-7B, every expert split \(G\) ways</th> <th>Experts / per token / width</th> <th>WikiText perplexity</th> <th>Code perplexity</th> <th>Tokens/s</th> <th>Slowdown</th> <th>Extra memory (GB)</th> </tr> </thead> <tbody> <tr> <td>original Hugging Face implementation</td> <td>64 / 8 / 1024</td> <td>7.638</td> <td>2.866</td> <td>–</td> <td>–</td> <td>–</td> </tr> <tr> <td>\(G = 1\) (grouped implementation)</td> <td>64 / 8 / 1024</td> <td>7.640</td> <td>2.866</td> <td>30,715</td> <td>1.00x</td> <td>17.1</td> </tr> <tr> <td>\(G = 2\)</td> <td>128 / 16 / 512</td> <td>7.640</td> <td>2.867</td> <td>28,674</td> <td>1.07x</td> <td>21.4</td> </tr> <tr> <td>\(G = 4\)</td> <td>256 / 32 / 256</td> <td>7.641</td> <td>2.866</td> <td>25,157</td> <td>1.22x</td> <td>30.0</td> </tr> <tr> <td>\(G = 8\)</td> <td>512 / 64 / 128</td> <td>7.645</td> <td>2.866</td> <td>19,642</td> <td>1.56x</td> <td>47.2</td> </tr> <tr> <td>\(G = 16\)</td> <td>1024 / 128 / 64</td> <td>7.643</td> <td>2.867</td> <td>out of memory</td> <td>–</td> <td>–</td> </tr> </tbody> </table> <div class="caption"> Perplexity on 8 sequences of 2048 tokens each. "Extra memory" is the peak memory of one training step beyond the model weights. Differences in perplexity are bf16 rounding from a different order of summation. </div> <p>Perplexity does not move beyond rounding, as expected, but the training step gets steadily slower and hungrier for memory. \(G = 4\) gives 256 experts, the number the fine-grained scaling law predicts for OLMoE’s compute budget; the OLMoE authors point this out and keep 64, citing diminishing returns and a training run far longer than compute-optimal <d-cite key="muennighoff2025olmoe"></d-cite>. At \(G = 4\) the identical model trains 18% slower. At \(G = 16\) the training step no longer fits on a 96 GB H100 at only 4096 tokens.</p> <p>The same pattern holds for single layers of larger models, run on 8192 tokens of C4 with each model’s own routing:</p> <table> <thead> <tr> <th>One MoE layer, real routing, forward + backward (ms)</th> <th>As shipped</th> <th>\(G = 2\)</th> <th>\(G = 4\)</th> <th>\(G = 8\)</th> <th>\(G = 16\)</th> <th>Hugging Face expert loop</th> </tr> </thead> <tbody> <tr> <td>OLMoE, layer 8 (width 1024)</td> <td>7.2</td> <td>8.3 (1.15x)</td> <td>10.7 (1.48x)</td> <td>17.3 (2.40x)</td> <td>49.3 (6.83x)</td> <td>44.3</td> </tr> <tr> <td>Qwen3-30B-A3B, layer 24 (width 768)</td> <td>6.7</td> <td>8.0 (1.20x)</td> <td>10.7 (1.59x)</td> <td>29.4 (4.39x)</td> <td>68.8 (10.30x)</td> <td>87.0</td> </tr> <tr> <td>Qwen2-57B-A14B, layer 14 (width 2560)</td> <td>35.7</td> <td>37.4 (1.05x)</td> <td>41.1 (1.15x)</td> <td>49.8 (1.40x)</td> <td>110.4 (3.09x)</td> <td>75.9</td> </tr> </tbody> </table> <div class="caption"> Times include the router. The Qwen2-57B times also include its shared expert, which does not depend on the split. The output of every split layer matches the original layer to within bf16 rounding (relative difference at most 1.4%). </div> <p>Two things stand out. First, the slowdown depends on how thin the experts already are. Qwen3’s experts start at width 768, so two splits already bring them to width 192 and cost 1.59x. Qwen2-57B’s experts start at width 2560 and absorb the same two splits for 1.15x. Second, the simple loop over experts used in reference implementations is 2–13x slower than the grouped implementation even at the shipped granularity, and its cost grows with the number of experts. Research code built on such loops pays an even larger tax than what we report.</p> <h2 id="where-the-time-goes">Where the time goes</h2> <p>To see what grows, we time each stage of one MoE layer in isolation at a fixed number of parameters and FLOPs. We start from 8 experts of width \(4d\) with top-1 routing, where \(d\) is the model width, and split them up to 128 ways (1024 experts of width \(d/32\), top-128). The router assigns tokens evenly. Independent fine-grained routing and exact splits give the same picture to within 15%.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-granularity-tax/mfu_vs_width-480.webp 480w,/2027/assets/img/2027-04-30-moe-granularity-tax/mfu_vs_width-800.webp 800w,/2027/assets/img/2027-04-30-moe-granularity-tax/mfu_vs_width-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-granularity-tax/mfu_vs_width.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> Left: model FLOPs utilization (MFU) of one MoE layer, forward and backward, as a share of the measured 792 TFLOP/s bf16 peak. Right: the same layer's time relative to the unsplit layer. Every point has the same parameters and FLOPs; only the expert width changes. Lines are model widths and tokens per GPU. </div> <table> <thead> <tr> <th>One MoE layer, model width 2048, 16,384 tokens, \(G\)</th> <th>Experts / per token / width</th> <th>Forward + backward (ms)</th> <th>Slowdown</th> <th>MFU</th> <th>Saved activations (GB)</th> </tr> </thead> <tbody> <tr> <td>1</td> <td>8 / 1 / 8192</td> <td>11.2</td> <td>1.00x</td> <td>56%</td> <td>1.4</td> </tr> <tr> <td>2</td> <td>16 / 2 / 4096</td> <td>11.5</td> <td>1.03x</td> <td>54%</td> <td>1.6</td> </tr> <tr> <td>4</td> <td>32 / 4 / 2048</td> <td>12.4</td> <td>1.11x</td> <td>51%</td> <td>2.0</td> </tr> <tr> <td>8</td> <td>64 / 8 / 1024</td> <td>13.2</td> <td>1.18x</td> <td>48%</td> <td>2.6</td> </tr> <tr> <td>16</td> <td>128 / 16 / 512</td> <td>15.0</td> <td>1.34x</td> <td>42%</td> <td>3.6</td> </tr> <tr> <td>32</td> <td>256 / 32 / 256</td> <td>20.3</td> <td>1.81x</td> <td>31%</td> <td>5.8</td> </tr> <tr> <td>64</td> <td>512 / 64 / 128</td> <td>34.5</td> <td>3.08x</td> <td>18%</td> <td>10.1</td> </tr> <tr> <td>128</td> <td>1024 / 128 / 64</td> <td>97.7</td> <td>8.73x</td> <td>7%</td> <td>27.3</td> </tr> </tbody> </table> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d2048-480.webp 480w,/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d2048-800.webp 800w,/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d2048-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d2048.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> Where the time of one MoE layer goes (model width 2048, 16,384 tokens, forward + backward). The dashed line is the time the expert matrix multiplications would take at the measured peak; it is the same for every layout. </div> <p>Two costs grow as the experts get thinner.</p> <table> <thead> <tr> <th>Expert width (model width 2048)</th> <th>8192</th> <th>4096</th> <th>2048</th> <th>1024</th> <th>512</th> <th>256</th> <th>128</th> <th>64</th> </tr> </thead> <tbody> <tr> <td>Expert matrix multiplication time ÷ time at peak</td> <td>1.23x</td> <td>1.21x</td> <td>1.27x</td> <td>1.33x</td> <td>1.38x</td> <td>1.69x</td> <td>3.06x</td> <td>17.3x</td> </tr> <tr> <td>Token copying time ÷ ideal matrix multiplication time</td> <td>12%</td> <td>20%</td> <td>33%</td> <td>42%</td> <td>61%</td> <td>99%</td> <td>176%</td> <td>333%</td> </tr> </tbody> </table> <div class="caption"> Even routing, largest token count measured at each width (16K–32K tokens). Token copying is the gather into expert order, the router weighting and the weighted sum back into token order, forward and backward. </div> <h3 id="thin-matrices-are-inefficient">Thin matrices are inefficient</h3> <p>Each expert’s matrix multiplication reads the tokens routed to it, its weights, and writes its output. When an expert becomes \(G\) times thinner, its FLOPs shrink by \(G\). Its input does not shrink: every token routed to it still brings all \(d\) of its features. The ratio of FLOPs to bytes, the arithmetic intensity, falls. An H100 needs about 295 FLOPs per byte of memory traffic to stay compute-bound <d-cite key="williams2009roofline"></d-cite>.</p> <p>Take model width 2048 and about 1000 tokens per expert. The gate and up projection does roughly 500 FLOPs per byte at width 1024, which is comfortably compute-bound. At width 128 it does about 185, and the down projection, whose reduction dimension is the expert width, about 110; both are memory-bound. The grouped matrix multiplications stay within 1.2–1.4x of peak down to width 512, slow to 1.7x at 256, and to 3x and beyond below that.</p> <h3 id="every-copy-has-to-be-moved">Every copy has to be moved</h3> <p>Routing a token to \(kG\) experts makes \(kG\) copies of its \(d\) features. Each copy is gathered into expert order, weighted, and summed back, in both the forward and the backward pass. The bytes moved per copy are proportional to \(d\) and do not depend on the expert width. The useful FLOPs per copy are proportional to \(d \cdot F/G\). Relative to the useful compute, the copying cost therefore grows in proportion to \(G\), roughly as the GPU’s FLOPs per byte divided by the expert width. At width 8192 copying costs 12% of the ideal matrix multiplication time; at width 256 it costs as much as the matrix multiplications themselves.</p> <p>The copies also have to be stored for the backward pass. Saved activations grow with the number of copies, from 1.4 GB to 10.1 GB per layer at 16K tokens between width 8192 and width 128. That is why OLMoE at \(G = 16\) runs out of memory.</p> <h3 id="wider-models-tolerate-more-splits">Wider models tolerate more splits</h3> <p>What matters is the expert width, not the number of experts. At a split of 32, the layer is 1.81x slower at model width 2048 (experts of width 256), 1.38x at width 4096 (512), and 1.22x at width 7168 (896).</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d7168-480.webp 480w,/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d7168-800.webp 800w,/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d7168-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d7168.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> The same breakdown at model width 7168 (16,384 tokens). The expert matrix multiplications dominate up to 32 splits, and the slowdown at a given split is much smaller than at width 2048. </div> <h2 id="flop-optimal-versus-time-optimal-granularity">FLOP-optimal versus time-optimal granularity</h2> <p>The tax only matters if it changes the answer. We take the fine-grained MoE scaling law of Krajewski et al. <d-cite key="krajewski2024scaling"></d-cite> as given and change only how the budget is measured. Their law predicts the loss of a model with \(N\) total parameters trained on \(D\) tokens at granularity \(G\):</p> \[L(N, D, G) = c + \left(\frac{g}{G^{\gamma}} + a\right)\frac{1}{N^{\alpha}} + \frac{b}{D^{\beta}},\] <p>with \(a = 18.1\), \(\alpha = 0.115\), \(b = 30.8\), \(\beta = 0.147\), \(g = 2.1\), \(\gamma = 0.58\) and \(c = 0.47\). Their FLOP model charges \(6 \cdot 12 d^2\) FLOPs per token per block for the dense compute and \(14 \cdot 64 \cdot G \cdot d\) for the router, with model width \(d = 64 \times\) the number of blocks and 64 experts at \(G = 1\).</p> <p><strong>FLOP budget.</strong> For each of the seven rows of their compute-optimal table (Table 2, from 64x100M to 64x1T parameters), we keep \(N\) and the FLOP budget fixed, set \(D\) to the budget divided by FLOPs per token, and pick the \(G\) with the lowest predicted loss. This reproduces their optimal \(G\) in all seven rows.</p> <p><strong>GPU-time budget.</strong> We then measure the time per transformer block on an H100 at each row’s model width and each \(G\), forward and backward, for 8192 tokens per GPU. The time covers attention (projections and flash attention over 2048-token sequences), the router over \(64G\) experts, and the GPU’s share of the expert layer under 8-way expert parallelism: \(8G\) experts of width \(4d/G\) with about 1000 tokens each, using the two-matrix ReLU experts of the original paper. Every \(G\) gets the GPU time that the FLOP-optimal \(G\) needs for its tokens: a \(G\) that runs \(t(G)\) per token trains on \(D_{\mathrm{ref}} \cdot t(G_{\mathrm{ref}}) / t(G)\) tokens. We pick the \(G\) with the lowest predicted loss under that budget.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-granularity-tax/flop_vs_time_optimal-480.webp 480w,/2027/assets/img/2027-04-30-moe-granularity-tax/flop_vs_time_optimal-800.webp 800w,/2027/assets/img/2027-04-30-moe-granularity-tax/flop_vs_time_optimal-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-granularity-tax/flop_vs_time_optimal.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> Predicted loss against granularity for each row of the scaling-law paper's Table 2, under a FLOP budget (blue) and under an H100 GPU-time budget (orange, compute only). The curves meet at the FLOP-optimal granularity, which gets the same budget in both views. Dotted lines mark each curve's optimum. </div> <table> <thead> <tr> <th>Scaling-law row <d-cite key="krajewski2024scaling"></d-cite> </th> <th>Model width</th> <th>FLOP-optimal \(G\)</th> <th>Time-optimal \(G\), compute only</th> <th>Time-optimal \(G\), tokens sent once per GPU</th> <th>Time-optimal \(G\), every copy sent</th> <th>Extra GPU-hours at the FLOP-optimal \(G\) (compute / once per GPU / every copy)</th> </tr> </thead> <tbody> <tr> <td>64x100M</td> <td>896</td> <td>8</td> <td>8</td> <td>4</td> <td>4</td> <td>+0% / +6% / +14%</td> </tr> <tr> <td>64x1B</td> <td>2048</td> <td>16</td> <td>4</td> <td>4</td> <td>4</td> <td>+6% / +17% / +48%</td> </tr> <tr> <td>64x3B</td> <td>2816</td> <td>16</td> <td>8</td> <td>4</td> <td>4</td> <td>+2% / +7% / +33%</td> </tr> <tr> <td>64x7B</td> <td>3840</td> <td>32</td> <td>16</td> <td>8</td> <td>4</td> <td>+16% / +17% / +74%</td> </tr> <tr> <td>64x70B</td> <td>8192</td> <td>32</td> <td>16</td> <td>8</td> <td>8</td> <td>+4% / +4% / +39%</td> </tr> <tr> <td>64x300B</td> <td>13312</td> <td>64</td> <td>16</td> <td>16</td> <td>8</td> <td>+13% / +12% / +65%</td> </tr> <tr> <td>64x1T</td> <td>19968</td> <td>64</td> <td>32</td> <td>32</td> <td>16</td> <td>+6% / +5% / +39%</td> </tr> </tbody> </table> <div class="caption"> "Extra GPU-hours" is how much more GPU time the FLOP-optimal granularity needs to reach the loss of the time-optimal granularity. The communication columns add four all-to-all exchanges per block per step (dispatch and combine, forward and backward), not overlapped with compute, timed from our measured all-to-all bandwidth. </div> <p>Counting compute only, the time-optimal granularity is two to four times smaller than the FLOP-optimal one in six of the seven rows; only the smallest row agrees. Choosing the FLOP-optimal granularity costs 2–16% more GPU-hours for the same loss. Communication between GPUs pushes the optimum further down. If each token is sent once to every GPU that hosts one of its experts, the extra cost is 4–17%. If every copy is sent separately, the optimum drops to 4–16 and the FLOP-optimal granularity needs 14–74% more GPU-hours.</p> <p>The losses involved differ only in the second or third decimal place. That is exactly why FLOP-matched studies recommend fine granularity: the quality gain from splitting is real but small, so a modest efficiency cost is enough to cancel it.</p> <h2 id="traffic-between-gpus">Traffic between GPUs</h2> <p>Large MoE models spread their experts over many GPUs (expert parallelism), so routing becomes communication: before the expert layer, every GPU sends each token to the GPUs that hold its chosen experts, and after the layer the results come back.</p> <table> <thead> <tr> <th>Model width 4096, 8192 tokens per GPU, 8 GPUs, \(G\)</th> <th>Send every copy: rows per GPU (ms)</th> <th>Send once per destination GPU: rows (ms)</th> <th>Exact split, pieces on one GPU: rows (ms)</th> </tr> </thead> <tbody> <tr> <td>1</td> <td>8,192 (0.22)</td> <td>8,192 (0.22)</td> <td>8,192 (0.22)</td> </tr> <tr> <td>4</td> <td>32,768 (0.83)</td> <td>27,120 (0.69)</td> <td>8,192 (0.22)</td> </tr> <tr> <td>8</td> <td>65,536 (1.63)</td> <td>43,017 (1.08)</td> <td>8,192 (0.22)</td> </tr> <tr> <td>16</td> <td>131,072 (3.25)</td> <td>57,798 (1.44)</td> <td>8,192 (0.22)</td> </tr> <tr> <td>64</td> <td>524,288 (12.93)</td> <td>65,523 (1.63)</td> <td>8,192 (0.22)</td> </tr> </tbody> </table> <div class="caption"> Rows sent by each GPU for one dispatch with $$8G$$ experts spread evenly over 8 GPUs and $$G$$ experts per token chosen independently at random, and the time of one all-to-all from our measured bandwidth (about 290 GB/s per GPU, 8 H100s with NVLink). </div> <p>If every copy is a separate message, traffic grows linearly with \(G\). Sending each token once to each destination GPU and fanning it out to the local experts there, as DeepSeek-V3 does across nodes <d-cite key="deepseekv3"></d-cite>, caps the growth at the number of GPUs. Exact splits generate no extra traffic at all, because all pieces of a parent live on the same GPU. A fine-grained router has no reason to keep a token’s experts together, so its traffic sits between the two extremes. How a framework sends tokens is therefore part of the cost of granularity, and it can matter as much as the choice of \(G\).</p> <h2 id="takeaways">Takeaways</h2> <p><strong>Report the systems cost of granularity.</strong> A granularity ablation at matched FLOPs measures only the benefit. Training throughput, MFU and peak memory at each granularity are cheap to measure and change the conclusion. The expert width should always be stated, because it, more than the number of experts, determines the cost.</p> <p><strong>Choose granularity in GPU-hours on the target hardware.</strong> The scaling law’s quality term is a fine guide to the benefit of splitting. Combined with a measured cost per token, it gives a time-optimal granularity that is often two to four times coarser than the FLOP-optimal one. On H100s and at the model widths of current open MoE models, expert widths below about 512 are where the tax grows quickly.</p> <p><strong>The tax grows with the hardware.</strong> The H100 does about twice as many FLOPs per byte of memory bandwidth as the A100 (989 TFLOP/s and 3.35 TB/s against 312 TFLOP/s and 2.0 TB/s). FP8 matrix multiplication roughly doubles the compute again, while token copying gets cheaper only if the copies shrink too. A granularity that was the best choice in wall-clock time on A100s, like the \(G = 8\) in Krajewski et al.’s wall-clock experiment, is likely too fine on newer GPUs.</p> <p><strong>Implementation choices shift the optimum.</strong> Fused permutation kernels, block-sparse expert kernels <d-cite key="gale2023megablocks"></d-cite>, sending each token once per GPU, and keeping expert widths at sizes the hardware handles well all shrink the tax. A granularity study should state which of these it assumes, because the optimal granularity moves with them.</p> <h2 id="limitations">Limitations</h2> <ul> <li>We measured one GPU type (H100) with one family of implementations: eager PyTorch with grouped matrix multiplication. Fused kernels would mostly reduce the token-copying cost; the inefficiency of thin matrix multiplications would remain.</li> <li>We did not train models. Quality differences between granularities come from the published scaling law. For the largest rows of its table that law is applied, as in the original paper, well beyond the 129M–3.7B parameter models it was fitted on. We also hold \(N\) fixed rather than re-optimizing \(N\), \(D\) and \(G\) jointly. The token counts in that table are about 1.5x larger than its FLOP formula gives for the stated budgets, so we recompute them from the budgets. We still reproduce its optimal granularity in every row.</li> <li>Expert-parallel communication is modeled from measured all-to-all bandwidth on a single 8-GPU NVLink node and assumes no overlap with compute. Overlap would reduce it; multi-node networks, which are slower than NVLink, would increase it.</li> <li>Exact splits isolate the systems cost but route less freely than a trained fine-grained router. On a single GPU, independent fine-grained routing was within 15% of exact splits in our measurements; across GPUs it generates more traffic than exact splits.</li> </ul> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-moe-granularity-tax.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-should-ai-for-chemistry-work-on/">What Should AI for Chemistry Work On?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>The Granularity Tax - Fine-Grained Experts Cost the Same FLOPs but Not the Same GPU-Hours</h1> <p>Mixture-of-experts models keep getting more and smaller experts because, at a fixed FLOP budget, finer experts reach lower loss. We measure what that choice costs on H100 GPUs. Splitting the experts of real checkpoints leaves the model unchanged but slows training by up to 1.6x, and once measured time replaces FLOPs in a published scaling law, the best number of experts becomes two to four times smaller.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#introduction">Introduction</a> </div> <div> <a href="#background">Background</a> </div> <ul> <li> <a href="#what-granularity-means">What granularity means</a> </li> <li> <a href="#what-the-granularity-studies-measured">What the granularity studies measured</a> </li> </ul> <div> <a href="#splitting-an-expert-without-changing-the-model">Splitting an expert without changing the model</a> </div> <div> <a href="#same-model-slower-training">Same model, slower training</a> </div> <div> <a href="#where-the-time-goes">Where the time goes</a> </div> <ul> <li> <a href="#thin-matrices-are-inefficient">Thin matrices are inefficient</a> </li> <li> <a href="#every-copy-has-to-be-moved">Every copy has to be moved</a> </li> <li> <a href="#wider-models-tolerate-more-splits">Wider models tolerate more splits</a> </li> </ul> <div> <a href="#flop-optimal-versus-time-optimal-granularity">FLOP-optimal versus time-optimal granularity</a> </div> <div> <a href="#traffic-between-gpus">Traffic between GPUs</a> </div> <div> <a href="#takeaways">Takeaways</a> </div> <div> <a href="#limitations">Limitations</a> </div> </nav> </d-contents> <h2 id="introduction">Introduction</h2> <p>Mixture-of-experts (MoE) layers <d-cite key="shazeer2017outrageously"></d-cite> replace the feed-forward block of a transformer with many smaller feed-forward networks, called experts, and a router that sends each token to a few of them. Only the selected experts run, so a model can hold many more parameters than it uses for any single token.</p> <p>Recent MoE models have moved steadily towards <em>more and smaller</em> experts. Switch Transformer <d-cite key="fedus2022switch"></d-cite> routed each token to one large expert. OLMoE <d-cite key="muennighoff2025olmoe"></d-cite> routes it to 8 of 64 experts of width 1024, Qwen3-30B-A3B <d-cite key="yang2025qwen3"></d-cite> to 8 of 128 experts of width 768, and DeepSeek-V3 <d-cite key="deepseekv3"></d-cite> to 8 of 256 experts of width 2048 in a model of width 7168. The evidence behind this trend comes from <em>granularity</em> ablations. They cut each expert into smaller pieces, route each token to proportionally more of them, and observe that the loss goes down while parameters and FLOPs stay the same <d-cite key="dai2024deepseekmoe"></d-cite><d-cite key="muennighoff2025olmoe"></d-cite>. The fine-grained MoE scaling law of Krajewski et al. <d-cite key="krajewski2024scaling"></d-cite> turns this into a prescription: the larger the compute budget, the finer the experts should be.</p> <p>These comparisons hold FLOPs fixed, but a FLOP is not a second. Smaller experts mean smaller matrix multiplications, which GPUs run less efficiently, and more experts per token mean more copies of every token to route, move and combine. None of this shows up in a FLOP count. In this post we measure that cost, which we call the <em>granularity tax</em>, and ask how it changes the conclusions of the granularity studies:</p> <ol> <li>We cut the experts of real public checkpoints (OLMoE-1B-7B, Qwen3-30B-A3B and Qwen2-57B-A14B) into exact pieces. The model computes the same function, with the same parameters and FLOPs, yet training slows down: splitting OLMoE’s experts 4 ways, which is what the scaling law prescribes for its budget, cuts training throughput by 18% and raises activation memory by 75%.</li> <li>We break the cost down. Two effects grow as experts get thinner: the expert matrix multiplications fall off the hardware’s efficient regime, and the work of copying tokens to and from experts grows relative to the useful compute.</li> <li>We keep the published loss law and replace its FLOP budget with measured H100 time. For six of the seven model sizes in the scaling-law paper’s compute-optimal table, the best granularity becomes two to four times smaller, and using the FLOP-optimal granularity costs 2–17% more GPU-hours to reach the same loss, or up to 74% when expert-parallel communication is naive.</li> </ol> <p>Fine-grained experts are not a mistake: across almost every setting we measured, some splitting still pays for itself. The point is that the optimum depends on the hardware and the implementation, and FLOP-matched comparisons alone cannot find it.</p> <h2 id="background">Background</h2> <h3 id="what-granularity-means">What granularity means</h3> <p>An MoE layer has \(E\) experts. Each is a small feed-forward network of hidden width \(F\); in modern models it is a SwiGLU block with three matrices (gate, up and down). A router scores every expert for every token and keeps the top \(k\); the token’s output is the router-weighted sum of those \(k\) experts’ outputs.</p> <p>Granularity \(G\) cuts every expert into \(G\) experts of width \(F/G\) and routes each token to \(kG\) of them. As the example below shows, this keeps three quantities fixed:</p> <ul> <li> <strong>Total parameters:</strong> \(E \cdot F\) hidden units become \(EG \cdot F/G\).</li> <li> <strong>Active parameters per token:</strong> \(k \cdot F\) hidden units become \(kG \cdot F/G\).</li> <li> <strong>Expert FLOPs per token:</strong> proportional to the active hidden units, so unchanged.</li> </ul> <p>What changes is the routing freedom. With more, smaller experts, a token can combine many more distinct pieces of knowledge. That is where the quality gain comes from.</p> <table> <thead> <tr> <th>Layout (model width 2048)</th> <th>Experts</th> <th>Experts per token</th> <th>Expert width</th> <th>Active expert width per token</th> </tr> </thead> <tbody> <tr> <td>\(G = 1\)</td> <td>8</td> <td>1</td> <td>8192</td> <td>8192</td> </tr> <tr> <td>\(G = 4\)</td> <td>32</td> <td>4</td> <td>2048</td> <td>8192</td> </tr> <tr> <td>\(G = 8\) (OLMoE)</td> <td>64</td> <td>8</td> <td>1024</td> <td>8192</td> </tr> <tr> <td>\(G = 32\)</td> <td>256</td> <td>32</td> <td>256</td> <td>8192</td> </tr> </tbody> </table> <h3 id="what-the-granularity-studies-measured">What the granularity studies measured</h3> <p>Three influential studies compare these layouts at matched parameters and FLOPs.</p> <table> <thead> <tr> <th>Paper</th> <th>Layouts compared</th> <th>Held equal</th> <th>Finding</th> </tr> </thead> <tbody> <tr> <td>DeepSeekMoE <d-cite key="dai2024deepseekmoe"></d-cite> </td> <td>each expert split into 2 and 4 pieces (16, 32, 64 experts)</td> <td>parameters and computational cost</td> <td>finer segmentation gives “a continuous enhancement in overall model performance”</td> </tr> <tr> <td>OLMoE <d-cite key="muennighoff2025olmoe"></d-cite> </td> <td>8 experts top-1, 32 top-4, 64 top-8</td> <td>total and active parameters</td> <td>about 10% better downstream scores from 8 to 32 experts, 1–2% more from 32 to 64</td> </tr> <tr> <td>Fine-grained MoE scaling laws <d-cite key="krajewski2024scaling"></d-cite> </td> <td>\(G\) from 1 to 16 on 129M–3.7B parameter models</td> <td>FLOPs</td> <td>compute-optimal \(G\) grows with budget, from 8 to 64</td> </tr> </tbody> </table> <p>None of these studies reports training speed for its granularity sweep. The authors are aware of the gap. Krajewski et al. note that “the exact estimation of the training cost of MoE models is dependent on the training setup, hardware, and implementation” and show a wall-clock experiment on A100 GPUs in which \(G = 8\) beats \(G = 16\) “as for G = 16 the routing cost dominates gains from granularity” <d-cite key="krajewski2024scaling"></d-cite>. Their model of this cost is still a FLOP count: a router term of 14 FLOPs per router parameter. OLMoE reports a related gap at the level of the whole model. Its MoE reaches the dense baseline’s quality with about 3x fewer FLOPs, but trains at 23,600 tokens per second per GPU against 37,500 for the dense model, so it is only about 2x faster in time <d-cite key="muennighoff2025olmoe"></d-cite>.</p> <p>We measure this cost directly and feed it back into the scaling law.</p> <h2 id="splitting-an-expert-without-changing-the-model">Splitting an expert without changing the model</h2> <p>Any expert can be split without changing what it computes. A SwiGLU expert with gate rows \(g_j\), up rows \(u_j\) and down columns \(v_j\) computes</p> \[\mathrm{expert}(x) = \sum_{j=1}^{F} \mathrm{SiLU}(g_j \cdot x)\,(u_j \cdot x)\, v_j .\] <p>Each hidden unit \(j\) contributes independently. Partition the \(F\) hidden units into \(G\) groups of \(F/G\), and each group is a valid expert of width \(F/G\). If all \(G\) pieces of a parent are always selected together, with the parent’s router weight, the layer’s output is exactly the original output. It is computed with \(G\) times more, \(G\) times thinner, matrix multiplications.</p> <p>This gives a clean experiment. We take public checkpoints, split every expert \(G = 1, 2, 4, 8, 16\) ways, and measure what changes. Weights, routing decisions and FLOPs are identical, so any change in speed or memory is a pure systems cost. Split pieces are also exactly the layout that a fine-grained router at granularity \(G\) would see if it chose to keep pieces together. Its real routing decisions are more spread out, which we show below changes little on a single GPU.</p> <p><strong>Implementation.</strong> We implement the MoE layer the way open-source training frameworks do: the router picks experts, the token copies are sorted by expert and gathered into one buffer, a grouped matrix multiplication runs every expert’s gate and up projections at once, the SwiGLU activation is applied, a second grouped matrix multiplication runs the down projections, and the results are weighted and summed back into token order. We use PyTorch’s grouped matrix multiplication (<code class="language-plaintext highlighter-rouge">torch._grouped_mm</code>) in bf16 on NVIDIA H100 SXM GPUs. We measured 792 TFLOP/s for a large bf16 matrix multiplication on our GPUs (989 TFLOP/s nominal), 2.2 TB/s for a device memory copy, and about 290 GB/s per GPU for all-to-all communication across 8 GPUs over NVLink.</p> <table> <thead> <tr> <th>Model</th> <th>Routed experts per layer</th> <th>Experts per token</th> <th>Expert width</th> <th>Model width</th> </tr> </thead> <tbody> <tr> <td>OLMoE-1B-7B <d-cite key="muennighoff2025olmoe"></d-cite> </td> <td>64</td> <td>8</td> <td>1024</td> <td>2048</td> </tr> <tr> <td>Qwen3-30B-A3B-Base <d-cite key="yang2025qwen3"></d-cite> </td> <td>128</td> <td>8</td> <td>768</td> <td>2048</td> </tr> <tr> <td>Qwen2-57B-A14B <d-cite key="yang2024qwen2"></d-cite> </td> <td>64 (+1 shared expert of width 20480)</td> <td>8</td> <td>2560</td> <td>3584</td> </tr> </tbody> </table> <h2 id="same-model-slower-training">Same model, slower training</h2> <p>We split all 16 MoE layers of OLMoE-1B-7B and run a full training step, forward and backward, on 2 sequences of 2048 tokens on one H100.</p> <table> <thead> <tr> <th>OLMoE-1B-7B, every expert split \(G\) ways</th> <th>Experts / per token / width</th> <th>WikiText perplexity</th> <th>Code perplexity</th> <th>Tokens/s</th> <th>Slowdown</th> <th>Extra memory (GB)</th> </tr> </thead> <tbody> <tr> <td>original Hugging Face implementation</td> <td>64 / 8 / 1024</td> <td>7.638</td> <td>2.866</td> <td>–</td> <td>–</td> <td>–</td> </tr> <tr> <td>\(G = 1\) (grouped implementation)</td> <td>64 / 8 / 1024</td> <td>7.640</td> <td>2.866</td> <td>30,715</td> <td>1.00x</td> <td>17.1</td> </tr> <tr> <td>\(G = 2\)</td> <td>128 / 16 / 512</td> <td>7.640</td> <td>2.867</td> <td>28,674</td> <td>1.07x</td> <td>21.4</td> </tr> <tr> <td>\(G = 4\)</td> <td>256 / 32 / 256</td> <td>7.641</td> <td>2.866</td> <td>25,157</td> <td>1.22x</td> <td>30.0</td> </tr> <tr> <td>\(G = 8\)</td> <td>512 / 64 / 128</td> <td>7.645</td> <td>2.866</td> <td>19,642</td> <td>1.56x</td> <td>47.2</td> </tr> <tr> <td>\(G = 16\)</td> <td>1024 / 128 / 64</td> <td>7.643</td> <td>2.867</td> <td>out of memory</td> <td>–</td> <td>–</td> </tr> </tbody> </table> <div class="caption"> Perplexity on 8 sequences of 2048 tokens each. "Extra memory" is the peak memory of one training step beyond the model weights. Differences in perplexity are bf16 rounding from a different order of summation. </div> <p>Perplexity does not move beyond rounding, as expected, but the training step gets steadily slower and hungrier for memory. \(G = 4\) gives 256 experts, the number the fine-grained scaling law predicts for OLMoE’s compute budget; the OLMoE authors point this out and keep 64, citing diminishing returns and a training run far longer than compute-optimal <d-cite key="muennighoff2025olmoe"></d-cite>. At \(G = 4\) the identical model trains 18% slower. At \(G = 16\) the training step no longer fits on a 96 GB H100 at only 4096 tokens.</p> <p>The same pattern holds for single layers of larger models, run on 8192 tokens of C4 with each model’s own routing:</p> <table> <thead> <tr> <th>One MoE layer, real routing, forward + backward (ms)</th> <th>As shipped</th> <th>\(G = 2\)</th> <th>\(G = 4\)</th> <th>\(G = 8\)</th> <th>\(G = 16\)</th> <th>Hugging Face expert loop</th> </tr> </thead> <tbody> <tr> <td>OLMoE, layer 8 (width 1024)</td> <td>7.2</td> <td>8.3 (1.15x)</td> <td>10.7 (1.48x)</td> <td>17.3 (2.40x)</td> <td>49.3 (6.83x)</td> <td>44.3</td> </tr> <tr> <td>Qwen3-30B-A3B, layer 24 (width 768)</td> <td>6.7</td> <td>8.0 (1.20x)</td> <td>10.7 (1.59x)</td> <td>29.4 (4.39x)</td> <td>68.8 (10.30x)</td> <td>87.0</td> </tr> <tr> <td>Qwen2-57B-A14B, layer 14 (width 2560)</td> <td>35.7</td> <td>37.4 (1.05x)</td> <td>41.1 (1.15x)</td> <td>49.8 (1.40x)</td> <td>110.4 (3.09x)</td> <td>75.9</td> </tr> </tbody> </table> <div class="caption"> Times include the router. The Qwen2-57B times also include its shared expert, which does not depend on the split. The output of every split layer matches the original layer to within bf16 rounding (relative difference at most 1.4%). </div> <p>Two things stand out. First, the slowdown depends on how thin the experts already are. Qwen3’s experts start at width 768, so two splits already bring them to width 192 and cost 1.59x. Qwen2-57B’s experts start at width 2560 and absorb the same two splits for 1.15x. Second, the simple loop over experts used in reference implementations is 2–13x slower than the grouped implementation even at the shipped granularity, and its cost grows with the number of experts. Research code built on such loops pays an even larger tax than what we report.</p> <h2 id="where-the-time-goes">Where the time goes</h2> <p>To see what grows, we time each stage of one MoE layer in isolation at a fixed number of parameters and FLOPs. We start from 8 experts of width \(4d\) with top-1 routing, where \(d\) is the model width, and split them up to 128 ways (1024 experts of width \(d/32\), top-128). The router assigns tokens evenly. Independent fine-grained routing and exact splits give the same picture to within 15%.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-granularity-tax/mfu_vs_width-480.webp 480w,/2027/assets/img/2027-04-30-moe-granularity-tax/mfu_vs_width-800.webp 800w,/2027/assets/img/2027-04-30-moe-granularity-tax/mfu_vs_width-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-granularity-tax/mfu_vs_width.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> Left: model FLOPs utilization (MFU) of one MoE layer, forward and backward, as a share of the measured 792 TFLOP/s bf16 peak. Right: the same layer's time relative to the unsplit layer. Every point has the same parameters and FLOPs; only the expert width changes. Lines are model widths and tokens per GPU. </div> <table> <thead> <tr> <th>One MoE layer, model width 2048, 16,384 tokens, \(G\)</th> <th>Experts / per token / width</th> <th>Forward + backward (ms)</th> <th>Slowdown</th> <th>MFU</th> <th>Saved activations (GB)</th> </tr> </thead> <tbody> <tr> <td>1</td> <td>8 / 1 / 8192</td> <td>11.2</td> <td>1.00x</td> <td>56%</td> <td>1.4</td> </tr> <tr> <td>2</td> <td>16 / 2 / 4096</td> <td>11.5</td> <td>1.03x</td> <td>54%</td> <td>1.6</td> </tr> <tr> <td>4</td> <td>32 / 4 / 2048</td> <td>12.4</td> <td>1.11x</td> <td>51%</td> <td>2.0</td> </tr> <tr> <td>8</td> <td>64 / 8 / 1024</td> <td>13.2</td> <td>1.18x</td> <td>48%</td> <td>2.6</td> </tr> <tr> <td>16</td> <td>128 / 16 / 512</td> <td>15.0</td> <td>1.34x</td> <td>42%</td> <td>3.6</td> </tr> <tr> <td>32</td> <td>256 / 32 / 256</td> <td>20.3</td> <td>1.81x</td> <td>31%</td> <td>5.8</td> </tr> <tr> <td>64</td> <td>512 / 64 / 128</td> <td>34.5</td> <td>3.08x</td> <td>18%</td> <td>10.1</td> </tr> <tr> <td>128</td> <td>1024 / 128 / 64</td> <td>97.7</td> <td>8.73x</td> <td>7%</td> <td>27.3</td> </tr> </tbody> </table> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d2048-480.webp 480w,/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d2048-800.webp 800w,/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d2048-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d2048.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> Where the time of one MoE layer goes (model width 2048, 16,384 tokens, forward + backward). The dashed line is the time the expert matrix multiplications would take at the measured peak; it is the same for every layout. </div> <p>Two costs grow as the experts get thinner.</p> <table> <thead> <tr> <th>Expert width (model width 2048)</th> <th>8192</th> <th>4096</th> <th>2048</th> <th>1024</th> <th>512</th> <th>256</th> <th>128</th> <th>64</th> </tr> </thead> <tbody> <tr> <td>Expert matrix multiplication time ÷ time at peak</td> <td>1.23x</td> <td>1.21x</td> <td>1.27x</td> <td>1.33x</td> <td>1.38x</td> <td>1.69x</td> <td>3.06x</td> <td>17.3x</td> </tr> <tr> <td>Token copying time ÷ ideal matrix multiplication time</td> <td>12%</td> <td>20%</td> <td>33%</td> <td>42%</td> <td>61%</td> <td>99%</td> <td>176%</td> <td>333%</td> </tr> </tbody> </table> <div class="caption"> Even routing, largest token count measured at each width (16K–32K tokens). Token copying is the gather into expert order, the router weighting and the weighted sum back into token order, forward and backward. </div> <h3 id="thin-matrices-are-inefficient">Thin matrices are inefficient</h3> <p>Each expert’s matrix multiplication reads the tokens routed to it, its weights, and writes its output. When an expert becomes \(G\) times thinner, its FLOPs shrink by \(G\). Its input does not shrink: every token routed to it still brings all \(d\) of its features. The ratio of FLOPs to bytes, the arithmetic intensity, falls. An H100 needs about 295 FLOPs per byte of memory traffic to stay compute-bound <d-cite key="williams2009roofline"></d-cite>.</p> <p>Take model width 2048 and about 1000 tokens per expert. The gate and up projection does roughly 500 FLOPs per byte at width 1024, which is comfortably compute-bound. At width 128 it does about 185, and the down projection, whose reduction dimension is the expert width, about 110; both are memory-bound. The grouped matrix multiplications stay within 1.2–1.4x of peak down to width 512, slow to 1.7x at 256, and to 3x and beyond below that.</p> <h3 id="every-copy-has-to-be-moved">Every copy has to be moved</h3> <p>Routing a token to \(kG\) experts makes \(kG\) copies of its \(d\) features. Each copy is gathered into expert order, weighted, and summed back, in both the forward and the backward pass. The bytes moved per copy are proportional to \(d\) and do not depend on the expert width. The useful FLOPs per copy are proportional to \(d \cdot F/G\). Relative to the useful compute, the copying cost therefore grows in proportion to \(G\), roughly as the GPU’s FLOPs per byte divided by the expert width. At width 8192 copying costs 12% of the ideal matrix multiplication time; at width 256 it costs as much as the matrix multiplications themselves.</p> <p>The copies also have to be stored for the backward pass. Saved activations grow with the number of copies, from 1.4 GB to 10.1 GB per layer at 16K tokens between width 8192 and width 128. That is why OLMoE at \(G = 16\) runs out of memory.</p> <h3 id="wider-models-tolerate-more-splits">Wider models tolerate more splits</h3> <p>What matters is the expert width, not the number of experts. At a split of 32, the layer is 1.81x slower at model width 2048 (experts of width 256), 1.38x at width 4096 (512), and 1.22x at width 7168 (896).</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d7168-480.webp 480w,/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d7168-800.webp 800w,/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d7168-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-granularity-tax/breakdown_d7168.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> The same breakdown at model width 7168 (16,384 tokens). The expert matrix multiplications dominate up to 32 splits, and the slowdown at a given split is much smaller than at width 2048. </div> <h2 id="flop-optimal-versus-time-optimal-granularity">FLOP-optimal versus time-optimal granularity</h2> <p>The tax only matters if it changes the answer. We take the fine-grained MoE scaling law of Krajewski et al. <d-cite key="krajewski2024scaling"></d-cite> as given and change only how the budget is measured. Their law predicts the loss of a model with \(N\) total parameters trained on \(D\) tokens at granularity \(G\):</p> \[L(N, D, G) = c + \left(\frac{g}{G^{\gamma}} + a\right)\frac{1}{N^{\alpha}} + \frac{b}{D^{\beta}},\] <p>with \(a = 18.1\), \(\alpha = 0.115\), \(b = 30.8\), \(\beta = 0.147\), \(g = 2.1\), \(\gamma = 0.58\) and \(c = 0.47\). Their FLOP model charges \(6 \cdot 12 d^2\) FLOPs per token per block for the dense compute and \(14 \cdot 64 \cdot G \cdot d\) for the router, with model width \(d = 64 \times\) the number of blocks and 64 experts at \(G = 1\).</p> <p><strong>FLOP budget.</strong> For each of the seven rows of their compute-optimal table (Table 2, from 64x100M to 64x1T parameters), we keep \(N\) and the FLOP budget fixed, set \(D\) to the budget divided by FLOPs per token, and pick the \(G\) with the lowest predicted loss. This reproduces their optimal \(G\) in all seven rows.</p> <p><strong>GPU-time budget.</strong> We then measure the time per transformer block on an H100 at each row’s model width and each \(G\), forward and backward, for 8192 tokens per GPU. The time covers attention (projections and flash attention over 2048-token sequences), the router over \(64G\) experts, and the GPU’s share of the expert layer under 8-way expert parallelism: \(8G\) experts of width \(4d/G\) with about 1000 tokens each, using the two-matrix ReLU experts of the original paper. Every \(G\) gets the GPU time that the FLOP-optimal \(G\) needs for its tokens: a \(G\) that runs \(t(G)\) per token trains on \(D_{\mathrm{ref}} \cdot t(G_{\mathrm{ref}}) / t(G)\) tokens. We pick the \(G\) with the lowest predicted loss under that budget.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-moe-granularity-tax/flop_vs_time_optimal-480.webp 480w,/2027/assets/img/2027-04-30-moe-granularity-tax/flop_vs_time_optimal-800.webp 800w,/2027/assets/img/2027-04-30-moe-granularity-tax/flop_vs_time_optimal-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-moe-granularity-tax/flop_vs_time_optimal.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> Predicted loss against granularity for each row of the scaling-law paper's Table 2, under a FLOP budget (blue) and under an H100 GPU-time budget (orange, compute only). The curves meet at the FLOP-optimal granularity, which gets the same budget in both views. Dotted lines mark each curve's optimum. </div> <table> <thead> <tr> <th>Scaling-law row <d-cite key="krajewski2024scaling"></d-cite> </th> <th>Model width</th> <th>FLOP-optimal \(G\)</th> <th>Time-optimal \(G\), compute only</th> <th>Time-optimal \(G\), tokens sent once per GPU</th> <th>Time-optimal \(G\), every copy sent</th> <th>Extra GPU-hours at the FLOP-optimal \(G\) (compute / once per GPU / every copy)</th> </tr> </thead> <tbody> <tr> <td>64x100M</td> <td>896</td> <td>8</td> <td>8</td> <td>4</td> <td>4</td> <td>+0% / +6% / +14%</td> </tr> <tr> <td>64x1B</td> <td>2048</td> <td>16</td> <td>4</td> <td>4</td> <td>4</td> <td>+6% / +17% / +48%</td> </tr> <tr> <td>64x3B</td> <td>2816</td> <td>16</td> <td>8</td> <td>4</td> <td>4</td> <td>+2% / +7% / +33%</td> </tr> <tr> <td>64x7B</td> <td>3840</td> <td>32</td> <td>16</td> <td>8</td> <td>4</td> <td>+16% / +17% / +74%</td> </tr> <tr> <td>64x70B</td> <td>8192</td> <td>32</td> <td>16</td> <td>8</td> <td>8</td> <td>+4% / +4% / +39%</td> </tr> <tr> <td>64x300B</td> <td>13312</td> <td>64</td> <td>16</td> <td>16</td> <td>8</td> <td>+13% / +12% / +65%</td> </tr> <tr> <td>64x1T</td> <td>19968</td> <td>64</td> <td>32</td> <td>32</td> <td>16</td> <td>+6% / +5% / +39%</td> </tr> </tbody> </table> <div class="caption"> "Extra GPU-hours" is how much more GPU time the FLOP-optimal granularity needs to reach the loss of the time-optimal granularity. The communication columns add four all-to-all exchanges per block per step (dispatch and combine, forward and backward), not overlapped with compute, timed from our measured all-to-all bandwidth. </div> <p>Counting compute only, the time-optimal granularity is two to four times smaller than the FLOP-optimal one in six of the seven rows; only the smallest row agrees. Choosing the FLOP-optimal granularity costs 2–16% more GPU-hours for the same loss. Communication between GPUs pushes the optimum further down. If each token is sent once to every GPU that hosts one of its experts, the extra cost is 4–17%. If every copy is sent separately, the optimum drops to 4–16 and the FLOP-optimal granularity needs 14–74% more GPU-hours.</p> <p>The losses involved differ only in the second or third decimal place. That is exactly why FLOP-matched studies recommend fine granularity: the quality gain from splitting is real but small, so a modest efficiency cost is enough to cancel it.</p> <h2 id="traffic-between-gpus">Traffic between GPUs</h2> <p>Large MoE models spread their experts over many GPUs (expert parallelism), so routing becomes communication: before the expert layer, every GPU sends each token to the GPUs that hold its chosen experts, and after the layer the results come back.</p> <table> <thead> <tr> <th>Model width 4096, 8192 tokens per GPU, 8 GPUs, \(G\)</th> <th>Send every copy: rows per GPU (ms)</th> <th>Send once per destination GPU: rows (ms)</th> <th>Exact split, pieces on one GPU: rows (ms)</th> </tr> </thead> <tbody> <tr> <td>1</td> <td>8,192 (0.22)</td> <td>8,192 (0.22)</td> <td>8,192 (0.22)</td> </tr> <tr> <td>4</td> <td>32,768 (0.83)</td> <td>27,120 (0.69)</td> <td>8,192 (0.22)</td> </tr> <tr> <td>8</td> <td>65,536 (1.63)</td> <td>43,017 (1.08)</td> <td>8,192 (0.22)</td> </tr> <tr> <td>16</td> <td>131,072 (3.25)</td> <td>57,798 (1.44)</td> <td>8,192 (0.22)</td> </tr> <tr> <td>64</td> <td>524,288 (12.93)</td> <td>65,523 (1.63)</td> <td>8,192 (0.22)</td> </tr> </tbody> </table> <div class="caption"> Rows sent by each GPU for one dispatch with $$8G$$ experts spread evenly over 8 GPUs and $$G$$ experts per token chosen independently at random, and the time of one all-to-all from our measured bandwidth (about 290 GB/s per GPU, 8 H100s with NVLink). </div> <p>If every copy is a separate message, traffic grows linearly with \(G\). Sending each token once to each destination GPU and fanning it out to the local experts there, as DeepSeek-V3 does across nodes <d-cite key="deepseekv3"></d-cite>, caps the growth at the number of GPUs. Exact splits generate no extra traffic at all, because all pieces of a parent live on the same GPU. A fine-grained router has no reason to keep a token’s experts together, so its traffic sits between the two extremes. How a framework sends tokens is therefore part of the cost of granularity, and it can matter as much as the choice of \(G\).</p> <h2 id="takeaways">Takeaways</h2> <p><strong>Report the systems cost of granularity.</strong> A granularity ablation at matched FLOPs measures only the benefit. Training throughput, MFU and peak memory at each granularity are cheap to measure and change the conclusion. The expert width should always be stated, because it, more than the number of experts, determines the cost.</p> <p><strong>Choose granularity in GPU-hours on the target hardware.</strong> The scaling law’s quality term is a fine guide to the benefit of splitting. Combined with a measured cost per token, it gives a time-optimal granularity that is often two to four times coarser than the FLOP-optimal one. On H100s and at the model widths of current open MoE models, expert widths below about 512 are where the tax grows quickly.</p> <p><strong>The tax grows with the hardware.</strong> The H100 does about twice as many FLOPs per byte of memory bandwidth as the A100 (989 TFLOP/s and 3.35 TB/s against 312 TFLOP/s and 2.0 TB/s). FP8 matrix multiplication roughly doubles the compute again, while token copying gets cheaper only if the copies shrink too. A granularity that was the best choice in wall-clock time on A100s, like the \(G = 8\) in Krajewski et al.’s wall-clock experiment, is likely too fine on newer GPUs.</p> <p><strong>Implementation choices shift the optimum.</strong> Fused permutation kernels, block-sparse expert kernels <d-cite key="gale2023megablocks"></d-cite>, sending each token once per GPU, and keeping expert widths at sizes the hardware handles well all shrink the tax. A granularity study should state which of these it assumes, because the optimal granularity moves with them.</p> <h2 id="limitations">Limitations</h2> <ul> <li>We measured one GPU type (H100) with one family of implementations: eager PyTorch with grouped matrix multiplication. Fused kernels would mostly reduce the token-copying cost; the inefficiency of thin matrix multiplications would remain.</li> <li>We did not train models. Quality differences between granularities come from the published scaling law. For the largest rows of its table that law is applied, as in the original paper, well beyond the 129M–3.7B parameter models it was fitted on. We also hold \(N\) fixed rather than re-optimizing \(N\), \(D\) and \(G\) jointly. The token counts in that table are about 1.5x larger than its FLOP formula gives for the stated budgets, so we recompute them from the budgets. We still reproduce its optimal granularity in every row.</li> <li>Expert-parallel communication is modeled from measured all-to-all bandwidth on a single 8-GPU NVLink node and assumes no overlap with compute. Overlap would reduce it; multi-node networks, which are slower than NVLink, would increase it.</li> <li>Exact splits isolate the systems cost but route less freely than a trained fine-grained router. On a single GPU, independent fine-grained routing was within 15% of exact splits in our measurements; across GPUs it generates more traffic than exact splits.</li> </ul> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-moe-granularity-tax.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-watches-the-watcher/">Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
   window.alFolio = {
     compatBootstrap: false
   };
@@ -173,6 +173,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/why-dont-jepas-collapse/";
           
         },
+      },{id: "post-who-watches-the-watcher-lessons-learned-from-evaluating-agent-monitors-and-auditors",
+        
+          title: "Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors",
+        
+        description: "Agentic runs require monitoring systems as a precursor to intervention. We evaluate online monitors, offline auditors and cascades of both across multiple agent benchmarks, and show that the baseline, the label view and the operating point change what a single number means. Before trusting a monitor to watch agents, practitioners should check it against a simple but strong baseline, on trustworthy labels with a validated alert threshold; our lessons show how critical these considerations are.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/who-watches-the-watcher/";
+          
+        },
       },{id: "post-who-39-s-wrong-when-the-model-disagrees-evaluating-llm-label-sets",
         
           title: "Who's wrong when the model disagrees? Evaluating LLM label sets",
@@ -206,6 +217,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/when-will-my-job-start/";
           
         },
+      },{id: "post-when-fewer-messages-leak-more-pitfalls-of-per-message-scoring-in-multi-agent-systems",
+        
+          title: "When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems",
+        
+        description: "Multi-agent communication pruning and privacy auditing often rely on per-message scalar scores or post-hoc trace deletion. Through three exact finite counterexamples with formal proofs and a 12-scenario multi-agent LLM pilot, we show why identical per-message scores can mask disjoint safe message sets, why removing a message before execution can increase both secret leakage and token cost, and why these failures point toward protocol-level joint intervention with state-conditioned evidence reuse.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-fewer-messages-leak-more/";
+          
+        },
       },{id: "post-when-an-llm-hesitates-should-you-intervene",
         
           title: "When an LLM Hesitates, Should You Intervene?",
@@ -237,6 +259,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/";
+          
+        },
+      },{id: "post-what-kronecker-preconditioners-cannot-see",
+        
+          title: "What Kronecker Preconditioners Cannot See",
+        
+        description: "Kronecker-factored gradient preconditioners trade storage and computation for a restricted model of second moments. We examine how factor fitting and Kronecker structure contribute distinct errors, and when coordinate-wise scaling can address the structural limitation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-kronecker-preconditioners-cannot-see/";
           
         },
       },{id: "post-what-is-agent-memory-a-memory-of-reading-reasoningbank-through-a-classic-study-of-diagrams",
@@ -327,6 +360,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/venue-verification/";
           
         },
+      },{id: "post-how-to-compute-vector-hessian-vector-products",
+        
+          title: "How to compute vector-Hessian-vector products?",
+        
+        description: "A previous blog post in this series showed that machine learning libraries can multiply the Hessian onto a vector at 2–4 times the run time of a gradient, using 2–3 times the memory. This may still be impractical for large language models (LLMs), whose gradients operate close to a GPU's available memory, so we ask whether we can access the Hessian with less memory than a gradient if we settle for its quadratic form, a vector-Hessian-vector product (VHVP). We explain how to compute such VHVPs using classical automatic differentiation (AD) techniques and find that, once compiled, they cost less than a Hessian-vector product (HVP) in time, and less than a gradient in memory, allowing us to efficiently work with the Hessian at language model scale.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/vector-hessian-vector-products/";
+          
+        },
       },{id: "post-variational-bayesian-experimental-design-with-normalizing-flows-and-diffusion",
         
           title: "Variational Bayesian experimental design with normalizing flows and diffusion",
@@ -347,17 +391,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/understanding-local-learning-coefficient/";
-          
-        },
-      },{id: "post-the-fundamental-role-of-schur-convexity-in-uncertainty-estimation",
-        
-          title: "The Fundamental Role of Schur Convexity in Uncertainty Estimation",
-        
-        description: "We discuss how Schur convexity is a fundamental property of many confidences scores used for selective prediction in deep learning. We provide an intuitive introduction centred around the idea that confidence should decrease after a “Robin Hood” transfer that decreases inequality between softmax probabilities. We then discuss the quiet prevalence of Schur convexity in the confidence score literature, as well as the limits of the extent to which it characterises confidence score behaviour.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/uncertainty-schur-convexity/";
           
         },
       },{id: "post-trust-that-moves-agents-that-don-39-t-why-dynamic-personas-don-39-t-make-simulated-conversations-derail",
@@ -459,6 +492,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/terramind-any-to-any/";
           
         },
+      },{id: "post-teaching-qwen-why",
+        
+          title: "Teaching Qwen Why",
+        
+        description: "We reproduce and open-source the synthetic document finetuning (SDF) and difficult advice midtraining alignment techniques from Anthropic's Teaching Claude Why on the Qwen 2.5 32B and 72B models, and find that they reduce agentic misalignment on out-of-distribution evaluations. Among the data generation choices we study, the teacher model that writes the training data matters the most. Stories about a generic AI also reduce misalignment more than stories about a named AI assistant, which suggests that stories shape the model's expectations of AIs in general rather than of a particular persona.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/teaching-qwen-why/";
+          
+        },
       },{id: "post-are-llms-truly-creative-teaching-models-to-be-open-ended-discoverers",
         
           title: "Are LLMs Truly Creative? Teaching Models to Be Open-Ended Discoverers",
@@ -547,6 +591,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/sqrt-d-embedding/";
           
         },
+      },{id: "post-does-spatial-consistency-live-in-pixels-3d-or-code",
+        
+          title: "Does Spatial Consistency Live in Pixels, 3D, or Code?",
+        
+        description: "Comparative analysis of spatial consistency across video world models, geometric RL, 3D spatial memory, Code World Models, DLSS-class G-buffer neural rendering, and deterministic graphics pipelines.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/spatial-consistency-pixels-3d-code/";
+          
+        },
       },{id: "post-language-models-are-solipsistic-by-default",
         
           title: "Language Models Are Solipsistic by Default",
@@ -556,6 +611,28 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/solipsistic-by-default/";
+          
+        },
+      },{id: "post-slide-then-match-backpropagation-by-hand-without-chasing-indices",
+        
+          title: "Slide, then Match: Backpropagation by Hand Without Chasing Indices",
+        
+        description: "Autograd lets you train a network without ever deriving a gradient, but it cannot tell you what a custom backward pass should look like, or why yours is wrong. We distill matrix differential calculus into a procedure that lets a student, with only single-variable calculus and a first course in linear algebra, derive gradients by hand without the index tracking that modern layers make unmanageable. The procedure covers every layer of seven modern open-weight LLMs, including Llama, Gemma 3, and DeepSeek-V3, and we propose it as the way to teach backpropagation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/slide-then-match/";
+          
+        },
+      },{id: "post-can-a-3d-virtual-try-on-reproduce-the-change-in-t-shirt-hem-position-across-sizes",
+        
+          title: "Can a 3D Virtual Try-On Reproduce the Change in T-Shirt Hem Position Across...",
+        
+        description: "This one-person feasibility study compared a fixed-pose 3D try-on with worn photographs of measured L and XL T-shirt samples. The front photos left the direction of hem movement unresolved. In the back view, the rendered hem rose from L to XL while the photographed hem fell.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/size-aware-virtual-fitting/";
           
         },
       },{id: "post-what-a-high-simpletom-score-can-39-t-tell-you",
@@ -624,6 +701,28 @@ ninja.data = [{
             window.location.href = "/2027/blog/scalable-ai-control/";
           
         },
+      },{id: "post-same-predictions-opposite-treatment-effects",
+        
+          title: "Same Predictions, Opposite Treatment Effects",
+        
+        description: "Two synthetic populations have the same distribution of recorded treatments and outcomes, yet treating everyone helps in one population and harms in the other. Any fixed predictor that uses only treatment assignment has identical population performance across these worlds, although scores on finite test samples fluctuate. An exact one-step model shows where the preferred policy reverses and which assumptions determine its worst-case value.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/same-predictions-opposite-treatment-effects/";
+          
+        },
+      },{id: "post-same-collision-different-prediction-a-lesson-in-jepa-masking",
+        
+          title: "Same Collision, Different Prediction: A Lesson in JEPA Masking",
+        
+        description: "We use a collision simulation to ask which cues a predictor learns when part of an object's history is hidden. Flipping a lamp while holding the collision fixed changed the predicted motion more after masked training, even when the lamp was an imperfect cue. The experiment illustrates how masking and the training data together shape what a predictor relies on.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/same-collision-different-prediction/";
+          
+        },
       },{id: "post-run-the-zero-control-first",
         
           title: "Run the Zero Control First",
@@ -655,6 +754,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/right-about-the-patient/";
+          
+        },
+      },{id: "post-separating-the-evaluation-of-scientists-from-the-evaluation-of-science",
+        
+          title: "Separating the Evaluation of Scientists From the Evaluation of Science",
+        
+        description: "Current evaluation methods fail to properly differentiate the scientific output from the researcher’s contributions. Doing so is critical in the AI era to incentivize researchers to pursue the core objectives of science: bettering society, improving human understanding, and educating future researchers. We provide three concrete recommendations — testimonials, public engagement, and author interviews — to facilitate better evaluations of the scientists themselves.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rethinking-scientific-evaluation/";
           
         },
       },{id: "post-rethinking-multi-agent-collaboration-through-the-lens-of-distributed-optimization",
@@ -699,6 +809,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/reproducing-interpretability/";
+          
+        },
+      },{id: "post-how-many-tasks-make-an-ai-evaluation-decision-repeatable",
+        
+          title: "How Many Tasks Make an AI Evaluation Decision Repeatable?",
+        
+        description: "On SWE-bench Verified, 43 tasks make scores dependable (Φ ≥ 0.90), but with the pass mark at the median score it takes 66 before two random task sets give the same pass/fail verdict 90% of the time on average. Across seven benchmarks, again at the median, the count for 90% agreement runs from about a fifth fewer than the Φ count to almost ten times it, so decide which target you need before choosing how many tasks to run.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/repeatable-evaluation-decisions/";
           
         },
       },{id: "post-what-changes-the-reliability-exponent",
@@ -778,6 +899,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/price-of-patience/";
           
         },
+      },{id: "post-preserving-the-tail-how-probabilistic-optimization-alignment-and-architectural-balancing-erode-epistemic-exceptions",
+        
+          title: "Preserving the Tail: How Probabilistic Optimization, Alignment, and Architectural Balancing Erode Epistemic Exceptions...",
+        
+        description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms—maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment—through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/preserving-the-tail/";
+          
+        },
       },{id: "post-why-latent-world-models-learn-maps-not-physical-laws",
         
           title: "Why Latent World Models Learn Maps, Not Physical Laws",
@@ -787,6 +919,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/prediction-finds-maps/";
+          
+        },
+      },{id: "post-policy-ratio-clipping-in-llm-rlvr-from-ppo-grpo-and-dapo-to-verl",
+        
+          title: "Policy Ratio Clipping in LLM RLVR: From PPO, GRPO, and DAPO to veRL...",
+        
+        description: "This post analyzes four-quadrant importance ratio bounds in LLM RLVR and explains why vanilla PPO leaves negative-advantage outliers unclipped. It traces how Dual-Clip PPO became an always-on default in veRL while remaining opt-in across six other open-source frameworks, and examines three regimes where a fixed c = 3.0 cap breaks down.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/policy-ratio-clipping-rlvr/";
           
         },
       },{id: "post-learning-dynamics-under-physical-constraints",
@@ -888,6 +1031,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/no-cot-two-hop/";
           
         },
+      },{id: "post-the-many-homes-of-multidisciplinary-ai-the-publication-dilemma-and-scientific-exchange",
+        
+          title: "The Many Homes of Multidisciplinary AI: The Publication Dilemma and Scientific Exchange",
+        
+        description: "As AI becomes increasingly intertwined with other sciences, multidisciplinary researchers face choices about where to publish and which scientific communities to reach. Analyzing approximately 312,000 papers across 42 venues (2017–2025), we find growing AI representation in scientific journals but a declining share of AI research linked to other disciplines within traditional AI venues; an exploratory survey also reveals a gap between researchers' sense of belonging to the AI community and their sense that its conferences value their work. We discuss the trade-offs involved in publication choices, ways researchers can maintain connections across communities and extend the reach of their findings beyond their publication venue, and how publication venues can foster scientific exchange in both directions.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/multidisciplinary-ai/";
+          
+        },
       },{id: "post-towards-understanding-multi-step-reasoning-an-algorithmic-perspective",
         
           title: "Towards Understanding Multi-Step Reasoning: An Algorithmic Perspective",
@@ -954,6 +1108,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/memory-creativity-denoising/";
           
         },
+      },{id: "post-when-medicine-stops-being-a-language-problem",
+        
+          title: "When Medicine Stops Being a Language Problem",
+        
+        description: "Frontier language models clear medical board exams above 90% and still stumble on real hospital charts, imaging, and inpatient care. The gap is not just a dataset flaw: it shows how far human-compiled clinical language carries AI, and where hospital reality and biology take over.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/medical-ai-benchmarks/";
+          
+        },
       },{id: "post-mathematical-intuitions-behind-long-context-attention",
         
           title: "Mathematical Intuitions Behind Long-Context Attention",
@@ -976,6 +1141,28 @@ ninja.data = [{
             window.location.href = "/2027/blog/lossless-table-split/";
           
         },
+      },{id: "post-loopuno-a-free-lunch-for-speculating-looped-transformers",
+        
+          title: "LoopUno: A Free Lunch for Speculating Looped Transformers",
+        
+        description: "Looped Transformers have become popular this year because they keep the ability of a larger model with fewer parameters, at the cost of more computation on each token. We find that a simple LoRA adapter lets a looped Transformer use diffusion generation for self-speculative decoding and gives a speedup of up to 2× after one hour of training, and in this blog we study how the method works and what advantages and trade-offs it has against traditional speculative decoding.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/loopuno/";
+          
+        },
+      },{id: "post-do-more-loops-mean-better-reasoning",
+        
+          title: "Do More Loops Mean Better Reasoning?",
+        
+        description: "Looped language models add computation by repeatedly applying shared weights to internal representations before predicting each token. We investigate how recurrent depth affects mathematical accuracy, what information becomes accessible inside their recurrent states, and whether additional computation helps models detect or instead propagate errors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/looped-transformers/";
+          
+        },
       },{id: "post-training-looped-reasoning-models-to-learn-attractors",
         
           title: "Training Looped Reasoning Models to Learn Attractors",
@@ -985,6 +1172,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/loop-reasoning-attractors/";
+          
+        },
+      },{id: "post-scaling-small-llms-to-128k-reasoning-with-a-critic",
+        
+          title: "Scaling Small LLMs to 128K Reasoning with a Critic",
+        
+        description: "A practical recipe for scaling small LLMs to 128K long-CoT RL by pairing a learned critic with GRPO-style grouped rollouts and calibrated training data. We detail the design choices, ablations, and diagnostics that keep critic-based RL improving past the GRPO plateau and transfer the same recipe across domains.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/long-cot-with-a-critic/";
           
         },
       },{id: "post-llms-talk-big-but-judge-well",
@@ -1020,6 +1218,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/learning-what-to-predict/";
           
         },
+      },{id: "post-why-the-laws-of-physics-matter-to-kolmogorov-complexity",
+        
+          title: "Why the Laws of Physics Matter to Kolmogorov Complexity",
+        
+        description: "Kolmogorov complexity measures the information in an object by the length of the shortest program that outputs it, but that length depends on the choice of machine, and the invariance theorem only bounds this dependence up to a constant that can be arbitrarily large. This post argues that machines are physical objects, so the laws of a universe determine which machines are cheap to build, and therefore which reference machines are reasonable. Under different laws of physics, even the class of machines over which Kolmogorov complexity is defined would change, along with some of its most basic properties.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/laws-of-physics-and-kolmogorov-complexity/";
+          
+        },
       },{id: "post-thinking-in-latents-is-latent-visual-reasoning-delivering-on-its-promise",
         
           title: "Thinking in Latents: Is Latent Visual Reasoning Delivering on Its Promise?",
@@ -1051,6 +1260,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/jungle-of-priors/";
+          
+        },
+      },{id: "post-impact-oriented-evaluation-of-scientific-hypothesis-generation",
+        
+          title: "Impact-Oriented Evaluation of Scientific Hypothesis Generation",
+        
+        description: "What makes a research idea worth pursuing—and can AI tell before the experiments? Lessons from building an idea evaluator.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/judging-research-ideas/";
           
         },
       },{id: "post-do-indirect-prompt-injection-defenses-hold-up-against-human-red-teamers",
@@ -1152,6 +1372,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/humotar/";
           
         },
+      },{id: "post-unlearning-forgets-the-sentence-not-the-fact-a-code-mixing-stress-test-in-hinglish",
+        
+          title: "Unlearning forgets the sentence, not the fact: a code-mixing stress test in Hinglish...",
+        
+        description: "When a language model forgets a fact, does it forget the knowledge or just the language used to erase it? I study this through 2,000 TOFU questions in seven forms, ranging from English to increasingly code-mixed Roman-script Hindi. I find that forgetting is largely language-dependent and fades as the input shifts along the code-mixing dial, that the choice of retain list strongly affects measured forgetting, and that unlearning across all forms offers a way to reduce cross-lingual leakage.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/hinglish-unlearning/";
+          
+        },
       },{id: "post-h3-video-editing-through-qk-fusion",
         
           title: "H3 Video Editing through QK fusion",
@@ -1172,17 +1403,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/gpt2-global-workspace/";
-          
-        },
-      },{id: "post-designing-agents-for-language-based-economic-games-lessons-from-the-glee-competition",
-        
-          title: "Designing Agents for Language-based Economic Games: Lessons from the GLEE Competition",
-        
-        description: "How can we build an autonomous agent that operates in a strategic environment and communicates with humans and other agents in natural language? To study this question, we organized the GLEE competition. Participants could play bargaining, negotiation, and persuasion games themselves or build their own agents and refine them between games. During the 29 days of the competition, 542 agents and 315 human players played a total of 8.6 million games. We analyze 35 papers submitted by participants to understand how teams built their agents.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/glee-competition-lessons/";
           
         },
       },{id: "post-why-genomics-can-39-t-do-lean-style-rlvr-and-needs-multi-fidelity-active-verification-instead",
@@ -1238,6 +1458,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/fno-ruler/";
+          
+        },
+      },{id: "post-why-are-ai-assisted-ml-papers-so-hard-to-follow",
+        
+          title: "Why Are AI-Assisted ML Papers So Hard to Follow?",
+        
+        description: "We examine three recurring patterns in AI-assisted scientific writing across complete manuscripts, controlled drafting experiments, and ten years of ICLR submissions (2018–2027). We also test whether targeted writing instructions can mitigate them.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/fluent-yet-hard-to-follow/";
           
         },
       },{id: "post-stay-on-track-some-flow-map-identities",
@@ -1328,6 +1559,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/eos-paradox-unmasking/";
           
         },
+      },{id: "post-interpretability-explainability-and-the-role-of-training",
+        
+          title: "Interpretability, Explainability, and the Role of Training",
+        
+        description: "As deep learning models grow in scale and complexity, explainable artificial intelligence (XAI) has developed various post-hoc and interpret-by-design methods, yet neither guarantees faithful explanations. We argue that both paradigms share three fundamental operations: compressing high-dimensional representations into manageable evidence, translating evidence into human-understandable semantics, and organizing evidence to explain predictions. This perspective distinguishes interpretability, which concerns individual pieces of evidence, from explainability, which concerns their organization. Building on this distinction, we propose a Data-Information-Knowledge-Wisdom (DIKW) pyramid for XAI and explore Explainability from Training (EFT), a paradigm that tracks the evolution and organization of evidence during model optimization. It also opens a path toward actionable explainability, where explanations guide model improvement.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/eft/";
+          
+        },
       },{id: "post-architecture-or-pretraining-separating-the-gains-of-eeg-foundation-models",
         
           title: "Architecture or Pretraining? Separating the Gains of EEG Foundation Models",
@@ -1350,6 +1592,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/distill-example/";
           
         },
+      },{id: "post-what-do-we-actually-mean-by-frequency-bias-in-neural-forecasting",
+        
+          title: "What Do We Actually Mean by Frequency Bias in Neural Forecasting?",
+        
+        description: "Neural forecasting papers routinely blame frequency bias for high-frequency errors, often citing classical spectral bias. Holding a Transformer fixed and manipulating only the data-generating process, we separate signal power, broadband noise, and latent map complexity to show why these mechanisms should not share one label.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/disambiguating-freq-bias-in-tsfm/";
+          
+        },
       },{id: "post-delegating-work-without-surrendering-understanding",
         
           title: "Delegating Work Without Surrendering Understanding",
@@ -1370,6 +1623,28 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/deep-drums/";
+          
+        },
+      },{id: "post-dark-intelligence-scaling-beyond-language-modeling",
+        
+          title: "Dark intelligence scaling beyond language modeling",
+        
+        description: "From a new angle, we challenge the notion that intelligence of large language models (LLMs) arises from their language modeling abilities. By a systematic meta-analysis, here we show that capable LLMs are actually not good language models at their scale. Further, we characterize quantitative scaling relationships that explain the variance in downstream task performances which their language modeling behavior alone fails to account for.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/dark-scaling/";
+          
+        },
+      },{id: "post-on-curiosity-predictive-inference-and-open-ended-discovery",
+        
+          title: "On curiosity, predictive inference, and open-ended discovery",
+        
+        description: "Even a sequence model capable of Bayes-optimal in-context prediction cannot drive open-ended epistemic exploration in general sequential environments. Drawing on Karl Popper's critique of pure induction, we examine why explicitly represented and falsifiable models remain essential, and how modern reasoning models and agent harnesses offer a path toward AI systems that conjecture, test, and refine world models.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/curiosity-predictive-inference/";
           
         },
       },{id: "post-coverage-is-not-reasoning",
@@ -1592,15 +1867,15 @@ ninja.data = [{
             window.location.href = "/2027/blog/amortized-solvers-to-world-substrates/";
           
         },
-      },{id: "post-aligning-vdms-and-mdms-through-maths-and-code",
+      },{id: "post-ai-science-vs-human-science",
         
-          title: "Aligning VDMs and MDMs through Maths and Code",
+          title: "AI Science vs. Human Science",
         
-        description: "Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.",
+        description: "I believe that the goal of science is to advance human understanding of the universe. AI can now produce results faster than humans can understand them. Science compounds through understanding, so a science that skips understanding will struggle to progress.",
         section: "Posts",
         handler: () => {
           
-            window.location.href = "/2027/blog/aligning-vdm-and-mdm/";
+            window.location.href = "/2027/blog/ai-science-vs-human-science/";
           
         },
       },{id: "post-ai-safety-should-include-what-happens-outside-the-chat",
@@ -1612,6 +1887,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/ai-safety-should-include-what-happens-outside-the-chat/";
+          
+        },
+      },{id: "post-do-ai-generated-reviews-miss-obvious-red-flags",
+        
+          title: "Do AI-generated reviews miss obvious red flags?",
+        
+        description: "An introduction to AI as a reviewer. We conduct review experiments using the latest models on 200 ICLR 2027 submissions, and compare the results to both human reviews and AI-detection scores. We include a breakdown of paper features preferred by AI against those preferred by humans, and conclude with review experiments using a well-written but absurd paper.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-reviewers/";
           
         },
       },{id: "post-is-holm-correction-the-new-delve-tracing-ai-influence-on-research-design-in-iclr-submissions",
@@ -1689,6 +1975,50 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/adaptive-inference/";
+          
+        },
+      },{id: "post-activation-plateaus-are-the-norm-and-sharpen-with-scale",
+        
+          title: "Activation Plateaus Are the Norm, and Sharpen With Scale",
+        
+        description: "In order to study activation plateaus systematically, we introduced the transition width, a metric that summarises the shape of an interpolation curve in a single number, and used it to sweep across model vocabularies, contexts and model sizes. Empirically, we find that sharp transitions between plateaus are the norm, with broad transitions concentrated among semantically related tokens, and that transitions become sharper with model size.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/activation-plateaus/";
+          
+        },
+      },{id: "post-show-me-the-incentive-and-i-ll-show-you-the-outcome-accuracy-is-not-automation-readiness",
+        
+          title: "Show Me the Incentive and I’ll Show You the Outcome: Accuracy Is Not...",
+        
+        description: "Accuracy tells us how often an LLM is right, but automating a task without a human depends on whether the model knows when it is wrong and on what a mistake costs. We introduce automation readiness, adapted from net benefit in clinical decision science, and find that across 28 open-weight models released over three years, accuracy rose steadily while models did not get better at flagging their own wrong answers. We argue this follows from how models are rewarded, since post-training and benchmarks score whether an answer is right, not whether a model knows when it is wrong.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/accuracy-is-not-automation-readiness/";
+          
+        },
+      },{id: "post-a-filesystem-with-history-is-a-world-model",
+        
+          title: "A filesystem with history is a world model",
+        
+        description: "Can a folder under version control serve as a world model for an agent? I store simulated cities and forests and eight real California reservoirs as git repositories and test what agents get from the history and a bundled simulator. Frontier agents repaired a slightly wrong simulator from the recorded history, while a smaller model gained much less.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-filesystem-with-history-is-a-world-model/";
+          
+        },
+      },{id: "post-a-defense-of-academic-gatekeeping",
+        
+          title: "A Defense of Academic Gatekeeping",
+        
+        description: "We rely on academic gatekeepers to help us find truth. And so the gatekeepers must innovate. We need mechanisms that check whether someone understands the work that they are submitting, hold people accountable for what they have submitted, and reward gatekeepers (reviewers, ACs, PCs) as much as authors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-defense-of-academic-gatekeeping/";
           
         },
       },{id: "post-what-matters-for-4-bit-rollouts-in-rl-post-training",
