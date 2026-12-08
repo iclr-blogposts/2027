@@ -1,17 +1,16 @@
 ---
 layout: distill
 title: Can LLMs Discover Where to Unlearn through Weight-Space Programming?
-description: Concept unlearning in diffusion models typically relies on human-designed
-  strategies to determine where and how to intervene. We investigate whether
-  LLMs can autonomously discover such interventions through Weight-Space
-  Programming (WSP), without predefined editing strategies or gradient-based
-  training. Across object, artwork, and NSFW unlearning, we find that WSP
-  repeatedly targets specific architectural components, exploits lexical
-  shortcuts, and compromises retention and generative quality through larger
-  weight edits. We further observe that exploring alternative hypotheses is
-  as important as refining existing interventions. These findings reveal
-  both the potential and limitations of WSP and motivate future research
-  towards experience-driven weight-space programming.
+description:   We investigate whether LLMs can autonomously discover where and
+  how to intervene in pretrained diffusion models for concept
+  unlearning through Weight-Space Programming (WSP), without
+  predefined editing strategies or gradient-based training.
+  Across object, artwork, and NSFW unlearning, we find that WSP
+  repeatedly targets specific architectural components, exploits
+  lexical shortcuts, and tends to compromise retention and
+  generative quality through larger weight edits.
+  Our findings highlight the importance of exploring alternative
+  hypotheses and motivate experience-driven weight-space programming.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -49,7 +48,7 @@ bibliography: 2027-04-30-wsp-unlearning.bib
 #   - please use this format rather than manually creating a markdown table of contents.
 toc:
   - name: Why Unlearning Matters in Generative AI?
-  - name: Background Of Weight-Space Programming
+  - name: Background on Weight-Space Programming
   - name: Weight-Space Programming for Concept Unlearning
   - name: Observation and Analysis
   - name: Future Scope
@@ -821,7 +820,7 @@ We observe that refining an intervention based on feedback from the Tester does 
 
 Our exploration of weight-space programming demonstrates that LLM agents can independently discover interventions for concept unlearning without relying on predefined localization strategies or weight-update mechanisms. However, the discovered interventions often exploit shortcuts, struggle to generalize beyond lexical representations, and converge towards a limited set of architectural components. Furthermore, the Editor explores each concept independently, without benefiting from the knowledge acquired during previous experiments. An interesting direction for future work would be to equip the Editor with an evolving policy and persistent memory, enabling it to learn from both successful and unsuccessful interventions across concepts. This could allow the agent to move beyond isolated experimentation towards systematically developing and refining its understanding of the weight space. Investigating the transferability of this acquired knowledge across concept categories and model architectures could further improve the effectiveness of autonomous unlearning and provide deeper insights into concept localization within generative models.
 
-## Appendix: Agent System Prompts
+## System Prompts
 
 For reproducibility, we provide the system prompts
 used to guide the agents during weight-space exploration
