@@ -113,7 +113,7 @@ A repair estimate does two jobs. It helps the dispatcher decide who goes first, 
 
 Following the diagonal reproduces the original result: when each forecast is free to change the queue, 50.83% of starts move under the short forecast and 36.76% under the long one. Reading across a row gives the opposite ordering. On the short-forecast queues, the long announcement raises the rate from 50.83% to 55.44%; on the long-forecast queues, it raises it from 26.77% to 36.76%. To explain the diagonal, we have to account for who went first.
 
-![Figure 1, described below]({{ '/assets/img/2027-04-30-when-will-my-job-start/figure-1.png' | relative_url }})
+<p><img src="{{ '/assets/img/2027-04-30-when-will-my-job-start/figure-1.png' | relative_url }}" alt="Within either fixed queue, the long repair announcement changes a larger share of operation start times." style="display: block; width: 100%; max-width: 600px; height: auto; margin: 0 auto;"></p>
 
 *Figure 1. Each line follows one set of machine queues. On both lines, announcing the starts with the long forecast moves the point right, meaning more operations missed their start times.*
 
