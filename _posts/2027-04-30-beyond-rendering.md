@@ -236,9 +236,13 @@ Relatively little attention has been paid to understanding what these models lea
 
 Several works have investigated the 3D awareness of visual foundation models such as DINO, demonstrating the utility of their learned representations for downstream geometric tasks <d-cite key="elbanani2024probing"></d-cite>. While conventional self-supervised learning approaches such as DINO <d-cite key="caron2021dino"></d-cite> and MAE <d-cite key="he2022mae"></d-cite> primarily learn from augmented or partially observed versions of individual images, multi-view observations of a scene provide natural variations arising from its underlying 3D structure.
 
+**How does multi-view learning encourage spatial understanding?**
+
+When an object is observed from different viewpoints, its identity and physical structure remain unchanged, while its appearance, position in the image and visible parts vary. Predicting information across views encourages a model to learn not only what remains consistent across observations, but also how these observations relate to one another.
+
 CroCo <d-cite key="weinzaepfel2022croco"></d-cite> was an early exploration of this idea, extending masked image modelling to cross-view completion. More recently, MuM <d-cite key="nordstrom2025mum"></d-cite>, Muskie <d-cite key="li2025muskie"></d-cite>, and Gekko <d-cite key="loiseau2026gekko"></d-cite> have further explored cross-view reconstruction as a pretraining objective for 3D vision. The utility of these representations extends to novel view synthesis itself, with pretrained multi-view backbones such as Muskie being incorporated into pose-free view synthesis models <d-cite key="li2026iris"></d-cite>. Poincar3 <d-cite key="nordstrom2026poincar3"></d-cite> extends this direction through multi-view self-distillation, demonstrating that RGB reconstruction is not necessary for learning useful geometric features from multiple observations.
 
-Novel view synthesis follows a similar principle of predicting information across viewpoints, where the target image is entirely unobserved and its reconstruction is conditioned on the target camera. Given the demonstrated scalability of large view synthesis models, it is worth examining how much geometric information these models already acquire through RGB reconstruction supervision.
+Novel view synthesis follows a similar principle of predicting information across viewpoints, where the target image is entirely unobserved and its reconstruction is conditioned on the target camera. Given that we now have scalable models for novel view synthesis, a natural next step is to investigate whether capabilities beyond rendering emerge from RGB reconstruction supervision.
 
 ### NVS as supervision for 3D reconstruction
 
