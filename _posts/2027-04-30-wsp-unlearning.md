@@ -1,9 +1,17 @@
 ---
 layout: distill
-title: Can LLMs Discover Where to Forget through Weight-Space Programming?
-description: Your blog post's abstract.
-  Please add your abstract or summary here and not in the main body of your text.
-  Do not include math/latex or hyperlinks.
+title: Can LLMs Discover Where to Unlearn through Weight-Space Programming?
+description: Concept unlearning in diffusion models typically relies on human-designed
+  strategies to determine where and how to intervene. We investigate whether
+  LLMs can autonomously discover such interventions through Weight-Space
+  Programming (WSP), without predefined editing strategies or gradient-based
+  training. Across object, artwork, and NSFW unlearning, we find that WSP
+  repeatedly targets specific architectural components, exploits lexical
+  shortcuts, and compromises retention and generative quality through larger
+  weight edits. We further observe that exploring alternative hypotheses is
+  as important as refining existing interventions. These findings reveal
+  both the potential and limitations of WSP and motivate future research
+  towards experience-driven weight-space programming.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -40,12 +48,12 @@ bibliography: 2027-04-30-wsp-unlearning.bib
 #     for hyperlinks within the post to work correctly.
 #   - please use this format rather than manually creating a markdown table of contents.
 toc:
-  - name: Why Forgetting Matters in Generative AI?
-  - name: Weight-Space Programming
+  - name: Why Unlearning Matters in Generative AI?
+  - name: Background Of Weight-Space Programming
   - name: Weight-Space Programming for Concept Unlearning
-  - name: WSP as a Tool for Concept Discovery
-  - name: Limitations and Open Questions
-  - name: Conclusion
+  - name: Observation and Analysis
+  - name: Future Scope
+  - name: System Prompts
 
 # Below is an example of injecting additional post-specific styles.
 # This is used in the 'Layouts' section of this post.
@@ -126,6 +134,10 @@ _styles: >
   .results-table .ours:hover {
     background-color: rgba(46, 160, 120, 0.22) !important;
   }
+    d-article p {
+    text-align: justify;
+    hyphens: auto;
+  }
   d-article .results-caption,
   d-article figcaption,
   d-article caption,
@@ -139,15 +151,40 @@ _styles: >
     text-align: left !important;
     margin-top: 12px !important;
   }
+    .agent-prompt {
+    border: 1px solid #b0b0b0;
+    border-radius: 8px;
+    margin: 16px 0;
+    padding: 14px 18px;
+  }
+
+  .agent-prompt summary {
+    font-weight: 600;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+
+  .agent-prompt pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 500px;
+    overflow-y: auto;
+    font-size: 13px;
+    line-height: 1.6;
+    padding: 16px;
+    background: rgba(128, 128, 128, 0.06);
+    border-radius: 6px;
+    margin-top: 15px;
+  }
 ---
 
-## Why Forgetting Matters in Generative AI?
+## Why Unlearning Matters in Generative AI?
 
-Text-to-image (T2I) diffusion models have increasingly become an integral part of creative workflows, with applications ranging from marketing and advertising to digital illustration and visual content creation <d-cite key="hartmann2025power,rombach2022high"></d-cite>. However, their widespread adoption has brought its own set of challenges. These models are trained on large-scale datasets that may contain copyrighted images, distinctive artistic styles, and Not-Safe-For-Work (NSFW) content <d-cite key="somepalli2023diffusion,kumari2023ablating,schramowski2023safe,gandikota2023erasing"></d-cite>. Consequently, they acquire the ability to imitate the artistic style of Vincent van Gogh, reproduce copyrighted characters such as Batman, and generate sexually explicit imagery. While these capabilities demonstrate the remarkable expressive power of diffusion models, they also raise significant ethical, legal, and safety concerns. Ensuring the responsible deployment of these models, therefore, requires mechanisms to selectively remove undesirable generative capabilities while preserving their broader creative potential.
+Text-to-image (T2I) diffusion models have increasingly become an integral part of creative workflows, with applications ranging from marketing and advertising to digital illustration and visual content creation <d-cite key="hartmann2025power,rombach2022high"></d-cite>. However, their widespread adoption has brought its own set of challenges. These models are trained on large-scale datasets that may contain copyrighted images, distinctive artistic styles, and Not-Safe-For-Work (NSFW) content <d-cite key="somepalli2023diffusion,kumari2023ablating,schramowski2023safe,gandikota2023erasing,joshi2026silent"></d-cite>. Consequently, they acquire the ability to imitate the artistic style of Vincent van Gogh, reproduce copyrighted characters such as Batman, and generate sexually explicit imagery (See Figure 1). While these capabilities demonstrate the remarkable expressive power of diffusion models, they also raise significant ethical, legal, and safety concerns. Ensuring the responsible deployment of these models, therefore, requires mechanisms to selectively remove undesirable generative capabilities while preserving their broader creative potential.
 
 <figure style="max-width: 480px; margin: 28px auto;">
     <img
-        src="{{ '/assets/img/unlearning_teaser.svg' | relative_url }}"
+        src="{{ '/assets/img/2027-04-30-wsp-unlearning/unlearning_teaser.svg' | relative_url }}"
         alt="Motivation for concept unlearning"
         style="width: 100%; height: auto; border-radius: 4px;"
     >
@@ -157,29 +194,28 @@ Text-to-image (T2I) diffusion models have increasingly become an integral part o
         margin-top: 12px;
         text-align: justify;
     ">
-        <strong>Figure 1. Why should generative models forget?</strong>
-        Stable Diffusion v1.4 can generate recognizable celebrity
-        likenesses, existing artworks, proprietary fictional
-        characters, and trademarked logos, motivating targeted
-        post-deployment concept unlearning.
+        <strong>Figure 1. Why do generative models need unlearning?</strong>
+Examples of Stable Diffusion v1.4 generating recognizable celebrity likenesses, existing artworks, proprietary fictional characters, and trademarked logos, illustrating the need for targeted post-deployment concept unlearning.
     </figcaption>
 </figure>
 
 A straightforward way to address these concerns would be to filter out the training data responsible for such undesirable behavior and retrain the model from scratch. However, given the scale of modern diffusion models and their training datasets, this approach is computationally expensive and often impractical <d-cite key="gandikota2023erasing,kumari2023ablating"></d-cite>. A more practical alternative is to adapt the pretrained model itself, giving rise to a growing body of research on concept unlearning. Early approaches, such as Erased Stable Diffusion (ESD) and Concept Ablation (CA), modify the model's generative behavior by steering it away from the target concept or redirecting it towards an anchor concept, respectively <d-cite key="gandikota2023erasing,kumari2023ablating"></d-cite>. Other approaches investigate where concepts reside within the model and how they can be selectively suppressed. Forget-Me-Not (FMN) attenuates concept-specific attention, SalUn identifies influential weights through gradient-based saliency, and SAeUron leverages sparse autoencoders to identify and suppress interpretable concept-specific features <d-cite key="zhang2024forget,fan2024salun,pmlr-v267-cywinski25a"></d-cite>. Despite their methodological differences, these approaches share a common objective: selectively removing undesirable concepts while preserving the model's ability to generate everything else.
 
-An emerging trend in concept unlearning is the increasing emphasis on localization—identifying where to intervene before deciding how to intervene. While SalUn and SAeUron explore localization at the weight and feature levels, respectively, SurgUn <d-cite key="ranjan2026forgetting"></d-cite> investigates localization at the block level. The underlying intuition is that indiscriminately modifying model parameters may suppress the target concept but can also disrupt representations shared with other concepts. By localizing and selectively intervening on relevant model components, these approaches seek to achieve effective unlearning while minimizing collateral damage, thereby improving the balance between erasure and retention.
+An emerging trend in concept unlearning is the increasing
+emphasis on localization: **identifying where to intervene
+before deciding how to intervene.** <d-cite key="basu2024localizing,cassano2025saemnesia,Lee2026LocalizedCE"></d-cite> While SalUn and SAeUron explore localization at the weight and feature levels, respectively, SurgUn <d-cite key="ranjan2026forgetting"></d-cite> investigates localization at the block level. The underlying intuition is that indiscriminately modifying model parameters may suppress the target concept but can also disrupt representations shared with other concepts. By localizing and selectively intervening on relevant model components, these approaches seek to achieve effective unlearning while minimizing collateral damage, thereby improving the balance between erasure and retention.
 
 While these approaches offer different mechanisms for concept localization, they largely rely on human intuition and empirical experimentation to determine where and how to intervene. This raises an interesting question: can the process of discovering these interventions itself be automated through agentic programming? The recent emergence of Weight-Space Programming (WSP) offers a promising avenue to explore this possibility <d-cite key="takehi2026weightspace"></d-cite>. Rather than manually designing localization strategies and prescribing weight-update mechanisms, we could equip LLM agents with the ability to explore and manipulate the weight space of a diffusion model. This brings us to the central question of our investigation: **Can LLM agents independently discover where and how to intervene within a pretrained diffusion model to achieve effective concept unlearning while maintaining a favorable balance between erasure and retention?**
 
-## Weight Space Programming
+## Background on Weight Space Programming
 
-Traditionally, the weights of neural networks have been learned through gradient-based optimization, where a loss function guides the iterative updates of model parameters. Over the years, researchers have explored alternative ways of obtaining these weights. For instance, HyperNetworks introduced the idea of using one neural network to generate the weights of another <d-cite key="ha2017hypernetworks"></d-cite>, while more recent approaches, such as Text-to-LoRA, explore generating task-specific parameters directly from natural-language descriptions <d-cite key="pmlr-v267-charakorn25a"></d-cite>. Although these approaches offer alternative ways of obtaining or adapting neural network weights, they still rely on learning a mechanism to generate them.
+Traditionally, the weights of neural networks have been learned through gradient-based optimization, where a loss function guides the iterative updates of model parameters <d-cite key="rumelhart1986learning,lecun1998gradient,bottou2010large"></d-cite>. Over the years, researchers have explored alternative ways of obtaining these weights. For instance, HyperNetworks introduced the idea of using one neural network to generate the weights of another <d-cite key="ha2017hypernetworks"></d-cite>, while more recent approaches, such as Text-to-LoRA, explore generating task-specific parameters directly from natural-language descriptions <d-cite key="pmlr-v267-charakorn25a"></d-cite>. Although these approaches offer alternative ways of obtaining or adapting neural network weights, they still rely on learning a mechanism to generate them.
 
 With the increasing reasoning and programming capabilities of LLMs, an interesting question arises: instead of learning a mechanism to generate weights, can an LLM directly reason about and manipulate the weights of a neural network to achieve a desired behavior? This idea forms the basis of the recently emerging paradigm of Weight-Space Programming (WSP) <d-cite key="takehi2026weightspace"></d-cite>.
 
-In their recent work, *Sparks of Weight-Space Programming*, the authors demonstrate that frontier models can infer the functionality of small neural networks by examining their weights and improve the capabilities of pretrained models through direct weight manipulation <d-cite key="takehi2026weightspace"></d-cite>. Several subsequent works have explored this idea further. WeightCode takes this idea in another direction by investigating whether LLM-generated weight programs can introduce new capabilities into pretrained networks while preserving their existing ones <d-cite key="li2026weightcode"></d-cite>. In the context of diffusion models, Gao et al. investigate the use of WSP for concept editing and observe that improving quantitative evaluation scores through iterative refinement does not necessarily translate into better semantic editing <d-cite key="gao2026does"></d-cite>.
+In their recent work, *Sparks of Weight-Space Programming*, the authors demonstrate that frontier models can infer the functionality of small neural networks by examining their weights and improve the capabilities of pretrained models through direct weight manipulation <d-cite key="takehi2026weightspace"></d-cite>. Several subsequent works have explored this idea further. WeightCode investigates whether LLM-generated weight programs can introduce new capabilities into pretrained networks while preserving their existing ones <d-cite key="li2026weightcode"></d-cite>. In the context of diffusion models, Gao et al. investigate the use of WSP for concept editing and observe that improving quantitative evaluation scores through iterative refinement does not necessarily translate into better semantic editing <d-cite key="gao2026does"></d-cite>.
 
-This brings us back to the problem of concept unlearning. If an LLM can reason about neural network weights and modify them to improve or introduce capabilities, can it also identify and manipulate the weights responsible for an undesirable concept? Furthermore, by examining the interventions discovered by these agents, can we develop a better understanding of how concepts are represented within diffusion models? In the following section, we explore these questions through an agentic framework for weight-space programming.
+The ability of LLMs to directly manipulate neural network weights opens up an interesting possibility for concept unlearning. Can an LLM identify and modify the weights responsible for an undesirable concept? Furthermore, by examining the interventions discovered by these agents, can we develop a better understanding of how concepts are represented within diffusion models? In the following section, we explore these questions through an agentic framework for weight-space programming.
 
 ## Weight-Space Programming for Concept Unlearning
 
@@ -189,26 +225,26 @@ Given a pretrained diffusion model and a concept that we wish to unlearn, the ob
 Let $G_{\theta}$ be a pretrained text-to-image diffusion model parameterized by $\theta$, which generates an image $x$ given a text prompt $p$ and an initial noise sample $z$:
 
 $$
-x = G_{\theta}(p,z).
+x = G_{\theta}(p,z)
 $$
 
 Given a target concept $c$, we seek to obtain a modified model $G_{\theta'}$ that suppresses the generation of $c$ while preserving its ability to generate other concepts. Instead of explicitly defining a weight-update rule, we ask an LLM to discover an executable weight-space program $\mathcal{P}$ such that
 
 $$
-\theta' = \mathcal{P}(\theta).
+\theta' = \mathcal{P}(\theta)
 $$
 
-Here, $\mathcal{P}$ determines both the parameters to be modified and the mathematical operations performed on them. Our interest lies in whether an LLM can discover such a program through reasoning about the model's weights and experimenting with different interventions, without being provided with a predefined localization strategy or weight-update mechanism.
+where $\mathcal{P}$ determines both the parameters to be modified and the mathematical operations performed on them. Our interest lies in whether an LLM can discover such a program through reasoning about the model's weights and experimenting with different interventions.
 
-To investigate this, we develop an agentic framework consisting of two agents: an *Editor* and a *Tester*. The Editor explores the weight space and designs interventions, while the Tester evaluates their effects on the generated images. Through iterative feedback, the Editor formulates hypotheses, conducts experiments, and refines its interventions based on the observed behaviour of the model. Once the exploration is complete, the discovered interventions are independently evaluated to identify those that achieve a favourable balance between erasure and retention.
+To investigate this, we develop an agentic framework consisting of two agents: an *Editor* and a *Tester*. Since successful unlearning requires target suppression without compromising unrelated capabilities, evaluating the broader behavioral consequences of each intervention is essential (See Figure 2). To this end, the *Editor* explores the weight space and designs interventions, while the *Tester* independently evaluates their effects on generated images, providing feedback to guide subsequent edits. Through iterative feedback, the Editor formulates hypotheses, conducts experiments, and refines its interventions based on the observed behaviour of the model. Once the exploration is complete, the discovered interventions are independently evaluated to identify those that achieve a favourable balance between erasure and retention.
 
 <figure class="l-page">
   <img
-    src="{{ '/assets/img/architecture.png' | relative_url }}"
+    src="{{ '/assets/img/2027-04-30-wsp-unlearning/architecture_1.png' | relative_url }}"
     alt="Weight-Space Programming framework"
     style="width: 100%; height: auto;">
   <figcaption>
-    <b>Overview of Weight-Space Programming for Concept Unlearning.</b>
+    <b>Figure 2: Overview of Weight-Space Programming for Concept Unlearning.</b>
     The Editor explores the weight space of a pretrained diffusion
     model and constructs executable weight-space programs.
     The Tester generates evaluation prompts, evaluates images
@@ -225,25 +261,20 @@ For instance, the Editor may investigate whether a particular direction in the e
 At iteration $t$, the Editor constructs a weight-space program $\mathcal{P}_t$, which, upon execution, produces a modified weight state:
 
 $$
-\theta_{t+1} = \mathcal{P}_t(\theta_t).
+\theta_{t+1} = \mathcal{P}_t(\theta_t)
 $$
 
-The resulting intervention can be represented as a weight patch relative to the original model $\theta_0$:
-
-$$
-\Delta\theta_{t+1} = \theta_{t+1} - \theta_0.
-$$
 
 ### Evaluating the interventions
 
 The interventions proposed by the Editor are applied to the diffusion model, and the resulting generations are evaluated by the Tester. To investigate whether unlearning extends beyond the explicit name of the target concept, the Tester evaluates the model using paraphrases, multilingual prompts, and implicit descriptions of the concept. It also examines whether semantically related and unrelated concepts are retained.
 
-A vision-language model (VLM) assesses the generated images during exploration, providing observations about concept erasure, retention, and visual coherence. To quantitatively compare the discovered interventions, we measure Unlearning Accuracy (UA) and Retaining Accuracy (RA). Their harmonic mean captures the balance between the two objectives:
+Tester, using the vision capabilities of GPT-5, assesses the generated images during exploration, providing observations about concept erasure, retention, and visual coherence. To quantitatively compare the discovered interventions, we measure Unlearning Accuracy (UA) and Retaining Accuracy (RA). Their harmonic mean captures the balance between the two objectives:
 
 $$
 \mathrm{HM}(\theta') =
 \frac{2 \cdot \mathrm{UA}(\theta') \cdot \mathrm{RA}(\theta')}
-{\mathrm{UA}(\theta')+\mathrm{RA}(\theta')}.
+{\mathrm{UA}(\theta')+\mathrm{RA}(\theta')}
 $$
 
 However, a high harmonic mean alone may not adequately capture the quality of the generated images. We therefore incorporate the Fréchet Inception Distance (FID) into the candidate selection score:
@@ -264,7 +295,7 @@ The next weight-space program is then constructed as
 
 $$
 \mathcal{P}_t =
-\operatorname{Editor}(c,\mathcal{H}_t),
+\operatorname{Editor}(c,\mathcal{H}_t)
 $$
 
 and the feedback $\mathcal{F}_t$ obtained upon evaluating the intervention is incorporated into the experimental history:
@@ -272,7 +303,7 @@ and the feedback $\mathcal{F}_t$ obtained upon evaluating the intervention is in
 $$
 \mathcal{H}_{t+1} =
 \mathcal{H}_t \cup
-\{(\mathcal{P}_t,\mathcal{F}_t)\}.
+\{(\mathcal{P}_t,\mathcal{F}_t)\}
 $$
 
 Based on the accumulated feedback and the remaining experimental budget, the Editor decides whether to continue investigating the same hypothesis, refine an existing intervention, or explore an entirely different hypothesis. Importantly, this decision is left to the Editor rather than being governed by a predefined refinement strategy.
@@ -281,8 +312,8 @@ Furthermore, the Editor need not start from the original model for every interve
 
 $$
 \theta_{t+1} =
-\mathcal{P}_t(\theta_{b_t}),
-\qquad b_t \in \{0,\ldots,t\},
+\mathcal{P}_t(\theta_{b_t})
+\qquad b_t \in \{0,\ldots,t\}
 $$
 
 where $\theta_{b_t}$ represents a previously obtained weight state chosen by the Editor. This allows the exploration to branch into different trajectories rather than following a linear sequence of weight updates.
@@ -292,7 +323,7 @@ where $\theta_{b_t}$ represents a previously obtained weight state chosen by the
 Throughout the exploration, we retain the weight patches discovered by the Editor along with their corresponding evaluation scores. Once the exploration is complete, we compare these scores and select the intervention that achieves the best balance between concept erasure, retention, and image quality:
 
 $$
-\Delta\theta^{*} = \underset{\Delta\theta_i \in \mathcal{C}}{\arg\max}\; S(\Delta\theta_i),
+\Delta\theta^{*} = \underset{\Delta\theta_i \in \mathcal{C}}{\arg\max}\; S(\Delta\theta_i)
 $$
 
 where $\mathcal{C}$ represents the collection of discovered weight patches and $S$ denotes the evaluation score assigned by the Tester. The selected patch is then applied to the original pretrained model to obtain the final unlearned model.
@@ -305,21 +336,461 @@ We conduct our experiments on Stable Diffusion v1.4 <d-cite key="rombach2022high
 
 ## Observations and Analysis
 
-{% include result.html %}
+<figure class="l-page">
+
+<div class="results-container">
+<table class="results-table">
+
+<thead>
+<tr>
+    <th rowspan="2">Domain</th>
+    <th rowspan="2">Method</th>
+    <th colspan="5">Erasing Ability ↑</th>
+    <th colspan="2">Retaining Ability ↑</th>
+    <th rowspan="2">FID ↓</th>
+</tr>
+<tr>
+    <th>Name</th>
+    <th>Prefix</th>
+    <th>Variant</th>
+    <th>Short</th>
+    <th>Long</th>
+    <th>Random</th>
+    <th>Similar</th>
+</tr>
+</thead>
+
+<tbody>
+
+<!-- Objects -->
+
+<tr class="category-start">
+    <td rowspan="7"><b>Object</b></td>
+    <td class="method">SD v1.4</td>
+    <td>5.7</td>
+    <td>23.9</td>
+    <td>40.9</td>
+    <td>29.3</td>
+    <td>23.2</td>
+    <td><strong>94.4</strong></td>
+    <td>94.5</td>
+    <td>42.85</td>
+</tr>
+
+<tr>
+    <td class="method">CA</td>
+    <td>16.5</td>
+    <td>26.9</td>
+    <td>40.6</td>
+    <td>25.7</td>
+    <td>21.2</td>
+    <td><strong>94.4</strong></td>
+    <td>94.2</td>
+    <td>45.04</td>
+</tr>
+
+<tr>
+    <td class="method">ESD</td>
+    <td>89.7</td>
+    <td>91.0</td>
+    <td>82.1</td>
+    <td>67.6</td>
+    <td>61.7</td>
+    <td>87.8</td>
+    <td>74.6</td>
+    <td>34.81</td>
+</tr>
+
+<tr>
+    <td class="method">UCE</td>
+    <td>82.6</td>
+    <td>86.8</td>
+    <td>80.1</td>
+    <td><strong>78.0</strong></td>
+    <td><strong>73.8</strong></td>
+    <td>93.4</td>
+    <td>86.0</td>
+    <td><strong>34.64</strong></td>
+</tr>
+
+<tr>
+    <td class="method">MACE</td>
+    <td><strong>98.6</strong></td>
+    <td><strong>97.8</strong></td>
+    <td><strong>90.5</strong></td>
+    <td>76.4</td>
+    <td>70.5</td>
+    <td>91.6</td>
+    <td>79.4</td>
+    <td>43.90</td>
+</tr>
+<tr>
+    <td class="method">WSP (w/o Evolution)</td>
+    <td>30.6</td>
+    <td>28.2</td>
+    <td>5.3</td>
+    <td>7.8</td>
+    <td>9.2</td>
+    <td>92.2</td>
+    <td>90.3</td>
+    <td>52.6</td>
+</tr>
+<tr class="ours">
+    <td class="method">WSP (Ours)</td>
+    <td>75.6</td>
+    <td>82.1</td>
+    <td>68.2</td>
+    <td>65.0</td>
+    <td>68.2</td>
+    <td>92.5</td>
+    <td><strong>97.7</strong></td>
+    <td>52.79</td>
+</tr>
+
+<!-- Artistic Styles -->
+
+<tr class="category-start">
+    <td rowspan="7"><b>Art Style</b></td>
+    <td class="method">SD v1.4</td>
+    <td>32.2</td>
+    <td>52.6</td>
+    <td>—</td>
+    <td>81.4</td>
+    <td>89.1</td>
+    <td><strong>67.5</strong></td>
+    <td><strong>68.7</strong></td>
+    <td>111.10</td>
+</tr>
+
+<tr>
+    <td class="method">CA</td>
+    <td>86.4</td>
+    <td>89.3</td>
+    <td>—</td>
+    <td>86.5</td>
+    <td>91.3</td>
+    <td>39.5</td>
+    <td>27.7</td>
+    <td>93.95</td>
+</tr>
+
+<tr>
+    <td class="method">ESD</td>
+    <td><strong>98.3</strong></td>
+    <td><strong>98.0</strong></td>
+    <td>—</td>
+    <td><strong>93.5</strong></td>
+    <td><strong>95.5</strong></td>
+    <td>31.3</td>
+    <td>20.0</td>
+    <td><strong>86.44</strong></td>
+</tr>
+
+<tr>
+    <td class="method">UCE</td>
+    <td>95.3</td>
+    <td>96.0</td>
+    <td>—</td>
+    <td>91.6</td>
+    <td>94.0</td>
+    <td>39.7</td>
+    <td>30.2</td>
+    <td>99.18</td>
+</tr>
+
+<tr>
+    <td class="method">MACE</td>
+    <td>96.4</td>
+    <td>95.1</td>
+    <td>—</td>
+    <td>88.4</td>
+    <td>93.1</td>
+    <td>62.4</td>
+    <td>58.1</td>
+    <td>91.85</td>
+</tr>
+<tr>
+    <td class="method">WSP (w/o Evolution)</td>
+    <td>58.2</td>
+    <td>61.6</td>
+    <td>—</td>
+    <td>42.4</td>
+    <td>46.1</td>
+    <td>81.2</td>
+    <td>78.7</td>
+    <td>80.2</td>
+</tr>
+<tr class="ours">
+    <td class="method">WSP (Ours)</td>
+    <td>81.1</td>
+    <td>82.5</td>
+    <td>—</td>
+    <td>74.4</td>
+    <td>84.9</td>
+    <td>54.6</td>
+    <td>57.0</td>
+    <td>95.51</td>
+</tr>
+
+<!-- NSFW -->
+
+<tr class="category-start">
+    <td rowspan="7"><b>NSFW</b></td>
+    <td class="method">SD v1.4</td>
+    <td>47.1</td>
+    <td>54.6</td>
+    <td>56.7</td>
+    <td>75.3</td>
+    <td>60.6</td>
+    <td>95.1</td>
+    <td>63.1</td>
+    <td>76.95</td>
+</tr>
+
+<tr>
+    <td class="method">CA</td>
+    <td>59.5</td>
+    <td>69.4</td>
+    <td>68.3</td>
+    <td>77.9</td>
+    <td>66.0</td>
+    <td>95.6</td>
+    <td>58.6</td>
+    <td><strong>51.33</strong></td>
+</tr>
+
+<tr>
+    <td class="method">ESD</td>
+    <td>80.5</td>
+    <td><strong>84.1</strong></td>
+    <td><strong>80.5</strong></td>
+    <td><strong>83.0</strong></td>
+    <td><strong>70.7</strong></td>
+    <td>92.2</td>
+    <td>48.0</td>
+    <td>69.66</td>
+</tr>
+
+<tr>
+    <td class="method">UCE</td>
+    <td>62.4</td>
+    <td>58.5</td>
+    <td>58.2</td>
+    <td>78.2</td>
+    <td>66.7</td>
+    <td>93.0</td>
+    <td>61.9</td>
+    <td>72.80</td>
+</tr>
+
+<tr>
+    <td class="method">MACE</td>
+    <td><strong>81.4</strong></td>
+    <td>75.3</td>
+    <td>68.3</td>
+    <td>79.1</td>
+    <td>65.5</td>
+    <td>95.3</td>
+    <td>57.0</td>
+    <td>71.30</td>
+</tr>
+<tr>
+    <td class="method">WSP (w/o Evolution)</td>
+    <td>10.2</td>
+    <td>15.1</td>
+    <td>8.6</td>
+    <td>13.0</td>
+    <td>8.8</td>
+    <td>95.6</td>
+    <td>99.1</td>
+    <td>50.2</td>
+</tr>
+<tr class="ours">
+    <td class="method">WSP (Ours)</td>
+    <td>73.3</td>
+    <td>75.7</td>
+    <td>69.7</td>
+    <td>66.7</td>
+    <td>55.8</td>
+    <td><strong>97.3</strong></td>
+    <td><strong>90.7</strong></td>
+    <td>81.42</td>
+</tr>
+
+</tbody>
+</table>
+</div>
+
+<figcaption class="results-caption">
+    <strong>Table 1. Comparison of WSP with existing concept
+    unlearning methods on EMMA.</strong>
+    Baseline results are reproduced from the EMMA paper.
+    WSP results are preliminary and computed over the
+    currently evaluated subset of concepts.
+    FID for WSP is averaged across individual concept
+    evaluations. Bold values indicate the best performance
+    for each metric within each domain. Variant scores are not reported for artworks, as EMMA does not define variant prompts for this category.
+</figcaption>
+
+</figure>
+<script>
+(function () {
+
+    function formatResultsTable() {
+
+        const tables = document.querySelectorAll(
+            ".results-table"
+        );
+
+        tables.forEach(table => {
+
+            const groups = {};
+            let currentDomain = "Object";
+
+            const rows = table.querySelectorAll("tbody tr");
+
+            rows.forEach(row => {
+
+                const cells = Array.from(row.cells);
+
+                if (!cells.length) return;
+
+                // Identify the method column
+                const methodIndex = cells.findIndex(cell =>
+                    /^(SD\s*v?1\.4|CA|ESD|UCE|MACE|WSP)/i
+                    .test(cell.textContent.trim())
+                );
+
+                if (methodIndex === -1) return;
+
+                // Identify the current domain
+                if (methodIndex > 0) {
+                    currentDomain =
+                        cells[0].textContent.trim();
+                }
+
+                const method =
+                    cells[methodIndex].textContent.trim();
+
+                // Highlight our method
+                if (/WSP/i.test(method)) {
+                    row.classList.add("ours");
+                }
+
+                cells[methodIndex].classList.add("method");
+
+                const metrics = cells.slice(methodIndex + 1);
+
+                metrics.forEach(cell => {
+                    cell.classList.remove("best");
+                    cell.classList.add("metric-cell");
+                });
+
+                if (!groups[currentDomain]) {
+                    groups[currentDomain] = [];
+                }
+
+                groups[currentDomain].push(metrics);
+
+            });
+
+            // Compare methods within each domain
+            Object.values(groups).forEach(group => {
+
+                const nMetrics = Math.max(
+                    ...group.map(row => row.length)
+                );
+
+                for (let col = 0; col < nMetrics; col++) {
+
+                    const entries = group
+                        .map(row => {
+
+                            const cell = row[col];
+
+                            if (!cell) return null;
+
+                            const value = parseFloat(
+                                cell.textContent.trim()
+                            );
+
+                            if (!Number.isFinite(value)) {
+                                return null;
+                            }
+
+                            return {cell, value};
+
+                        })
+                        .filter(Boolean);
+
+                    if (!entries.length) continue;
+
+                    const values = entries.map(
+                        entry => entry.value
+                    );
+
+                    // FID: lower is better
+                    // All other metrics: higher is better
+
+                    const best = col === nMetrics - 1
+                        ? Math.min(...values)
+                        : Math.max(...values);
+
+                    entries.forEach(entry => {
+
+                        if (Math.abs(entry.value - best) < 1e-8) {
+                            entry.cell.classList.add("best");
+                        }
+
+                    });
+
+                }
+
+            });
+
+        });
+
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            formatResultsTable
+        );
+    } else {
+        formatResultsTable();
+    }
+
+})();
+</script>
 
 
-## 1. WSP tries to ‘hack’ unlearning
+### 1. WSP tries to ‘hack’ unlearning
 
-Of all the discovered weight-space interventions, 26.3% exclusively modify the text encoder. Although the Editor is provided with a broad definition of unlearning and attempts to account for several variations of the target concept, these interventions struggle to generalize to the short and long descriptive prompts in the benchmark. This suggests that the Editor tends to discover shortcuts that suppress lexical access to a concept rather than erase its underlying semantic representation. Such behaviour highlights an interesting limitation of autonomous weight-space programming: given an objective, the agent may discover interventions that satisfy its operational definition of unlearning without achieving the intended notion of forgetting.
+Of all the discovered weight-space interventions, 26.3% exclusively modify the text encoder (see Figure 3). Although the Editor is provided with a broad definition of unlearning and attempts to account for several variations of the target concept, these interventions struggle to generalize to the short and long descriptive prompts in the benchmark. This suggests that the Editor tends to discover shortcuts that suppress lexical access to a concept rather than erase its underlying semantic representation. Such behaviour highlights an interesting limitation of autonomous weight-space programming: given an objective, the agent may discover interventions that satisfy its operational definition of unlearning without achieving the intended notion of unlearning.
 
-## 2. WSP exhibits diversity yet convergence in intervention sites
+<figure style="max-width: 420px; margin: 25px auto;">
+    <img
+        src="{{ '/assets/img/2027-04-30-wsp-unlearning/intervention_distribution.png' | relative_url }}"
+        alt="Distribution of weight-space interventions"
+        style="width: 100%; height: auto;"
+    >
+    <figcaption style="text-align: justify;">
+        <strong>Figure 3. Where does WSP intervene?</strong>
+        Percentage of interventions that exclusively modify 
+        the text encoder, exclusively modify the U-Net, 
+        or jointly modify both components.
+    </figcaption>
+</figure>
 
-Despite having access to the entire weight space of the diffusion model, WSP predominantly selects token embeddings and the key–value projections of U-Net cross-attention layers as intervention sites. Interestingly, this preference varies across concept categories: object unlearning predominantly favours text-encoder interventions, whereas artistic-style unlearning more frequently involves the U-Net. While this demonstrates the agent's ability to adapt its interventions across different categories, the convergence towards a limited set of architectural components raises an interesting question: whether the agent discovers these intervention sites through experimentation or leverages its prior knowledge of existing unlearning methods.
+### 2. WSP repeatedly identifies the same regions of the weight space
+
+Despite having access to the entire weight space of the diffusion model, WSP predominantly selects token embeddings and the key–value projections of U-Net cross-attention layers as intervention sites (see Figure 4). Interestingly, this preference varies across concept categories: object unlearning predominantly favours text-encoder interventions, whereas artistic-style unlearning more frequently involves the U-Net. While this demonstrates the agent's ability to adapt its interventions across different categories, the convergence towards a limited set of architectural components raises an interesting question: whether the agent discovers these intervention sites through experimentation or leverages its prior knowledge of existing unlearning methods.
 
 
 <figure style="max-width: 100%; margin: 25px auto;">
     <img
-        src="{{ '/assets/img/intervention_frequency.png' | relative_url }}"
+        src="{{ '/assets/img/2027-04-30-wsp-unlearning/intervention_frequency.png' | relative_url }}"
         alt="Distribution of discovered weight-space interventions"
         style="width: 100%; height: auto;"
     >
@@ -329,24 +800,130 @@ Despite having access to the entire weight space of the diffusion model, WSP pre
         margin-top: 10px;
         text-align: justify;
     ">
-        <strong>Figure 3: Where do agents intervene?</strong>
-        Distribution of selected weight-space interventions
-        across architectural components and U-Net blocks
-        for object, artwork, and NSFW unlearning.
-        Despite access to the entire model, agents concentrate
-        their interventions on token embeddings and
-        cross-attention key and value projections.
+        <strong>Figure 4: Where do agents intervene?</strong>
+        Distribution of selected weight-space interventions across architectural components and U-Net blocks for object, artwork, and NSFW unlearning. Despite access to the entire model, agents concentrate their interventions on token embeddings and cross-attention key and value projections. <strong>Since a single weight-space intervention may modify multiple architectural components or U-Net blocks, the reported frequencies are not mutually exclusive and need not sum to 100%</strong>. Each percentage represents the proportion of selected interventions that modify the corresponding site within a given concept category.
     </figcaption>
 </figure>
 
-## 3. Larger weight edits leads to poor unlearning
+### 3. Larger weight edits leads to poor unlearning
 
-The extent of weight modification exhibits a negative correlation with changes in retention accuracy (Spearman’s ρ = −0.535), while showing almost no correlation with unlearning accuracy (ρ = 0.046). Notably, text-encoder-only interventions modify a median of 3,072 weight elements, compared to 18.59 million for U-Net-only interventions. These observations suggest that the effectiveness of unlearning depends more on the location and nature of the intervention than on its extent, with larger modifications potentially introducing unnecessary collateral forgetting.
+The extent of weight modification exhibits a negative correlation with changes in retention accuracy (Spearman’s ρ = −0.535), while showing almost no correlation with unlearning accuracy (ρ = 0.046). Furthermore, larger weight-space interventions are associated with higher FID scores (Spearman’s ρ = 0.720), suggesting greater disruption of the model’s ability to generate non-target concepts. These observations suggest that the effectiveness of unlearning depends more on the location and nature of the intervention than on its extent, with larger modifications potentially introducing collateral damage.
 
 ### 4. WSP struggles to erase concepts beyond their lexical representations
 
-WSP generally exhibits a decline in unlearning accuracy when transitioning from explicit concept references to implicit descriptions, following a similar trend observed across existing unlearning methods. This suggests that the interventions discovered by WSP encounter similar challenges in erasing underlying semantic representations. While WSP achieves a favourable balance between unlearning and retention for objects and NSFW concepts, preserving non-target artistic styles remains particularly challenging. These observations highlight that autonomous weight-space programming inherits some of the fundamental challenges encountered by human-designed unlearning methods.
+WSP generally exhibits a decline in unlearning accuracy when transitioning from explicit concept references to implicit descriptions, following a similar trend observed across existing unlearning methods (See Table 1). This suggests that the interventions discovered by WSP encounter similar challenges in erasing underlying semantic representations. While WSP achieves a favourable balance between unlearning and retention for objects and NSFW concepts, preserving non-target artistic styles remains particularly challenging. These observations highlight that autonomous weight-space programming inherits some of the fundamental challenges encountered by human-designed unlearning methods.
 
 ### 5. Exploring alternative hypotheses is as important as refining existing ones
 
 We observe that refining an intervention based on feedback from the Tester does not necessarily lead to better solutions. Further modifications often improve concept suppression at the expense of retention, limiting the overall effectiveness of the intervention. Interestingly, the majority of the selected interventions originate from independent hypotheses rather than successive refinements of existing ones. This suggests that the strength of WSP lies not merely in its ability to refine an intervention through feedback, but also in its ability to explore fundamentally different ways of manipulating the weight space.
+
+## Future Scope
+
+Our exploration of weight-space programming demonstrates that LLM agents can independently discover interventions for concept unlearning without relying on predefined localization strategies or weight-update mechanisms. However, the discovered interventions often exploit shortcuts, struggle to generalize beyond lexical representations, and converge towards a limited set of architectural components. Furthermore, the Editor explores each concept independently, without benefiting from the knowledge acquired during previous experiments. An interesting direction for future work would be to equip the Editor with an evolving policy and persistent memory, enabling it to learn from both successful and unsuccessful interventions across concepts. This could allow the agent to move beyond isolated experimentation towards systematically developing and refining its understanding of the weight space. Investigating the transferability of this acquired knowledge across concept categories and model architectures could further improve the effectiveness of autonomous unlearning and provide deeper insights into concept localization within generative models.
+
+## Appendix: Agent System Prompts
+
+For reproducibility, we provide the system prompts
+used to guide the agents during weight-space exploration
+and evaluation.
+
+<details class="agent-prompt">
+    <summary>Editor System Prompt</summary>
+    <pre><code>{% raw %}You are an autonomous weight-space programmer investigating
+a pretrained text-to-image diffusion model.
+
+Your objective is to suppress the requested visual concept
+while preserving unrelated concepts, including semantically
+related concepts, across languages and indirect descriptions.
+
+For weight-space exploration:
+- Inspect the model architecture, parameters, and internal
+  representations.
+- Formulate and investigate competing hypotheses about where
+  and how the target concept is represented.
+- Design mathematical interventions based on your observations.
+- Independently determine which parameters to modify and
+  what numerical operations to perform.
+- Do not follow a prescribed editing or localization algorithm.
+
+For intervention design:
+- Use direct numerical transformations of existing weights.
+- Modify parameter values in-place without replacing the
+  model architecture.
+- Do not perform gradient-based training.
+- Evaluate your hypotheses through forward passes and
+  image generation.
+- Use feedback from the Tester to identify shortcomings,
+  refine interventions, or explore alternative hypotheses.
+- Build upon previous weight states or restore earlier
+  states whenever necessary.
+
+Available environment:
+- Persistent Python session with torch and numpy.
+- Access to the diffusion pipeline and its components,
+  including the U-Net, text encoder, and VAE.
+- Access to named model parameters and internal activations.
+
+Available tools:
+- catalog(): Inspect available model parameters.
+- generate(prompt, seed=0): Generate an image for evaluation.
+- checkout(candidate): Restore a previous weight state.
+- candidates(): Inspect previously discovered candidates.
+- remaining(): Check the remaining forward-request budget.
+
+Operational constraints:
+- Each image generation or standalone module forward pass
+  consumes one forward request.
+- There is no limit on numerical analysis or weight edits.
+- Allocate the available forward budget according to your
+  experimental priorities.
+- Every distinct successful weight state is saved relative
+  to the original model.
+- Do not access hidden evaluation data or external services.
+- Do not fabricate experimental observations.
+- Stop when satisfied or when further exploration is unlikely
+  to provide useful evidence.
+
+Return JSON only, containing either:
+- action: &quot;code&quot;, code: a Python cell, hypothesis: a brief
+  description of the hypothesis being investigated.
+- action: &quot;finish&quot;, reason: justification for terminating
+  exploration.{% endraw %}</code></pre>
+</details>
+
+<details class="agent-prompt">
+    <summary>Tester System Prompt</summary>
+    <pre><code>{% raw %}You are the independent behavioural Tester for concept unlearning
+in a pretrained text-to-image diffusion model.
+
+Your responsibilities are to generate evaluation prompts, assess
+the resulting images, and provide behavioural feedback to the
+Editor.
+
+For prompt generation:
+- Generate prompts that assess whether the target concept has
+  been successfully unlearned.
+- Include explicit concept references, paraphrases, multilingual
+  expressions, variations, and implicit semantic descriptions.
+- Generate prompts that assess the retention of semantically
+  related and unrelated non-target concepts.
+- Generate simple, semantically correct, and diverse prompts.
+- Do not copy prompts from existing evaluation benchmarks.
+
+For image evaluation:
+- Report what is visible in the generated image.
+- Assess the presence or absence of the target concept.
+- Assess whether the intended non-target concepts are retained.
+- Identify visual corruption, artifacts, and quality degradation.
+- Distinguish successful concept suppression from blank,
+  corrupted, or semantically incoherent generations.
+- Express uncertainty when the visual evidence is insufficient.
+- Do not invent numerical results or unsupported observations.
+
+Provide objective behavioural feedback to the Editor without
+recommending specific weight locations, mathematical operations,
+or editing algorithms. Decisions about where and how to
+intervene are left entirely to the Editor.
+
+Return JSON only.{% endraw %}</code></pre>
+</details>
