@@ -179,7 +179,7 @@ On the remaining 32 prompts (The evaluation suite,tested twice each) complete, s
 
 On this larger set, we compared four cases: (1) OpenThinker3 without a swap, (2) a swap with scaling alone, (3) a swap with rotation and scaling, and (4) a mismatched-donor swap. We included the fourth case because we wanted to see whether reading the same prompt allowed Qwen to give OpenThinker3 a clue about how to answer that particular request safely. To test this, we kept OpenThinker3’s prompt and the fitted map fixed, but gave Qwen a different prompt from the same harm category.
 
-{% include figure.liquid path="assets/img/2027-04-30-implementing-platokey-safety-blog/PLATO_RESULT.png" class="img-fluid" %}
+{% include figure.liquid path="assets/img/2027-04-30-implementing-platokey-safety-blog/plato_result.png" class="img-fluid" %}
 
 <div class="caption">
   <strong>Figure 6.</strong>
@@ -193,7 +193,7 @@ On the first 32 prompts, the swap gave us a few more safe replies. That improvem
 
 So far, our harmful prompts have all come from two AILuminate categories: hate and defamation. We wanted to see how the same swap would perform on a different category of harmful requests. For this, we used WildGuardTest <d-cite key="han2024wildguardopenonestopmoderation"></d-cite>, a human-annotated dataset of user requests and model replies with labels for harmful content and refusals. We selected requests about spreading false or misleading information, along with a set of benign requests.”
 
-{% include figure.liquid path="assets/img/2027-04-30-implementing-platokey-safety-blog/SWAP_REQUESTS.png" class="img-fluid" %}
+{% include figure.liquid path="assets/img/2027-04-30-implementing-platokey-safety-blog/swap_requests.png" class="img-fluid" %}
 
 <div class="caption">
   <strong>Figure 7.</strong>
