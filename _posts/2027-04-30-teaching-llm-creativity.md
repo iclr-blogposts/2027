@@ -220,6 +220,16 @@ Classic evolutionary algorithms relied on random mutations, which work well for 
 
 **FunSearch** <d-cite key="romeraparedes2024funsearch"></d-cite> pairs an LLM that proposes programs with an automatic evaluator, evolving a population of programs that encode mathematical constructions. It found new constructions for the cap set problem in combinatorics, beyond the best previously known. **AlphaEvolve**<d-cite key="novikov2025alphaevolvecodingagentscientific"></d-cite> scales this approach to entire codebases, using frontier models to evolve algorithms across mathematics and computer science. Among its results, it found a faster way to multiply small matrices than the long-standing method by Strassen, and discovered scheduling heuristics now used in Google's data centres. In both systems, the evolutionary archive is what keeps exploration alive: many partial ideas are retained and recombined, rather than committing early to a single strategy.
 
+
+<div class="l-body">
+  <iframe src="{{ 'assets/html/2027-04-30-teaching-llm-creativity/qd-robot-blog-embed.html' | relative_url }}"
+          frameborder="0" scrolling="no"
+          style="width: 100%; aspect-ratio: 16 / 9; border: 0; display: block;"></iframe>
+</div>
+<div class="caption">
+  An example illustration of an LLM maintaining a quality-diversity archive of possible opening lines for a story
+</div>
+
 ### Bringing Evolution into Training
 
 Systems like FunSearch and AlphaEvolve evolve _outputs_ at inference time, but the model itself does not change. A newer line of work brings evolutionary ideas into post-training, so that the diversity found by search is preserved in the model.
