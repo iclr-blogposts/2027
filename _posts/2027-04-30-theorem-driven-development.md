@@ -14,7 +14,7 @@ future: true
 htmlwidgets: true
 authors:
   - name: Anonymous
-bibliography: 2027-04-30-valid.bib
+bibliography: 2027-04-30-theorem-driven-development.bib
 toc:
   - name: "Introduction"
   - name: "Background"
@@ -399,7 +399,7 @@ Otherwise, it could weaken the specification until it became easy to prove, or c
 The figure below illustrates this workflow.
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-valid/workflow.html' | relative_url }}" title="The four parts of a research task, step by step" frameborder="0" scrolling="no" width="100%" height="330px"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-theorem-driven-development/workflow.html' | relative_url }}" title="The four parts of a research task, step by step" frameborder="0" scrolling="no" width="100%" height="330px"></iframe>
 </div>
 
 To establish formal guarantees about a method, we need to implement it in a way that supports machine-checkable proofs.
@@ -494,8 +494,8 @@ In other words, it has rediscovered the group convolution of group-equivariant C
 Other agents may arrive at a different layer architecture.
 
 <figure class="valid-filters">
-  <img class="only-light" src="{{ 'assets/img/2027-04-30-valid/filters-light.svg' | relative_url }}" alt="Two rows of four 3 × 3 filters, one column for each angle: 0°, 90°, 180° and 270°. Top, the ordinary convolution: four separate filters, A to D, in different colours. Bottom, the agent's layer: one filter A, and A turned by 90°, 180° and 270°.">
-  <img class="only-dark" src="{{ 'assets/img/2027-04-30-valid/filters-dark.svg' | relative_url }}" alt="Two rows of four 3 × 3 filters, one column for each angle: 0°, 90°, 180° and 270°. Top, the ordinary convolution: four separate filters, A to D, in different colours. Bottom, the agent's layer: one filter A, and A turned by 90°, 180° and 270°.">
+  <img class="only-light" src="{{ 'assets/img/2027-04-30-theorem-driven-development/filters-light.svg' | relative_url }}" alt="Two rows of four 3 × 3 filters, one column for each angle: 0°, 90°, 180° and 270°. Top, the ordinary convolution: four separate filters, A to D, in different colours. Bottom, the agent's layer: one filter A, and A turned by 90°, 180° and 270°.">
+  <img class="only-dark" src="{{ 'assets/img/2027-04-30-theorem-driven-development/filters-dark.svg' | relative_url }}" alt="Two rows of four 3 × 3 filters, one column for each angle: 0°, 90°, 180° and 270°. Top, the ordinary convolution: four separate filters, A to D, in different colours. Bottom, the agent's layer: one filter A, and A turned by 90°, 180° and 270°.">
   <div class="caption">The ordinary convolution learns a separate 3 × 3 filter for each output map. The agent's layer instead uses each filter it learns turned by 0°, 90°, 180° and 270°.</div>
 </figure>
 
@@ -530,12 +530,12 @@ An invariant classifier would give the same prediction at all four angles, so if
 
 <figure class="valid-experiment">
   <picture class="only-light">
-    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-valid/experiment-light-narrow.svg' | relative_url }}">
-    <img src="{{ 'assets/img/2027-04-30-valid/experiment-light.svg' | relative_url }}" alt="Top: four upright MNIST training digits, and a test digit, a 3, shown at 0°, 90°, 180° and 270°. Bottom: the classifier as a pipeline, image, convolutional layer, ReLU and max pooling, convolutional layer, ReLU and pooling over rotations, linear head, digit. The two convolutional layers are highlighted as the method, developed by the agent in Lean; the other steps are prespecified in Python.">
+    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-theorem-driven-development/experiment-light-narrow.svg' | relative_url }}">
+    <img src="{{ 'assets/img/2027-04-30-theorem-driven-development/experiment-light.svg' | relative_url }}" alt="Top: four upright MNIST training digits, and a test digit, a 3, shown at 0°, 90°, 180° and 270°. Bottom: the classifier as a pipeline, image, convolutional layer, ReLU and max pooling, convolutional layer, ReLU and pooling over rotations, linear head, digit. The two convolutional layers are highlighted as the method, developed by the agent in Lean; the other steps are prespecified in Python.">
   </picture>
   <picture class="only-dark">
-    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-valid/experiment-dark-narrow.svg' | relative_url }}">
-    <img src="{{ 'assets/img/2027-04-30-valid/experiment-dark.svg' | relative_url }}" alt="Top: four upright MNIST training digits, and a test digit, a 3, shown at 0°, 90°, 180° and 270°. Bottom: the classifier as a pipeline, image, convolutional layer, ReLU and max pooling, convolutional layer, ReLU and pooling over rotations, linear head, digit. The two convolutional layers are highlighted as the method, developed by the agent in Lean; the other steps are prespecified in Python.">
+    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-theorem-driven-development/experiment-dark-narrow.svg' | relative_url }}">
+    <img src="{{ 'assets/img/2027-04-30-theorem-driven-development/experiment-dark.svg' | relative_url }}" alt="Top: four upright MNIST training digits, and a test digit, a 3, shown at 0°, 90°, 180° and 270°. Bottom: the classifier as a pipeline, image, convolutional layer, ReLU and max pooling, convolutional layer, ReLU and pooling over rotations, linear head, digit. The two convolutional layers are highlighted as the method, developed by the agent in Lean; the other steps are prespecified in Python.">
   </picture>
   <div class="caption">The experiment. The classifier is trained on upright MNIST digits only and tested on test digits at all four angles. Its two convolutional layers are the method and developed by the agent in Lean.</div>
 </figure>
@@ -707,12 +707,12 @@ A score that holds the hyperparameters fixed gives them almost no value.
 
 <figure class="valid-dose">
   <picture class="only-light">
-    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-valid/dose-space-light-narrow.svg' | relative_url }}">
-    <img src="{{ 'assets/img/2027-04-30-valid/dose-space-light.svg' | relative_url }}" alt="A plot of the dose of drug A against the dose of drug B. Seven past experiments lie on the lower half of the diagonal. The upper right is shaded as too risky to test and contains the target. A small orange square has two past experiments and two probes as its corners. A large blue square has one past experiment, two runs with one dose high and the other low, and the target as its corners.">
+    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-theorem-driven-development/dose-space-light-narrow.svg' | relative_url }}">
+    <img src="{{ 'assets/img/2027-04-30-theorem-driven-development/dose-space-light.svg' | relative_url }}" alt="A plot of the dose of drug A against the dose of drug B. Seven past experiments lie on the lower half of the diagonal. The upper right is shaded as too risky to test and contains the target. A small orange square has two past experiments and two probes as its corners. A large blue square has one past experiment, two runs with one dose high and the other low, and the target as its corners.">
   </picture>
   <picture class="only-dark">
-    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-valid/dose-space-dark-narrow.svg' | relative_url }}">
-    <img src="{{ 'assets/img/2027-04-30-valid/dose-space-dark.svg' | relative_url }}" alt="A plot of the dose of drug A against the dose of drug B. Seven past experiments lie on the lower half of the diagonal. The upper right is shaded as too risky to test and contains the target. A small orange square has two past experiments and two probes as its corners. A large blue square has one past experiment, two runs with one dose high and the other low, and the target as its corners.">
+    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-theorem-driven-development/dose-space-dark-narrow.svg' | relative_url }}">
+    <img src="{{ 'assets/img/2027-04-30-theorem-driven-development/dose-space-dark.svg' | relative_url }}" alt="A plot of the dose of drug A against the dose of drug B. Seven past experiments lie on the lower half of the diagonal. The upper right is shaded as too risky to test and contains the target. A small orange square has two past experiments and two probes as its corners. A large blue square has one past experiment, two runs with one dose high and the other low, and the target as its corners.">
   </picture>
   <div class="caption">The two-drug problem. Past experiments lie on the diagonal, and the target lies in the region that is too risky to test. If the effects add up, opposite corners of any rectangle in this space have the same total. All four corners of the small square can be measured, so the two probes test whether this holds. The large square then gives the target from its three measurable corners.</div>
 </figure>
@@ -821,12 +821,12 @@ We compare HA-EPIG against MAP EPIG, θ-averaged EPIG and random selection over 
 <div class="l-page">
 <figure class="valid-epig">
   <picture class="only-light">
-    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-valid/epig-results-light-narrow.svg' | relative_url }}">
-    <img src="{{ 'assets/img/2027-04-30-valid/epig-results-light.svg' | relative_url }}" alt="Two line charts and a bar chart, query by query, mean plus or minus one standard error over 40 seeds, comparing HA-EPIG, θ-averaged EPIG, MAP EPIG and random selection. Left: error on the target region, which falls far lower for HA-EPIG than for the others. Middle: posterior belief that the function is additive, which HA-EPIG drives towards 1. Right: share of seeds whose query is a probe, which peaks at query 8 for HA-EPIG and is zero throughout for θ-averaged EPIG and MAP EPIG.">
+    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-theorem-driven-development/epig-results-light-narrow.svg' | relative_url }}">
+    <img src="{{ 'assets/img/2027-04-30-theorem-driven-development/epig-results-light.svg' | relative_url }}" alt="Two line charts and a bar chart, query by query, mean plus or minus one standard error over 40 seeds, comparing HA-EPIG, θ-averaged EPIG, MAP EPIG and random selection. Left: error on the target region, which falls far lower for HA-EPIG than for the others. Middle: posterior belief that the function is additive, which HA-EPIG drives towards 1. Right: share of seeds whose query is a probe, which peaks at query 8 for HA-EPIG and is zero throughout for θ-averaged EPIG and MAP EPIG.">
   </picture>
   <picture class="only-dark">
-    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-valid/epig-results-dark-narrow.svg' | relative_url }}">
-    <img src="{{ 'assets/img/2027-04-30-valid/epig-results-dark.svg' | relative_url }}" alt="Two line charts and a bar chart, query by query, mean plus or minus one standard error over 40 seeds, comparing HA-EPIG, θ-averaged EPIG, MAP EPIG and random selection. Left: error on the target region, which falls far lower for HA-EPIG than for the others. Middle: posterior belief that the function is additive, which HA-EPIG drives towards 1. Right: share of seeds whose query is a probe, which peaks at query 8 for HA-EPIG and is zero throughout for θ-averaged EPIG and MAP EPIG.">
+    <source media="(max-width: 600px)" srcset="{{ 'assets/img/2027-04-30-theorem-driven-development/epig-results-dark-narrow.svg' | relative_url }}">
+    <img src="{{ 'assets/img/2027-04-30-theorem-driven-development/epig-results-dark.svg' | relative_url }}" alt="Two line charts and a bar chart, query by query, mean plus or minus one standard error over 40 seeds, comparing HA-EPIG, θ-averaged EPIG, MAP EPIG and random selection. Left: error on the target region, which falls far lower for HA-EPIG than for the others. Middle: posterior belief that the function is additive, which HA-EPIG drives towards 1. Right: share of seeds whose query is a probe, which peaks at query 8 for HA-EPIG and is zero throughout for θ-averaged EPIG and MAP EPIG.">
   </picture>
   <div class="caption">The results over 40 seeds, as mean ± one standard error. Left: the prediction error on the target region. Middle: the posterior probability that the effects are additive, which is the case here. Right: the share of seeds in which the query is a probe. θ-averaged EPIG and MAP EPIG never select a probe, whereas HA-EPIG does so mostly at queries 7 to 9, after which its belief in the additive structure rises and its error falls.</div>
 </figure>
@@ -912,7 +912,7 @@ We consider a mixture of empirical performance and mathematical properties.
 
 Closer to our workflow is AutoAssumption<d-cite key="sadalski2026autoassumption"></d-cite>, which incorporates Lean into automated method development, though primarily as a tool for guiding the search rather than for retaining human understanding and control.
 In their framework, agents systematically explore the space of possible methods by varying mathematical assumptions and deriving proofs for the resulting algorithms.
-The primary difference between AutoAssumption and the methods described in this blog is that in AutoAssumption the agents are proving properties about Lean code which is never executed - instead opting to translate the Lean to Python (via agents) - whereas in VALID the Lean being reasoned about in the proofs is the code being executed at runtime.
+The primary difference between AutoAssumption and the methods described in this blog is that in AutoAssumption the agents are proving properties about Lean code which is never executed - instead opting to translate the Lean to Python (via agents) - whereas in our workflow the Lean being reasoned about in the proofs is the code being executed at runtime.
 AutoAssumption’s agentic translation approach introduces the opportunity for this translation to not be an honest one and increases the review surface area for the human reviewers, but overall is still a huge step up from the Python-only approach which is commonplace today.
 
 ## Conclusion and Outlook {#conclusion-and-outlook}
