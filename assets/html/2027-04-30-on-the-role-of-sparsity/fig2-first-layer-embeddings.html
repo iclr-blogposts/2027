@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Static sparsity, first-layer ablation, and LR embeddings</title>
+<link rel="stylesheet" href="shared.css?v=2">
+<style>
+/* Fixed-height visual area above the stationary table */
+.visual{
+  position:relative;
+  max-width:580px;
+  margin:2px auto 12px;
+}
+
+/* Single consistent miniature strip: slides smoothly between centered (base) and top (spotlight) */
+.previews{
+  position:relative;
+  z-index:2;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:clamp(8px,2.4vw,18px);
+  width:92%;
+  max-width:536px;
+  margin:0 auto 12px;
+  transform-origin:center center;
+  transform:translateY(0) scale(1);
+  will-change:transform;
+  transition:transform .46s cubic-bezier(.22,1,.36,1);
+}
+figure[data-state="base"] .previews{
+  transform:translateY(var(--base-y, 72px)) scale(1.075);
+}
+.step-btn{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:flex-end;
+  gap:6px;
+  padding:4px 3px;
+  background:none;
+  border:0;
+  border-radius:6px;
+  cursor:pointer;
+  touch-action:manipulation;
+  text-align:center;
+  color:var(--ink);
+  transition:color .25s ease,background .2s ease;
+}
+.step-btn:hover{background:color-mix(in srgb,var(--wash) 70%,var(--paper))}
+.step-btn .label{
+  font:500 clamp(10px,1.9vw,12.5px)/1.28 var(--type);
+  min-height:2.56em;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transition:opacity .25s ease,color .25s ease;
+}
+.step-btn .thumbs{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:4px;
+  width:100%;
+  max-width:162px;
+  transition:opacity .28s ease,filter .28s ease;
+}
+.step-btn .mini{min-width:0;text-align:center}
+.step-btn .mini svg{width:100%;aspect-ratio:220/190;height:auto;display:block}
+.step-btn .mini .mname{
+  display:block;
+  font:400 clamp(9px,1.55vw,10.5px)/1.2 var(--type);
+  color:var(--muted);
+  margin-top:3px;
+  white-space:nowrap;
+}
+.step-btn .mask,.step-btn .embed{stroke-width:1.85}
+.step-btn .dense{stroke-width:.95;opacity:.42}
+.step-btn .head{stroke-width:.95}
+
+.step-btn.dimmed{color:var(--muted)}
+.step-btn.dimmed .label{opacity:.72}
+.step-btn.dimmed .thumbs{opacity:.42;filter:grayscale(.65)}
+.step-btn.dimmed:hover .label{opacity:.95}
+.step-btn.dimmed:hover .thumbs{opacity:.8;filter:grayscale(.15)}
+button:focus-visible{outline:2px solid var(--mask);outline-offset:2px;border-radius:3px}
+
+/* Enlarged 2-up spotlight stage below the strip (always occupies layout height so table stays fixed) */
+#stage{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:clamp(16px,4.5vw,32px);
+  max-width:404px;
+  margin:0 auto;
+  align-items:end;
+  transition:opacity .32s ease,transform .42s cubic-bezier(.22,1,.36,1);
+}
+figure[data-state="base"] #stage{
+  opacity:0;
+  transform:translateY(10px);
+  pointer-events:none;
+}
+.card{
+  grid-row:1;
+  min-width:0;
+  text-align:center;
+  opacity:0;
+  transform:translateY(6px);
+  pointer-events:none;
+  transition:opacity .3s ease,transform .38s cubic-bezier(.22,1,.36,1);
+}
+.card.left{grid-column:1}
+.card.right{grid-column:2}
+.card.on{opacity:1;transform:none}
+.card .name{font:500 clamp(12px,2.1vw,14px)/1.25 var(--type);margin-bottom:5px}
+.card svg{width:100%;aspect-ratio:220/190;height:auto;display:block}
+
+/* Stationary centered 4-row table — first row always highlighted */
+table{max-width:540px;margin-inline:auto;font-size:14.5px}
+thead th{font-size:13px}
+th,td{padding:5.5px 6px}
+.barcol{width:44%}.dcol{width:16%}
+.ribbon{height:19px;transition:filter .28s ease}
+.ribbon span{font-size:11.5px}
+
+.data{cursor:pointer;touch-action:manipulation;transition:opacity .24s ease}
+.data th button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;display:block;width:100%;cursor:pointer}
+.data.divider>*{border-top:1px solid var(--line)}
+.data.dimmed{opacity:.4}
+.data.dimmed .ribbon{filter:grayscale(.85)}
+.data.dimmed:hover{opacity:.78}
+
+@media(max-width:500px){
+  .previews{gap:6px;margin-bottom:10px}
+  .step-btn{padding:3px 1px}
+  .step-btn .thumbs{gap:3px}
+  table{font-size:13px}
+  .barcol{width:39%}.dcol{width:19%}
+  th,td{padding:5px 3px}
+}
+.boot *, .boot *::after{transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::after{transition:none!important}}
+</style>
+</head>
+<body>
+<figure id="fig" class="boot" data-state="base" aria-label="Comparison from static sparsity to first-layer ablation and LR embeddings">
+  <div class="visual" id="visual">
+    <div class="previews" id="previews" role="tablist" aria-label="Comparison steps"></div>
+    <div id="stage"></div>
+  </div>
+
+  <table aria-label="Benchmark results across 17 datasets relative to dense plain MLP">
+    <colgroup><col><col class="barcol"><col class="dcol"></colgroup>
+    <thead>
+      <tr>
+        <th>Against dense MLP</th>
+        <th><span class="legend"><i class="win"></i>Win <i class="tie"></i>Tie <i class="loss"></i>Loss</span></th>
+        <th class="num">Δ score</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</figure>
+
+<script src="shared.js?v=2"></script>
+<script>
+const { netSVG, ribbonHTML, syncFrame } = SparsityFig;
+const fig = document.getElementById('fig');
+const visual = document.getElementById('visual');
+const previewsEl = document.getElementById('previews');
+const stage = document.getElementById('stage');
+
+const steps = [
+  {
+    title: 'Static sparsity<br>is beneficial',
+    pair: [['dense', 'Dense'], ['full', 'Full mask']]
+  },
+  {
+    title: 'Most gain is in<br>the first layer',
+    pair: [['first', 'First only'], ['later', 'Except first']]
+  },
+  {
+    title: 'LR embeddings:<br>structured sparsity',
+    pair: [['first', 'First only'], ['lr', 'LR embed']]
+  }
+];
+
+const cardDefs = [
+  { side: 'left',  mode: 'dense', title: 'Dense MLP',                      on: [0]    },
+  { side: 'right', mode: 'full',  title: 'MLP with fixed random sparsity', on: [0]    },
+  { side: 'left',  mode: 'first', title: 'First layer only',               on: [1, 2] },
+  { side: 'right', mode: 'later', title: 'All except first',               on: [1]    },
+  { side: 'right', mode: 'lr',    title: 'LR embedding',                   on: [2]    }
+];
+
+// First row (Full backbone) stays highlighted in every state.
+const rowDefs = [
+  { label: 'Sparse backbone',    w: [11, 6, 0], d: '+0.65%', step: 0, focusIn: [0, 1, 2] },
+  { label: 'First layer only', w: [11, 4, 2], d: '+0.50%', step: 1, focusIn: [1, 2] },
+  { label: 'All except first', w: [3, 12, 2], d: '+0.21%', step: 1, focusIn: [1] },
+  { label: 'LR embedding',     w: [12, 3, 2], d: '+0.82%', step: 2, focusIn: [2], divider: true }
+];
+
+const stepBtns = steps.map((s) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'step-btn';
+  btn.setAttribute('role', 'tab');
+  btn.innerHTML =
+    `<span class="label">${s.title}</span>` +
+    `<span class="thumbs">${s.pair.map(([mode, name]) =>
+      `<span class="mini">${netSVG(mode, name)}<span class="mname">${name}</span></span>`
+    ).join('')}</span>`;
+  previewsEl.append(btn);
+  return btn;
+});
+
+const cardEls = cardDefs.map((c) => {
+  const div = document.createElement('div');
+  div.className = `card ${c.side}`;
+  div.innerHTML = `<div class="name">${c.title}</div>${netSVG(c.mode, c.title)}`;
+  stage.append(div);
+  return div;
+});
+
+// Center the single miniature strip optically inside the visual box when in base state.
+const updateBaseOffset = () => {
+  const spare = Math.max(0, visual.clientHeight - previewsEl.offsetHeight);
+  previewsEl.style.setProperty('--base-y', Math.round(spare * 0.48) + 'px');
+};
+new ResizeObserver(updateBaseOffset).observe(visual);
+updateBaseOffset();
+
+const tbody = document.getElementById('rows');
+let current = 'base', hoverTimer, leaveTimer, introTimers = [];
+const stopIntro = () => { introTimers.forEach(clearTimeout); introTimers = []; };
+
+function setState(state) {
+  current = state;
+  fig.dataset.state = String(state);
+  const isBase = state === 'base';
+  stepBtns.forEach((b, i) => {
+    const on = !isBase && i === state;
+    on ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current');
+    b.classList.toggle('dimmed', !isBase && !on);
+  });
+  cardDefs.forEach((c, i) => cardEls[i].classList.toggle('on', !isBase && c.on.includes(state)));
+  rowDefs.forEach((r, i) => rowEls[i].classList.toggle('dimmed', !isBase && !r.focusIn.includes(state)));
+}
+
+const hoverTo = (step, delay = 55) => {
+  clearTimeout(leaveTimer);
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => { stopIntro(); setState(step); }, delay);
+};
+
+const rowEls = rowDefs.map((r) => {
+  const tr = tbody.insertRow();
+  tr.className = 'data' + (r.divider ? ' divider' : '');
+  tr.innerHTML = `<th scope="row"><button type="button">${r.label}</button></th><td>${ribbonHTML(r.w)}</td><td class="num">${r.d}</td>`;
+  tr.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') hoverTo(r.step, 50); });
+  tr.addEventListener('pointerleave', () => clearTimeout(hoverTimer));
+  tr.addEventListener('click', () => { stopIntro(); setState(r.step); });
+  return tr;
+});
+
+stepBtns.forEach((btn, idx) => {
+  btn.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') hoverTo(idx, 60); });
+  btn.addEventListener('pointerleave', () => clearTimeout(hoverTimer));
+  btn.addEventListener('click', () => { stopIntro(); setState(idx); });
+});
+
+fig.addEventListener('pointerenter', () => clearTimeout(leaveTimer));
+fig.addEventListener('pointerleave', (e) => {
+  if (e.pointerType === 'touch') return;
+  clearTimeout(hoverTimer);
+  leaveTimer = setTimeout(() => { if (!introTimers.length) setState('base'); }, 260);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { stopIntro(); setState('base'); } });
+
+const qState = new URLSearchParams(location.search).get('state');
+if (qState === 'base') {
+  setState('base');
+} else if (qState !== null && ['0', '1', '2'].includes(qState)) {
+  setState(+qState);
+} else if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  setState('base');
+} else {
+  setState(1);
+  let played = false;
+  const io = new IntersectionObserver((entries) => {
+    if (!played && entries.some((e) => e.isIntersecting)) {
+      played = true;
+      io.disconnect();
+      introTimers.push(setTimeout(() => setState(2), 2000));
+      introTimers.push(setTimeout(() => { introTimers = []; setState('base'); }, 4200));
+    }
+  }, { threshold: 0.35 });
+  io.observe(fig);
+}
+
+requestAnimationFrame(() => requestAnimationFrame(() => fig.classList.remove('boot')));
+syncFrame();
+</script>
+</body>
+</html>
