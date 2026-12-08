@@ -20,6 +20,13 @@ toc:
   - name: 'Normalizing flows'
   - name: 'Diffusion for posterior inference'
   - name: 'Diffusion for experimental design'
+
+# The site lets a wide display equation scroll sideways. Without this rule, the hidden
+# screen-reader copy of an equation also gives it a vertical scrollbar.
+_styles: >
+  mjx-container[jax="CHTML"][display="true"] {
+    overflow-y: hidden;
+  }
 ---
 {% raw %}
 <h2 id="bayesian-experimental-design">Bayesian experimental design</h2>
