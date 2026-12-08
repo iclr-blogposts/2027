@@ -41,8 +41,6 @@ Across the 192 simulated conversations in our main runs, that was the only perso
 
 This post is about why. We gave LLM agents a trust score that rises and falls during a conversation, expecting falling trust to pull them into the fights real people have. The trust moved. The agents didn't.
 
-All code, prompts and configs are available in our [anonymized repository](https://anonymous.4open.science/r/Dynamic-Personas-Simulation-D4D0/).
-
 ## Real people hold grudges. Simulated ones get a character sheet.
 
 LLM agents are more and more often used to stand in for people. They play users testing a chatbot, participants in a simulated social experiment, or the other side of an argument. The usual recipe is a persona in the system prompt: "You are a blunt, quick-tempered editor." That persona is written once and never changes.
