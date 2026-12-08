@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  /* plot column + zoom panel on its right */
+  #wrap { max-width: 885px; margin: 0 auto; }   /* widened by fit() to keep the 830-wide scale once the viewBox grows */
+  #inset .bg { stroke-width: 1.6; }   /* thicker trajectories in the zoom */
+  #inset .arc { stroke-width: 4.5; }
+  .insetbg { fill: none; }
+  .insetstub { stroke: var(--c-orange); stroke-width: 2; stroke-dasharray: 4 3; }
+  .insetxlab { fill: var(--c-orange); font-size: 15px; font-style: italic; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 0 0; }   /* side padding set by fit(): slider under the t axis */
+  .ctrl input { flex: 1; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.5em; }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 12px; }
+  .lab { fill: var(--c-text-weak); font-size: 15px; text-anchor: middle; }
+  .field { stroke: var(--c-field); stroke-width: 1; }
+  .bg { fill: none; stroke: var(--c-bgfade); stroke-width: 1; }
+  .main { fill: none; stroke: rgb(var(--c-blue-rgb) / 0.55); stroke-width: 1.5; }
+  .arc { fill: none; stroke: var(--c-blue); stroke-width: 3; }
+  .vel { stroke: var(--c-orange); stroke-width: 2.4; }
+  .tv { fill: var(--c-amber); font-size: 15px; font-style: italic; }
+  .guide { stroke: var(--c-guide); stroke-width: 2; stroke-dasharray: 6 4; }   /* vertical marks down to the t axis */
+  .dot { fill: var(--c-orange); stroke: var(--c-halo); stroke-width: 1.2; }
+  .ann { fill: var(--c-text-strong); font-size: 15px; font-style: italic; }
+  .st { fill: var(--c-orange); font-size: 15px; font-style: italic; text-anchor: middle; }
+  /* the identity itself is a display equation in the post, right above the figure; its name and description are the caption */
+  .dot.end { fill: var(--c-red); } .st.end { fill: var(--c-red); }   /* the end point (t, F(x, s, t)) */
+  .zoomconn { stroke: var(--c-conn); stroke-width: 1; stroke-dasharray: 3 3; }   /* from the dot on the main plot to its zoom */
+
+  #ah path { fill: var(--c-field); }
+  #ah-orange path { fill: var(--c-orange); }
+  #ah-orange-z path { fill: var(--c-orange); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="plot" viewBox="0 0 830 300">
+    <defs>
+      <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
+      </marker>
+      <marker id="ah-orange-z" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5.5" markerHeight="5.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#ff7a3d"></path>
+      </marker>
+      <marker id="ah-orange" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#ff7a3d"></path>
+      </marker>
+    </defs>
+  </svg>
+  <div class="ctrl"><span id="tlabel">t = 0.50</span>
+    <input id="t" type="range" min="0.3" max="0.8" step="0.0025" value="0.5"></div>
+</div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script src="hmarks.js?v=3"></script>
+<script src="mlabels.js?v=2"></script>
+<script src="labelplace.js?v=2"></script>
+<script src="zoominset.js?v=6"></script>
+<script src="dragdots.js"></script>
+<script>
+// problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
+const NP_BG = 24;          // background trajectories
+const S = 0.2;             // fixed start time s. The t slider stays in [0.3, 0.8], away from both ends, as the
+                           // Eulerian widget keeps s in [0.15, 0.6]
+const DELTA = 0.1;         // time step delta used to draw the velocity arrow forwards: F + delta * v_t(F) ~ F(x, s, t + delta)
+
+// direction field
+const SHOW_FIELD = true;
+const NTA = 12, NXA = 6;  // arrow grid (t columns, x rows)
+const ALEN = 11;           // arrow length in px
+
+// ---- layout ----
+const ML = 100, MR = 560, MT = 14, MB = 256;
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  svg.appendChild(e);
+  return e;
+}
+function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
+const YMIN = 1, YMAX = 3.4;  // zoomed x range around the highlighted trajectory (overrides XMIN/XMAX)
+const sy = x => MT + (YMAX - x) / (YMAX - YMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+
+function pathD(path, k0, k1, stride) {
+  let d = '';
+  for (let k = k0; k <= k1; k += stride) d += (k === k0 ? 'M' : 'L') + stx(k * dt).toFixed(2) + ',' + sy(path[k]).toFixed(2);
+  if ((k1 - k0) % stride !== 0) d += 'L' + stx(k1 * dt).toFixed(2) + ',' + sy(path[k1]).toFixed(2);
+  return d;
+}
+
+// ---- static drawing ----
+if (SHOW_FIELD) {
+  const pxPerT = MR - ML, pxPerX = (MB - MT) / (YMAX - YMIN);
+  for (let j = 0; j < NTA; j++) {
+    const t = (j + 0.5) / NTA;
+    for (let i = 0; i < NXA; i++) {
+      const x = YMIN + (i + 0.5) * (YMAX - YMIN) / NXA;
+      let dX = pxPerT, dY = -pxPerX * vel(x, t);   // pixel-space direction (y flipped)
+      const n = Math.hypot(dX, dY);
+      dX *= ALEN / n; dY *= ALEN / n;
+      const cx = stx(t), cy = sy(x);
+      el('line', { x1: cx - dX / 2, y1: cy - dY / 2, x2: cx + dX / 2, y2: cy + dY / 2,
+                   class: 'field', 'marker-end': 'url(#ah)' });
+    }
+  }
+}
+const BGP = Array.from({ length: NP_BG }, (_, i) => integrate(quantile((i + 0.5) / NP_BG)));
+BGP.forEach(p => el('path', { d: pathD(p, 0, NSTEP, 4), class: 'bg' }));
+const main = integrate(quantile(HIGHLIGHT_Q));
+el('path', { d: pathD(main, 0, NSTEP, 2), class: 'main' });
+
+el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' });
+el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
+for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
+  el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
+}
+
+// start point (x, s)
+const ks = Math.round(S * NSTEP);
+const xs = stx(S), ys = sy(main[ks]);
+el('line', { x1: xs, x2: xs, y1: ys, y2: MB, class: 'guide' });
+mlabelText(svg, 's', { x: xs, y: MB + 31, class: 'st' });
+
+// ---- dynamic elements ----
+const gT = el('line', { class: 'guide' });
+const gA = el('line', { class: 'guide' });   // t + delta, below the arrow tip
+const hm = hmarks(svg, ML, ['x', 'F(x, s, t)'], 17, 15,
+  (lab, attrs) => mlabelText(svg, lab, attrs));   // horizontal marks from the x axis (F + δₜ·vₜ(F) only in the zoom)
+const arc = el('path', { class: 'arc' });
+const arrow = el('line', { class: 'vel', 'marker-end': 'url(#ah-orange)' });
+const dS = el('circle', { cx: xs, cy: ys, r: 5, class: 'dot' });
+const dT = el('circle', { r: 5, class: 'dot end' });
+const lV = mlabelText(svg, 'vₜ(F(x, s, t))', { class: 'tv' });
+const TRAJ = pathPoints(main, 0, NSTEP, stx, sy, dt);   // obstacles for the label placement
+const tickT = mlabelText(svg, 't', { y: MB + 31, class: 'st end' });
+const tickA = mlabelText(svg, 't + δₜ', { y: MB + 31, class: 'st end' });
+
+const tIn = document.getElementById('t'), tLab = document.getElementById('tlabel');
+
+// zoom inset around the velocity arrow, stretched along t only: the step in time and where the arrow tip lands
+const ZOOM = 3;
+const XSTRETCH = 2;   // the zoom magnifies the state axis this much more than time, so close values separate
+const DZ = DELTA / 2;   // shorter step in the zoom, so the arrow tip stays close to the trajectory
+// zoom frame: same size as the Eulerian widget's zooms, ZPAD shorter than the plot. It zooms on the target, so like the
+// Eulerian end-point zoom it is top-aligned with the plot with the gap below it ("this comes from the target")
+const ZPAD = 28;
+const IW = 170, IH = MB - MT - ZPAD;
+const insetSvg = el('svg', { id: 'inset', x: MR + 18, y: MT, width: IW, height: IH, viewBox: `0 0 ${IW} ${IH}`, overflow: 'visible' });
+const IFRAME = { x0: 0, y0: 0, x1: IW, y1: IH };   // the frame fills its svg; labels and guides overflow it
+const HLABELS = ['F(x, s, t)', 'F(x, s, t) + δₜ·vₜ(F(x, s, t))'];
+const zi = zoomInset(insetSvg, { link: { svg, stx, sy }, arrowMarker: 'ah-orange-z',   // bigger head in the zoom
+  pxT: MR - ML, pxX: (MB - MT) / (YMAX - YMIN), zoomT: ZOOM, zoomX: ZOOM * XSTRETCH, dt, area: IFRAME,
+  hlabels: HLABELS, hdash: true, makeLabel: mlabelText,
+  paths: [...BGP.map(path => ({ path, cls: 'bg' })), { path: main, cls: 'arc' }] });
+
+function update() {
+  const t = Math.min(1 - DELTA, Math.max(S + 0.05, parseFloat(tIn.value)));   // keep t a bit after s and t + delta within [0, 1]
+  const kt = Math.round(t * NSTEP);
+  const f = main[kt], v = vel(f, t);
+  const xt = stx(t), yt = sy(f);
+  const xa = stx(t + DELTA), ya = sy(f + DELTA * v);
+
+  gT.setAttribute('x1', xt); gT.setAttribute('x2', xt); gT.setAttribute('y1', yt); gT.setAttribute('y2', MB);
+  gA.setAttribute('x1', xa); gA.setAttribute('x2', xa); gA.setAttribute('y1', ya); gA.setAttribute('y2', MB);
+  arc.setAttribute('d', kt > ks ? pathD(main, ks, kt, 2) : '');
+  set(arrow, { x1: xt, y1: yt, x2: xa, y2: ya });
+  dT.setAttribute('cx', xt); dT.setAttribute('cy', yt);
+
+  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }]);
+  // velocity label at the arrow tip, on whichever side is clear of the trajectory, dashes and guides
+  placeLabel(lV, xa, ya, [...TRAJ, ...segPoints(xt, yt, xa, ya), ...segPoints(ML, ys, xs, ys), ...segPoints(ML, yt, xt, yt),
+    ...segPoints(xt, yt, xt, MB), ...segPoints(xa, ya, xa, MB)], { bounds: { x0: ML, y0: 0, x1: MR + 12, y1: MB } });
+
+  tickT.setAttribute('x', xt);
+  tickA.setAttribute('x', xa);
+  // zoom: the same step, magnified
+  tLab.textContent = 't = ' + t.toFixed(2);
+  zi.update(t + DZ / 2, f + DZ * v / 2, { hmarks: [[t, f], [t + DZ, f + DZ * v]],
+    guides: [{ t: t + DZ, x: f + DZ * v, label: 't + δₜ', cls: 'st end' }, { t, x: f, label: 't', cls: 'st end' }],
+    arrow: { from: [t, f], to: [t + DZ, f + DZ * v] }, dot: [t, f], dotCls: 'dot end', vlabel: 'vₜ(F(x, s, t))' });
+}
+tIn.addEventListener('input', update);
+// zoom: clip the trajectories to the plot window
+(() => {
+  const cp = el('clipPath', { id: 'zoomclip' }), r = document.createElementNS(NS, 'rect');
+  for (const [k, v] of Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT })) r.setAttribute(k, v);
+  cp.appendChild(r);
+  svg.querySelectorAll('.bg, .main, .true, .model').forEach(e => e.setAttribute('clip-path', 'url(#zoomclip)'));
+})();
+// drag the end dot along the time axis (same as moving the slider)
+dragDots(svg, [{ dot: dT, input: tIn }], { toT: px => (px - ML) / (MR - ML) });
+update();
+// widen the viewBox to everything drawn (the long axis labels on both sides), keeping the drawing's scale, and line the
+// slider up with the plot's t axis
+const ctrl = document.querySelector('.ctrl'), wrap = document.getElementById('wrap');
+let VX0 = 0, VW = 830;
+function fit() {
+  const b = svg.getBBox();
+  VX0 = Math.min(0, Math.floor(b.x) - 4); VW = Math.max(830, Math.ceil(b.x + b.width) + 4) - VX0;
+  svg.setAttribute('viewBox', `${VX0} 0 ${VW} 300`);
+  wrap.style.maxWidth = 885 * VW / 830 + 'px';
+  alignSlider();
+}
+function alignSlider() {
+  const W = svg.clientWidth, px = u => (u - VX0) / VW * W, lab = ctrl.querySelector('span').offsetWidth + 12;
+  ctrl.style.paddingLeft = Math.max(0, px(ML) - lab) + 'px';
+  ctrl.style.paddingRight = Math.max(0, W - px(MR)) + 'px';
+}
+fit();
+mlabelStart(() => { update(); fit(); });
+addEventListener('resize', alignSlider);
+</script>
+</body>
+</html>
