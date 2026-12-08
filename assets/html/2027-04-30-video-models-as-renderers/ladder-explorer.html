@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Specification ladder explorer</title>
+<style>
+  :root {
+    --t0: #3f8f86; --t1: #c08f3a; --t2: #d06a57; --t3: #76548e;
+    --ink: #1f2933; --muted: #5f6b76; --rule: #e3e6ea; --bg: #ffffff;
+    --open: #ffffff; --desc: #eef1f4; --ex: #d9bf8f; --al: #7d5f95;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 14px 6px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--ink); background: var(--bg); font-size: 14px; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
+  .tiers { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .tier { border: 1.5px solid var(--c); color: var(--c); background: #fff; border-radius: 999px; padding: 6px 13px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .18s; }
+  .tier:hover { background: color-mix(in srgb, var(--c) 10%, white); }
+  .tier.on { background: var(--c); color: #fff; }
+  .grid { display: grid; grid-template-columns: 112px repeat(4, 1fr); gap: 6px; align-items: stretch; }
+  .rowlab { font-size: 12px; font-weight: 700; color: var(--muted); display: flex; align-items: center; line-height: 1.25; }
+  .cell { border-radius: 7px; padding: 8px 8px 7px; min-height: 58px; border: 1.5px solid #cfd5db; background: var(--open); transition: background .35s, border-color .35s, color .35s; position: relative; cursor: default; }
+  .cell .f { font-size: 12.5px; font-weight: 600; }
+  .cell .p { font-size: 11.5px; margin-top: 3px; color: var(--muted); }
+  .cell.open { background: var(--open); border-style: solid; }
+  .cell.described { background: var(--desc); border-style: dashed; border-color: #9aa5b1; }
+  .cell.exemplified { background: var(--ex); border-color: #b48f50; }
+  .cell.aligned { background: var(--al); border-color: #5c4470; color: #fff; }
+  .cell.aligned .p { color: #efe7f5; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 2px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { width: 16px; height: 12px; border-radius: 3px; border: 1.5px solid #cfd5db; display: inline-block; }
+  .panel { margin-top: 14px; border: 1px solid var(--rule); border-left: 4px solid var(--tc, var(--t0)); border-radius: 8px; padding: 12px 14px; transition: border-color .3s; }
+  .panel h4 { margin: 0 0 8px; font-size: 14.5px; }
+  .kv { display: grid; grid-template-columns: 160px 1fr; gap: 5px 12px; font-size: 13px; line-height: 1.4; }
+  .kv .k { color: var(--muted); font-weight: 600; }
+  .fail { color: #b5473a; }
+  .chunks { margin-top: 12px; }
+  .chunks .lab { font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+  .strip { display: flex; gap: 5px; align-items: center; }
+  .ch { flex: 1; height: 34px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 600; border: 1.5px solid #cfd5db; background: #fff; color: var(--muted); transition: all .3s; }
+  .ch.known { background: var(--al); color: #fff; border-color: #5c4470; }
+  .ch.now { background: #fff; color: var(--t3); border: 2px solid var(--t3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--t3) 18%, white); }
+  .ch.future { background: repeating-linear-gradient(45deg, #f4f5f7, #f4f5f7 5px, #e9ecef 5px, #e9ecef 10px); color: #9aa5b1; border-style: dashed; }
+  .ch.done { background: #d8cde2; color: #4d3a5c; border-color: #b9a6c9; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 16px; }
+  .tip { position: fixed; pointer-events: none; background: #1f2933; color: #fff; font-size: 12px; padding: 6px 9px; border-radius: 6px; max-width: 260px; line-height: 1.35; opacity: 0; transition: opacity .12s; z-index: 5; }
+  @media (max-width: 620px) {
+    .grid { grid-template-columns: 70px repeat(4, 1fr); }
+    .kv { grid-template-columns: 1fr; }
+    .cell .p { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="hint">Click a tier to see which content factors it fixes, how precisely, and what the renderer is left to synthesize in the courtyard-duel example. Hover a cell for details.</p>
+  <div class="tiers" id="tiers"></div>
+  <div class="grid" id="grid"></div>
+  <div class="legend">
+    <span><i class="sw" style="background:var(--open)"></i>Open (left to the model)</span>
+    <span><i class="sw" style="background:var(--desc);border-style:dashed;border-color:#9aa5b1"></i>Described in words</span>
+    <span><i class="sw" style="background:var(--ex);border-color:#b48f50"></i>Exemplified by a reference</span>
+    <span><i class="sw" style="background:var(--al);border-color:#5c4470"></i>Aligned frame by frame</span>
+  </div>
+  <div class="panel" id="panel"></div>
+  <div class="chunks" id="chunks"></div>
+</div>
+<div class="tip" id="tip"></div>
+<script>
+const F = [
+  ["A", "Identity"], ["A", "Look"], ["A", "Speech and sound"], ["A", "Style and lighting"],
+  ["S", "Layout and geometry"], ["S", "Motion"], ["S", "Camera"], ["S", "Events and timing"]
+];
+const O = "open", D = "described", E = "exemplified", L = "aligned";
+const T = {
+  T0: { name: "T0 · Text", color: "var(--t0)", full: "Tier 0: text specification",
+        p: [D, D, D, D, D, D, D, D],
+        cond: "Text prompt", timing: "Input-dependent", auth: "The generator interprets the words",
+        spec: "“Two fighters, one in red and one in blue, duel in a courtyard; the red fighter is knocked down at 0:04.”",
+        synth: "Faces, choreography, timing, camera", fail: "The wrong fighter falls, or stands back up" },
+  T1: { name: "T1 · Reference images", color: "var(--t1)", full: "Tier 1: appearance anchoring",
+        p: [E, E, O, D, O, D, D, D],
+        cond: "Subject images plus text", timing: "Input-dependent", auth: "The generator interprets the references",
+        spec: "One reference portrait per fighter, plus the prompt",
+        synth: "Choreography, timing, camera, background", fail: "Portrait poses and backgrounds are copied into the shot" },
+  T2: { name: "T2 · Composed references", color: "var(--t2)", full: "Tier 2: compositional specification",
+        p: [E, E, E, E, O, E, E, E],
+        cond: "Composed references; controls extracted from recordings", timing: "Input-dependent", auth: "The generator reads and routes the references",
+        spec: "Portraits, a fight clip, “0:04 red falls”, and an audio track",
+        synth: "Exact 3D layout, contact timing, routing of each reference", fail: "Outfits swap between fighters; actors from the clip leak in" },
+  T3a: { name: "T3a · Fixed structure", color: "var(--t3)", full: "Tier 3a: externally constructed structure, fixed before sampling",
+        p: [E, E, E, D, L, L, L, L],
+        cond: "Structure constructed upstream (clay render, skeletons) plus portraits", timing: "Fixed for the whole clip before sampling", auth: "An external clip specification",
+        spec: "A clay clip with skeletons for the whole duel, plus portraits",
+        synth: "Materials, lighting, fine motion detail", fail: "Stiff placeholder keyframes are copied verbatim" },
+  T3b: { name: "T3b · Streamed structure", color: "var(--t3)", full: "Tier 3b: externally constructed structure, streamed from an evolving state",
+        p: [E, E, E, D, L, L, L, L],
+        cond: "Structure streamed chunk by chunk from an engine or program", timing: "Streamed during generation; future chunks unknown", auth: "An external, evolving world state",
+        spec: "Live engine state (who is standing, where, camera) streamed chunk by chunk",
+        synth: "Surface continuity across chunks, from visual memory", fail: "Cached frames revive the fallen fighter" }
+};
+const DETAIL = {
+  described: "Described in words: the model decides how to realize it.",
+  exemplified: "Exemplified: a reference the output should resemble, without pixel alignment.",
+  aligned: "Aligned: specified frame by frame by structure built outside the model.",
+  open: "Open: nothing specifies it, so the model invents it."
+};
+const tiersEl = document.getElementById("tiers"), grid = document.getElementById("grid"),
+      panel = document.getElementById("panel"), chunks = document.getElementById("chunks"), tip = document.getElementById("tip");
+let cur = "T0", timer = null, step = 0;
+
+Object.entries(T).forEach(([k, v]) => {
+  const b = document.createElement("button");
+  b.className = "tier"; b.textContent = v.name; b.style.setProperty("--c", v.color);
+  b.onclick = () => select(k); b.dataset.k = k; tiersEl.appendChild(b);
+});
+["Appearance (A)", "Structure (S)"].forEach((lab, r) => {
+  const l = document.createElement("div"); l.className = "rowlab"; l.textContent = lab; grid.appendChild(l);
+  for (let i = 0; i < 4; i++) {
+    const c = document.createElement("div"); c.className = "cell"; c.id = "c" + (r * 4 + i);
+    c.innerHTML = `<div class="f">${F[r * 4 + i][1]}</div><div class="p"></div>`;
+    c.onmousemove = e => { tip.style.left = Math.min(e.clientX + 12, window.innerWidth - 270) + "px"; tip.style.top = (e.clientY + 12) + "px"; };
+    c.onmouseenter = () => { const st = T[cur].p[r * 4 + i]; tip.textContent = F[r * 4 + i][1] + " — " + DETAIL[st]; tip.style.opacity = 1; };
+    c.onmouseleave = () => tip.style.opacity = 0;
+    grid.appendChild(c);
+  }
+});
+
+function select(k) {
+  cur = k; const v = T[k];
+  document.querySelectorAll(".tier").forEach(b => b.classList.toggle("on", b.dataset.k === k));
+  v.p.forEach((st, i) => {
+    const c = document.getElementById("c" + i);
+    c.className = "cell " + st; c.querySelector(".p").textContent = st[0].toUpperCase() + st.slice(1);
+  });
+  panel.style.setProperty("--tc", v.color);
+  panel.innerHTML = `<h4>${v.full}</h4><div class="kv">
+    <div class="k">Condition</div><div>${v.cond}</div>
+    <div class="k">Timing</div><div>${v.timing}</div>
+    <div class="k">Source of truth</div><div>${v.auth}</div>
+    <div class="k">Duel: upstream input</div><div>${v.spec}</div>
+    <div class="k">Duel: renderer synthesizes</div><div>${v.synth}</div>
+    <div class="k">Duel: typical failure</div><div class="fail">${v.fail}</div></div>`;
+  renderChunks();
+}
+
+function renderChunks() {
+  clearInterval(timer);
+  const N = 6;
+  if (cur !== "T3a" && cur !== "T3b") {
+    chunks.innerHTML = `<div class="lab">Structure constructed outside the model:</div><div class="strip">${'<div class="ch" style="opacity:.45">—</div>'.repeat(N)}</div><div class="note">None at this tier. Select T3a or T3b to compare a structure clip fixed before sampling with one streamed from an evolving state.</div>`;
+    return;
+  }
+  chunks.innerHTML = `<div class="lab">${cur === "T3a" ? "Structure available to the renderer (whole clip fixed before sampling):" : "Structure available to the renderer while generating chunk k (future chunks do not exist yet):"}</div>
+    <div class="strip" id="strip"></div><div class="note" id="note"></div>`;
+  const strip = document.getElementById("strip"), note = document.getElementById("note");
+  for (let i = 0; i < N; i++) { const d = document.createElement("div"); d.className = "ch"; strip.appendChild(d); }
+  const cells = strip.children;
+  if (cur === "T3a") {
+    for (let i = 0; i < N; i++) { cells[i].className = "ch known"; cells[i].textContent = "S" + (i + 1); }
+    note.textContent = "Every chunk's structure S1…S6 is known up front, so the clip can be rendered in one pass and re-rendered after edits.";
+    return;
+  }
+  step = 0;
+  const events = { 2: "0:04 — the engine knocks the red fighter down; the new state arrives with the next chunk.", 3: "Visual memory must keep the fighter's look, but not his upright pose.", 4: "A user moves the camera; only the engine knows the new viewpoint." };
+  const tick = () => {
+    for (let i = 0; i < N; i++) {
+      if (i < step) { cells[i].className = "ch done"; cells[i].textContent = "S" + (i + 1) + " ✓"; }
+      else if (i === step) { cells[i].className = "ch now"; cells[i].textContent = "S" + (i + 1) + " · now"; }
+      else { cells[i].className = "ch future"; cells[i].textContent = "?"; }
+    }
+    note.textContent = events[step] || "The renderer sees the current structure and its own memory of earlier chunks, never S(>k).";
+    step = (step + 1) % N;
+  };
+  tick(); timer = setInterval(tick, 1600);
+}
+select("T0");
+</script>
+</body>
+</html>
