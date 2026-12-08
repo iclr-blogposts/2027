@@ -29,10 +29,14 @@ toc:
 
 ## Introduction
 
-<div class="row mt-3">
-    <div class="col-sm mt-3 mt-md-0">
-        {% include figure.liquid path="assets/img/2027-04-30-when-fewer-messages-leak-more/teaser.png" class="img-fluid rounded z-depth-1" %}
-    </div>
+<div class="l-page">
+  <iframe
+    src="{{ 'assets/html/2027-04-30-when-fewer-messages-leak-more/teaser_figure.html' | relative_url }}"
+    frameborder="0"
+    scrolling="no"
+    height="485px"
+    width="100%"
+  ></iframe>
 </div>
 <div class="caption">
     <strong>Figure 1.</strong> Cutting a single low-entropy coordination message in a live multi-agent protocol is a causal intervention, not a post-processing step: removing a handshake can trigger defensive fallback branches that leak protected secrets and inflate total token cost.
