@@ -31,15 +31,15 @@ toc:
 
 <div class="l-page">
   <iframe
-    src="{{ 'assets/html/2027-04-30-when-fewer-messages-leak-more/teaser_figure.html' | relative_url }}"
+    src="{{ 'assets/html/2027-04-30-when-fewer-messages-leak-more/architecture_figure.html' | relative_url }}"
     frameborder="0"
     scrolling="auto"
-    height="500px"
+    height="760px"
     width="100%"
   ></iframe>
 </div>
 <div class="caption">
-    <strong>Figure 1.</strong> Cutting a single low-entropy coordination message in a live multi-agent protocol is a causal intervention, not a post-processing step: removing a handshake can trigger defensive fallback branches that leak protected secrets and inflate total token cost.
+    <strong>Figure 1.</strong> Overview of the three structural failure modes of per-message scoring and static trace pruning (left), contrasted with protocol-level joint intervention and state-conditioned evidence reuse (right).
 </div>
 
 Consider a routine enterprise multi-agent workflow. A **Medical Triage Agent** reads a patient's clinical file and coordinates with an **HR Scheduling Agent** that only needs a single status tag—`APPROVED` for flexible start times. In another workflow, a **Finance Agent** holding a vendor's bankruptcy record talks to a **Procurement Agent** that only needs a lease tier (`TIER-B`).
@@ -219,19 +219,19 @@ The algorithmic difficulty is not writing down this constrained objective; it is
 - **Exhaustive joint intervention** at every execution history is combinatorially prohibitive ($$2^k$$ switch configurations per checkpoint).
 - **Unconditional reuse** of intervention outcomes across states fails whenever downstream behavior depends on prior disclosures or task phase.
 
-A practical middle ground is **state-conditioned evidence reuse**, summarized alongside our three diagnostic failure modes in Figure 2:
+A practical middle ground is **state-conditioned evidence reuse**, detailed as a five-stage closed-loop pipeline in Figure 2:
 
 <div class="l-page">
   <iframe
-    src="{{ 'assets/html/2027-04-30-when-fewer-messages-leak-more/architecture_figure.html' | relative_url }}"
+    src="{{ 'assets/html/2027-04-30-when-fewer-messages-leak-more/pipeline_figure.html' | relative_url }}"
     frameborder="0"
     scrolling="auto"
-    height="760px"
+    height="640px"
     width="100%"
   ></iframe>
 </div>
 <div class="caption">
-    <strong>Figure 2.</strong> End-to-end overview: (a) the three structural failure modes of per-message scoring and static trace pruning, contrasted with (b) protocol-level joint intervention and state-conditioned evidence reuse with explicit discovery-cost accounting.
+    <strong>Figure 2.</strong> Closed-loop pipeline for protocol-level joint intervention with state-conditioned evidence reuse: checkpointing and explicit state abstraction (Stage 1), joint switch intervention (Stage 2), full downstream rerun in a resettable sandbox (Stage 3), multi-channel audit (Stage 4), and compatibility-gated evidence reuse with refinement on divergence (Stage 5).
 </div>
 
 **A research direction: state-conditioned evidence reuse.** Suppose a workflow has $$k=4$$ communication switches (16 configurations) and we observe that disabling switch 1 (`ACK`) triggers a fallback leak under state abstraction $$q = (\text{phase}=\text{triage},\ \text{receiver\_verified}=\text{false})$$. Rather than assuming monotonicity (since Counterexamples 1 and 2 show both non-monotonic utility and non-monotonic leakage), one can record a **conditional no-good cut** excluding only the exact tested configuration $$(q, z^*)$$. When a new instance maps to $$q$$, reuse can be gated by a paired-rollout compatibility check—refining $$q$$ and revoking reuse whenever paired rollouts diverge. We emphasize that this is a *research agenda*, not yet a solved method: paired-rollout checks cannot by themselves certify privacy transfer on unobserved states without additional structural assumptions.
