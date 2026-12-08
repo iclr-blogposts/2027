@@ -284,7 +284,7 @@ These approaches have been studied in formal verification for decades, but recen
 correctness is guaranteed.<d-footnote>While it is technically possible for a bug to cause Lean to mistakenly accept an incorrect proof, its architecture makes this unlikely in practice: the proof checker (called the kernel) is decoupled from the rest of Lean and implemented several times independently. One of them (<a href="https://github.com/leanprover/con-leche">con-leche</a>) is even implemented in Lean and proven consistent, meaning it does not accept a proof of False.
 Leonardo de Moura, the creator of Lean, has written on why you can trust Lean <a href="https://leodemoura.github.io/blog/2026-3-16-who-watches-the-provers/">here</a>.</d-footnote> While there are 
 practical difficulties with current toolchains, there are no fundamental obstacles to running formally verified code
-efficiently at scale. With all the benefits that we can get from this, and the near-zero increase in effort required of
+efficiently at scale. With all the benefits that we can get from this, and the near-zero increase in effort required from
 humans to write required proofs thanks to coding agents, running verified code should become the standard thing in the future. {% comment
 %}**This can be improved. Feel free to do so.**{% endcomment %}
 
@@ -762,18 +762,18 @@ Knowing which guarantees cannot exist saves both human researchers and agents fr
 
 ## Tooling {#tooling}
 
-Theorem-Driven Development relies on running verified code, that is, on executing the same Lean code that the proofs are about. During our experimentation, we encountered difficulties with tooling which we want to highlight as pain points. These could be solved with engineering effort, and are distinct from the workflow itself. By tooling we mean the libraries, compilers/interpreters, and agent tools used to implement the machine learning pipelines demonstrated above.
+Theorem-Driven Development relies on running verified code, that is, on executing the same Lean code that the proofs are about. During our experimentation, we encountered difficulties with tooling which we want to highlight as pain points. These could be solved with engineering effort, and are distinct from the workflow itself. Tooling encompasses the libraries, compilers/interpreters, and agent tools used to implement the machine learning pipelines demonstrated above.
 
 Our frictions with existing tools fell roughly into the following two categories:
 
 1. frictions with having a half-Python half-Lean codebase
-2. frictions with using Lean for heavy computation when its machine learning ecosystem is still very immature.
+2. frictions with doing heavy computation in Lean which does not have Python's rich ecosystem.
 
 ### Python-Lean Interoperability {#python-lean-interoperability}
 
-In research, we are always building on top of other people's work, and in the domain of machine learning this means building on top of other people's Python. When building new research implemented in Lean ontop of other research implemented in Python, it is often neccesary to call Python functions from Lean and visa versa. As an example of this: in the speculative decoding demo we were asking agents to write the speculative decoder in Lean so we could make sure the speculation had no effect on output quality, but we kept the LLM forward passes in Python because we were using off the shelf LLMs other people had already implemented in Python.
+In research, we are always building on top of other people's work, and in the domain of machine learning this means building on top of other people's Python. When building new research implemented in Lean, it is often neccesary to call Python functions from Lean and visa versa. As an example of this: in the speculative decoding demo we were asking agents to write the speculative decoder in Lean so we could make sure the speculation had no effect on output quality, but we kept the LLM forward passes in Python because we were using off the shelf LLMs other people had already implemented in Python.
 
-The alternative of course would be to "just rewrite everything you depend on in Lean". Maybe this would be possible in a future where Lean was adopted more broadly in machine learning, or perhaps it is just a matter of throwing enough tokens at the problem, but for now we deem this out of scope. Additionally machine learning in Lean has outstanding weaknesses which would need to be addressed in parallel with any rewriting efforts.
+The alternative of course would be to "just rewrite everything you depend on in Lean". Maybe this would be possible in a future where Lean was adopted more broadly in machinne learning, or perhaps it is just a matter of throwing enough tokens at the problem, but for now we deem this out of scope. Additionally machine learning in Lean has outstanding weaknesses which would need to be addressed in parallel with any rewriting efforts (as discussed below).
 
 One technique for inter-language communication stood out to us as superior (bridge #1 below), but we consider other techniques also:
 
@@ -816,9 +816,9 @@ TorchLean<d-cite key="george2026torchlean"></d-cite> - a tensor computation libr
 - TorchLean does not support forward gradient computation<d-cite key="pytorch2026forwardad"></d-cite>, which came up while developing a potential demo, instead we had to fall back to Lean4-MLIR (covered below). This is likely because TorchLean uses ATen (PyTorch's tensor operation library) but not Autograd (PyTorch's automatic differentiation library).
 - TorchLean does not have a fast CPU backend. While Lean is a surprisingly fast language<d-cite key="ullrich2019counting"></d-cite>, it is not as fast as optimised SIMD instructions that numerical computation libraries like PyTorch/Numpy/OpenBLAS utilise. This can make prototyping machine learning pipelines before putting them on a GPU harder. Claude managed to quickly put together [a CPU backend](https://anonymous.4open.science/r/TorchLean-2ACB/) for the features we needed, but this is not the same as having a central mature library with a wide userbase.
 
-Lean4-MLIR<d-cite key="koonce2026lean4mlir"></d-cite> - a Lean library that compiles neural networks to GPU code rather than executing them operation by operation. Where TorchLean works like PyTorch, running operations one at a time and recording them on a tape to differentiate later, Lean4-MLIR works more like JAX's `jit`<d-cite key="bradbury2018jax"></d-cite>: you declare a network in Lean, and it emits a single StableHLO<d-cite key="openxla2022stablehlo"></d-cite> graph containing the forward pass, loss, backward pass and optimiser step, which XLA<d-cite key="openxla2022xla"></d-cite> then compiles for various backends. Its weaknesses are largely the flip side of these design choices:
-- Models are assembled from a fixed menu of layers rather than written with tensor operations. A network is a list of entries such as `.conv2d`, `.residualBlock` or `.transformerEncoder`, and anything not on the menu needs a new layer type, the code that generates its StableHLO and, to stay on the verified path, a new gradient proof. Even the library's own definition of BERT approximates the token embedding with a dense layer because there is no lookup layer instead of defining precisely 
-- It is theoretically faster because it can combine/fuse kernels.
+Lean4-MLIR<d-cite key="koonce2026lean4mlir"></d-cite> - a Lean library that compiles neural networks to GPU code rather than executing them operation by operation. Where TorchLean works like PyTorch, running operations one at a time and recording them on a tape to differentiate later, Lean4-MLIR works more like JAX's `jit`<d-cite key="bradbury2018jax"></d-cite>: you declare a network in Lean, and it emits a single StableHLO<d-cite key="openxla2022stablehlo"></d-cite> graph containing the forward pass, loss, backward pass and optimiser step, which XLA<d-cite key="openxla2022xla"></d-cite> then compiles for various backends. Compared to TorchLean:
+- Models are assembled from a fixed menu of layers rather than written with tensor operations. A network is a list of entries such as `.conv2d`, `.residualBlock` or `.transformerEncoder` - if you need an entry not on the menu you need to build it yourself which is a much harder task in Lean4-MLIR than it would be with TorchLean/PyTorch. Even the library's own definition of BERT approximates the token embedding with a dense layer because there is no lookup layer instead of defining precisely.
+- It is theoretically faster because it can combine/fuse kernels, much like how Jax can theoretically be faster than PyTorch.
 
 ## Related Work {#related-work}
 
