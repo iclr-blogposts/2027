@@ -395,7 +395,6 @@ Based on this, we suggest that RLVR results on base models should be scored unde
 | Base models | Qwen2.5-Math-1.5B (revision 4a83ca6), Qwen2.5-Math-7B (b101308), Hugging Face hub |
 | Released 7B checkpoints | Shao et al., step 150, lr 5e-7, KL 0: random (b158624), incorrect (0584de2), format (626b6e5), ground truth (1665099) |
 | Training data (our runs) | DeepScaleR, 40,315 problems, copy from the Spurious Rewards repository |
-| Incorrect-label file | used only by Shao et al.'s released checkpoint, not by our runs |
 
 ### Training configuration (our runs)
 
@@ -432,29 +431,5 @@ Based on this, we suggest that RLVR results on base models should be scored unde
 | Intervals | paired bootstrap over problems, 10,000 resamples, seed 0; exact two-sided McNemar |
 | Re-evaluation drift | up to 1.6 points on identical weights (bf16 greedy, batch-dependent); paired 95% intervals ±3 to ±4.5 at n = 500 |
 | Template share | $$1-\text{residual}/\text{gain}$$, interval from the same resamples |
-| Multiple comparisons | ~50 unadjusted paired comparisons; Bonferroni p < 0.001; 0.001 < p < 0.05 suggestive (e.g. on-policy − clipped seed 0, p = 0.013; ground-truth bare gain, p = 0.05; format residual, p = 0.06); full table in `stats.json` |
 | Seeds | 1.5B random: clipped 2 (seed 1 stopped at 40 updates), on-policy 2; one-shot 1; 7B: one released checkpoint per reward |
-| Aborted run | lr 1e-6, 400 updates of 128 samples; stopped after 16 updates for speed, before any evaluation (so lr 6e-6 was not chosen on results) |
-| Out-of-memory restarts | on-policy seed 0 (from scratch), clipped seed 1 (rerun, stopped at 40); smaller micro-batches, same update |
-| Lorem-ipsum prompt | our implementation gives the 7B base 54.2 vs Shao et al.'s 68.8; not used |
-| Proxies | RandomCalculation is arithmetic only; entropy is top-20 truncated, on greedy responses |
-| Prior seed behavior | Shao et al.: clipped random runs at 7B, lr 5e-7, consistent across seeds (Figure 10); no-clip variant noisy, some seeds high (Appendix B.2) |
 | Code | released with the camera-ready version |
-
-<details><summary>RandomCalculation by operation steps (chat template, greedy, %)</summary>
-<table>
-<tr><th>Steps (n = 60 each)</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr>
-<tr><td>7B base</td><td>73</td><td>52</td><td>37</td><td>32</td><td>40</td></tr>
-<tr><td>+ random reward</td><td>93</td><td>92</td><td>73</td><td>65</td><td>53</td></tr>
-<tr><td>+ ground-truth reward</td><td>73</td><td>60</td><td>57</td><td>47</td><td>47</td></tr>
-</table>
-</details>
-
-### Compute
-
-| Item | Value |
-|---|---|
-| Hardware | one RTX PRO 6000 (96 GB), shared, 68 GB memory cap |
-| Wall clock | 9.3 h, training and evaluation concurrent |
-| Training | 7.0 GPU-hours over 7 runs, incl. aborted and out-of-memory runs |
-| Evaluation generation | 8.3 h |
