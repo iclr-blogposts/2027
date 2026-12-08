@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Task difficulty spread</title>
+    <link rel="stylesheet" href="theme.css" />
+    <script>
+      document.documentElement.dataset.theme = new URLSearchParams(location.search).get("theme") || "okabe";
+      if (new URLSearchParams(location.search).has("static")) document.documentElement.classList.add("static");
+    </script>
+    <style>
+      .wrap {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 22px 20px 18px;
+      }
+      .head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+      .controls {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .panel {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        padding: 14px 18px 10px;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      svg text {
+        font-size: 12px;
+        fill: var(--sub);
+      }
+      svg text.name {
+        fill: var(--ink);
+        font-size: 12.5px;
+      }
+      svg text.meta {
+        font-size: 11px;
+      }
+      .row {
+        transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      @keyframes pop {
+        from {
+          opacity: 0;
+          transform: scale(0.2);
+        }
+      }
+      .dot {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: pop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+      }
+      .static .row {
+        transition: none;
+      }
+      .static .dot {
+        animation: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .row {
+          transition: none;
+        }
+        .dot {
+          animation: none;
+        }
+      }
+      .legend {
+        display: flex;
+        gap: 18px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--sub);
+        margin-top: 10px;
+      }
+      .legend i {
+        display: inline-block;
+        vertical-align: middle;
+        margin-right: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="head">
+        <div>
+          <div class="fig-eyebrow" id="eyebrow">Enterprise decision tasks</div>
+          <div class="fig-title">Some decisions are easy for everyone, some for no one</div>
+          <div class="fig-sub" id="sub"></div>
+        </div>
+        <div class="controls" id="sorts"></div>
+      </div>
+      <div class="panel">
+        <svg id="chart"></svg>
+        <div class="legend">
+          <span><i style="width: 9px; height: 9px; border-radius: 50%; background: var(--base)"></i>one public decision model</span>
+          <span><i style="width: 2px; height: 14px; background: var(--ink)"></i>median</span>
+          <span><i style="width: 22px; height: 6px; border-radius: 3px; background: var(--line)"></i>middle half of models</span>
+          <span><i style="width: 9px; height: 9px; border-radius: 50%; background: var(--accent)"></i>task where the median is below 75%</span>
+        </div>
+      </div>
+    </div>
+    <div class="tip" id="tip"></div>
+
+    <script src="task_spread_data.js"></script>
+    <script>
+      const NS = "http://www.w3.org/2000/svg";
+      const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+      const { meta, tasks } = window.SPREAD;
+      const tip = document.getElementById("tip");
+      const HARD = 75;
+      document.getElementById("sub").textContent =
+        `Accuracy of ${meta.models} public decision models on ${meta.tasks} tasks (${meta.rows.toLocaleString("en-US")} labeled rows). Hover a dot.`;
+
+      const W = 980,
+        L = 300,
+        R = 92,
+        RH = 38,
+        TOP = 26;
+      const H = TOP + tasks.length * RH + 8;
+      const svg = document.getElementById("chart");
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      const LO = 0;
+      const x = (v) => L + ((v - LO) / (100 - LO)) * (W - L - R);
+      function el(tag, a, p) {
+        const e = document.createElementNS(NS, tag);
+        for (const k in a) e.setAttribute(k, a[k]);
+        (p || svg).appendChild(e);
+        return e;
+      }
+
+      [0, 25, 50, 75, 100].forEach((t) => {
+        el("line", { x1: x(t), x2: x(t), y1: TOP - 8, y2: H - 4, stroke: t === HARD ? css("--warn") : css("--surface-2"), "stroke-dasharray": t === HARD ? "4 4" : "" });
+        el("text", { x: x(t), y: TOP - 12, "text-anchor": "middle" }).textContent = t + "%";
+      });
+      el("text", { x: W - R + 22, y: TOP - 12 }).textContent = "median";
+
+      const rows = tasks.map((t, i) => {
+        const g = el("g", { class: "row" });
+        const hard = t.median < HARD;
+        el("text", { class: "name", x: 0, y: RH / 2 - 1 }, g).textContent = t.name;
+        el("text", { class: "meta", x: 0, y: RH / 2 + 13 }, g).textContent = `${t.category} · ${t.classes} classes · ${t.rows.toLocaleString("en-US")} rows`;
+        const lo = t.acc[0],
+          hi = t.acc[t.acc.length - 1],
+          q = (f) => t.acc[Math.round(f * (t.acc.length - 1))];
+        el("line", { x1: x(q(0.25)), x2: x(q(0.75)), y1: RH / 2, y2: RH / 2, stroke: css("--line"), "stroke-width": 6, "stroke-linecap": "round" }, g);
+        t.acc.forEach((v, k) => {
+          const c = el("circle", { class: "dot", cx: x(v), cy: RH / 2, r: 4.5, fill: hard ? css("--accent") : css("--base"), "fill-opacity": 0.75, stroke: "#fff", "stroke-width": 1 }, g);
+          c.style.animationDelay = `${i * 60 + k * 15}ms`;
+          c.addEventListener("mousemove", (ev) => showTip(ev, `<b>${t.name}</b><br>${v.toFixed(1)}% · rank ${t.acc.length - k} of ${t.acc.length}`));
+          c.addEventListener("mouseleave", hideTip);
+        });
+        el("line", { x1: x(t.median), x2: x(t.median), y1: RH / 2 - 10, y2: RH / 2 + 10, stroke: css("--ink"), "stroke-width": 2 }, g);
+        el("text", { x: W - R + 22, y: RH / 2 + 4, fill: hard ? css("--accent") : css("--ink"), "font-weight": 600 }, g).textContent = t.median.toFixed(1);
+        return { t, g };
+      });
+
+      const SORTS = {
+        median: { label: "Sort by median", f: (a, b) => b.t.median - a.t.median },
+        category: { label: "Group by category", f: (a, b) => a.t.category.localeCompare(b.t.category) || b.t.median - a.t.median },
+      };
+      function sort(k) {
+        [...rows].sort(SORTS[k].f).forEach((r, i) => (r.g.style.transform = `translate(0px, ${TOP + i * RH}px)`));
+        document.querySelectorAll("#sorts .chip").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
+      }
+      const box = document.getElementById("sorts");
+      Object.entries(SORTS).forEach(([k, s]) => {
+        const b = document.createElement("button");
+        b.className = "chip";
+        b.dataset.k = k;
+        b.textContent = s.label;
+        b.onclick = () => sort(k);
+        box.appendChild(b);
+      });
+
+      function showTip(ev, html) {
+        tip.innerHTML = html;
+        tip.style.opacity = 1;
+        tip.style.left = Math.min(ev.clientX + 14, innerWidth - 270) + "px";
+        tip.style.top = ev.clientY + 14 + "px";
+      }
+      function hideTip() {
+        tip.style.opacity = 0;
+      }
+
+      const q = new URLSearchParams(location.search).get("sort");
+      sort(SORTS[q] ? q : "median");
+    </script>
+  </body>
+</html>
