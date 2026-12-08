@@ -5,9 +5,9 @@ description: >-
   As AI increasingly automates research, how can humans gain insight into what is produced, control the direction of this research, and trust any output?
   Based on the principles from formal methods of abstraction,
   specification, and proof, we investigate a workflow where humans control the research process by providing an (incomplete) specification of a desired method,
-  in the form of theorems that must hold for the method. AI agents are then constrained to produce only methods with proofs of the theorems. Good mathematical
+  in the form of Lean theorems that must hold for the method. AI agents are then constrained to produce a proof of those properties for any method they implement. Good mathematical
   definitions and software engineering give insight and control at a desired level of abstraction, with the generated proofs providing trust that the output is what is desired, without the need to understand every detail. We investigate the practical viability of a workflow based on formal verification using existing toolchains
-  through several case studies. We argue that AI code generation makes the cost to humans of doing research with verified code small. Although toolchains
+  through several case studies. We argue that AI code generation makes the cost to humans of doing research with verified code small. Although the Lean for machine learning ecosystem
   still need improvements in quality-of-life for users and practical deployability of code, AI code generation leaves little excuse to not make these improvements.
 date: 2027-04-30
 future: true
