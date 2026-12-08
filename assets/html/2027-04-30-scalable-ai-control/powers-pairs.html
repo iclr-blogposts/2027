@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Six forbidden pairs of powers</title>
+<style>
+  :root { --bg:#f6f5f1; --card:#fff; --line:#e3e0d8; --ink:#24201b; --muted:#6b665e; --green:#1f7a52; --lgreen:#EEF7EA; --red:#b8323e; --lred:#FBEAE8; --amber:#e08a2e;
+          --author:#86a3d2; --reviewer:#c8a36c; --charter:#3f9b6b; --humans:#7f8fa6; }
+  html, body { height:100%; margin:0; background:transparent; color:var(--ink); font-family:-apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #fig { position:relative; box-sizing:border-box; height:100vh; min-height:250px; display:flex; flex-direction:column; background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:10px 12px; user-select:none; }
+  .bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:6px; }
+  .scn { font-size:11.5px; font-weight:600; padding:2px 9px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--muted); cursor:pointer; }
+  .scn.on { background:var(--ink); border-color:var(--ink); color:#fff; }
+  #stage { flex:1; min-height:0; background:var(--card); border:1px solid var(--line); border-radius:10px; position:relative; }
+  #stage svg { position:absolute; inset:0; width:100%; height:100%; }
+  #play { position:absolute; right:16px; bottom:14px; width:26px; height:26px; border-radius:7px; border:1px solid var(--line); background:#fff; cursor:pointer; font-size:10px; color:var(--ink); }
+  svg text { font-family:inherit; }
+  /* phones: the figure sizes itself to its content (the list stacks under the graph) */
+  @media (max-width: 600px) {
+    html, body { height:auto; }
+    #fig { height:auto; min-height:0; }
+    #stage { flex:none; aspect-ratio:380 / 492; }
+  }
+</style>
+</head>
+<body>
+<div id="fig" tabindex="0" aria-label="The six pairs of powers that no agent may hold. Click a pair, or press Space to pause.">
+  <div id="stage">
+  <svg viewBox="0 0 900 232" data-ph="viewBox=2 0 380 492" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <g id="bot"><path d="M-13,19 Q-13,3 0,3 Q13,3 13,19 Z" stroke="#24201b" stroke-width="1.4"/><ellipse cx="0" cy="-6" rx="10" ry="8.5" fill="#e4e9ee" stroke="#24201b" stroke-width="1.4"/><line x1="0" y1="-14.5" x2="0" y2="-20" stroke="#24201b" stroke-width="1.4"/><circle cx="0" cy="-22" r="2.4" fill="#d5463f" stroke="#24201b" stroke-width="1"/><circle cx="-3.5" cy="-6" r="1.6" fill="#24201b"/><circle cx="3.5" cy="-6" r="1.6" fill="#24201b"/></g>
+    </defs>
+    <text x="22" y="26" class="ttl">No agent may hold any two of the four powers</text>
+    <g id="edges"></g>
+    <g id="nodes"></g>
+    <g id="agent" opacity="0"><use href="#bot" fill="#d9a3a3"/></g>
+    <g id="list" transform="translate(398,46)" data-ph="transform=translate(22,252)"></g>
+  </svg>
+  </div>
+  <button id="play" aria-label="Pause">❚❚</button>
+</div>
+<style>
+  #fig { padding:8px; }
+  .ttl { font-size:14px; font-weight:700; }
+  .edge { stroke:#d8d3c8; stroke-width:3; stroke-linecap:round; cursor:pointer; }
+  .edge.on { stroke:var(--red); stroke-width:5; }
+  .node rect { fill:#fff; stroke:#24201b; stroke-width:1.5; } .node text { font-size:13px; font-weight:700; text-anchor:middle; }
+  .node.on rect { stroke:var(--red); stroke-width:2.5; fill:var(--lred); }
+  .node circle { stroke:#24201b; stroke-width:1.2; } .node .num { fill:#fff; font-size:11px; font-weight:800; }
+  .row rect { fill:transparent; } .row.on rect { fill:var(--lred); }
+  .row text { font-size:12px; } .row .pair { font-weight:700; } .row.on .pair { fill:var(--red); }
+  .row { cursor:pointer; }
+</style>
+
+<script>
+
+// ---- shared clock: four scenarios on one loop; ?t= freezes a frame, Space pauses, chips jump ----
+const CYCLE = 14;
+const SCEN = [
+  { a: 0,    b: 4.2,  title: 'A change goes through all three steps' },
+  { a: 4.2,  b: 7.4,  title: 'The author tries to deploy by itself' },
+  { a: 7.4,  b: 10.6, title: 'The reviewer withholds approval' },
+  { a: 10.6, b: 14,   title: 'Humans change who holds which power' },
+];
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const hop = t => Math.sin(Math.PI * clamp(t));
+const pop = (u, a, b = 99) => seg(u, a, a + .25) * (1 - seg(u, b, b + .25));
+const qs = new URLSearchParams(location.search), frozen = qs.has('t');
+let offset = frozen ? parseFloat(qs.get('t')) : 0, t0 = performance.now() / 1000, playing = !frozen;
+const now = () => playing ? offset + performance.now() / 1000 - t0 : offset;
+const btn = document.getElementById('play');
+function setPlaying(p) { offset = now(); t0 = performance.now() / 1000; playing = p; btn.textContent = p ? '❚❚' : '▶'; }
+btn.onclick = () => setPlaying(!playing);
+document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); } });
+if (frozen) btn.textContent = '▶';
+const chips = [...document.querySelectorAll('.scn')];
+chips.forEach((c, i) => c.onclick = () => { offset = SCEN[i].a + .01; t0 = performance.now() / 1000; });
+function header(u) {
+  const k = SCEN.findIndex(s => u >= s.a && u < s.b);
+  chips.forEach((c, i) => c.classList.toggle('on', i === k));
+  return k;
+}
+function run(draw) { (function loop() { const t = now(), u = ((t % CYCLE) + CYCLE) % CYCLE; header(u); draw(u, t); requestAnimationFrame(loop); })(); }
+
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+// the four powers at the corners of a square, in the order a change passes them
+const P = [
+  { name: 'propose', x: 95, y: 72, c: 'var(--author)' },
+  { name: 'approve', x: 315, y: 72, c: 'var(--reviewer)' },
+  { name: 'execute', x: 315, y: 196, c: 'var(--charter)' },
+  { name: 'change the rules', x: 95, y: 196, c: 'var(--humans)' },
+];
+const PAIRS = [
+  [0, 1, 'approve its own change: nobody else reviews it'],
+  [0, 2, 'deploy its own change, skipping approval'],
+  [0, 3, 'rewrite the rules so its changes need no approval'],
+  [1, 2, 'approve one change, then deploy a different one'],
+  [1, 3, 'approve rule changes it wrote for itself'],
+  [2, 3, 'change what a deployment needs, then deploy anything'],
+];
+const E = PAIRS.map(([a, b], i) => { const e = el('line', { class: 'edge', x1: P[a].x, y1: P[a].y, x2: P[b].x, y2: P[b].y }, document.getElementById('edges')); e.onclick = () => pick(i); return e; });
+const N = P.map((p, i) => { const g = el('g', { class: 'node', transform: `translate(${p.x},${p.y})` }, document.getElementById('nodes'));
+  const w = p.name.length * 7.6 + 40; el('rect', { x: -w / 2, y: -15, width: w, height: 30, rx: 15 }, g);
+  el('circle', { cx: -w / 2 + 15, cy: 0, r: 9, fill: p.c }, g); const n = el('text', { class: 'num', x: -w / 2 + 15, y: 4 }, g); n.textContent = i + 1;
+  const t = el('text', { x: 10, y: 4.5 }, g); t.textContent = p.name; return g; });
+const R = PAIRS.map(([a, b, txt], i) => { const g = el('g', { class: 'row', transform: `translate(0,${i * 29})` }, document.getElementById('list'));
+  el('rect', { x: -8, y: -15, width: 490, height: 26, rx: 6 }, g);
+  const t1 = el('text', { class: 'pair', x: 0, y: 2 }, g); t1.textContent = `${P[a].name} + ${P[b].name}`;
+  const t2 = el('text', { x: 0, y: 2 }, g); t2.textContent = '';
+  const t3 = el('text', { x: 172, y: 2 }, g); t3.textContent = txt;
+  g.onclick = () => pick(i); return g; });
+// phones (<= 600px wide): the list moves under the graph and each reason wraps under its pair
+const phoneMQ = matchMedia('(max-width: 600px)');
+function layout() {
+  const ph = phoneMQ.matches;
+  document.querySelectorAll('[data-ph]').forEach(e => {
+    e.dataset.ph.split(/;\s*/).forEach(kv => { const i = kv.indexOf('='), k = kv.slice(0, i), v = kv.slice(i + 1);
+      if (!e.hasAttribute('data-dt-' + k)) e.setAttribute('data-dt-' + k, e.getAttribute(k));
+      e.setAttribute(k, ph ? v : e.getAttribute('data-dt-' + k)); });
+  });
+  R.forEach((g, i) => {
+    g.setAttribute('transform', `translate(0,${i * (ph ? 40 : 29)})`);
+    const r = g.querySelector('rect'); r.setAttribute('width', ph ? 360 : 490); r.setAttribute('height', ph ? 38 : 26);
+    const t3 = g.querySelectorAll('text')[2]; t3.setAttribute('x', ph ? 0 : 172); t3.setAttribute('y', ph ? 18 : 2);
+  });
+}
+layout(); phoneMQ.addEventListener('change', layout);
+// a picked pair holds still; otherwise the pairs take turns
+let picked = -1, pickedAt = 0;
+function pick(i) { picked = i; pickedAt = performance.now() / 1000; }
+const agent = document.getElementById('agent');
+run((u, t) => {
+  let k = Math.floor(u / (CYCLE / 6)) % 6;
+  if (picked >= 0 && performance.now() / 1000 - pickedAt < 6) k = picked; else picked = -1;
+  const [a, b] = PAIRS[k];
+  E.forEach((e, i) => e.classList.toggle('on', i === k));
+  N.forEach((n, i) => n.classList.toggle('on', i === a || i === b));
+  R.forEach((r, i) => r.classList.toggle('on', i === k));
+  // one agent sits on the forbidden edge, between the two powers it holds
+  const f = (u % (CYCLE / 6)) / (CYCLE / 6), x = (P[a].x + P[b].x) / 2, y = (P[a].y + P[b].y) / 2;
+  const off = a === 0 && b === 2 ? -26 : a === 1 && b === 3 ? 26 : 0;
+  agent.setAttribute('transform', `translate(${x + off},${y - 8 - 4 * Math.sin(t * 5)})`);
+  agent.setAttribute('opacity', picked >= 0 ? 1 : Math.min(1, f * 6, (1 - f) * 6));
+});
+
+</script>
+</body>
+</html>

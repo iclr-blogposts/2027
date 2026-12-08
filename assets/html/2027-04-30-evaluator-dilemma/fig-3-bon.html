@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Picking the best of N when nothing improved</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Source+Code+Pro:wght@400;500&family=Source+Sans+3:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap">
+<style>
+/* Layout: one reading column, a sticky contents rail on the left, a notes margin on the right.
+   Type: a single sans family for text and charts, plus a mono for numbers and codes.
+   Color: ink on white; one blue for interaction and highlights; three data hues for the three kinds of
+   evaluator (green = fixed, magenta = co-evolving, violet = hybrid), used the same way in every figure. */
+:root {
+  --bg: #ffffff;
+  --ink: #14161b;
+  --muted: #5b626e;
+  --faint: #9399a4;
+  --rule: #e6e8ec;
+  --panel: #f4f5f7;
+  --accent: #1d5bd6;
+  --fixed: #0d8a5b;
+  --fixed-soft: #e3f3eb;
+  --co: #c2366b;
+  --co-soft: #fbe7ee;
+  --hybrid: #7650c8;
+  --hybrid-soft: #eee8fa;
+  --r1: #075e3e;
+  --r2: #1f9e6a;
+  --r4: #8ccfae;
+  --sans: "Source Sans 3", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "Source Code Pro", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --head: var(--sans);
+  --head-w: 700;
+  --head-ls: -0.02em;
+  --fs: 1.0625rem;
+  --measure: 60rem;
+  --rail: 13rem;
+  --gap: 3rem;
+  --gutter-l: max(16px, env(safe-area-inset-left, 0px));
+  --gutter-r: max(16px, env(safe-area-inset-right, 0px));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1115; --ink: #e9ebef; --muted: #a3aab5; --faint: #6c737f; --rule: #252931; --panel: #171a20;
+    --accent: #7ea9f7; --fixed: #45c48a; --fixed-soft: #10291d; --co: #f07aa2; --co-soft: #34151f;
+    --hybrid: #b49cf2; --hybrid-soft: #251d3a; --r1: #93e3bb; --r2: #45c48a; --r4: #23714f; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1115; --ink: #e9ebef; --muted: #a3aab5; --faint: #6c737f; --rule: #252931; --panel: #171a20;
+  --accent: #7ea9f7; --fixed: #45c48a; --fixed-soft: #10291d; --co: #f07aa2; --co-soft: #34151f;
+  --hybrid: #b49cf2; --hybrid-soft: #251d3a; --r1: #93e3bb; --r2: #45c48a; --r4: #23714f; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: var(--fs); line-height: 1.65;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+/* top bar */
+.topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--bg); border-bottom: 1px solid var(--rule); }
+.topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.1rem;
+  padding-left: var(--gutter-l); padding-right: var(--gutter-r);
+  max-width: calc(var(--rail) + var(--measure) + var(--gap) + 32px); margin: 0 auto; }
+.brand { font: var(--head-w) 0.95rem/1.2 var(--head); color: var(--ink); text-decoration: none; letter-spacing: -0.005em; }
+.lang { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; padding: 2px; font: 600 0.8rem/1 var(--sans); }
+.lang button { font: inherit; color: var(--muted); background: transparent; border: 0; border-radius: 4px; padding: 0.42rem 0.7rem; cursor: pointer; }
+.lang button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+/* page grid */
+.page { padding-left: var(--gutter-l); padding-right: var(--gutter-r); padding-block: 0 5rem; }
+.layout { max-width: var(--measure); margin: 0 auto; }
+.toc { display: none; }
+.post { min-width: 0; }
+@media (min-width: 1200px) {
+  .layout { max-width: calc(var(--rail) + var(--measure) + var(--gap));
+    display: grid; grid-template-columns: var(--rail) minmax(0, var(--measure)); column-gap: var(--gap); }
+  .toc { display: block; grid-column: 1; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 4.75rem); align-self: start;
+    max-height: calc(100vh - 7rem); overflow-y: auto; padding-top: 2.6rem; }
+  .toc[hidden] { display: none; }
+  .post { grid-column: 2; }
+  .toc-m { display: none; }
+  .fig-wide { margin-right: -6rem; }
+}
+
+/* contents */
+.toc-title { font: 700 0.72rem/1 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); margin: 0 0 0.9rem; }
+.toc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; font: 400 0.9rem/1.35 var(--sans); }
+.toc-list a { display: flex; gap: 0.55rem; padding: 0.3rem 0.5rem; border-radius: 4px; color: var(--muted); text-decoration: none; }
+.toc-list a:hover { color: var(--ink); background: var(--panel); }
+.toc-list a.active { color: var(--ink); background: var(--panel); font-weight: 600; }
+.toc-list .secnum { margin: 0; min-width: 1.1em; color: var(--faint); font-weight: 400; }
+.toc-m { margin: 1.5rem 0 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 0.6rem 0; }
+.toc-m summary { font: 600 0.9rem/1.4 var(--sans); cursor: pointer; color: var(--muted); }
+.toc-m .toc-list { margin-top: 0.6rem; }
+
+/* hero */
+.hero { padding: 3.25rem 0 1.5rem; }
+.eyebrow { font: 700 0.75rem/1.3 var(--sans); letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent); margin: 0 0 0.9rem; }
+.title { margin: 0 0 1.4rem; text-wrap: balance; }
+.t-name { display: block; font: var(--head-w) clamp(2.1rem, 5.2vw, 2.9rem)/1.1 var(--head); letter-spacing: var(--head-ls); color: var(--ink); }
+.t-deck { display: block; font: 400 clamp(1.2rem, 2.8vw, 1.5rem)/1.35 var(--sans); color: var(--muted); margin-top: 0.45rem; letter-spacing: -0.005em; }
+/* A (default): labelled facts between two hairlines */
+.meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.7rem 1.4rem; margin: 0 0 1.4rem; padding: 0.85rem 0;
+  border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font: 400 0.92rem/1.4 var(--sans); }
+.meta dt { font: 600 0.68rem/1.2 var(--sans); letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); margin: 0 0 0.25rem; }
+.meta dd { margin: 0; color: var(--ink); }
+.meta a { text-decoration: none; }
+.btn { display: inline-flex; align-items: center; gap: 0.4rem; font: 600 0.88rem/1 var(--sans); padding: 0.62rem 0.95rem;
+  border: 1.5px solid var(--ink); border-radius: 6px; color: var(--ink); text-decoration: none; }
+.btn:hover { background: var(--ink); color: var(--bg); }
+.btn-quiet { font: 600 0.82rem/1 var(--sans); padding: 0.5rem 0.8rem; border: 1px solid var(--rule); border-radius: 6px;
+  background: var(--bg); color: var(--ink); cursor: pointer; }
+.btn-quiet:hover { border-color: var(--muted); }
+.audited { padding-top: 0.1rem; }
+.audited-label { font: 600 0.84rem/1.4 var(--sans); color: var(--muted); margin: 0 0 0.6rem; }
+.chips, .post .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { display: inline-block; font: 600 0.8rem/1.5 var(--sans); padding: 0.1rem 0.55rem; border-radius: 4px;
+  border: 1px solid currentColor; text-decoration: none; white-space: nowrap; }
+a.chip:hover { text-decoration: none; }
+.chip-fixed { color: var(--fixed); background: var(--fixed-soft); border-color: transparent; }
+.chip-co { color: var(--co); background: var(--co-soft); border-color: transparent; }
+.chip-hybrid { color: var(--hybrid); background: var(--hybrid-soft); border-color: transparent; }
+.chip-leak { color: var(--fixed); background: transparent; border-style: dashed; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; margin: 0.7rem 0 0; font: 400 0.8rem/1.4 var(--sans); color: var(--muted); }
+.lg::before { content: ""; display: inline-block; width: 0.62rem; height: 0.62rem; border-radius: 2px; margin-right: 0.35rem; vertical-align: -0.02rem; }
+.lg-fixed::before { background: var(--fixed); }
+.lg-co::before { background: var(--co); }
+.lg-hybrid::before { background: var(--hybrid); }
+.lg-leak::before { border: 1px dashed var(--fixed); }
+
+/* TL;DR */
+.tldr { background: var(--panel); border-radius: 8px; padding: 1.1rem 1.3rem 0.4rem; margin: 0.8rem 0 0; }
+.tldr .eyebrow { margin-bottom: 0.6rem; }
+.tldr ul { margin: 0; padding-left: 1.1rem; }
+.tldr li { margin: 0 0 0.7rem; font-size: 1.05rem; line-height: 1.55; }
+
+/* body text */
+.post h2 { font: var(--head-w) 1.6rem/1.2 var(--head); letter-spacing: var(--head-ls); margin: 3.4rem 0 1rem; text-wrap: balance; scroll-margin-top: 4.5rem; }
+.post h2 .secnum { font: 500 1rem/1 var(--mono); color: var(--accent); margin-right: 0.7rem; vertical-align: 0.18rem; }
+.post h3 { font: var(--head-w) 1.2rem/1.3 var(--head); margin: 2.2rem 0 0.7rem; text-wrap: balance; scroll-margin-top: 4.5rem; }
+.post p { margin: 0 0 1.1rem; }
+.post ul, .post ol { margin: 0 0 1.2rem; padding-left: 1.3rem; }
+.post li { margin: 0 0 0.5rem; }
+.post li::marker { color: var(--faint); }
+strong { font-weight: 700; }
+code { font: 400 0.84em/1 var(--mono); background: var(--panel); padding: 0.12em 0.35em; border-radius: 3px; }
+.dc { font: 500 0.74em/1 var(--mono); color: var(--muted); border: 1px solid var(--rule); border-radius: 3px; padding: 0.12em 0.32em; white-space: nowrap; vertical-align: 0.06em; }
+:lang(zh-CN) .post p, :lang(zh-CN) .post li { line-height: 1.85; font-size: 1.0625rem; }
+
+/* system write-ups */
+.sys { scroll-margin-top: 4.5rem; transition: background-color 0.6s, box-shadow 0.6s; border-radius: 4px; }
+.sys::before { content: ""; display: inline-block; width: 0.55em; height: 0.55em; border-radius: 2px; margin-right: 0.45em; vertical-align: 0.08em; }
+.sys-fixed::before { background: var(--fixed); }
+.sys-co::before { background: var(--co); }
+.sys-hybrid::before { background: var(--hybrid); }
+.sys-leak::before { border: 1px dashed var(--fixed); }
+.flash { background: var(--panel); box-shadow: 0 0 0 0.5rem var(--panel); }
+
+/* tables */
+.table-wrap { overflow-x: auto; margin: 1.5rem 0 2rem; }
+table { border-collapse: collapse; width: 100%; font: 400 0.92rem/1.45 var(--sans); }
+th, td { text-align: left; vertical-align: top; padding: 0.55rem 0.8rem 0.55rem 0; border-bottom: 1px solid var(--rule); }
+thead th { font-weight: 700; border-bottom: 1.5px solid var(--ink); white-space: nowrap; }
+tbody th { font-weight: 700; white-space: nowrap; }
+td.num { font-family: var(--mono); font-size: 0.86rem; white-space: nowrap; }
+.datatable th:first-child, .datatable td:first-child { width: 1%; white-space: nowrap; padding-right: 1.6rem; }
+.systable tbody tr { cursor: pointer; }
+.systable tbody tr:hover { background: var(--panel); }
+.systable tbody th a { color: var(--ink); text-decoration: none; }
+.systable td:last-child { min-width: 14rem; }
+
+/* figures */
+.fig { margin: 2.4rem 0; }
+figcaption { font: 400 0.9rem/1.55 var(--sans); color: var(--muted); margin-top: 0.75rem; }
+.fig-n { font-weight: 700; color: var(--ink); }
+figcaption strong { color: var(--ink); font-weight: 600; }
+.chart-y { font: 600 0.92rem/1.35 var(--sans); color: var(--muted); margin: 0 0 0.35rem !important; }
+.chart-x { font: 400 0.92rem/1.35 var(--sans); color: var(--muted); margin: 0.15rem 0 0 !important; text-align: center; }
+.chart-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; font: 400 0.92rem/1.4 var(--sans); color: var(--muted); margin: 0 0 0.4rem !important; }
+.chart-legend .sw, .chart-legend .ln { display: inline-block; margin-left: 0.5rem; }
+.chart-legend .sw { width: 0.8rem; height: 0.8rem; border-radius: 3px; border: 1.5px solid; }
+.sw-fixed { background: var(--fixed-soft); border-color: var(--fixed) !important; }
+.sw-co { background: var(--co-soft); border-color: var(--co) !important; }
+.ln { width: 1.3rem; height: 0; border-top: 2.5px solid; vertical-align: 0.25rem; }
+.ln-r1 { border-color: var(--r1); } .ln-r2 { border-color: var(--r2); } .ln-r4 { border-color: var(--r4); }
+.ln-accent { border-color: var(--accent); }
+.ln-q95 { border-top: 1.5px dashed var(--accent); }
+.chart-box { width: 100%; min-height: 1px; }
+.chart-box svg { display: block; overflow: visible; }
+
+/* chart marks (shared by every figure) */
+.chart-box[data-chart="space"] svg .lbl { font-size: 15.5px; }
+.chart-box[data-chart="space"] svg .tick { font-size: 14px; }
+.chart-box[data-chart="space"] svg .lbl-b, .chart-box[data-chart="space"] svg .t-fixed, .chart-box[data-chart="space"] svg .t-co, .chart-box[data-chart="space"] svg .t-hybrid { font-size: 17px; }
+svg .grid { stroke: var(--rule); stroke-width: 1; fill: none; }
+svg .ax { stroke: var(--faint); stroke-width: 1; fill: none; }
+svg .tick { fill: var(--muted); font: 400 13px var(--mono); }
+svg .lbl { fill: var(--muted); font: 400 14px var(--sans); }
+svg .lbl-b { fill: var(--ink); font: 700 15px var(--sans); }
+svg .ref-dash { stroke: var(--faint); stroke-width: 1.2; stroke-dasharray: 3 3; fill: none; }
+svg .band { fill: var(--faint); fill-opacity: 0.14; }
+svg .fit { stroke: var(--faint); stroke-width: 1.2; fill: none; }
+svg .err { stroke-width: 2; fill: none; }
+svg .c-fixed { stroke: var(--fixed); fill: var(--fixed); }
+svg .c-co { stroke: var(--co); fill: var(--co); }
+svg .c-hybrid { stroke: var(--hybrid); fill: var(--hybrid); }
+svg .t-fixed { fill: var(--fixed); font: 700 15px var(--sans); }
+svg .t-co { fill: var(--co); font: 700 15px var(--sans); }
+svg .t-hybrid { fill: var(--hybrid); font: 700 15px var(--sans); }
+svg .none-dash { stroke: var(--co); stroke-width: 1.6; stroke-dasharray: 5 4; fill: none; }
+svg .line-r1 { stroke: var(--r1); stroke-width: 3; fill: none; } svg .dot-r1 { fill: var(--r1); }
+svg .line-r2 { stroke: var(--r2); stroke-width: 3; fill: none; } svg .dot-r2 { fill: var(--r2); }
+svg .line-r4 { stroke: var(--r4); stroke-width: 3; fill: none; } svg .dot-r4 { fill: var(--r4); }
+svg .ideal { fill: none; stroke: var(--faint); stroke-width: 1.3; stroke-dasharray: 4 4; }
+svg .arrow-hy { stroke: var(--hybrid); stroke-width: 1.6; stroke-dasharray: 4 4; fill: none; }
+svg .head-hy { fill: var(--hybrid); }
+svg .head-ax { fill: var(--faint); }
+svg .noise { fill: var(--faint); fill-opacity: 0.6; }
+svg .first { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+svg .best { fill: var(--accent); }
+svg .curve { stroke: var(--accent); stroke-width: 2.2; fill: none; }
+svg .q95 { stroke: var(--accent); stroke-width: 1.3; stroke-dasharray: 4 3; fill: none; }
+svg .q95-band { fill: var(--accent); fill-opacity: 0.08; }
+svg .guide { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 2 3; fill: none; }
+svg .truth { stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 3 3; fill: none; }
+
+/* concept diagram */
+.dg { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1.4rem 1.6rem; }
+.dg-panel { min-width: 0; }
+.dg-panel svg { display: block; width: 100%; height: auto; }
+.dg-title { font: 700 0.98rem/1.3 var(--sans); margin: 0 0 0.5rem !important; }
+.dg-head-t { font: 700 0.92rem/1.35 var(--sans); margin: 0.6rem 0 0.2rem !important; }
+.dg-body { font: 400 0.88rem/1.5 var(--sans); color: var(--muted); margin: 0 !important; }
+.dg .dg-box { fill: var(--bg); stroke: var(--ink); stroke-width: 1.4; }
+.dg .dg-fixed { fill: var(--fixed-soft); stroke: var(--fixed); }
+.dg .dg-co { fill: var(--co-soft); stroke: var(--co); }
+.dg .dg-loop { fill: none; stroke: var(--faint); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.dg .dg-t { fill: var(--ink); font: 600 14px var(--sans); }
+.dg .dg-s { fill: var(--muted); font: 400 11.5px var(--sans); }
+.dg .dg-arrow { stroke: var(--ink); stroke-width: 1.4; fill: none; }
+.dg .dg-dash { stroke: var(--faint); stroke-dasharray: 3 3; }
+.dg .dg-head { fill: var(--ink); }
+.fig > .chart-legend { margin-top: 0.9rem !important; }
+
+/* notes */
+.note { display: block; font: 400 0.9rem/1.55 var(--sans); color: var(--muted); border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule); padding: 0.75rem 0; margin: 1.5rem 0; }
+.note-label { font: 700 0.7rem/1 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin-right: 0.3rem; }
+
+/* appendix, references, citation */
+.appendix { border: 1px solid var(--rule); border-radius: 6px; padding: 0 1.2rem; margin: 0 0 2rem; }
+.appendix > summary { font: 600 0.95rem/1.4 var(--sans); padding: 0.9rem 0; cursor: pointer; color: var(--accent); }
+.appendix[open] > summary { border-bottom: 1px solid var(--rule); margin-bottom: 1rem; }
+.appendix-body h3 { margin-top: 1.2rem; }
+.refs { font-size: 0.97rem; }
+.refs ul { padding-left: 1.1rem; }
+.cite h2 { font-size: 1.2rem; }
+.bib { position: relative; }
+.bib pre { font: 400 0.8rem/1.6 var(--mono); background: var(--panel); border-radius: 6px; padding: 1rem 1.1rem; margin: 0; overflow-x: auto; white-space: pre; }
+.bib .copy { position: absolute; top: 0.6rem; right: 0.6rem; }
+.cite .license { margin: 0.8rem 0 0; color: var(--muted); font-size: 0.92rem; }
+
+/* best-of-N widget */
+.widget { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 1.1rem 0 1.2rem; }
+.bon-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; font: 600 0.9rem/1 var(--sans); }
+.bon-controls input[type="range"] { flex: 1 1 10rem; min-width: 0; accent-color: var(--accent); }
+.bon-controls output { font: 500 0.95rem/1 var(--mono); min-width: 2ch; }
+.bon-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.4rem 1.8rem; margin-top: 1.1rem; }
+.bon-panel { min-width: 0; }
+.bon-panel > .chart-y { min-height: 2.7em; }
+.bon-key { font: 400 0.9rem/1.4 var(--sans); color: var(--muted); margin-top: 0.55rem; }
+.bon-key > div { display: grid; grid-template-columns: 1.7rem 1fr; margin-top: 0.2rem; }
+.bon-key .ln { display: block; margin-top: 0.6em; }
+.bon-readout { font: 400 0.9rem/1.45 var(--sans); color: var(--muted); margin: 0.55rem 0 0 !important; }
+
+:root { --accent: #2c5a8f; --fixed: #4e79a7; --fixed-soft: #e7eef6; --co: #d1495b; --co-soft: #fae6e8; --hybrid: #9a6fb0; --hybrid-soft: #f1eaf5; --r1: #2c4f75; --r2: #4e79a7; --r4: #a9bfd9 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent: #8db4e6; --fixed: #86acd8; --fixed-soft: #182436; --co: #f0848f; --co-soft: #3a1a1f; --hybrid: #c7a3dd; --hybrid-soft: #2c2236; --r1: #c3d6ee; --r2: #86acd8; --r4: #3d5c82 } }
+:root[data-theme="dark"] { --accent: #8db4e6; --fixed: #86acd8; --fixed-soft: #182436; --co: #f0848f; --co-soft: #3a1a1f; --hybrid: #c7a3dd; --hybrid-soft: #2c2236; --r1: #c3d6ee; --r2: #86acd8; --r4: #3d5c82 }
+</style>
+<style>html, body { margin: 0; padding: 0; background: #fff; } body > * { margin: 0 !important; padding: 0 !important;
+max-width: none !important; } figure { margin: 0 !important; }</style>
+</head>
+<body>
+<div class="page"><div class="layout"><article class="post" lang="en"><figure class="fig widget" id="en-fig-3" data-bon="en">
+<div class="bon-controls">
+  <label for="en-bon-n">Submissions N</label>
+  <input type="range" id="en-bon-n" min="1" max="80" value="21">
+  <output id="en-bon-out" for="en-bon-n">21</output>
+  <button type="button" class="btn-quiet" id="en-bon-redraw">Draw again</button>
+</div>
+<div class="bon-panels">
+  <div class="bon-panel"><p class="chart-y">N submissions of a system that isn&#x27;t getting better</p>
+    <div class="chart-box bon-strip" data-aria="Dot plot of N noisy scores of an unchanged system, with the best one marked."></div>
+    <p class="chart-x">score minus true score, in units of test noise</p>
+    <p class="bon-readout" aria-live="polite"></p></div>
+  <div class="bon-panel"><p class="chart-y">Fake gain from keeping the best, in units of test noise</p>
+    <div class="chart-box bon-curve" data-aria="Line chart of the expected best-of-N gain against N."></div>
+    <p class="chart-x">submissions N</p>
+    <div class="bon-key">
+      <div><span class="ln ln-accent"></span><span>average</span></div>
+      <div><span class="ln ln-q95"></span><span>95% of runs stay below this line, 5% land above it</span></div>
+    </div>
+    <p class="bon-readout bon-now" aria-live="polite"></p></div>
+</div>
+</figure></article></div></div>
+<span id="brand" hidden></span><div class="post" data-lang-block="en" hidden></div>
+<script>
+(function () {
+  "use strict";
+  var DATA = {"bon": {"en": {"n": "Submissions N", "redraw": "Draw again", "left": "N submissions of a system that isn't getting better", "right": "Fake gain from keeping the best, in units of test noise", "true": "true score", "best": "best", "first": "first", "readout": "First submission {f} · best of {n}: {b} · real change: 0", "now": "With {n} submissions and nothing improved, keeping the best still “gains” {g} units on average", "xaxis": "submissions N", "yaxis": "gain, in units of test noise", "xstrip": "score minus true score, in units of test noise", "exp": "average", "q95": "95% of runs stay below this line, 5% land above it", "aria_strip": "Dot plot of N noisy scores of an unchanged system, with the best one marked.", "aria_curve": "Line chart of the expected best-of-N gain against N.", "head": "Picking the best of N when nothing improved.", "body": "Left: each dot is one submission to a small test from a system that isn't getting better, so the scores differ only by noise. The best one still lands above the true score, and the gap grows with N. Right: how big that fake gain gets as N grows. The solid line is the average, and only 5% of runs land above the dashed line. This shows the general effect when submissions are independent. It isn't a measurement of any task: real submissions share one test and resemble each other, so their fake gain is smaller."}, "zh": {"n": "提交次数 N", "redraw": "重新抽样", "left": "一个没有真正变好的系统，提交 N 次", "right": "保留最好一次带来的虚假提升（单位：测试噪声）", "true": "真实分数", "best": "最好", "first": "第一次", "readout": "第一次提交 {f} · {n} 次中最好 {b} · 实际变化 0", "now": "提交 {n} 次、什么都没改进时，保留最好一次平均也能“提升” {g} 个单位", "xaxis": "提交次数 N", "yaxis": "提升（单位：测试噪声）", "xstrip": "分数减去真实分数（单位：测试噪声）", "exp": "平均值", "q95": "95% 的运行低于此线，5% 高于它", "aria_strip": "点图：一个没有变化的系统的 N 个带噪声分数，标出最好的一个。", "aria_curve": "折线图：从 N 次中挑最好时的期望提升随 N 的变化。", "head": "什么都没改进时，从 N 次里挑最好。", "body": "左：每个点是一个没有真正变好的系统在小规模测试集上的一次提交，分数的差异只来自噪声。最好的那次仍然高于真实分数，而且 N 越大，差距越大。右：这种虚假提升随 N 增长的幅度。实线是平均值，只有 5% 的运行高于虚线。这里展示的是各次提交相互独立时的一般规律，不是对某个任务的测量：真实的提交共用一份测试、彼此相近，虚假提升会更小。"}}, "charts": {"en": {"space": {"x": "Independence from the model →", "y": "↑ Keeps up with the model", "low": "low", "high": "high", "co": ["Co-evolving", "keeps pace,", "no independent reference"], "hy": ["Anchored co-evolution", "reaches toward the corner,", "stops at the anchor"], "fx": ["Fixed", "grounded,", "but bounded"], "ideal": ["Ideal", "keeps up and", "independently grounded"]}, "ceiling": {"y": "True quality reached (SD above the starting model)", "x": "Evaluator's ceiling (higher = can still tell better answers apart)", "band": "No ceiling: the full reward model", "fit": "linear fit"}, "belief": {"y": "True quality (change from start, SD)", "x": "How often the loop's own evaluator prefers its newest answers (%)", "fixed": "External anchor", "hybrid": "Anchor + self-judge", "co": "Self-judge only", "co_sub": "most confident", "start": "where it started", "nochange": "believes nothing changed"}, "anchor": {"y": "True quality (change from start, SD)", "x": "How much of the data the anchor grades", "legend": "Anchor checks in every", "r1": "1 round", "r2": "2 rounds", "r4": "4 rounds", "none": "no anchor at all", "start": "where it started"}}, "zh": {"space": {"x": "独立于模型的程度 →", "y": "↑ 跟上模型进步的能力", "low": "低", "high": "高", "co": ["Co-evolving", "能跟上，", "但没有独立参照"], "hy": ["Anchored co-evolution", "向右上角靠近，", "但止步于 anchor"], "fx": ["Fixed", "有依据，", "但有上限"], "ideal": ["理想", "既能跟上，", "又有独立依据"]}, "ceiling": {"y": "最终达到的真实质量（相对起始模型，SD）", "x": "Evaluator 的上限（越高，越能分辨更好的答案）", "band": "无上限：完整的 reward model", "fit": "线性拟合"}, "belief": {"y": "真实质量（相对起点，SD）", "x": "循环自身的 evaluator 偏好最新答案的比例（%）", "fixed": "外部 anchor", "hybrid": "anchor + 自评", "co": "仅自评", "co_sub": "最自信", "start": "起点", "nochange": "认为没有变化"}, "anchor": {"y": "真实质量（相对起点，SD）", "x": "anchor 评分的数据比例", "legend": "anchor 校验频率：每", "r1": "1 轮", "r2": "2 轮", "r4": "4 轮", "none": "完全没有 anchor", "start": "起点"}}}, "fig": {"ceiling": {"points": [{"tau": -0.5, "mean": 0.8093591531117758, "se": 0.053792736704509764, "seeds": 3}, {"tau": 0.0, "mean": 0.9916685223579407, "se": 0.020971963219503204, "seeds": 3}, {"tau": 0.5, "mean": 1.1469349728690252, "se": 0.05800808206910851, "seeds": 3}, {"tau": 1.0, "mean": 1.2464482121997411, "se": 0.04712026549355546, "seeds": 3}, {"tau": 1.5, "mean": 1.5964268975787694, "se": 0.06869291783861128, "seeds": 3}, {"tau": 2.0, "mean": 1.6634159353044298, "se": 0.03490754983077585, "seeds": 3}], "no_ceiling": {"mean": 1.571061372756958, "se": 0.11897688427295841, "seeds": 3}, "fit": {"slope": 0.36578303575515725, "intercept": 0.975276033745872}}, "belief": [{"cond": "clampt007bL", "kind": "fixed", "believed": 50.157665953987674, "believed_se": 2.5544264189874544, "truth": 0.2341537158936262, "truth_se": 0.35657777078449726, "seeds": 2}, {"cond": "hybrid7bL", "kind": "hybrid", "believed": 57.63875430003102, "believed_se": 2.200738746412134, "truth": 0.4281865507364273, "truth_se": 0.10597985982894897, "seeds": 2}, {"cond": "coevolve7bL", "kind": "co", "believed": 59.425636698835206, "believed_se": 0.8523392286604203, "truth": -0.3249888904392719, "truth_se": 0.4545731954276562, "seeds": 2}], "anchor": [{"refresh": null, "coverage": 0.0, "quality": -1.1270244270563126, "seeds": 2}, {"refresh": 1, "coverage": 0.1, "quality": -0.31627522595226765, "seeds": 2}, {"refresh": 1, "coverage": 0.5, "quality": 0.7565477639436722, "seeds": 2}, {"refresh": 1, "coverage": 1.0, "quality": 0.9621224850416183, "seeds": 2}, {"refresh": 2, "coverage": 0.1, "quality": -0.797186091542244, "seeds": 2}, {"refresh": 2, "coverage": 0.5, "quality": 0.5411762222647667, "seeds": 2}, {"refresh": 2, "coverage": 1.0, "quality": 0.919046089053154, "seeds": 2}, {"refresh": 4, "coverage": 0.1, "quality": -1.11827252805233, "seeds": 2}, {"refresh": 4, "coverage": 0.5, "quality": -0.3236096426844597, "seeds": 2}, {"refresh": 4, "coverage": 1.0, "quality": 0.521191380918026, "seeds": 2}]}};
+  var KEY = "evaluator-dilemma-lang";
+  var current = "en";
+  var NS = "http://www.w3.org/2000/svg";
+
+  /* ---------- language ---------- */
+  function setLang(lang, save) {
+    current = lang;
+    document.querySelectorAll("[data-lang-block]").forEach(function (el) { el.hidden = el.getAttribute("data-lang-block") !== lang; });
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    document.querySelectorAll("[data-set-lang]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-set-lang") === lang));
+    });
+    document.getElementById("brand").textContent = lang === "zh" ? "Evaluator Dilemma" : "The Evaluator Dilemma";
+    if (save) { try { localStorage.setItem(KEY, lang); } catch (e) {} }
+    observeHeadings();
+  }
+  document.querySelectorAll("[data-set-lang]").forEach(function (b) {
+    b.addEventListener("click", function () { setLang(b.getAttribute("data-set-lang"), true); window.scrollTo(0, 0); });
+  });
+
+  /* ---------- contents: highlight the section being read ---------- */
+  var observer = null;
+  function observeHeadings() {
+    if (!("IntersectionObserver" in window)) return;
+    if (observer) observer.disconnect();
+    var art = document.querySelector('.post[data-lang-block="' + current + '"]');
+    var links = {};
+    document.querySelectorAll('.toc[data-lang-block="' + current + '"] a[data-target]').forEach(function (a) { links[a.getAttribute("data-target")] = a; });
+    observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        Object.keys(links).forEach(function (k) { links[k].classList.toggle("active", k === en.target.id); });
+      });
+    }, { rootMargin: "-15% 0px -75% 0px" });
+    art.querySelectorAll("h2[id]").forEach(function (h) { observer.observe(h); });
+  }
+
+  /* ---------- summary table rows jump to the write-up ---------- */
+  document.querySelectorAll(".systable tr[data-target]").forEach(function (tr) {
+    tr.addEventListener("click", function (ev) {
+      if (ev.target.closest("a")) return;
+      var el = document.getElementById(tr.getAttribute("data-target"));
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      el.classList.add("flash");
+      setTimeout(function () { el.classList.remove("flash"); }, 1400);
+    });
+  });
+
+  /* ---------- copy BibTeX ---------- */
+  document.querySelectorAll("button.copy").forEach(function (btn) {
+    var label = btn.textContent;
+    btn.addEventListener("click", function () {
+      var pre = document.getElementById(btn.getAttribute("data-copy"));
+      var done = function () { btn.textContent = btn.getAttribute("data-done"); setTimeout(function () { btn.textContent = label; }, 1600); };
+      var fallback = function () { var r = document.createRange(); r.selectNodeContents(pre); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
+      try { navigator.clipboard.writeText(pre.textContent).then(done, fallback); } catch (e) { fallback(); }
+    });
+  });
+
+  /* ---------- chart helpers ---------- */
+  function el(tag, attrs, parent, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function lin(d0, d1, r0, r1) { return function (v) { return r0 + (v - d0) / (d1 - d0) * (r1 - r0); }; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function num(v, d) { return (v < 0 ? "−" : "") + Math.abs(v).toFixed(d); }
+  function sgn(v, d) { return (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d); }
+  /* draws into a box at its real width, again whenever that width changes (and when a hidden language appears) */
+  function mount(box, spec) {
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", box.getAttribute("data-aria") || "");
+    box.appendChild(svg);
+    var last = -1;
+    function render(force) {
+      var w = Math.floor(box.clientWidth);
+      if (!w || (w === last && !force)) return;
+      last = w;
+      var h = Math.round(spec.height(w));
+      svg.setAttribute("viewBox", "0 0 " + w + " " + h);
+      svg.setAttribute("width", w);
+      svg.setAttribute("height", h);
+      svg.textContent = "";
+      spec.draw(svg, w, h);
+    }
+    if ("ResizeObserver" in window) new ResizeObserver(function () { render(false); }).observe(box);
+    else window.addEventListener("resize", function () { render(false); });
+    render(false);
+    box.__redraw = function () { render(true); };
+    return box.__redraw;
+  }
+  function yGrid(svg, Y, ticks, x0, x1, d, zero) {
+    ticks.forEach(function (t) {
+      el("line", { x1: x0, x2: x1, y1: Y(t), y2: Y(t), "class": t === zero ? "ax" : "grid" }, svg);
+      el("text", { x: x0 - 6, y: Y(t) + 4, "text-anchor": "end", "class": "tick" }, svg, num(t, d));
+    });
+  }
+  function xTicks(svg, X, ticks, y, fmt) {
+    ticks.forEach(function (t) { el("text", { x: X(t), y: y, "text-anchor": "middle", "class": "tick" }, svg, fmt(t)); });
+  }
+  function errbar(svg, x1, y1, x2, y2, cls) {
+    el("line", { x1: x1, y1: y1, x2: x2, y2: y2, "class": "err " + cls }, svg);
+    if (x1 === x2) {
+      el("line", { x1: x1 - 4, x2: x1 + 4, y1: y1, y2: y1, "class": "err " + cls }, svg);
+      el("line", { x1: x1 - 4, x2: x1 + 4, y1: y2, y2: y2, "class": "err " + cls }, svg);
+    } else {
+      el("line", { x1: x1, x2: x1, y1: y1 - 4, y2: y1 + 4, "class": "err " + cls }, svg);
+      el("line", { x1: x2, x2: x2, y1: y2 - 4, y2: y2 + 4, "class": "err " + cls }, svg);
+    }
+  }
+  function lines(svg, x, y, texts, cls, anchor, step) {
+    texts.forEach(function (t, i) { el("text", { x: x, y: y + i * (step || 15), "text-anchor": anchor || "start", "class": i === 0 ? cls : "lbl" }, svg, t); });
+  }
+
+  /* ---------- figure: design space ---------- */
+  function drawSpace(svg, w, h, S) {
+    var m = { l: 48, r: 10, t: 34, b: 36 };
+    var X = lin(0, 1, m.l, w - m.r), Y = lin(0, 1, h - m.b, m.t), narrow = w < 560;
+    el("line", { x1: X(0), y1: Y(0), x2: X(1), y2: Y(0), "class": "ax" }, svg);
+    el("line", { x1: X(0), y1: Y(0), x2: X(0), y2: Y(1), "class": "ax" }, svg);
+    el("path", { d: "M" + X(1) + "," + Y(0) + " l-7,-4 l0,8 z", "class": "head-ax" }, svg);
+    el("path", { d: "M" + X(0) + "," + Y(1) + " l-4,7 l8,0 z", "class": "head-ax" }, svg);
+    el("text", { x: X(0) + 8, y: m.t - 12, "class": "lbl" }, svg, S.y);
+    el("text", { x: X(0) - 6, y: Y(0.97) + 4, "text-anchor": "end", "class": "tick" }, svg, S.high);
+    el("text", { x: X(0) - 6, y: Y(0.03) + 4, "text-anchor": "end", "class": "tick" }, svg, S.low);
+    el("text", { x: X(0.02), y: h - 8, "class": "tick" }, svg, S.low);
+    el("text", { x: X(0.98), y: h - 8, "text-anchor": "end", "class": "tick" }, svg, S.high);
+    el("text", { x: X(0.5), y: h - 8, "text-anchor": "middle", "class": "lbl" }, svg, S.x);
+    var cx = X(0.8), cy = Y(0.8), rx = Math.max((w - m.l - m.r) * 0.21, 70), ry = Math.max((h - m.t - m.b) * 0.21, 48);
+    cx = Math.min(cx, w - m.r - rx - 2);
+    el("ellipse", { cx: cx, cy: cy, rx: rx, ry: ry, "class": "ideal" }, svg);
+    lines(svg, cx, cy - (narrow ? 0 : 14), narrow ? [S.ideal[0]] : S.ideal, "lbl-b", "middle", 20);
+    var pts = [["co", 0.13, 0.84, "start"], ["hybrid", 0.46, 0.42, "end"], ["fixed", 0.87, 0.16, "end"]];
+    var key = { co: "co", hybrid: "hy", fixed: "fx" };
+    pts.forEach(function (p) {
+      var px = X(p[1]), py = Y(p[2]), t = S[key[p[0]]];
+      el("circle", { cx: px, cy: py, r: 11.5, "class": "c-" + p[0] }, svg);
+      var dx = p[3] === "start" ? 19 : -19;
+      lines(svg, px + dx, py + 5, narrow ? [t[0]] : t, "t-" + p[0], p[3], 20);
+    });
+    var ax = X(0.5), ay = Y(0.47), bx = cx - rx * 0.78, by = cy + ry * 0.66;
+    el("line", { x1: ax, y1: ay, x2: bx, y2: by, "class": "arrow-hy" }, svg);
+    var ang = Math.atan2(by - ay, bx - ax) * 180 / Math.PI;
+    el("path", { d: "M0,0 l-8,-4.5 l0,9 z", "class": "head-hy", transform: "translate(" + bx + "," + by + ") rotate(" + ang + ")" }, svg);
+  }
+
+  /* ---------- figure: ceiling ---------- */
+  function drawCeiling(svg, w, h, S) {
+    var F = DATA.fig.ceiling, m = { l: 46, r: 10, t: 8, b: 28 };
+    var X = lin(-0.75, 2.3, m.l, w - m.r), Y = lin(0.5, 2.0, h - m.b, m.t);
+    yGrid(svg, Y, [0.5, 1, 1.5, 2], m.l, w - m.r, 1, 0.5);
+    xTicks(svg, X, [-0.5, 0, 0.5, 1, 1.5, 2], h - 6, function (t) { return num(t, 1); });
+    var nc = F.no_ceiling;
+    el("rect", { x: X(-0.75), y: Y(nc.mean + 2 * nc.se), width: X(2.3) - X(-0.75), height: Y(nc.mean - 2 * nc.se) - Y(nc.mean + 2 * nc.se), "class": "band" }, svg);
+    el("line", { x1: X(-0.75), x2: X(2.3), y1: Y(nc.mean), y2: Y(nc.mean), "class": "ref-dash" }, svg);
+    el("text", { x: X(-0.75) + 8, y: Y(nc.mean + 2 * nc.se) + 15, "class": "lbl" }, svg, S.band);
+    var f = F.fit;
+    el("line", { x1: X(-0.6), y1: Y(f.intercept - 0.6 * f.slope), x2: X(1.7), y2: Y(f.intercept + 1.7 * f.slope), "class": "fit" }, svg);
+    F.points.forEach(function (p) {
+      errbar(svg, X(p.tau), Y(p.mean - 2 * p.se), X(p.tau), Y(p.mean + 2 * p.se), "c-fixed");
+      el("circle", { cx: X(p.tau), cy: Y(p.mean), r: 7, "class": "c-fixed" }, svg);
+    });
+  }
+
+  /* ---------- figure: belief vs truth ---------- */
+  function drawBelief(svg, w, h, S) {
+    var m = { l: 46, r: 10, t: 8, b: 28 };
+    var X = lin(44, 68, m.l, w - m.r), Y = lin(-1.35, 1.25, h - m.b, m.t);
+    yGrid(svg, Y, [-1, -0.5, 0, 0.5, 1], m.l, w - m.r, 1, 0);
+    xTicks(svg, X, [45, 50, 55, 60, 65], h - 6, function (t) { return String(t); });
+    el("line", { x1: X(50), x2: X(50), y1: Y(-1.33), y2: Y(1.22), "class": "ref-dash" }, svg);
+    el("text", { x: X(50) + 6, y: Y(-1.33) - 3, "class": "lbl" }, svg, S.nochange);
+    el("text", { x: X(44) + 6, y: Y(0) - 6, "class": "lbl" }, svg, S.start);
+    var pos = { fixed: [51.0, 0.80], hybrid: [58.6, 0.64], co: [61.0, -0.62] };
+    DATA.fig.belief.forEach(function (b) {
+      var c = "c-" + b.kind;
+      errbar(svg, X(b.believed - 2 * b.believed_se), Y(b.truth), X(b.believed + 2 * b.believed_se), Y(b.truth), c);
+      errbar(svg, X(b.believed), Y(b.truth - 2 * b.truth_se), X(b.believed), Y(b.truth + 2 * b.truth_se), c);
+      el("circle", { cx: X(b.believed), cy: Y(b.truth), r: 8, "class": c }, svg);
+      var p = pos[b.kind], t = [S[b.kind]];
+      if (b.kind === "co") t.push(S.co_sub);
+      lines(svg, X(p[0]), Y(p[1]), t, "t-" + b.kind, "start", 18);
+    });
+  }
+
+  /* ---------- figure: anchor designs ---------- */
+  function drawAnchor(svg, w, h, S) {
+    var m = { l: 46, r: 12, t: 8, b: 28 };
+    var X = lin(0, 110, m.l, w - m.r), Y = lin(-1.4, 1.2, h - m.b, m.t);
+    yGrid(svg, Y, [-1, -0.5, 0, 0.5, 1], m.l, w - m.r, 1, 0);
+    xTicks(svg, X, [10, 50, 100], h - 6, function (t) { return t + "%"; });
+    el("text", { x: X(0) + 6, y: Y(0) - 6, "class": "lbl" }, svg, S.start);
+    var A = DATA.fig.anchor, none = A.filter(function (a) { return a.refresh === null; })[0];
+    el("line", { x1: X(0), x2: X(110), y1: Y(none.quality), y2: Y(none.quality), "class": "none-dash" }, svg);
+    el("text", { x: X(110), y: Y(none.quality) + 17, "text-anchor": "end", "class": "t-co" }, svg, S.none);
+    [4, 2, 1].forEach(function (R) {
+      var sel = A.filter(function (a) { return a.refresh === R; }).sort(function (a, b) { return a.coverage - b.coverage; });
+      el("path", { d: sel.map(function (a, i) { return (i ? "L" : "M") + X(100 * a.coverage) + "," + Y(a.quality); }).join(""), "class": "line-r" + R }, svg);
+      sel.forEach(function (a) { el("circle", { cx: X(100 * a.coverage), cy: Y(a.quality), r: 6, "class": "dot-r" + R }, svg); });
+    });
+  }
+
+  var DRAW = {
+    space: { height: function (w) { return clamp(w * 0.62, 310, 450); }, draw: drawSpace },
+    ceiling: { height: function (w) { return clamp(w * 0.5, 240, 360); }, draw: drawCeiling },
+    belief: { height: function (w) { return clamp(w * 0.54, 270, 390); }, draw: drawBelief },
+    anchor: { height: function (w) { return clamp(w * 0.5, 240, 360); }, draw: drawAnchor },
+  };
+  document.querySelectorAll(".chart-box[data-chart]").forEach(function (box) {
+    var kind = box.getAttribute("data-chart"), S = DATA.charts[box.getAttribute("data-lang")][kind], d = DRAW[kind];
+    mount(box, { height: d.height, draw: function (svg, w, h) { d.draw(svg, w, h, S); } });
+  });
+
+  /* ---------- best-of-N widget ---------- */
+  function erf(x) {
+    var s = x < 0 ? -1 : 1; x = Math.abs(x);
+    var t = 1 / (1 + 0.3275911 * x);
+    var y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return s * y;
+  }
+  function Phi(x) { return 0.5 * (1 + erf(x / Math.SQRT2)); }
+  function phi(x) { return Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI); }
+  /* gain = best of N minus the first score: P(gain <= q) integrates phi(x) Phi(x + q)^(N - 1) */
+  function gainCdf(q, N) { var acc = 0; for (var x = -7; x <= 7; x += 0.05) acc += phi(x) * Math.pow(Phi(x + q), N - 1) * 0.05; return acc; }
+  function gainQ95(N) { var lo = 0, hi = 9; for (var i = 0; i < 22; i++) { var mid = (lo + hi) / 2; if (gainCdf(mid, N) < 0.95) lo = mid; else hi = mid; } return (lo + hi) / 2; }
+  /* expected best of N standard normals, and the gain only 5% of such runs exceed */
+  var NMAX = 80, EMAX = [0], Q95 = [0];
+  for (var N = 1; N <= NMAX; N++) {
+    var acc = 0;
+    for (var x = -8; x <= 8; x += 0.01) acc += x * N * phi(x) * Math.pow(Phi(x), N - 1) * 0.01;
+    EMAX[N] = acc;
+    Q95[N] = gainQ95(N);
+  }
+  function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function normals(seed, n) {
+    var r = rng(seed), out = [];
+    while (out.length < n) {
+      var u = Math.max(r(), 1e-12), v = r(), mm = Math.sqrt(-2 * Math.log(u));
+      out.push(mm * Math.cos(2 * Math.PI * v)); out.push(mm * Math.sin(2 * Math.PI * v));
+    }
+    return out.slice(0, n);
+  }
+
+  function drawStrip(svg, w, h, scores, S) {
+    var m = { l: 12, r: 12, t: 26, b: 26 };
+    var X = lin(-3.2, 3.8, m.l, w - m.r), base = h - m.b;
+    el("line", { x1: m.l, x2: w - m.r, y1: base, y2: base, "class": "ax" }, svg);
+    [-3, -2, -1, 0, 1, 2, 3].forEach(function (t) {
+      el("line", { x1: X(t), x2: X(t), y1: base, y2: base + 4, "class": "ax" }, svg);
+      el("text", { x: X(t), y: h - 4, "text-anchor": "middle", "class": "tick" }, svg, t === 0 ? "0" : sgn(t, 0));
+    });
+    el("line", { x1: X(0), x2: X(0), y1: m.t - 6, y2: base, "class": "truth" }, svg);
+    el("text", { x: X(0) - 6, y: m.t - 10, "text-anchor": "end", "class": "lbl" }, svg, S["true"]);
+    var best = 0;
+    scores.forEach(function (v, i) { if (v > scores[best]) best = i; });
+    var r = rng(7), yb = m.t + 14, yf = base - 30;
+    scores.forEach(function (v, i) {
+      var y = m.t + 26 + r() * (base - m.t - 64);
+      if (i !== 0 && i !== best) el("circle", { cx: X(v), cy: y, r: scores.length > 40 ? 3.2 : 3.8, "class": "noise" }, svg);
+    });
+    el("circle", { cx: X(scores[0]), cy: yf, r: 5.5, "class": "first" }, svg);
+    el("text", { x: X(scores[0]), y: yf + 20, "text-anchor": "middle", "class": "lbl" }, svg, S.first);
+    if (best !== 0) {
+      el("circle", { cx: X(scores[best]), cy: yb, r: 6, "class": "best" }, svg);
+      var right = X(scores[best]) > w - 90;
+      el("text", { x: X(scores[best]) + (right ? -11 : 11), y: yb + 4.5, "text-anchor": right ? "end" : "start", "class": "lbl-b" }, svg, S.best + " " + sgn(scores[best], 2));
+    }
+    return { first: scores[0], best: scores[best] };
+  }
+
+  function drawCurve(svg, w, h, N, S) {
+    var m = { l: 30, r: 10, t: 10, b: 26 };
+    var X = lin(1, NMAX, m.l, w - m.r), Y = lin(0, 4.6, h - m.b, m.t);
+    yGrid(svg, Y, [0, 1, 2, 3, 4], m.l, w - m.r, 0, 0);
+    xTicks(svg, X, [1, 20, 40, 60, 80], h - 4, function (t) { return String(t); });
+    var d = "", q = "", band = "";
+    for (var n = 1; n <= NMAX; n++) {
+      d += (n === 1 ? "M" : "L") + X(n).toFixed(1) + "," + Y(EMAX[n]).toFixed(1);
+      q += (n === 1 ? "M" : "L") + X(n).toFixed(1) + "," + Y(Q95[n]).toFixed(1);
+    }
+    for (n = NMAX; n >= 1; n--) band += "L" + X(n).toFixed(1) + "," + Y(EMAX[n]).toFixed(1);
+    el("path", { d: q + band + "z", "class": "q95-band" }, svg);
+    el("line", { x1: X(N), x2: X(N), y1: m.t, y2: h - m.b, "class": "guide" }, svg);
+    el("path", { d: q, "class": "q95" }, svg);
+    el("path", { d: d, "class": "curve" }, svg);
+    el("circle", { cx: X(N), cy: Y(EMAX[N]), r: 5, "class": "best" }, svg);
+  }
+
+  document.querySelectorAll("[data-bon]").forEach(function (fig) {
+    var lang = fig.getAttribute("data-bon"), S = DATA.bon[lang];
+    var input = fig.querySelector('input[type="range"]'), out = fig.querySelector("output");
+    var readouts = fig.querySelectorAll(".bon-readout");
+    var seed = 20261025;
+    var redrawStrip = mount(fig.querySelector(".bon-strip"), {
+      height: function () { return 170; },
+      draw: function (svg, w, h) {
+        var n = Number(input.value), res = drawStrip(svg, w, h, normals(seed, n), S);
+        readouts[0].textContent = S.readout.replace("{f}", sgn(res.first, 2)).replace("{b}", sgn(res.best, 2)).replace("{n}", String(n));
+      }
+    });
+    var redrawCurve = mount(fig.querySelector(".bon-curve"), {
+      height: function (w) { return clamp(w * 0.62, 190, 250); },
+      draw: function (svg, w, h) { drawCurve(svg, w, h, Number(input.value), S); }
+    });
+    function update() {
+      var n = Number(input.value);
+      out.textContent = String(n);
+      redrawStrip(); redrawCurve();
+      readouts[1].textContent = S.now.replace("{n}", String(n)).replace("{g}", sgn(EMAX[n], 2));
+    }
+    input.addEventListener("input", update);
+    fig.querySelector("button").addEventListener("click", function () { seed = (seed * 1103515245 + 12345) | 0; update(); });
+    fig.__update = update;
+  });
+
+  /* ---------- start: #zh… / #en… link, then the saved choice ---------- */
+  var hsh = (location.hash || "").slice(1), saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (e) {}
+  var start = "en";  /* English only for now */
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  setLang(start, false);
+  document.querySelectorAll("[data-bon]").forEach(function (fig) { fig.__update(); });
+  if (hsh && document.getElementById(hsh)) document.getElementById(hsh).scrollIntoView();
+})();
+</script>
+<script>
+(function () {
+  function fit() {  // the figure's own height: the document's height is never less than the frame's
+    var f = document.querySelector('figure');
+    if (window.frameElement && f) window.frameElement.style.height = Math.ceil(f.getBoundingClientRect().bottom + window.scrollY) + 'px';
+  }
+  addEventListener('load', fit); addEventListener('resize', fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(document.body);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Figure 1: Medical Benchmark Drop-Off vs. RCT Reality</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,400;0,500;0,700;1,400&family=Roboto+Mono:wght@400;500;600;700&display=swap" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      overflow: hidden;
+      color: #111827;
+      font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    #fig-root {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 2px 0 4px;
+    }
+    .fig-stage {
+      background: #FAFAFA;
+      border: 1px solid #E5E7EB;
+      border-radius: 4px;
+      padding: 14px 16px;
+    }
+    svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .fig-note {
+      min-height: 48px;
+      margin-top: 10px;
+      padding: 9px 13px;
+      background: #F4F4F5;
+      border-left: 2px solid #6B7280;
+      font-size: 13px;
+      line-height: 1.5;
+      color: #374151;
+    }
+    .fig-note strong { color: #111827; }
+  </style>
+</head>
+<body>
+  <div id="fig-root">
+  <div class="fig-stage">
+    <svg id="f1-svg" viewBox="0 0 860 405" role="img" aria-label="Empirical performance across medical benchmarks compared to prospective clinical RCT share"></svg>
+  </div>
+  <div class="fig-note" id="f1-note"></div>
+
+    </div>
+
+  <script>
+    (function () {
+      const ROWS = [
+        {
+          id: 'medqa',
+          label: 'MedQA (USMLE)',
+          sub: 'Static MCQs vs. FreeMedQA',
+          note: 'Frontier LLMs score ~92–96% on standard USMLE multiple-choice questions. Stripping the A–D options in FreeMedQA causes GPT-4o to drop by ~39.4 percentage points (to 54.6%) on average.'
+        },
+        {
+          id: 'pathmmu',
+          label: 'PathMMU',
+          sub: 'Histopathology (33.4k Qs)',
+          note: 'On expert-validated histopathology questions, GPT-4V scored 49.8% zero-shot against 71.8% for human pathologists (newer open VLMs reach ~64% on subsets, still trailing specialists).'
+        },
+        {
+          id: 'gmai',
+          label: 'GMAI-MMBench',
+          sub: '284 multimodal datasets',
+          note: 'Across 38 medical imaging modalities and 4 perceptual granularities, GPT-4o achieved 53.96% overall accuracy.'
+        },
+        {
+          id: 'bridge',
+          label: 'BRIDGE (Nature BME 2026)',
+          sub: '87 real clinical EHR tasks',
+          note: 'Testing 95 LLMs across 59 real clinical sources, 14 specialties, and 9 languages: the top model averaged 44.8%, despite ~92% scores on licensing exams.'
+        },
+        {
+          id: 'healthbench',
+          label: 'HealthBench (2025)',
+          sub: '5,000 chats · 48.5k criteria',
+          note: 'Graded against physician-authored rubrics: launch scores progressed from GPT-3.5 Turbo (16%) to GPT-4o (32%), o1 (42%), GPT-4.1 (48%), and o3 (60%), while HealthBench Hard stalled near ~32%.'
+        },
+        {
+          id: 'clinenv',
+          label: 'ClinEnv (2026)',
+          sub: 'Long-horizon EHR simulation',
+          note: 'Measured on ontology-grounded decision F1 (plotted on 0–100 scale): the strongest frontier model reached only ~0.31 overall F1, with discharge diagnosis (0.51) outperforming sequential management (0.17).'
+        }
+      ];
+
+      const HB_PROG = [
+        { label: 'GPT-3.5 16%', val: 16, dy: -11, anchor: 'middle', dx: 0 },
+        { label: 'Hard & 4o ~32%', val: 32, dy: 18, anchor: 'end', dx: 8 },
+        { label: 'o1 42%', val: 42, dy: -11, anchor: 'middle', dx: 0 },
+        { label: 'GPT-4.1 48%', val: 48, dy: 18, anchor: 'middle', dx: 0 },
+        { label: 'o3 60%', val: 60, dy: -11, anchor: 'middle', dx: 0 }
+      ];
+
+      let selectedRow = 'medqa';
+      const svg = document.getElementById('f1-svg');
+      const noteEl = document.getElementById('f1-note');
+
+      function render() {
+        const xMin = 228;
+        const xMax = 618;
+        const xVal = (pct) => xMin + (pct / 100) * (xMax - xMin);
+        const rowY = [74, 128, 182, 236, 290, 344];
+
+        let out = `
+          <defs>
+            <clipPath id="f1-half-dot">
+              <rect x="692" y="106" width="5.5" height="14" />
+            </clipPath>
+          </defs>
+        `;
+
+        out += `<text x="${xMin}" y="22" font-family="'Roboto', -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="700" fill="#111827">BENCHMARK SCORE / ACCURACY OR F1×100 (%)</text>`;
+        out += `<text x="758" y="22" text-anchor="middle" font-family="'Roboto', -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="700" fill="#BE123C">PROSPECTIVE RCT SHARE</text>`;
+        out += `<text x="758" y="38" text-anchor="middle" font-family="'Roboto', -apple-system, BlinkMacSystemFont, sans-serif" font-size="10.5" fill="#6B7280">Published clinical AI studies</text>`;
+
+        out += `<line x1="656" y1="12" x2="656" y2="386" stroke="#D1D5DB" stroke-width="1" />`;
+
+        [0, 25, 50, 75, 100].forEach((tick) => {
+          const x = xVal(tick);
+          out += `<line x1="${x}" y1="44" x2="${x}" y2="372" stroke="#E5E7EB" stroke-dasharray="${tick === 0 ? 'none' : '2 3'}" stroke-width="1" />`;
+          out += `<text x="${x}" y="390" text-anchor="middle" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="10.5" fill="#6B7280">${tick}%</text>`;
+        });
+
+        ROWS.forEach((r, idx) => {
+          const y = rowY[idx];
+          const isSel = r.id === selectedRow;
+          if (isSel) {
+            out += `<rect x="8" y="${y - 23}" width="636" height="46" rx="4" fill="#F4F4F5" />`;
+          }
+          out += `<line x1="${xMin}" y1="${y}" x2="${xMax}" y2="${y}" stroke="#E5E7EB" stroke-width="1" />`;
+          out += `<text x="${xMin - 14}" y="${y - 3}" text-anchor="end" font-family="'Roboto', -apple-system, BlinkMacSystemFont, sans-serif" font-size="12.5" font-weight="${isSel ? '700' : '600'}" fill="#111827">${r.label}</text>`;
+          out += `<text x="${xMin - 14}" y="${y + 13}" text-anchor="end" font-family="'Roboto', -apple-system, BlinkMacSystemFont, sans-serif" font-size="10.5" fill="#6B7280">${r.sub}</text>`;
+        });
+
+        {
+          const y = rowY[0];
+          const xMcq = xVal(94);
+          const xFree = xVal(54.6);
+          out += `<line x1="${xFree}" y1="${y}" x2="${xMcq}" y2="${y}" stroke="#BE123C" stroke-width="3" />`;
+          out += `<circle cx="${xFree}" cy="${y}" r="5.5" fill="#BE123C" stroke="#FFFFFF" stroke-width="1.5" />`;
+          out += `<text x="${xFree}" y="${y - 11}" text-anchor="middle" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#BE123C">54.6% (FreeMedQA)</text>`;
+          out += `<text x="${(xFree + xMcq) / 2}" y="${y + 16}" text-anchor="middle" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="10" font-weight="600" fill="#BE123C">-39.4 pts</text>`;
+          out += `<circle cx="${xMcq}" cy="${y}" r="5.5" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="2.5" />`;
+          out += `<text x="${xMcq}" y="${y - 11}" text-anchor="middle" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#1D4ED8">~94% MCQ</text>`;
+        }
+
+        {
+          const y = rowY[1];
+          const xAi = xVal(49.8);
+          const xHum = xVal(71.8);
+          out += `<line x1="${xAi}" y1="${y}" x2="${xHum}" y2="${y}" stroke="#9CA3AF" stroke-dasharray="3 3" stroke-width="1.5" />`;
+          out += `<circle cx="${xAi}" cy="${y}" r="5.5" fill="#1D4ED8" stroke="#FFFFFF" stroke-width="1.5" />`;
+          out += `<text x="${xAi - 8}" y="${y - 10}" text-anchor="middle" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#1D4ED8">49.8% (GPT-4V)</text>`;
+          out += `<polygon points="${xHum},${y - 6.5} ${xHum + 6.5},${y} ${xHum},${y + 6.5} ${xHum - 6.5},${y}" fill="#FFFFFF" stroke="#0F766E" stroke-width="2" />`;
+          out += `<text x="${xHum + 8}" y="${y - 10}" text-anchor="start" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="10.5" font-weight="600" fill="#0F766E">71.8% (Pathologists)</text>`;
+        }
+
+        {
+          const y = rowY[2];
+          const xG = xVal(53.96);
+          out += `<circle cx="${xG}" cy="${y}" r="5.5" fill="#1D4ED8" stroke="#FFFFFF" stroke-width="1.5" />`;
+          out += `<text x="${xG + 10}" y="${y + 4}" text-anchor="start" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#1D4ED8">53.96% (GPT-4o)</text>`;
+        }
+
+        {
+          const y = rowY[3];
+          const xB = xVal(44.8);
+          out += `<circle cx="${xB}" cy="${y}" r="5.5" fill="#B45309" stroke="#FFFFFF" stroke-width="1.5" />`;
+          out += `<text x="${xB + 10}" y="${y + 4}" text-anchor="start" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#B45309">44.8% (Top of 95 LLMs)</text>`;
+        }
+
+        {
+          const y = rowY[4];
+          const pts = HB_PROG.map((p) => `${xVal(p.val)},${y}`).join(' ');
+          out += `<polyline fill="none" stroke="#B45309" stroke-width="2" points="${pts}" />`;
+          HB_PROG.forEach((p, idx) => {
+            const px = xVal(p.val);
+            const isLast = idx === HB_PROG.length - 1;
+            const isHard = idx === 1;
+            if (isHard) {
+              out += `<circle cx="${px}" cy="${y}" r="7.5" fill="none" stroke="#BE123C" stroke-width="1.5" />`;
+            }
+            out += `<circle cx="${px}" cy="${y}" r="${isLast ? 5.5 : 4}" fill="${isLast ? '#B45309' : '#FFFFFF'}" stroke="${isHard ? '#BE123C' : '#B45309'}" stroke-width="2" />`;
+            out += `<text x="${px + p.dx}" y="${y + p.dy}" text-anchor="${p.anchor}" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="9.5" font-weight="${isLast || isHard ? '700' : '500'}" fill="${isHard ? '#BE123C' : '#374151'}">${p.label}</text>`;
+          });
+        }
+
+        {
+          const y = rowY[5];
+          const xMgmt = xVal(17);
+          const xAll = xVal(31);
+          const xDx = xVal(51);
+          out += `<line x1="${xMgmt}" y1="${y}" x2="${xDx}" y2="${y}" stroke="#B45309" stroke-width="2.2" />`;
+          out += `<circle cx="${xMgmt}" cy="${y}" r="5" fill="#BE123C" stroke="#FFFFFF" stroke-width="1.5" />`;
+          out += `<text x="${xMgmt}" y="${y + 18}" text-anchor="middle" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="10" font-weight="700" fill="#BE123C">0.17 Mgmt</text>`;
+
+          out += `<circle cx="${xAll}" cy="${y}" r="5.8" fill="#B45309" stroke="#FFFFFF" stroke-width="1.5" />`;
+          out += `<text x="${xAll}" y="${y - 11}" text-anchor="middle" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#B45309">0.31 Overall F1</text>`;
+
+          out += `<circle cx="${xDx}" cy="${y}" r="5" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="2" />`;
+          out += `<text x="${xDx}" y="${y + 18}" text-anchor="middle" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="10" font-weight="600" fill="#1D4ED8">0.51 Dx</text>`;
+        }
+
+        ROWS.forEach((r, idx) => {
+          const y = rowY[idx];
+          out += `<rect class="f1-row-hit" data-id="${r.id}" x="8" y="${y - 23}" width="636" height="46" fill="transparent" style="cursor:pointer;" />`;
+        });
+
+        const wStartX = 696;
+        const wStartY = 112;
+        const step = 14;
+        for (let row = 0; row < 10; row++) {
+          for (let col = 0; col < 10; col++) {
+            const cx = wStartX + col * step;
+            const cy = wStartY + row * step;
+            if (row === 0 && col === 0) {
+              out += `<circle cx="${cx}" cy="${cy}" r="5" fill="#E5E7EB" />`;
+              out += `<circle cx="${cx}" cy="${cy}" r="5" fill="#BE123C" clip-path="url(#f1-half-dot)" />`;
+              out += `<circle cx="${cx}" cy="${cy}" r="5" fill="none" stroke="#BE123C" stroke-width="1.2" />`;
+            } else {
+              out += `<circle cx="${cx}" cy="${cy}" r="4.2" fill="#E5E7EB" />`;
+            }
+          }
+        }
+        out += `<text x="758" y="282" text-anchor="middle" font-family="'Roboto Mono', ui-monospace, Menlo, monospace" font-size="18" font-weight="700" fill="#BE123C">&lt;0.5%</text>`;
+        out += `<text x="758" y="300" text-anchor="middle" font-family="'Roboto', -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#374151">validated via prospective RCTs</text>`;
+        out += `<text x="758" y="316" text-anchor="middle" font-family="'Roboto', -apple-system, BlinkMacSystemFont, sans-serif" font-size="10" fill="#6B7280">(100 dots = 100% of studies)</text>`;
+
+        svg.innerHTML = out;
+
+        svg.querySelectorAll('.f1-row-hit').forEach((hit) => {
+          hit.addEventListener('click', () => {
+            selectedRow = hit.getAttribute('data-id');
+            render();
+          });
+        });
+
+        const cur = ROWS.find((r) => r.id === selectedRow) || ROWS[0];
+        noteEl.innerHTML = `<strong>${cur.label}:</strong> ${cur.note}`;
+      }
+
+      render();
+
+      function reportHeight() {
+        const root = document.getElementById('fig-root');
+        if (!root) return;
+        const h = Math.ceil(root.getBoundingClientRect().height) + 4;
+        if (window.scrollY !== 0) window.scrollTo(0, 0);
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'iclr-fig-height', fig: 'if1', height: h }, '*');
+        }
+      }
+      if (typeof ResizeObserver !== 'undefined') {
+        const rootEl = document.getElementById('fig-root');
+        if (rootEl) new ResizeObserver(reportHeight).observe(rootEl);
+      }
+      window.addEventListener('load', reportHeight);
+      window.addEventListener('resize', reportHeight);
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(reportHeight);
+      }
+      document.addEventListener('click', () => requestAnimationFrame(reportHeight));
+      reportHeight();
+    })();
+  </script>
+</body>
+</html>

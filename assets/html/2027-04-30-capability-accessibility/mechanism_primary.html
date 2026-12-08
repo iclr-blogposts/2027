@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five systems, one score</title>
+<style>
+  :root { --ink: #000; --ink2: #5c5c5c; --rule: #e6e6e6; --acc: #2698ba; --halo: #fff; }
+  html[data-theme="dark"] { --ink: #e8e8e8; --ink2: #ababab; --rule: #3a3a3e; --halo: #1c1c1d; }
+  html, body { margin: 0; background: transparent; }
+  body { color: var(--ink); font-family: Roboto, sans-serif; font-weight: 300; font-size: 16px; line-height: 1.5; -webkit-text-size-adjust: 100%; }
+  svg#chart { display: block; width: 100%; height: auto; overflow: visible; }
+  .ctls { display: flex; flex-wrap: wrap; gap: 6px 32px; margin-top: 4px; font-size: 14px; }
+  .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 36px; }
+  .ctl input[type="range"] { width: 190px; accent-color: var(--acc); }
+  .ctl output { font-variant-numeric: tabular-nums; min-width: 5ch; }
+  select { font: inherit; font-weight: 400; color: var(--ink); background: transparent; border: 1px solid var(--rule); border-radius: 3px; padding: 4px 6px; min-height: 34px; }
+  html[data-theme="dark"] select option { background: #1c1c1d; color: #e8e8e8; }
+  input:focus-visible, select:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  .prov { margin: 6px 0 0; font-size: 13px; color: var(--ink2); max-width: 44rem; }
+</style>
+</head>
+<body>
+<svg id="chart" role="img" aria-labelledby="desc"><desc id="desc"></desc></svg>
+<div class="ctls">
+  <div class="ctl"><label for="n">Tasks evaluated</label><input type="range" id="n" min="0" max="8" step="1" value="2"><output id="v_n" for="n"></output></div>
+  <div class="ctl"><label for="pr">Protocol</label>
+    <select id="pr">
+      <option value="base">Base: one attempt, budget 4</option>
+      <option value="k8">Eight attempts per task</option>
+      <option value="budget">Budget raised to 16</option>
+      <option value="ctx">Missing context supplied</option>
+      <option value="clean">Clean decoding</option>
+      <option value="gold">Exact re-grading</option>
+    </select></div>
+</div>
+<p class="prov" id="prov">Analytical construction, not model data. Each system has one failure mechanism, set so that 40% of
+  tasks fail under the base protocol (one attempt, inference budget 4, no context added, no clean decoding, no re-grading). Whiskers:
+  95% sampling interval for the recorded success rate with this many tasks. Hollow circle: the same system under the base protocol.</p>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  // ---- the model of the full mechanism playground (mechanism_playground.html), unchanged ----
+  var KS = [1, 2, 4, 8, 16, 32, 64], BS = [1, 2, 4, 8, 16, 64], NS = [20, 50, 100, 200, 500, 1000, 5000, 20000, 100000];
+  var DHARD = 16, BASE_B = 4;
+  function score(sys, pr) {
+    var total = 0;
+    for (var ia = 0; ia < 2; ia++) for (var ic = 0; ic < 2; ic++) for (var ix = 0; ix < 2; ix++) {
+      var w = (ia ? sys.a : 1 - sys.a) * (ic ? sys.c : 1 - sys.c) * (ix ? sys.x : 1 - sys.x);
+      if (w === 0) continue;
+      var solve = (ia ? 0 : 1) * ((ic ? DHARD : 1) <= pr.B ? 1 : 0) * ((ix && !pr.ctx) ? 0 : 1);
+      var p = solve * (pr.clean ? 1 : 1 - sys.r);
+      var rec = p * (pr.gold ? 1 : 1 - sys.g);
+      total += w * (1 - Math.pow(1 - rec, pr.k));
+    }
+    return total;
+  }
+  function hw(p, n) { return 1.96 * Math.sqrt(Math.max(p * (1 - p), 0) / n); }
+  // five single-mechanism systems, each failing 40% of the time under the base protocol (Figure 1 and the appendix)
+  var F = 0.4;
+  var SYS = [
+    { key: "ability", name: "Lacks the ability", short: "Lacks ability", s: { a: F, c: 0, x: 0, r: 0, g: 0 } },
+    { key: "compute", name: "Needs more compute", short: "Needs compute", s: { a: 0, c: F, x: 0, r: 0, g: 0 } },
+    { key: "context", name: "Missing context", short: "Missing context", s: { a: 0, c: 0, x: F, r: 0, g: 0 } },
+    { key: "corruption", name: "Corrupted output", short: "Corrupted output", s: { a: 0, c: 0, x: 0, r: F, g: 0 } },
+    { key: "grader", name: "Grader misses answers", short: "Grader misses", s: { a: 0, c: 0, x: 0, r: 0, g: F } }
+  ];
+  var PR = {
+    base: { k: 1, B: BASE_B, ctx: false, clean: false, gold: false },
+    k8: { k: 8, B: BASE_B, ctx: false, clean: false, gold: false },
+    budget: { k: 1, B: 16, ctx: false, clean: false, gold: false },
+    ctx: { k: 1, B: BASE_B, ctx: true, clean: false, gold: false },
+    clean: { k: 1, B: BASE_B, ctx: false, clean: true, gold: false },
+    gold: { k: 1, B: BASE_B, ctx: false, clean: false, gold: true }
+  };
+  window.__mechPrimary = { score: score, SYS: SYS, PR: PR, NS: NS, hw: hw };  // exposed for the parity check
+
+  var DARK = false;
+  function syncTheme() {
+    var t = null;
+    try { t = window.parent !== window ? window.parent.document.documentElement.getAttribute("data-theme") : null; } catch (e) { t = null; }
+    if (t !== "dark" && t !== "light") t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", t);
+    var was = DARK; DARK = t === "dark"; return was !== DARK;
+  }
+  syncTheme();
+  try { new MutationObserver(function () { if (syncTheme()) render(); }).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); } catch (e) {}
+  try { var pf = window.parent.document.querySelector("link[href*='fonts.googleapis.com'][href*='Roboto']"); if (pf) { var lf = document.createElement("link"); lf.rel = "stylesheet"; lf.href = pf.href; document.head.appendChild(lf); } } catch (e) {}
+  // one colour per mechanism, as in the article's other figures
+  var CL = { ability: "#257de0", compute: "#f47230", context: "#00b894", corruption: "#f2a600", grader: "#6a4ce2" };
+  var CD = { ability: "#338ced", compute: "#e76624", context: "#00a888", corruption: "#d28e05", grader: "#9887ef" };
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function el(tag, a, text) { var e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (var k in a) e.setAttribute(k, a[k]); if (text !== undefined) e.textContent = text; return e; }
+  function fmtN(n) { return n.toLocaleString("en-US"); }
+
+  function render() {
+    var n = NS[+$("n").value], key = $("pr").value, pr = PR[key], moved = key !== "base";
+    $("v_n").textContent = fmtN(n);
+    var rows = SYS.map(function (s) { return { key: s.key, name: s.name, short: s.short, base: score(s.s, PR.base), now: score(s.s, pr) }; });
+    var svg = $("chart"); while (svg.childNodes.length > 1) svg.removeChild(svg.lastChild);
+    var W = Math.max(300, Math.min(704, document.documentElement.clientWidth)), narrow = W < 520;
+    var L = narrow ? 116 : 172, R = W - 22, T = 30, rowH = narrow ? 32 : 36, Hh = T + rowH * rows.length;
+    svg.setAttribute("viewBox", "0 0 " + W + " " + (Hh + 40));
+    var lo = 0.4, x = function (v) { return L + (Math.max(lo, Math.min(1, v)) - lo) / (1 - lo) * (R - L); };
+    var yr = function (i) { return T + i * rowH + rowH / 2; }, ink = css("--ink"), ink2 = css("--ink2");
+    [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].forEach(function (v) {
+      svg.appendChild(el("line", { x1: x(v), x2: x(v), y1: T - 4, y2: Hh, stroke: css("--rule") }));
+      svg.appendChild(el("text", { x: x(v), y: Hh + 16, "text-anchor": "middle", "font-size": 11.5, fill: ink2 }, v.toFixed(1)));
+    });
+    svg.appendChild(el("text", { x: (L + R) / 2, y: Hh + 34, "text-anchor": "middle", "font-size": 12.5, fill: ink2 }, "recorded success rate"));
+    // systems whose recorded scores are identical are joined, so ambiguity is visible as a single line
+    var groups = [];
+    rows.forEach(function (r, i) { var g = groups.filter(function (g) { return Math.abs(g.v - r.now) < 1e-9; })[0]; if (g) g.i.push(i); else groups.push({ v: r.now, i: [i] }); });
+    groups.forEach(function (g) {
+      if (g.i.length < 2) return;
+      var y0 = yr(Math.min.apply(null, g.i)), y1 = yr(Math.max.apply(null, g.i));
+      svg.appendChild(el("line", { x1: x(g.v), x2: x(g.v), y1: y0 - 11, y2: y1 + 11, stroke: "#2698ba", "stroke-width": 8, "stroke-opacity": DARK ? 0.3 : 0.2, "stroke-linecap": "round" }));
+    });
+    var label = groups.length === 1 ? "All five record " + rows[0].now.toFixed(3) + (narrow ? ": indistinguishable" : ": the score cannot tell them apart")
+      : groups.length + " groups" + (narrow ? "; within each, indistinguishable" : ": systems within a group remain indistinguishable");
+    svg.appendChild(el("text", { x: narrow ? 0 : L, y: 14, "font-size": 13, fill: ink, "font-weight": 400 }, label));
+    rows.forEach(function (r, i) {
+      var yc = yr(i), h = hw(r.now, n), c = (DARK ? CD : CL)[r.key];
+      svg.appendChild(el("text", { x: L - 12, y: yc + 4.5, "text-anchor": "end", "font-size": narrow ? 12.5 : 14, fill: ink }, narrow ? r.short : r.name));
+      if (moved && Math.abs(r.now - r.base) > 1e-9) {
+        svg.appendChild(el("circle", { cx: x(r.base), cy: yc, r: 4, fill: "none", stroke: ink2, "stroke-width": 1.2 }));
+        svg.appendChild(el("line", { x1: x(r.base) + 5, x2: x(r.now) - 8, y1: yc, y2: yc, stroke: ink2, "stroke-width": 1, "stroke-dasharray": "2 3" }));
+      }
+      svg.appendChild(el("line", { x1: x(r.now - h), x2: x(r.now + h), y1: yc, y2: yc, stroke: c, "stroke-width": 2 }));
+      [r.now - h, r.now + h].forEach(function (v) { svg.appendChild(el("line", { x1: x(v), x2: x(v), y1: yc - 5, y2: yc + 5, stroke: c, "stroke-width": 1.5 })); });
+      var dot = el("circle", { cx: x(r.now), cy: yc, r: 5.5, fill: c, stroke: css("--halo"), "stroke-width": 1.5 });
+      dot.appendChild(el("title", {}, r.name + ": " + r.now.toFixed(3) + " ± " + h.toFixed(3)));
+      svg.appendChild(dot);
+    });
+    $("desc").textContent = "Recorded success with " + fmtN(n) + " tasks under the " + $("pr").selectedOptions[0].textContent.toLowerCase() + ": " +
+      rows.map(function (r) { return r.name + " " + r.now.toFixed(3) + " ± " + hw(r.now, n).toFixed(3); }).join("; ") + ".";
+  }
+  $("n").addEventListener("input", render);
+  $("pr").addEventListener("change", render);
+  window.addEventListener("resize", function () { clearTimeout(window.__rt); window.__rt = setTimeout(render, 80); });
+  // re-layout at the printed width, and back again afterwards
+  window.addEventListener("beforeprint", function () { render(); });
+  window.addEventListener("afterprint", function () { render(); });
+  render();
+})();
+</script>
+</body>
+</html>

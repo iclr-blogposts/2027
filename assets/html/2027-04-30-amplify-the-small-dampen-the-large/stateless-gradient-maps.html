@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>How stateless coordinate maps reshape a gradient</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fff;
+        --ink: #26343c;
+        --muted: #60717c;
+        --grid: #e4e9ed;
+        --edge: #b6c4cd;
+        --blue: #0072b2;
+        --orange: #d55e00;
+        --green: #008d73;
+        --purple: #7a5195;
+        --pink: #c563a3;
+        --red: #d62a20;
+        --gold: #b98100;
+        --gray: #737e87;
+        --tangent: #b2b9bf;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #202326;
+          --ink: #edf2f5;
+          --muted: #b4c1ca;
+          --grid: #3a434b;
+          --edge: #72828d;
+          --blue: #65b9ef;
+          --orange: #ffa56c;
+          --green: #65d3ad;
+          --purple: #c4a0e5;
+          --pink: #efa8d2;
+          --red: #ff9289;
+          --gold: #edc162;
+          --gray: #bdc6ce;
+          --tangent: #89959e;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1250px;
+        margin: auto;
+        padding: 20px;
+      }
+      h1 {
+        font-size: clamp(20px, 2.6vw, 27px);
+        font-weight: 600;
+        line-height: 1.3;
+        margin: 0 0 18px;
+      }
+      h2 {
+        font-size: 17px;
+        font-weight: 500;
+        margin: 0 0 8px;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        margin-bottom: 20px;
+      }
+      .field {
+        flex: 1;
+        min-width: 230px;
+        max-width: 520px;
+      }
+      .field label {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      output {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      input[type="range"] {
+        display: block;
+        width: 100%;
+        margin: 12px 0 0;
+        accent-color: var(--ink);
+        min-height: 24px;
+      }
+      :focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: 4px;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px 22px;
+        margin: 0 0 20px;
+      }
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        white-space: nowrap;
+      }
+      .swatch {
+        width: 28px;
+        border-top: 3px solid var(--line);
+      }
+      .swatch.dashed {
+        border-top-style: dashed;
+      }
+      .swatch.dotted {
+        border-top-style: dotted;
+      }
+      .plots {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 26px;
+      }
+      .plots.single {
+        grid-template-columns: 1fr;
+        max-width: 1020px;
+        margin: auto;
+      }
+      .panel {
+        min-width: 0;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      svg text {
+        font:
+          13px system-ui,
+          sans-serif;
+        fill: var(--muted);
+      }
+      svg .axis-label {
+        font-size: 16px;
+        fill: var(--ink);
+      }
+      svg .grid {
+        stroke: var(--grid);
+        stroke-width: 1;
+      }
+      svg .axis {
+        stroke: var(--edge);
+        stroke-width: 1;
+      }
+      svg .curve {
+        fill: none;
+        stroke-width: 3;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .single svg .curve {
+        stroke-width: 3.2;
+      }
+      .plot-point {
+        stroke-width: 2;
+        fill: var(--bg);
+      }
+      @media (max-width: 740px) {
+        main {
+          padding: 16px 12px;
+        }
+        .plots {
+          grid-template-columns: 1fr;
+          gap: 22px;
+        }
+        .legend {
+          gap: 8px 16px;
+          font-size: 14px;
+        }
+        .field {
+          min-width: 100%;
+          max-width: none;
+        }
+        svg text {
+          font-size: 14px;
+        }
+        svg .axis-label {
+          font-size: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>How stateless coordinate maps reshape a gradient</h1>
+
+      <div class="controls">
+        <div class="field">
+          <label for="lower-threshold">Lower threshold dₜ <output id="lower-value" for="lower-threshold">0.25</output></label
+          ><input type="range" id="lower-threshold" min="0.01" max="3.00" step="0.01" value="0.25" />
+        </div>
+        <div class="field">
+          <label for="upper-threshold">Upper threshold uₜ <output id="upper-value" for="upper-threshold">1.00</output></label
+          ><input type="range" id="upper-threshold" min="0.01" max="3.00" step="0.01" value="1.00" />
+        </div>
+      </div>
+      <div class="legend" aria-label="Gradient maps">
+        <span><i class="swatch" style="--line: var(--blue)"></i>Clip</span>
+        <span><i class="swatch dashed" style="--line: var(--orange)"></i>BiClip</span>
+        <span><i class="swatch dotted" style="--line: var(--purple)"></i>signSGD</span>
+        <span><i class="swatch" style="--line: var(--green)"></i>Powerball</span>
+        <span><i class="swatch" style="--line: var(--pink)"></i>Smooth sign</span>
+      </div>
+      <div class="plots">
+        <section class="panel">
+          <h2>Full response</h2>
+          <svg id="full-plot" role="img" aria-label="Five stateless gradient maps with adjustable BiClip thresholds"></svg>
+        </section>
+        <section class="panel">
+          <h2>Near zero</h2>
+          <svg id="near-plot" role="img" aria-label="The same stateless gradient maps near zero"></svg>
+        </section>
+      </div>
+    </main>
+    <script>
+      (() => {
+        "use strict";
+
+        const ns = "http://www.w3.org/2000/svg";
+        function el(tag, attrs = {}, content) {
+          const node = document.createElementNS(ns, tag);
+          for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+          if (content !== undefined) node.textContent = content;
+          return node;
+        }
+        function draw(svg, { extent, limit, curves, discontinuities = [], wide = false }) {
+          const width = wide ? 1000 : 610,
+            height = wide ? 510 : 410,
+            box = { left: 64, right: 18, top: 12, bottom: 59 };
+          const w = width - box.left - box.right,
+            h = height - box.top - box.bottom;
+          const X = (g) => box.left + ((g + extent) / (2 * extent)) * w,
+            Y = (v) => box.top + ((limit - v) / (2 * limit)) * h;
+          svg.replaceChildren();
+          svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+          svg.append(el("title", {}, svg.getAttribute("aria-label")));
+          const clipId = svg.id + "-clip";
+          const defs = el("defs"),
+            clip = el("clipPath", { id: clipId });
+          clip.append(el("rect", { x: box.left, y: box.top, width: w, height: h }));
+          defs.append(clip);
+          svg.append(defs);
+          const xticks = extent === 4 ? [-4, -3, -2, -1, 0, 1, 2, 3, 4] : extent === 3 ? [-3, -2, -1, 0, 1, 2, 3] : [-0.4, -0.2, 0, 0.2, 0.4];
+          const yticks = limit <= 1.35 ? [-1, -0.5, 0, 0.5, 1] : limit <= 2 ? [-1.5, -1, -0.5, 0, 0.5, 1, 1.5] : [-3, -2, -1, 0, 1, 2, 3];
+          const format = (x) => (Object.is(x, -0) ? "0" : String(x).replace("-", "−"));
+          for (const x of xticks) {
+            svg.append(el("line", { x1: X(x), x2: X(x), y1: box.top, y2: Y(-limit), class: "grid" }));
+            svg.append(el("text", { x: X(x), y: Y(-limit) + 23, "text-anchor": "middle" }, format(x)));
+          }
+          for (const y of yticks) {
+            if (Math.abs(y) > limit) continue;
+            svg.append(el("line", { x1: box.left, x2: width - box.right, y1: Y(y), y2: Y(y), class: "grid" }));
+            svg.append(el("text", { x: box.left - 10, y: Y(y) + 4, "text-anchor": "end" }, format(y)));
+          }
+          svg.append(el("line", { x1: box.left, x2: width - box.right, y1: Y(0), y2: Y(0), class: "axis" }));
+          svg.append(el("line", { x1: X(0), x2: X(0), y1: box.top, y2: Y(-limit), class: "axis" }));
+          svg.append(el("text", { x: box.left + w / 2, y: height - 7, "text-anchor": "middle", class: "axis-label" }, "Gradient g"));
+          svg.append(
+            el("text", { transform: `translate(18 ${box.top + h / 2}) rotate(-90)`, "text-anchor": "middle", class: "axis-label" }, "Oracle Φ(g)")
+          );
+          const marks = el("g", { "clip-path": `url(#${clipId})` });
+          for (const curve of curves) {
+            let path = "";
+            for (const sign of [-1, 1]) {
+              for (let i = 0; i <= 600; i++) {
+                const g = sign < 0 ? -extent + ((extent - 1e-8) * i) / 600 : 1e-8 + ((extent - 1e-8) * i) / 600;
+                const v = curve.fn(g);
+                path += (i === 0 ? "M" : "L") + X(g).toFixed(3) + "," + Y(v).toFixed(3);
+              }
+            }
+            marks.append(
+              el("path", {
+                d: path,
+                class: "curve",
+                "data-method": curve.id,
+                "data-sample-small": curve.fn(0.1),
+                "data-sample-large": curve.fn(2),
+                stroke: `var(--${curve.color})`,
+                ...(curve.dash ? { "stroke-dasharray": curve.dash } : {}),
+                ...(curve.thin ? { "stroke-width": 1.7 } : {}),
+              })
+            );
+          }
+          for (const item of discontinuities) {
+            for (const value of [-item.value, item.value])
+              marks.append(
+                el("circle", { cx: X(0), cy: Y(value), r: 4.5, class: "plot-point", stroke: `var(--${item.color})`, "data-limit": value })
+              );
+          }
+          marks.append(el("circle", { cx: X(0), cy: Y(0), r: 3.1, fill: "var(--ink)", "data-origin": "true" }));
+          svg.append(marks);
+        }
+        function erf(x) {
+          if (x === 0) return 0;
+          const sign = Math.sign(x),
+            a = Math.abs(x),
+            t = 1 / (1 + 0.3275911 * a);
+          return sign * (1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a));
+        }
+
+        const lower = document.getElementById("lower-threshold"),
+          upper = document.getElementById("upper-threshold");
+        function render(changed) {
+          if (Number(lower.value) > Number(upper.value)) {
+            if (changed === lower) upper.value = lower.value;
+            else lower.value = upper.value;
+          }
+          const d = Number(lower.value),
+            u = Number(upper.value);
+          document.getElementById("lower-value").value = d.toFixed(2);
+          document.getElementById("upper-value").value = u.toFixed(2);
+          const curves = [
+            { id: "clip", color: "blue", fn: (g) => Math.max(-1, Math.min(1, g)) },
+            { id: "biclip", color: "orange", dash: "8 4", fn: (g) => Math.sign(g) * Math.min(u, Math.max(d, Math.abs(g))) },
+            { id: "sign", color: "purple", dash: "2 5", fn: Math.sign },
+            { id: "powerball", color: "green", fn: (g) => Math.sign(g) * Math.sqrt(Math.abs(g)) },
+            { id: "smooth", color: "pink", fn: (g) => Math.tanh(g / 0.5) },
+          ];
+          const discontinuities = [
+            { value: d, color: "orange" },
+            { value: 1, color: "purple" },
+          ];
+          for (const [id, extent, limit] of [
+            ["full-plot", 3, Math.max(1.9, u * 1.13)],
+            ["near-plot", 0.45, Math.max(1.15, Math.min(u, Math.max(d, 0.45)) * 1.15)],
+          ]) {
+            const svg = document.getElementById(id);
+            svg.dataset.lower = d;
+            svg.dataset.upper = u;
+            draw(svg, { extent, limit, curves, discontinuities });
+          }
+        }
+        for (const input of [lower, upper]) input.addEventListener("input", () => render(input));
+        render(lower);
+      })();
+    </script>
+  </body>
+</html>
