@@ -1,7 +1,7 @@
 ---
 layout: distill
-title: Robustness in LLM Logical Reasoning
-description: This survey reviews logical reasoning benchmarks and the sensitivity of language models to lexical, semantic, symbolic, and contextual perturbations. It compares evaluation strategies for accuracy, consistency, and distributional robustness, and discusses their methodological limitations.
+title: What Should a Reasoning Model Ignore?
+description: This survey reviews how language models respond to perturbations in logical and mathematical reasoning tasks. It covers answer-preserving edits, counterfactual premises, and missing information, with attention to how each setting is evaluated.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -9,237 +9,45 @@ authors:
   - name: Anonymous
 bibliography: 2027-04-30-robustness-llm-logical-reasoning.bib
 toc:
-  - name: Introduction
-  - name: Logical Reasoning Benchmarks
-    subsections:
-      - name: Deductive and Analytical Reasoning
-      - name: Constraint Satisfaction and Puzzle Benchmarks
-      - name: Procedurally Generated Benchmarks
-  - name: Robustness in Logical Reasoning
-    subsections:
-      - name: Lexical and Syntactic Perturbations
-      - name: Semantic and Contextual Perturbations
-      - name: Symbolic and Mathematical Perturbations
-      - name: Sensitivity to Irrelevant Information
-  - name: Measuring Robustness
-    subsections:
-      - name: Accuracy and Performance Degradation
-      - name: Prediction Consistency
-      - name: Distributional Robustness
-  - name: Benchmark Comparison
-  - name: Challenges and Limitations
-  - name: References
+  - name: Perturbations that preserve the answer
+  - name: Counterfactual premises and missing information
+  - name: What verification establishes
+  - name: Implications for robustness evaluation
 ---
 
-<!-- WORKING DRAFT: Researcher must author/rewrite final prose and verify all references and technical claims before submission. -->
+Reasoning robustness studies differ in what they hold fixed. Reordering premises or adding distractors can preserve the answer. Changing a premise can change the answer, and removing necessary information can leave the question underdetermined. Song et al. distinguish logic-preserving edits from structural changes that alter what the task requires <d-cite key="song2026reasoningfailures"></d-cite>. We review how models respond to these perturbations in studies of logical and mathematical reasoning.
 
-## Introduction
+<figure>
+  <a href="https://xkcd.com/248/"><img src="https://imgs.xkcd.com/comics/hypotheticals.png" alt="Two characters become trapped in a hypothetical situation after one imagines having ice cream." style="max-width: 100%; height: auto;" /></a>
+  <figcaption>A hypothetical premise can take on a life of its own. “Hypotheticals” by Randall Munroe, xkcd #248, <a href="https://xkcd.com/license.html">CC BY-NC 2.5</a>.</figcaption>
+</figure>
 
-Language models have achieved strong results on logical, symbolic, and mathematical benchmarks. Yet performance on a fixed set of questions does not necessarily predict performance when a question is reworded, its premises are reordered, or its context contains irrelevant information. A benchmark score measures success on its evaluated instances; robustness concerns how performance changes across controlled modifications.
+## Perturbations that preserve the answer
 
-This distinction is important because the same correct answer can be reached in different ways. A model may correctly apply a deductive rule, exploit a familiar textual pattern, or follow a heuristic that only works on part of the dataset. McCoy et al. show how syntactic heuristics can support apparently strong natural language inference results while failing on targeted counterexamples <d-cite key="mccoy2019right"></d-cite>. Studies of mathematical and logical perturbations similarly motivate testing more than the unmodified benchmark instance <d-cite key="mirzadeh2024gsm,chen2024premise"></d-cite>.
+Chen et al. gave models a set of facts and if–then rules and asked them to prove a specified conclusion, step by step <d-cite key="chen2024premise"></d-cite>. In the forward condition, the premises were presented in the order in which the reference proof applied them under forward chaining. The backward condition reversed their presentation. On problems with 12 relevant rules and no distractors, GPT-4-turbo hallucinated facts in 1.5% of cases in the forward condition and 12.5% in the backward condition. In an [R-GSM](https://arxiv.org/html/2402.08939#S2.SS2) example, calculating the gerbil count required first deriving the fish count. After the sentences were reordered, the statement about gerbils appeared before the information needed to derive the fish count. GPT-3.5-turbo substituted the rabbit count it had already calculated.
 
-This article reviews representative benchmark families, perturbation strategies, and measurement approaches. The goal is to organize findings about reasoning robustness rather than present a new benchmark.
+Gupta et al.'s 2024 [MMLU](https://arxiv.org/abs/2009.03300) study shuffled answer choices while holding the question and the set of options fixed <d-cite key="gupta2024answer"></d-cite>. They measured joint correctness on the original MMLU questions and their shuffled versions. For each of two shuffles, an item counted only if the model answered it correctly in both the original and shuffled presentations. They averaged the resulting scores across the two shuffles. Gemma 7B Instruct had the lowest paired score at 38.0%, compared with 51.7% accuracy on the original MMLU.
 
-{% include figure.liquid path="assets/img/2027-04-30-robustness-llm-logical-reasoning/figure1.png" class="img-fluid" %}
-<div class="caption">Figure 1. Conventional single-input accuracy evaluation versus paired perturbation-based evaluation (conceptual illustration).</div>
+Text perturbations differ in how readily answer preservation can be checked. [ArithmAttack](https://aclanthology.org/2025.llmsec-1.5/) inserts punctuation without changing the words <d-cite key="abedin2025arithmattack"></d-cite>. [RUPBench](https://arxiv.org/abs/2406.11020) includes lexical and syntactic edits as well as generated red herrings, whose irrelevance depends on the semantics of the question <d-cite key="wang2024rupbench"></d-cite>. The paraphrase condition of [GSM-Plus](https://aclanthology.org/2024.acl-long.163/) holds the mathematical problem fixed, while other conditions change quantities or task requirements <d-cite key="li2024gsmplus"></d-cite>. *[Paraphrase and Solve](https://aclanthology.org/2024.naacl-long.153/)* uses sensitivity to wording as part of an inference procedure by aggregating solutions across paraphrases <d-cite key="zhou2024paraphrase"></d-cite>. [MathRobust-LV](https://arxiv.org/abs/2510.06430) uses surface variations that retain the numerical structure and answer to evaluate the latter behavior.
 
-## Logical Reasoning Benchmarks
+Yang et al. construct [GSM-DC](https://aclanthology.org/2025.emnlp-main.674/) word problems by first specifying which quantities and operations are needed to compute an answer <d-cite key="yang2025distracted"></d-cite>. They then add statements about other quantities that are unnecessary for that calculation. Because the original calculation is known, the authors can distinguish a model that uses an irrelevant quantity from one that selects the required quantities and operations but makes an arithmetic error. They observe both types of error. Training on problems with stronger distractors improved step accuracy, including on the out-of-distribution test split.
 
-Reasoning benchmarks differ in the representation of their tasks, the information needed to solve them, and how their answers are verified. This affects what a drop under perturbation can actually mean.
+[NoRa](https://proceedings.neurips.cc/paper_files/paper/2024/hash/dfaa29ed28dfa175bcc5e2a54aa199f8-Abstract-Conference.html) intervenes in the demonstrations supplied for in-context learning <d-cite key="zhou2024noisy"></d-cite>. Incorrect intermediate steps generally caused greater degradation than irrelevant ones, and standard self-correction and self-consistency offered limited recovery. GSM-DC inserts distractors among the premises that specify a problem instance, while NoRa inserts incorrect or irrelevant steps into the chain-of-thought demonstrations.
 
-### Deductive and Analytical Reasoning
+## Counterfactual premises and missing information
 
-**LogiQA** collects examination-style questions designed to test logical reading comprehension and analytical inference <d-cite key="liu2020logiqa"></d-cite>. **ReCLOR** similarly uses standardized-test-style questions and emphasizes inference over natural language arguments <d-cite key="yu2020reclor"></d-cite>. Questions can require assumption identification, evaluation of arguments, or selection of conclusions supported by given statements.
+Changes to a problem can preserve the solution method even when they change the answer. [GSM-Symbolic](https://arxiv.org/abs/2410.05229) varies the values in mathematical templates <d-cite key="mirzadeh2024gsm"></d-cite>. [PutnamGAP](https://arxiv.org/abs/2508.08833v4) reports larger accuracy drops for transferring a proof plan to a changed mathematical setting than for renaming identifiers <d-cite key="hao2025putnamgap"></d-cite>. [MATH-Perturb](https://proceedings.mlr.press/v267/huang25k.html) includes two conditions. MATH-P-Simple changes the problem while preserving the underlying solution strategy. MATH-P-Hard changes the problem so that the original solution steps no longer apply <d-cite key="huang2025mathperturb"></d-cite>.
 
-These fixed, multiple-choice settings make accuracy easy to calculate, but a single question presentation cannot establish stability under alternative wording or answer order. In addition, results can conflate understanding the input, constructing a representation of the argument, deduction, and producing a valid response.
+Hoppe et al. compare answer-preserving distractors with counterfactual premises that flip the entailment label <d-cite key="hoppe2025deductive"></d-cite>. They distinguish three types of distractors: encyclopedic statements, irrelevant logical statements, and tautologies. Both informal and solver-assisted methods lost accuracy under the counterfactuals. For the latter, execution rates remained stable or improved even as label accuracy dropped, implicating the semantics of the formalization. The [counterfactual task study by Wu et al.](https://arxiv.org/abs/2307.02477) changes the default assumptions of the task itself. In their arithmetic example, 27 + 62 gives 89 in base 10 but 100 in base 9. Their programming tasks replace zero-based sequence indexing in Python with one-based indexing for code execution and generation. In deduction, they substitute premises that conflict with world knowledge, such as treating corgis as reptiles and reptiles as plants. The conclusion that corgis are plants still follows from the stipulated premises. Across the tasks, models generally performed worse under the counterfactual assumptions.
 
-**KOR-Bench** studies knowledge-orthogonal rule-based tasks, designed to require applying rules provided in the problem rather than relying on familiar world knowledge <d-cite key="ma2025kor"></d-cite>. Evaluations of large reasoning models further broaden the range of logical tasks studied <d-cite key="liu2025logical"></d-cite>. Different benchmarks consequently measure different mixtures of deductive inference, instruction following, and rule application.
+[Math-RoB-Delete](https://arxiv.org/abs/2503.04550) makes the original answer underdetermined by removing necessary information <d-cite key="yu2025mathrob"></d-cite>. In one example, Yu et al. delete the modulus from a question about the remainder of the sum of the integers from 1 to 12. Both responses compute the sum as 78. One silently supplies 7 as the modulus and returns 1. The other flags the missing modulus, assumes 10, and returns 8. The two remainders are correct under their respective assumptions, but the edited question does not determine a unique remainder. Controlled exposure studies such as Xie et al.'s provide more direct evidence about the relationship between memorization and generalization <d-cite key="xie2025memorization"></d-cite>.
 
-### Constraint Satisfaction and Puzzle Benchmarks
+## What verification establishes
 
-Constraint satisfaction problems (CSPs) express reasoning as finding assignments that satisfy a set of rules. One standard notation is
+In Hoppe et al., detailed feedback helped models produce formalizations with fewer syntax errors, but overall answer accuracy did not improve <d-cite key="hoppe2025deductive"></d-cite>. A solver can execute a well-formed translation even when it misrepresents the original premises.
 
-$$
-\begin{aligned}
-\mathcal P&=(X,D,C),\\
-X&=\{x_1,\ldots,x_n\} &&\text{variables},\\
-D&=\{D_1,\ldots,D_n\} &&\text{domains},\\
-C&=\{c_1,\ldots,c_m\} &&\text{constraints}.
-\end{aligned}
-$$
+Verification also determines the granularity of a benchmark result. [KOR-Bench](https://arxiv.org/abs/2410.06526) uses primarily human-authored rules and questions <d-cite key="ma2025kor"></d-cite>, whereas [Reasoning Gym](https://arxiv.org/abs/2505.24760) uses procedural generation and programmatic checking <d-cite key="stojanovski2025gym"></d-cite>. In constrained optimization, [NLCO](https://arxiv.org/abs/2602.02188) and [ConstraintBench](https://arxiv.org/abs/2602.22465) use solver references to distinguish constraint violations from suboptimal feasible solutions. A related distinction applies to reasoning traces. A proof checker can locate an unsupported inference, while experiments on [chain-of-thought faithfulness](https://arxiv.org/abs/2305.04388) show that a written rationale may omit cues that influenced the answer.
 
-The task is to choose a value from each variable's domain such that all constraints hold:
+## Implications for robustness evaluation
 
-$$
-x_i\in D_i\quad\text{for all }i,\qquad \bigwedge_{j=1}^{m}c_j(X)=\mathrm{True}.
-$$
-
-Ordering, grouping, adjacency, and grid-logic puzzles are common examples. Their solutions may be verifiable using explicit rules, which makes them attractive for evaluating systematic deduction. **GridPuzzle** investigates where language models fail during step-by-step grid puzzle reasoning, drawing attention to errors in intermediate reasoning rather than only final answers <d-cite key="tyagi2024grid"></d-cite>.
-
-Puzzle difficulty is not determined by variable count alone. The interactions among clues, the required intermediate assignments, and the question being asked all affect the computational and linguistic demands.
-
-{% include figure.liquid path="assets/img/2027-04-30-robustness-llm-logical-reasoning/figure2.png" class="img-fluid" %}
-<div class="caption">Figure 2. Illustrative constraint-satisfaction instance with an ordering solution; not a reproduced benchmark item.</div>
-
-### Procedurally Generated Benchmarks
-
-Fixed benchmark items are straightforward to compare across models, but public test sets can overlap with training data and may not expose how performance changes with difficulty. Procedural generation creates new instances from rules or templates, often with programmatic answer checking.
-
-**Reasoning Gym** supplies procedurally generated environments across multiple reasoning domains, including arithmetic, logic, and other verifiable tasks <d-cite key="stojanovski2025gym"></d-cite>. Controlled generation allows evaluation at multiple parameter settings rather than one static question distribution.
-
-**PutnamGAP** addresses advanced mathematical reasoning with transformed competition problems. It studies surface changes and parameter variations designed to preserve specified aspects of the mathematical solution process, with generation and verification mechanisms <d-cite key="hao2025putnamgap"></d-cite>.
-
-Procedural generation does not remove validity concerns: generated instances still require correct solutions, and changing parameters can change difficulty in unanticipated ways.
-
-{% include figure.liquid path="assets/img/2027-04-30-robustness-llm-logical-reasoning/figure3.png" class="img-fluid" %}
-<div class="caption">Figure 3. A conceptual procedural benchmark workflow, from parameterized generation to answer validation and evaluation.</div>
-
-## Robustness in Logical Reasoning
-
-Let $x$ denote a source problem and $T$ an input transformation, so the modified instance is $x'=T(x)$. A transformation may preserve the answer, induce a known answer mapping, or change the ground truth. A valid evaluation needs to distinguish these cases before interpreting any difference in model accuracy.
-
-### Lexical and Syntactic Perturbations
-
-Lexical changes include spelling errors, word substitutions, and token-level noise; syntactic changes modify sentence structure or presentation. **RUPBench** applies lexical, syntactic, and semantic perturbations across several reasoning datasets, including logical reasoning tasks <d-cite key="wang2024rupbench"></d-cite>. Such evaluations ask whether changes intended to leave the relevant answer intact still affect model predictions.
-
-Premise order is an especially controlled dimension. **Premise Order Matters in Reasoning with Large Language Models** shows that ordering the same premises differently can affect reasoning outcomes, even where the logical implications of the premise set do not change <d-cite key="chen2024premise"></d-cite>. Similarly, **Changing Answer Order Can Decrease MMLU Accuracy** studies sensitivity to the positions of multiple-choice options <d-cite key="gupta2024answer"></d-cite>.
-
-These results caution against treating text ordering as irrelevant evaluation metadata. They also motivate controlling whether answers and premises are randomized across model comparisons.
-
-{% include figure.liquid path="assets/img/2027-04-30-robustness-llm-logical-reasoning/figure4.png" class="img-fluid" %}
-<div class="caption">Figure 4. Two premise orders corresponding to the same deductive conclusion; no experimental outputs are depicted.</div>
-
-### Semantic and Contextual Perturbations
-
-A paraphrase aims to preserve a question's meaning while changing its wording. **Paraphrase and Solve** studies how paraphrasing affects mathematical reasoning and investigates using diverse paraphrases to elicit multiple solution attempts <d-cite key="zhou2024paraphrase"></d-cite>. This is different from changing the underlying mathematical problem.
-
-Context can also influence formal reasoning. Lampinen et al. study content effects on reasoning tasks, highlighting how the material used to express a task can affect model behavior <d-cite key="lampinen2024content"></d-cite>. Such effects are relevant when a task is logically similar across examples but phrased in different familiar or unfamiliar narratives.
-
-The category needs care: changing wording, adding context, changing entity identities, and changing the actual premises are not interchangeable perturbations. Before comparing answers, the intended semantic relationship between the source and variant should be established.
-
-### Symbolic and Mathematical Perturbations
-
-**GSM-Symbolic** extends grade-school math questions through symbolic templates and variations of problem attributes. The study identifies performance sensitivity across related problem instances <d-cite key="mirzadeh2024gsm"></d-cite>. **GSM-Plus** tests mathematical problem-solving robustness with multiple types of alterations to problem statements and content <d-cite key="li2024gsmplus"></d-cite>.
-
-At higher mathematical difficulty, **PutnamGAP** examines transformed advanced competition problems <d-cite key="hao2025putnamgap"></d-cite>. **MATH-Perturb** distinguishes simpler modifications from harder changes that affect the requirements of the solution and can demand a different solving strategy <d-cite key="huang2025mathperturb"></d-cite>.
-
-An important distinction is between changing symbols or parameters while preserving the required method and changing the mathematical task itself. In the latter case, a different correct answer—and potentially a different proof—is expected. Reporting a performance difference without describing that distinction risks conflating robustness with a change in task difficulty.
-
-{% include figure.liquid path="assets/img/2027-04-30-robustness-llm-logical-reasoning/figure5.png" class="img-fluid" %}
-<div class="caption">Figure 5. Quantity substitution changes a mathematical instance and its correct numerical answer.</div>
-{% include figure.liquid path="assets/img/2027-04-30-robustness-llm-logical-reasoning/figure6.png" class="img-fluid" %}
-<div class="caption">Figure 6. Conceptual contrast between original, simple, and hard mathematical variants; illustrative examples only.</div>
-
-### Sensitivity to Irrelevant Information
-
-An irrelevant-information perturbation adds content that should not affect the solution. For example, a word problem asking for the total cost of three identical items does not change when a sentence about a shopper's unrelated hobby is appended. The same principle is harder to enforce in complex logical puzzles where an extra statement might accidentally introduce a constraint.
-
-A valid answer-preserving insertion can be expressed as
-
-$$
-x'=T_{\mathrm{irr}}(x,z),\qquad y(x')=y(x),
-$$
-
-where $z$ is the added distractor. The equality is a validity condition to verify, not a guarantee that arbitrary added text is irrelevant.
-
-**GSM-Symbolic** includes tests involving unnecessary information, while **RUPBench** tests forms of semantic perturbation <d-cite key="mirzadeh2024gsm,wang2024rupbench"></d-cite>. **ArithmAttack** considers the effects of noisy context in mathematical problem solving <d-cite key="abedin2025arithmattack"></d-cite>. Distracting semantic content and punctuation noise are different interventions, but each tests whether the system maintains the information required for its answer.
-
-{% include figure.liquid path="assets/img/2027-04-30-robustness-llm-logical-reasoning/figure7.png" class="img-fluid" %}
-<div class="caption">Figure 7. Inserting an unrelated statement while preserving the original answer.</div>
-
-## Measuring Robustness
-
-Robustness is not identical to accuracy. A system can have high mean accuracy but change its answer often across variants; it can also give the same wrong answer consistently. The following equations are general explanatory metrics, not claims that every cited paper uses identical formulas.
-
-### Accuracy and Performance Degradation
-
-For a dataset $\mathcal D=\{(x_i,y_i)\}_{i=1}^{N}$, original accuracy is
-
-$$
-\operatorname{Acc}_{\mathrm{orig}}=\frac{1}{N}\sum_{i=1}^{N}\mathbf{1}\left[f_\theta(x_i)=y_i\right].
-$$
-
-With $K$ validated variants of each source instance, define
-
-$$
-\operatorname{Acc}_{\mathrm{pert}}=\frac{1}{NK}\sum_{i=1}^{N}\sum_{j=1}^{K}\mathbf{1}\left[f_\theta(T_j(x_i))=y'_{ij}\right],
-$$
-
-where $y'_{ij}$ is the verified answer for the perturbed instance. The signed performance change can be represented as
-
-$$
-\Delta_{\mathrm{acc}}=\operatorname{Acc}_{\mathrm{orig}}-\operatorname{Acc}_{\mathrm{pert}}.
-$$
-
-A positive value indicates reduced accuracy on the transformed instances, and a negative value an increase. This average can still hide large instance-level gains and losses, so paired comparisons are often useful.
-
-### Prediction Consistency
-
-Prediction consistency asks whether a model makes equivalent predictions across related versions, independently of their correctness. Let $g_j$ map an answer label in the source representation to the corresponding label in variant $j$. A simple consistency metric is
-
-$$
-C(f_\theta)=\frac{1}{NK}\sum_{i=1}^{N}\sum_{j=1}^{K}\mathbf{1}\left[f_\theta(T_j(x_i))=g_j(f_\theta(x_i))\right].
-$$
-
-For unchanged answer labels, $g_j$ is the identity map. High consistency need not mean high accuracy: the same wrong answer can be returned every time.
-
-A stricter all-variants-correct measure is
-
-$$
-R_{\mathrm{all}}=\frac{1}{N}\sum_{i=1}^{N}\prod_{j=1}^{K}\mathbf{1}\left[f_\theta(T_j(x_i))=y'_{ij}\right].
-$$
-
-This statistic decreases as additional test variants are added, so comparisons should use a common transformation budget.
-
-### Distributional Robustness
-
-A benchmark samples from a specific input distribution; robustness testing can compare that distribution with one obtained through a defined family of transformations. Let $\mathcal D_0$ be the original distribution and $\mathcal D_T$ the perturbed distribution. For a correctness score $s$, the difference is
-
-$$
-\Delta_T=\mathbb E_{(x,y)\sim\mathcal D_0}[s(f_\theta(x),y)]-\mathbb E_{(x',y')\sim\mathcal D_T}[s(f_\theta(x'),y')].
-$$
-
-A conceptual worst-case metric across an uncertainty set $\mathcal U(\mathcal D_0)$ is
-
-$$
-R_{\mathrm{worst}}(f_\theta)=\inf_{\mathcal D'\in\mathcal U(\mathcal D_0)}\mathbb E_{(x,y)\sim\mathcal D'}\left[\mathbf{1}\{f_\theta(x)=y\}\right].
-$$
-
-In real benchmarks, the uncertainty set is represented by the actual families of tested modifications. Robustness claims must remain conditional on those families and their validation.
-
-{% include figure.liquid path="assets/img/2027-04-30-robustness-llm-logical-reasoning/figure8.png" class="img-fluid" %}
-<div class="caption">Figure 8. Accuracy evaluates correctness; consistency evaluates stability across related inputs.</div>
-
-## Benchmark Comparison
-
-The accompanying comparison should distinguish each benchmark's reasoning domain, perturbation mechanism, answer-preservation assumptions, generation procedure, and verification method. These categories matter more than a universal ranking: premise shuffling, paraphrasing, numerical resampling, and changes to proof requirements probe different vulnerabilities.
-
-<!-- Replace or expand the native table with your verified comparison; avoid external Airtable scripts unless ICLR preview supports them. -->
-
-| Benchmark | Domain | Main modification | Evaluation focus |
-|:--|:--|:--|:--|
-| RUPBench | Multi-domain reasoning | Lexical, syntactic, semantic | Linguistic perturbation sensitivity |
-| GSM-Symbolic | Grade-school math | Symbolic and instance variation | Mathematical robustness |
-| GSM-Plus | Math word problems | Multiple problem variations | Problem-solving robustness |
-| PutnamGAP | Competition math | Surface and parameter transformations | Advanced-math robustness |
-| MATH-Perturb | Competition math | Simple and hard problem modifications | Generalization under harder perturbations |
-| Reasoning Gym | Generated reasoning tasks | Procedural instance variation | Performance across generated tasks |
-
-## Challenges and Limitations
-
-**Perturbation validity.** A rewording that drops a negation, introduces a new condition, or changes the answer set is no longer an answer-preserving control. Some tasks allow formal checking; others require careful semantic validation.
-
-**Benchmark exposure.** Publicly available reasoning problems may overlap with model training data. Xie et al. investigate memorization in logical reasoning using controlled problem modifications <d-cite key="xie2025memorization"></d-cite>. A performance drop is informative but does not by itself prove memorization.
-
-**Difficulty confounds.** Longer inputs, unfamiliar vocabulary, harder numerical calculations, and new constraint interactions can change task difficulty alongside the intended manipulation. Robustness conclusions are strongest when the experimental design isolates these factors.
-
-**Correct answers versus reasoning quality.** Final-answer scoring does not reveal whether a model correctly maintained constraints or happened to arrive at a correct output. Intermediate-step evaluations, such as those in grid-puzzle research, can give complementary evidence <d-cite key="tyagi2024grid"></d-cite>, though textual explanations do not automatically reveal a model's internal computation.
-
-**Configuration sensitivity.** Prompt formatting, answer extraction, sampling settings, and computational budgets can affect model results. Evaluations should report these choices and use comparable settings where possible.
-
-No single test establishes general reasoning robustness. A fuller picture comes from combining different perturbation families, checking generated examples carefully, and reporting multiple accuracy and consistency measures.
-
-## References
-
-References are supplied through the accompanying BibTeX file; citations appear inline with the papers discussed above.
+For paired tests, the main question is whether a prediction changes when it should. For a counterfactual pair, joint correctness requires following each version's premises. Underdetermined variants are harder to verify because scoring must distinguish responses that recognize the missing information or state an assumption from those that silently supply it. Synthetic benchmark design therefore requires generating variants whose intended effect on the answer can be verified and defining a scoring rule for each type of change.
