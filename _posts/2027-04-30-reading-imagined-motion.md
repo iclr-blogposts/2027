@@ -124,7 +124,7 @@ In the demonstrations we train on, the hand moves toward the correct pad. The ro
 
 We took the same Faster-WAM checkpoint and trained two new action adapters. For the first, the hand in the supplied future moved toward the pad the demonstrator had chosen. For the second, we reassigned routes across pads, so the hand could move toward a different one. Both policies saw the same current scene, the same indicator and the same actions to learn from.
 
-We then tested both policies on 48 layouts they hadn’t seen during training. With a misleading route in the future, the first policy started moving toward the wrong pad in **248 of 288 trials**. The second did so in **191 of 288**, a drop of 19.8 percentage points. But when we changed only the indicator color, neither policy started moving toward the pad it showed.
+The second policy fell short of our minimum response to a correct future. We moved both adapters halfway back toward their shared starting point, then tested both policies on 48 layouts they hadn’t seen during training. With a misleading route in the future, the first policy started moving toward the wrong pad in **248 of 288 trials**. The second did so in **191 of 288**, a drop of 19.8 percentage points. But when we changed only the indicator color, neither policy started moving toward the pad it showed.
 
 So what changed during training? We tried giving each policy the correct future and then blocking its access to the future. In both cases we measured how far the hand moved toward the correct pad in ten commands.
 
@@ -153,7 +153,7 @@ In the hidden-indicator pilot, further training increased headings toward a swap
 
 Let’s go back to the hand. In the color task, changing its route also changed which pad it was moving toward. So did the robot follow the movement, or did the hand just show it which pad to choose? This time we give it two routes to the same place.
 
-For this experiment we used the released **Fast-WAM Optional IDM checkpoint**. This version predicts a visual future and uses it to choose actions. We kept its weights fixed and tested two LIBERO tasks. In one, the robot pushes a plate toward a stove. In the other, it puts a bowl on top of a cabinet. <d-cite key="liu2023libero"></d-cite> We used a different checkpoint for the color task, so we can’t compare the two models’ abilities from these results.
+For this experiment we used the released **Fast-WAM Optional IDM checkpoint**. IDM stands for inverse dynamics model. This version can act from the current frame alone or use a predicted visual future. We used the second mode. We kept its weights fixed and tested two LIBERO tasks. In one, the robot pushes a plate toward a stove. In the other, it puts a bowl on top of a cabinet. <d-cite key="liu2023libero"></d-cite> We used a different checkpoint for the color task, so we can’t compare the two models’ abilities from these results.
 
 We started the robot twice from the same state. In one video the hand curved around one way, and in the other it curved the other way. The hand approached the same object and ended in the same pose. We matched the duration and gripper opening, excluded starting states with observed contact and checked that the object stayed in place. The action expert received features from each video. It had to produce its own commands.
 
@@ -246,9 +246,9 @@ Wrong's extra cost has a 95% interval from 59.9 to 110.2 commands. Pairing its a
 
 ## What should a useful future preserve?
 
-We started with a video that could tell the robot which object matters and how to move. In the color task, we could read the new color from the features, but changing it alone didn’t make the hand turn toward a different pad. Changing the route did move the hand, even in the experiments where the destination stayed fixed. And on the plate task, the movement the hand followed more closely was the one that cost it more commands.
+We started with a video that could tell the robot which object matters and how to move. In the color task, we could read the new color from the features, but while the current scene still showed the original indicator, changing the future color alone didn’t make the hand turn toward a different pad. Changing the route did move the hand, even in the experiments where the destination stayed fixed. And on the plate task, the movement the hand followed more closely was the one that cost it more commands.
 
-We know more about the movement part of the future than we do about the color. Both the path of the hand and when it moved affected the robot’s next actions. To answer the color question, we still need a task the robot can solve where the current scene leaves the target unknown. Our hidden-indicator pilot didn’t meet that condition.
+We know more about the movement part of the future than we do about the color. Both the path of the hand and where the movement sat in the supplied future affected the robot’s next actions. To answer the color question, we still need a task the robot can solve where the current scene leaves the target unknown. Our hidden-indicator pilot didn’t meet that condition.
 
 Suppose we want to give the controller something smaller than a whole video. We could give it a few points along the predicted path of the hand. That might be enough to steer the robot around the plate. It tells us little about a task where the robot has to notice that an indicator changed color. For each task, we’d want to check whether the robot still gets the job done with the information we kept.
 
