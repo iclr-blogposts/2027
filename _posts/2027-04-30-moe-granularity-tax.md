@@ -90,7 +90,7 @@ Three influential studies compare these layouts at matched parameters and FLOPs.
 
 | Paper | Layouts compared | Held equal | Finding |
 |---|---|---|---|
-| DeepSeekMoE <d-cite key="dai2024deepseekmoe"></d-cite> | each expert split into 2 and 4 pieces (16, 32, 64 experts) | parameters and computational cost | finer segmentation gives "a continuous enhancement in overall model performance" |
+| DeepSeekMoE <d-cite key="dai2024deepseekmoe"></d-cite> | 16 experts, each split into 2 or 4 pieces (32 or 64 experts, one of them shared) | parameters and computational cost | finer segmentation gives "a continuous enhancement in overall model performance" |
 | OLMoE <d-cite key="muennighoff2025olmoe"></d-cite> | 8 experts top-1, 32 top-4, 64 top-8 | total and active parameters | about 10% better downstream scores from 8 to 32 experts, 1–2% more from 32 to 64 |
 | Fine-grained MoE scaling laws <d-cite key="krajewski2024scaling"></d-cite> | $$G$$ from 1 to 16 on 129M–3.7B parameter models | FLOPs | compute-optimal $$G$$ grows with budget, from 8 to 64 |
 
