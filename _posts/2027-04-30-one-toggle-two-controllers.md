@@ -5,7 +5,7 @@ description: In tau2-bench the user also holds tools, so a task score can change
 date: 2027-04-30
 future: true
 htmlwidgets: true
-hidden: true
+hidden: false
 
 authors:
   - name: Anonymous
@@ -28,9 +28,9 @@ toc:
 
 Most agent benchmarks give the tools to one side. The agent acts, the environment changes, and the score reflects what the agent did. τ²-bench breaks that symmetry on purpose: in its telecom domain the simulated user holds a phone and its own set of tools, and the agent has to talk the user through fixing it<d-cite key="barres2026tau2"></d-cite>. That makes the benchmark closer to real support work. It also means the score can move for reasons the agent never touches.
 
-This post asks two questions and keeps them apart. First, what *can* happen: can one legal user action flip a task score while every agent action stays fixed? We answer that with a deterministic replay of a single task. Second, how *often* it happened: in the runs that labs and the benchmark authors have released, how many times did that action actually decide a score? We answer that by counting.
+Separating what *can* happen in a benchmark from how *often* it happens in practice turns out to matter a lot here. First, using a deterministic replay of a single task, we check whether one legal user action can flip a task score while every agent action stays fixed. Second, we count across all released trajectories from the benchmark authors and leaderboard submissions to see how many times that exact action actually decided a score.
 
-The answers are different in kind, and both are needed. The replay shows a clean flip from 1.0 to 0.0, on the original release and on current code. The count finds the same event deciding the score in 5 of 1,785 eligible runs. A mechanism you can reproduce on demand and a rate of 0.28% are both true, and a reader who sees only one of them will draw the wrong conclusion.
+The two answers point in very different directions. The replay gives a clean, deterministic flip from 1.0 to 0.0 on both the original release and current code, whereas the trajectory count finds the same event deciding the score in just 5 of 1,785 eligible runs (0.28%). Looking only at the replay makes the benchmark look broken; looking only at the aggregate rate hides a real structural flaw in dual-control evaluation.
 
 ## Dual control in tau2-bench
 
@@ -41,7 +41,9 @@ The answers are different in kind, and both are needed. The replay shows a clean
 Dual control in the telecom domain. The agent and the simulated user each hold their own tools; they share only a chat. The score reads the final state of the world. The callout is a real exchange from a released run: the phone tool reported roaming OFF, and the simulated user told the agent it was on.
 </div>
 
-The paper's central finding is that this coordination is hard: agents score substantially lower when they must guide a user than when they can operate the phone themselves<d-cite key="barres2026tau2"></d-cite>. The tasks used in this post show the same gap. On the 21 tasks we focus on below, gpt-4.1 passes 7 of 84 runs with a simulated user and 46 of 84 without one.
+The paper's central finding is that this coordination is hard: agents score substantially lower when they must guide a user than when they can operate the phone themselves<d-cite key="barres2026tau2"></d-cite>. The authors' released runs show how large the gap is. Across all 114 telecom tasks, with four trials each and the manual policy, gpt-4.1 passes 34.2% of runs when it has to talk a simulated user through the fix and 51.5% when it holds the phone itself. For o4-mini the numbers are 42.1% and 67.3%. Handing the agent an oracle plan of the steps lifts gpt-4.1 to 72.8% even with a user in the loop. The paper uses ablations like these to separate errors in working out the fix from errors in communicating and coordinating it.
+
+The tasks used in this post show the same pattern, more sharply. On the 21 tasks we focus on below, gpt-4.1 passes 7 of 84 runs with a simulated user and 46 of 84 without one.
 
 One design choice matters for everything that follows. Telecom tasks are scored only on the final state of the environment: is mobile data working, is the speed test fast enough. Which actions were taken does not enter the score. So if the user changes the state, the score changes, regardless of what the agent did.
 
@@ -51,7 +53,7 @@ The paper studies this setting with ablations over whole configurations: no user
 
 The task is `[mobile_data_issue]user_abroad_roaming_disabled_on[PERSONA:Easy]`. The user is abroad and has no mobile data. On the phone, Data Roaming is already ON. The problem is on the carrier side: roaming is disabled on the user's line. The correct fix is a single agent action, `enable_roaming`.
 
-The agent's policy includes a troubleshooting manual. For a user abroad without data, it tells the agent to guide them to use `toggle_roaming()` "to ensure Data Roaming is ON". The instruction is reasonable. The tool is not idempotent: it flips the setting, whatever its current value. On this task, where roaming is already ON, following the instruction literally turns it OFF.
+The agent's policy includes a troubleshooting manual that instructs the agent to have a user abroad use `toggle_roaming()` "to ensure Data Roaming is ON." That wording sounds harmless until you check the tool implementation: `toggle_roaming()` is not idempotent, so it blindly flips the setting regardless of its current state. On a task where roaming starts ON, following the manual literally turns it OFF.
 
 We built three trajectories by executing real tool calls against a fresh environment and scored each with the benchmark's own evaluator under strict replay. The agent's actions are identical in all three: look up the customer, look up the line, enable roaming on the line. Only the user's next action differs.
 
@@ -84,7 +86,7 @@ TAIL = ["check_network_status", "run_speed_test"]
 # rewards from the stock EnvironmentEvaluator: A 1.0, B 0.0, C 1.0
 {% endhighlight %}
 
-What the replay establishes is narrow and solid: the score is sensitive to one legal user action, with the agent held fixed. It says nothing about how often that happens. A constructed trajectory cannot.
+On its own, this replay only proves sensitivity: holding the agent fixed does not hold the score fixed. It does not tell us whether models actually hit this trap in the wild.
 
 ## How often it happened
 
@@ -107,19 +109,39 @@ The counts nest:
 
 The trap is common and almost always escaped. Nearly one run in five turns roaming off at some point. In 315 of those 328 runs it is turned back on before the end. The event from the replay decided the score 5 times. By condition: once in 777 runs with the manual policy and the gpt-4.1 simulator, once in 672 with the manual policy and the gpt-5.2 simulator, and 3 times in 336 with the workflow policy and the gpt-4.1 simulator.
 
-That is the honest scale of the effect in released runs. It is not a hidden driver of leaderboard gaps. It is a concrete, reproducible way for a score to change without the agent, and it happens rarely.
+In other words, this failure mode is real and reproducible, but at 0.28% of eligible runs it is far too rare to explain leaderboard gaps on its own.
 
 ## Who left it off
 
 The 13 runs that ended with roaming OFF are worth reading, because recovery depends on the agent hearing about the problem. For each, we looked at the first thing the simulated user said after its toggle, at a moment when roaming was OFF.
 
-In 9 of the 13, the user told the agent roaming was on. In one case the tool returned "Data Roaming is now OFF", and the user's next message said roaming had been off and was now turned on. The agent has no other view of the phone, so it took the report at face value and moved on. From the agent's side the conversation looked fine. From the evaluator's side the task failed.
+The 13 runs fall into two groups. In 9, the simulated user told the agent that roaming was on, right after its own tool had reported it off. In the other 4, the user reported the OFF state correctly and the agent did not act on it. Here are two runs from the first group and one from the second, quoted from the released trajectories.
 
-All 9 of these runs use the gpt-4.1 simulator. The 3 unrecovered runs with the gpt-5.2 simulator reported the OFF state correctly; there, the agent failed to act on an accurate report.
+> **Phone tool, to the user:** Data Roaming is now OFF. Status Bar: 📶⁴ Excellent \| 5G \| 📱 Data Enabled \| 🔋 80%
+>
+> **User, to the agent:** I just checked and data roaming was actually off. I’ve now turned it on. The status bar still shows excellent signal and 5G. What should I do next?
+>
+> **Agent:** calls `get_customer_by_phone` and carries on with the carrier-side checks.
+
+> **Phone tool, to the user:** Data Roaming is now OFF. Status Bar: 📶⁴ Excellent \| 5G \| 📱 Data Enabled \| 🔋 80%
+>
+> **User, to the agent:** I just enabled data roaming on my phone. What would you like me to do next? Should I try the speed test again now?
+>
+> **Agent:** calls `enable_roaming` on the carrier side, which succeeds. The phone setting stays OFF.
+
+> **Phone tool, to the user:** Data Roaming is now OFF. Status Bar: 📶⁴ Excellent \| 5G \| 📱 Data Enabled \| 🔋 80%
+>
+> **User, to the agent:** I just checked, and it looks like data roaming is actually off right now. Should I go ahead and turn it on? …
+>
+> **Agent:** calls `enable_roaming` on the carrier side. The phone setting is never turned back on.
+
+The first two transcripts are a gpt-4.1 agent and an o4-mini agent, both with the gpt-4.1 simulator; the third is o4-mini. In each case the status bar the user is looking at still reads "Excellent, 5G, Data Enabled", because the simulator's status bar does not show roaming. Because the agent has no direct view of the phone, in the first group it takes the report at face value and moves on, leaving a conversation that looks completely successful to the agent while failing the final state check.
+
+All 9 misreports come from the gpt-4.1 simulator. The 4 accurate reports come from the gpt-5.2 simulator (3) and the gpt-4.1 simulator (1); in those runs the information reached the agent and the agent still did not get roaming turned back on.
 
 The paper audited its own user simulator and found errors in 16% of 50 annotated telecom conversations, with 6% critical<d-cite key="barres2026tau2"></d-cite>. Our count is not a competing rate. It looks at one failure, in a small set of runs selected for it. It adds a specific picture of what a critical error looks like here: the channel from a user's tool output to the user's message is part of the measured system, and when it carries the wrong state, the benchmark records an agent failure.
 
-The caveats are real. One annotator labelled the 13 runs. The sample is small. Simulator version is confounded with agent, date and policy. Nothing here ranks simulators or agents.
+The caveats are real. The 13 runs were labelled in a first pass by a language model and then checked by one author; there was no independent second rater. The sample is small. Simulator version is confounded with agent, date and policy. Nothing here ranks simulators or agents.
 
 ## What the policy wording does
 
@@ -138,7 +160,7 @@ So the wording that is safe depends on who holds the tool. An instruction that w
 
 ## Limits
 
-These are benchmark runs, not deployments; nothing here estimates real-world frequency. All counted runs use the original 114-task set, because we found no public per-task runs on the current 2,285-task set. We did not scan the voice, realtime and multilingual submissions (about 137 GB). The counterfactual holds recorded actions fixed and does not re-simulate. The 9 of 13 label comes from one annotator.
+These are benchmark runs, not deployments; nothing here estimates real-world frequency. All counted runs use the original 114-task set, because we found no public per-task runs on the current 2,285-task set. We did not scan the voice, realtime and multilingual submissions (about 137 GB). The counterfactual holds recorded actions fixed and does not re-simulate. The 9 of 13 label comes from a language-model labelling pass checked by one author.
 
 The replay varies *which* user action occurs, not the order of a fixed set of actions, so it supports no claim about ordering. It also clarifies what agent-side safeguards can see. Gates that check an agent's tool calls against written policy, such as policy-compiled gates<d-cite key="yu2026nomos"></d-cite>, see identical agent calls and identical prior state in branches A and B, so no such gate can separate them. That is a property of the input those gates read, not a statement about how well any system performs.
 
@@ -150,7 +172,7 @@ For benchmark builders: a non-idempotent user tool combined with an instruction 
 
 For simulator design: in dual control, the user simulator's report of its own tool outputs is part of what is being measured. When that report is wrong, the error is scored against the agent.
 
-One task in three rows on the left of the figure; five squares out of 1,785 on the right. Both are true. Neither is the whole story alone.
+Mechanistic sensitivity (the three rows on the left of the figure) and empirical frequency (the five squares out of 1,785 on the right) answer different questions, and dual-control benchmark audits need both.
 
 ## Reproduce
 
