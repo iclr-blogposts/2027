@@ -413,39 +413,3 @@ Based on this, we suggest that RLVR results on base models should be scored unde
 | One-shot | $$\pi_1$$ × 8 copies × 8 samples, 1 update per batch, 80 updates |
 | Rollouts | temperature 1.0, top-p 1.0, ≤2,048 new tokens, stop at `<|im_end|>` |
 | Prompt | Qwen2.5-Math chat template; system prompt "Please reason step by step, and put your final answer within \boxed{}." |
-
-### Evaluation
-
-| Item | Value |
-|---|---|
-| Decoding | vLLM greedy, ≤3,072 new tokens, prefix caching off |
-| Strict grader | last `\boxed{}`, verified with `math-verify` 0.9.0 |
-| Lenient grader | `math-verify` on the end of the response, then the last number |
-| RandomCalculation | released files, seed 0, relative tolerance $$10^{-3}$$ |
-| Prompt: chat template | Qwen2.5-Math chat template, system prompt above, problem as user turn |
-| Prompt: bare question | problem text only, no template; stop at a new "Problem:" or "Question:" line |
-| Prompt: question + boxed instruction | problem text + " Let's think step by step and output the final answer within \boxed{}."; same stop rule |
-| Partial-prompt probe | first 60% of the problem's characters (word boundary), no template, greedy; exact = next whitespace tokens equal the rest |
-| Loop detector | truncated response whose last 2,000 characters zlib-compress to under 15% of raw size |
-| Loop detector, false positives | 0 of 114 (1.5B) and 0 of 132 (7B) finished responses of ≥2,000 characters |
-| Loop detector, flagged | 193 of 202 truncated (1.5B), 73 of 84 truncated (7B), chat template |
-| Intervals | paired bootstrap over problems, 10,000 resamples, seed 0; exact two-sided McNemar |
-| Re-evaluation drift | up to 1.6 points on identical weights (bf16 greedy, batch-dependent); paired 95% intervals ±3 to ±4.5 at n = 500 |
-| Template share | $$1-\text{residual}/\text{gain}$$, interval from the same resamples |
-| Multiple comparisons | ~50 unadjusted paired comparisons; Bonferroni p < 0.001; 0.001 < p < 0.05 suggestive (e.g. on-policy − clipped seed 0, p = 0.013; ground-truth bare gain, p = 0.05; format residual, p = 0.06); full table in `stats.json` |
-| Seeds | 1.5B random: clipped 2 (seed 1 stopped at 40 updates), on-policy 2; one-shot 1; 7B: one released checkpoint per reward |
-| Aborted run | lr 1e-6, 400 updates of 128 samples; stopped after 16 updates for speed, before any evaluation (so lr 6e-6 was not chosen on results) |
-| Out-of-memory restarts | on-policy seed 0 (from scratch), clipped seed 1 (rerun, stopped at 40); smaller micro-batches, same update |
-| Lorem-ipsum prompt | our implementation gives the 7B base 54.2 vs Shao et al.'s 68.8; not used |
-| Proxies | RandomCalculation is arithmetic only; entropy is top-20 truncated, on greedy responses |
-| Prior seed behavior | Shao et al.: clipped random runs at 7B, lr 5e-7, consistent across seeds (Figure 10); no-clip variant noisy, some seeds high (Appendix B.2) |
-| Code | released with the camera-ready version |
-
-<details><summary>RandomCalculation by operation steps (chat template, greedy, %)</summary>
-<table>
-<tr><th>Steps (n = 60 each)</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr>
-<tr><td>7B base</td><td>73</td><td>52</td><td>37</td><td>32</td><td>40</td></tr>
-<tr><td>+ random reward</td><td>93</td><td>92</td><td>73</td><td>65</td><td>53</td></tr>
-<tr><td>+ ground-truth reward</td><td>73</td><td>60</td><td>57</td><td>47</td><td>47</td></tr>
-</table>
-</details>
