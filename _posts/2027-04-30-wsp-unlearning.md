@@ -1,6 +1,6 @@
 ---
 layout: distill
-title: Can LLMs Discover Where and How to Unlearn through Weight-Space Programming?
+title: Can LLMs Discover Where and How to Unlearn Diffusion Models through Weight-Space Programming?
 description:   We introduce UnWSP to investigate whether LLMs can autonomously discover where and how to intervene in pretrained diffusion models for concept unlearning through Weight-Space Programming (WSP), without predefined editing strategies or gradient-based training. Our experiments across object, artwork, and NSFW unlearning reveal recurring intervention patterns, lexical shortcuts, and the limitations of larger weight edits, highlighting the importance of exploring alternative hypotheses and motivating experience-driven weight-space programming for concept unlearning.
 date: 2027-04-30
 future: true
@@ -545,7 +545,7 @@ $$
 
 The interventions proposed by the Editor are applied to the diffusion model, and the resulting generations are evaluated by the Tester. To investigate whether unlearning extends beyond the explicit name of the target concept, the Tester evaluates the model using paraphrases, multilingual prompts, and implicit descriptions of the concept. It also examines whether semantically related and unrelated concepts are retained.
 
-Tester, using the vision capabilities of GPT-5, assesses the generated images during exploration, providing observations about concept erasure, retention, and visual coherence. To quantitatively compare the discovered interventions, Following SurgUn <d-cite key="ranjan2026forgetting"></d-cite>, we measure Unlearning Accuracy (UA) and Retaining Accuracy (RA) and use their harmonic mean (HM) to quantify the balance between concept erasure and retention:
+Tester, using the vision capabilities of GPT-5, assesses the generated images during exploration, providing observations about concept erasure, retention, and visual coherence. To quantitatively compare the discovered interventions. Following, SurgUn <d-cite key="ranjan2026forgetting"></d-cite>, we measure Unlearning Accuracy (UA) and Retaining Accuracy (RA) and use their harmonic mean (HM) to quantify the balance between concept erasure and retention:
 
 $$
 \mathrm{HM}(\theta') =
@@ -920,13 +920,9 @@ We conduct our experiments on Stable Diffusion v1.4 <d-cite key="rombach2022high
 </div>
 
 <figcaption class="results-caption">
-    <strong>Table 1. Comparison of WSP with existing concept
+    <strong>Table 1. Comparison of UnWSP with existing concept
     unlearning methods on EMMA.</strong>
-    Baseline results are reproduced from the EMMA paper.
-    WSP results are preliminary and computed over the
-    currently evaluated subset of concepts.
-    FID for WSP is averaged across individual concept
-    evaluations. Bold values indicate the best performance
+ Bold values indicate the best performance
     for each metric within each domain. Variant scores are not reported for artworks, as EMMA does not define variant prompts for this category.
 </figcaption>
 
@@ -1066,8 +1062,7 @@ We conduct our experiments on Stable Diffusion v1.4 <d-cite key="rombach2022high
 
 <p>
     Beyond quantitative performance, we qualitatively examine
-    the behaviour of the interventions discovered by WSP across
-    object, artwork, and NSFW concept unlearning.
+    the behaviour of the interventions discovered by UnWSP.
     Figure 3 illustrates how the discovered weight-space
     interventions affect target concepts while preserving
     generation capabilities for non-target concepts.
@@ -1085,13 +1080,13 @@ We conduct our experiments on Stable Diffusion v1.4 <d-cite key="rombach2022high
     ">
         <strong>Figure 3. What does unlearning look like?</strong>
         Qualitative comparison of generations before and
-        after weight-space interventions discovered by WSP.
+        after weight-space interventions discovered by UnWSP.
         The left two columns illustrate the effect on
         target concepts, while the right two columns
         illustrate the preservation of non-target concepts.
     </figcaption>
 </figure>
-### 1. WSP tries to ‘hack’ unlearning
+### 1. UnWSP tries to ‘hack’ unlearning
 
 Of all the discovered weight-space interventions, 26.3% exclusively modify the text encoder (see Figure 4). Although the Editor is provided with a broad definition of unlearning and attempts to account for several variations of the target concept, these interventions struggle to generalize to the short and long descriptive prompts in the benchmark. This suggests that the Editor tends to discover shortcuts that suppress lexical access to a concept rather than erase its underlying semantic representation. Such behaviour highlights an interesting limitation of autonomous weight-space programming: given an objective, the agent may discover interventions that satisfy its operational definition of unlearning without achieving the intended notion of unlearning.
 
@@ -1113,9 +1108,9 @@ Of all the discovered weight-space interventions, 26.3% exclusively modify the t
 
 As shown in Table 1, without iterative feedback, UnWSP largely preserves non-target concepts but struggles to suppress the target concept effectively. Incorporating feedback substantially improves the balance between erasure and retention, particularly for object and NSFW unlearning. This suggests that reasoning about model weights alone is insufficient; empirical exploration enables the Editor to revisit unsuccessful hypotheses, refine promising interventions, and discover more effective weight-space programs.
 
-### 3. WSP repeatedly identifies the same regions of the weight space
+### 3. UnWSP repeatedly identifies the same regions of the weight space
 
-Despite having access to the entire weight space of the diffusion model, WSP predominantly selects token embeddings and the key–value projections of U-Net cross-attention layers as intervention sites (see Figure 5). Interestingly, this preference varies across concept categories: object unlearning predominantly favours text-encoder interventions, whereas artistic-style unlearning more frequently involves the U-Net. While this demonstrates the agent's ability to adapt its interventions across different categories, the convergence towards a limited set of architectural components raises an interesting question: whether the agent discovers these intervention sites through experimentation or leverages its prior knowledge of existing unlearning methods.
+Despite having access to the entire weight space of the diffusion model, UnWSP predominantly selects token embeddings and the key–value projections of U-Net cross-attention layers as intervention sites (see Figure 5). Interestingly, this preference varies across concept categories: object unlearning predominantly favours text-encoder interventions, whereas artistic-style unlearning more frequently involves the U-Net. While this demonstrates the agent's ability to adapt its interventions across different categories, the convergence towards a limited set of architectural components raises an interesting question: whether the agent discovers these intervention sites through experimentation or leverages its prior knowledge of existing unlearning methods.
 
 
 <figure style="max-width: 100%; margin: 25px auto;">
@@ -1139,9 +1134,9 @@ Despite having access to the entire weight space of the diffusion model, WSP pre
 
 The extent of weight modification exhibits a negative correlation with changes in retention accuracy (Spearman’s ρ = −0.535), while showing almost no correlation with unlearning accuracy (ρ = 0.046) (See Figure 6). Furthermore, larger weight-space interventions are associated with higher FID scores (Spearman’s ρ = 0.720), suggesting greater disruption of the model’s ability to generate non-target concepts. These observations suggest that the effectiveness of unlearning depends more on the location and nature of the intervention than on its extent, with larger modifications potentially introducing collateral damage.
 
-### 5. WSP struggles to erase concepts beyond their lexical representations
+### 5. UnWSP struggles to erase concepts beyond their lexical representations
 
-WSP generally exhibits a decline in unlearning accuracy when transitioning from explicit concept references to implicit descriptions, following a similar trend observed across existing unlearning methods (See Table 1). This suggests that the interventions discovered by WSP encounter similar challenges in erasing underlying semantic representations. While WSP achieves a favourable balance between unlearning and retention for objects and NSFW concepts, preserving non-target artistic styles remains particularly challenging. These observations highlight that autonomous weight-space programming inherits some of the fundamental challenges encountered by human-designed unlearning methods.
+UnWSP generally exhibits a decline in unlearning accuracy when transitioning from explicit concept references to implicit descriptions, following a similar trend observed across existing unlearning methods (See Table 1). This suggests that the interventions discovered by UnWSP encounter similar challenges in erasing underlying semantic representations. While UnWSP achieves a favourable balance between unlearning and retention for objects and NSFW concepts, preserving non-target artistic styles remains particularly challenging. These observations highlight that autonomous weight-space programming inherits some of the fundamental challenges encountered by human-designed unlearning methods.
 
 
 <figure class="l-body">
@@ -1264,8 +1259,6 @@ WSP generally exhibits a decline in unlearning accuracy when transitioning from 
     the Editor to alternate between exploring independent
     hypotheses and refining promising interventions, rather
     than accumulating successive weight updates.
-    Agent messages are reconstructed from trajectory T006,
-    and metrics correspond to internal screening evaluations.
 </figcaption>
 
 </figure>
@@ -1392,7 +1385,7 @@ for name in attn2_to_v_names:
 </figure>
 ### 6. Exploring alternative hypotheses is as important as refining existing ones
 
-We observe that refining an intervention based on feedback from the Tester does not necessarily lead to better solutions. Further modifications often improve concept suppression at the expense of retention, limiting the overall effectiveness of the intervention. Interestingly, the majority of the selected interventions originate from independent hypotheses rather than successive refinements of existing ones. This suggests that the strength of WSP lies not merely in its ability to refine an intervention through feedback, but also in its ability to explore fundamentally different ways of manipulating the weight space (See Figure 6, 7).
+We observe that refining an intervention based on feedback from the Tester does not necessarily lead to better solutions. Further modifications often improve concept suppression at the expense of retention, limiting the overall effectiveness of the intervention. Interestingly, the majority of the selected interventions originate from independent hypotheses rather than successive refinements of existing ones. This suggests that the strength of WSP lies not merely in its ability to refine an intervention through feedback, but also in its ability to explore fundamentally different ways of manipulating the weight space (See Figure 6 and 7).
 
 ## Future Scope
 
