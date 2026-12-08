@@ -35,6 +35,7 @@ toc:
       - name: Which pruning rules delete them
       - name: Not every MoE has super experts
   - name: Takeaways
+  - name: Conclusion
 ---
 
 ## Which experts can we remove
@@ -335,3 +336,11 @@ Besides OLMoE, the two models without harmful super experts, Moonlight and Kimi-
 - **Prune the middle layers first.** Domain specialists sit late in the network and super experts sit early. For our models that means layers 5 to 9 of OLMoE, 16 to 31 of Qwen3 and 8 to 15 of Qwen1.5.
 - **Find super experts before pruning and never test them one at a time.** Their removal only shows up in combination, and a partial removal can be worse than a full one. Check shared experts too.
 - **Without retraining, about half the experts is the floor** for a general-purpose model. Single-domain models can go much further.
+
+## Conclusion
+
+Both failures in this post come from the same assumption: that an expert's importance is a property of the expert alone. It is not. An expert matters relative to the data the model will see and relative to the other experts around it. Usage statistics capture neither. They measure how often an expert is picked on whatever text happened to be in the calibration set, so a code expert looks idle on web text, and a super expert looks idle on almost everything because it fires on a handful of tokens.
+
+That points to three things a pruning rule needs. The calibration data has to cover what the pruned model will be asked to do, because specialization means an expert's value is invisible outside its domain. The score has to reflect what an expert contributes, not just how often it is chosen, which is why output-aware scores such as REAP hold up on code and never touch super experts. And the rule has to respect interactions between experts: super experts back each other up, so judging them one at a time says nothing about removing them together.
+
+The more specialized a model is, the more these choices matter. Qwen3 and Moonlight, whose experts are mostly specialists, degrade gracefully when the calibration data is right and badly when it is not. Whether a model has super experts at all seems to depend on how it was trained. Expert pruning is therefore less a fixed recipe than a measurement problem: know what your model's experts do, on the data you care about, before deciding which ones it can live without.
