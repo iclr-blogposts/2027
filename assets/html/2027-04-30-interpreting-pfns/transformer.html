@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside a tabular transformer</title>
+<style>
+  :root {
+    --ink: #1f1f1f;
+    --grey: #6f6f6f;
+    --rule: #9a9a9a;
+    --red: #d9531e;
+    --blue: #2a9d8f;
+  }
+  html, body { margin: 0; padding: 0; background: var(--paper, #ffffff); color: var(--ink); }
+  html.dark { --ink: #e8e8e8; --grey: #9c9c9c; --paper: #1c1c1d; }
+  html.dark #caption { color: #c8c8c8; }
+  html.dark #controls button { background: #26262a; border-color: #4a4a4d; }
+  html.dark #controls button:disabled { color: #6a6a6a; border-color: #333336; }
+  body {
+    font-family: "Latin Modern Roman", "LM Roman 10", "CMU Serif", "Computer Modern Serif", Georgia, "Times New Roman", serif;
+    overflow: hidden;
+  }
+  #wrap {
+    height: 100vh;
+    box-sizing: border-box;
+    padding: 6px 12px 8px;
+    display: flex;
+    flex-direction: column;
+  }
+  #fig {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 740 / 420;
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+  #fig text { font-family: inherit; fill: var(--ink); }
+  .g { transition: opacity 0.35s ease; }
+  .g.off { opacity: 0; }
+  .notrans .g { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { .g { transition: none; } }
+
+  #caption, #controls { font-family: Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #caption {
+    flex: 0 0 auto;
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.35;
+    margin: 4px 0 0;
+    color: #444444;
+  }
+  #controls {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 13px;
+  }
+  #controls button {
+    font: inherit;
+    color: var(--ink);
+    background: var(--paper, #ffffff);
+    border: 1px solid #c8c8c8;
+    border-radius: 4px;
+    padding: 3px 12px;
+    cursor: pointer;
+  }
+  #controls button:disabled { color: #b0b0b0; border-color: #cfcfcf; cursor: default; }
+  #controls button:focus-visible { outline: 1px dotted var(--ink); outline-offset: 2px; }
+  #counter { min-width: 3.2em; text-align: center; color: var(--grey); font-variant-numeric: tabular-nums; }
+  .measure { position: absolute; visibility: hidden; left: 0; top: 0; }
+</style>
+</head>
+<body class="notrans">
+<div id="wrap">
+  <svg id="fig" viewBox="0 0 740 420" role="img" aria-labelledby="figtitle" xmlns="http://www.w3.org/2000/svg">
+    <title id="figtitle">A table processed by a tabular transformer, shown step by step</title>
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7"
+              markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+        <path d="M0,1 L9,5 L0,9 z" fill="#333333"></path>
+      </marker>
+      <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6"
+              markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+        <path d="M0,1 L9,5 L0,9 z" fill="#6f6f6f"></path>
+      </marker>
+    </defs>
+    <g id="root"></g>
+  </svg>
+  <div id="caption" aria-live="polite"></div>
+  <div id="controls">
+    <button id="prev" type="button" aria-label="Previous step">Previous</button>
+    <span id="counter">1 / 6</span>
+    <button id="next" type="button" aria-label="Next step">Next</button>
+    <button id="reset" type="button" aria-label="Back to the first step">Reset</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var NS = "http://www.w3.org/2000/svg";
+  var root = document.getElementById("root");
+
+  // follow the blog's light or dark theme (the page sets data-theme on <html>); reload when the reader toggles it
+  var DARK = false;
+  try {
+    var pdoc = window.parent && window.parent !== window ? window.parent.document.documentElement : null;
+    DARK = pdoc ? pdoc.getAttribute("data-theme") === "dark"
+                : !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (pdoc && window.MutationObserver) {
+      new MutationObserver(function () {
+        if ((pdoc.getAttribute("data-theme") === "dark") !== DARK) location.reload();
+      }).observe(pdoc, { attributes: true, attributeFilter: ["data-theme"] });
+    }
+  } catch (err) { /* cross-origin parent: keep the light theme */ }
+  if (DARK) document.documentElement.classList.add("dark");
+  var COL = DARK ? {
+    ink: "#e8e8e8", dark: "#cfcfcf", grey: "#9c9c9c", rule: "#6a6a6a", paper: "#1c1c1d",
+    light: "#4a4a4d", red: "#e76624", blue: "#21b39a",
+    testFill: "#4a2f1f", labelFill: "#173b37"
+  } : {
+    ink: "#1f1f1f", dark: "#333333", grey: "#6f6f6f", rule: "#9a9a9a", paper: "#ffffff",
+    light: "#c4c4c4", red: "#d9531e", blue: "#2a9d8f",
+    testFill: "#fbe3cc", labelFill: "#d9f0ec"
+  };
+  var SHADES = ["#ffffff", "#dedede", "#ababab", "#6e6e6e", "#3a3a3a"];
+
+  var CAPTIONS = [
+    "Each cell of the table becomes a token that carries a vector.",
+    "Follow the “?” token. Each layer reads its vector and adds an update back.",
+    "Inside a layer, each cell first attends to the other cells in its row.",
+    "Then cells attend down their column, test rows only to training rows, and a feed-forward follows.",
+    "After layer L, the “?” vector is decoded into a predictive distribution.",
+    "Probing and intervention act on the residual stream, and circuit tracing asks which heads matter."
+  ];
+  var N = CAPTIONS.length;
+
+  // ---------- helpers ----------
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    if (attrs) for (var k in attrs) if (attrs.hasOwnProperty(k)) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  // a group that is visible only at the listed steps, e.g. "2-6" or "3,4"
+  function grp(show, parent) {
+    var g = el("g", { "class": "g" }, parent || root);
+    g.setAttribute("data-show", show);
+    return g;
+  }
+  function txt(parent, x, y, s, o) {
+    o = o || {};
+    var t = el("text", {
+      x: x, y: y, "font-size": o.size || 13,
+      "text-anchor": o.anchor || "start"
+    }, parent);
+    if (o.italic) t.setAttribute("font-style", "italic");
+    if (o.fill) t.setAttribute("style", "fill:" + o.fill);
+    if (o.weight) t.setAttribute("font-weight", o.weight);
+    t.textContent = s;
+    return t;
+  }
+  // italic symbol with a subscript, e.g. x_{11}; sub may be ""
+  function sym(parent, x, y, base, sub, o) {
+    o = o || {};
+    var size = o.size || 14;
+    var t = el("text", { x: x, y: y, "font-size": size, "text-anchor": o.anchor || "middle" }, parent);
+    if (o.fill) t.setAttribute("style", "fill:" + o.fill);
+    if (o.pre) { var p = el("tspan", {}, t); p.textContent = o.pre; }
+    var b = el("tspan", { "font-style": o.upright ? "normal" : "italic" }, t);
+    b.textContent = base;
+    if (sub) {
+      var s = el("tspan", { dy: size * 0.3, "font-size": size * 0.7, "font-style": "italic" }, t);
+      s.textContent = sub;
+      if (o.post) { var q = el("tspan", { dy: -size * 0.3 }, t); q.textContent = o.post; }
+    } else if (o.post) {
+      var q2 = el("tspan", {}, t); q2.textContent = o.post;
+    }
+    return t;
+  }
+  function line(parent, x1, y1, x2, y2, o) {
+    o = o || {};
+    var l = el("line", {
+      x1: x1, y1: y1, x2: x2, y2: y2,
+      stroke: o.stroke || COL.dark, "stroke-width": o.w || 1, fill: "none"
+    }, parent);
+    if (o.dash) l.setAttribute("stroke-dasharray", o.dash);
+    if (o.arrow) l.setAttribute("marker-end", "url(#" + o.arrow + ")");
+    if (o.opacity) l.setAttribute("opacity", o.opacity);
+    return l;
+  }
+  function path(parent, d, o) {
+    o = o || {};
+    var p = el("path", {
+      d: d, stroke: o.stroke || COL.dark, "stroke-width": o.w || 1,
+      fill: o.fill || "none", "stroke-linejoin": "round", "stroke-linecap": "round"
+    }, parent);
+    if (o.dash) p.setAttribute("stroke-dasharray", o.dash);
+    if (o.arrow) p.setAttribute("marker-end", "url(#" + o.arrow + ")");
+    if (o.opacity) p.setAttribute("opacity", o.opacity);
+    return p;
+  }
+  function rect(parent, x, y, w, h, o) {
+    o = o || {};
+    var r = el("rect", {
+      x: x, y: y, width: w, height: h,
+      fill: o.fill || COL.paper, stroke: o.stroke || COL.dark, "stroke-width": o.w || 1
+    }, parent);
+    if (o.dash) r.setAttribute("stroke-dasharray", o.dash);
+    if (o.rx) r.setAttribute("rx", o.rx);
+    return r;
+  }
+  // deterministic pseudo-random shades for the token vectors (purely illustrative)
+  var seed = 11;
+  function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+  function shades(n) { var a = []; for (var i = 0; i < n; i++) a.push(SHADES[Math.floor(rnd() * SHADES.length)]); return a; }
+  // vertical vector (column of squares)
+  function vvec(parent, x, y, fills, sq, gap) {
+    for (var i = 0; i < fills.length; i++)
+      rect(parent, x, y + i * (sq + gap), sq, sq, { fill: fills[i], stroke: "#444444", w: 0.6 });
+  }
+  // horizontal vector (row of squares), centred at cx
+  function hvec(parent, cx, cy, fills, sq, gap, o) {
+    o = o || {};
+    var w = fills.length * sq + (fills.length - 1) * gap, x0 = cx - w / 2;
+    for (var i = 0; i < fills.length; i++)
+      rect(parent, x0 + i * (sq + gap), cy - sq / 2, sq, sq, { fill: fills[i], stroke: o.stroke || "#444444", w: 0.6 });
+    return { x: x0, w: w };
+  }
+  function oplus(parent, cx, cy) {
+    el("circle", { cx: cx, cy: cy, r: 6, fill: COL.paper, stroke: COL.dark, "stroke-width": 1 }, parent);
+    line(parent, cx - 3.6, cy, cx + 3.6, cy, { w: 1 });
+    line(parent, cx, cy - 3.6, cx, cy + 3.6, { w: 1 });
+  }
+
+  // ---------- geometry ----------
+  var colX = [72, 142, 212], CW = 40, CH = 24;
+  var rowY = [262, 300, 338, 382];
+  var rowName = ["train 1", "train 2", "train 3", "test"];
+  var cells = [
+    [["x", "11"], ["x", "12"], ["y", "1"]],
+    [["x", "21"], ["x", "22"], ["y", "2"]],
+    [["x", "31"], ["x", "32"], ["y", "3"]],
+    [["x", "∗1"], ["x", "∗2"], ["?", ""]]
+  ];
+  var SQ = 5, SG = 4 / 3;              // token-vector squares: 4 squares fill the cell height
+  var VX = function (c) { return colX[c] + CW + 4; };
+  var testCY = rowY[3] + CH / 2;       // 394
+
+  var SX = 345;                        // residual stream x
+  var STOP = 62;                       // top of the stream
+  var BX = 372, BW = 80, BH = 28;      // layer boxes
+  var BR = BX + 20;                    // x where read/write branches meet a layer box
+  var layers = [
+    { name: "1", top: 330 },
+    { name: "ℓ", top: 244 },
+    { name: "L", top: 130 }
+  ];
+  layers.forEach(function (L) { L.read = L.top + BH + 10; L.add = L.top - 10; L.snap = L.add - 14; });
+  var dotsY = [300, 201];
+
+  // ---------- language-model note (all steps) ----------
+  var gNote = grp("1-6");
+  txt(gNote, 16, 24, "In a language model the tokens would be words,", { size: 12, italic: true, fill: COL.grey });
+  txt(gNote, 16, 40, "and the picture would otherwise be the same.", { size: 12, italic: true, fill: COL.grey });
+
+  // ---------- table (all steps) ----------
+  var gTable = grp("1-6");
+  ["feature 1", "feature 2", "label"].forEach(function (h, c) {
+    txt(gTable, colX[c] + CW / 2, 246, h, { size: 12, anchor: "middle", fill: COL.grey });
+  });
+  var vecFills = [];
+  for (var r = 0; r < 4; r++) {
+    txt(gTable, 62, rowY[r] + 16, rowName[r], { size: 12, anchor: "end", fill: COL.grey });
+    vecFills.push([]);
+    for (var c = 0; c < 3; c++) {
+      var fill = r === 3 ? COL.testFill : (c === 2 ? COL.labelFill : COL.paper);
+      rect(gTable, colX[c], rowY[r], CW, CH, { fill: fill, stroke: COL.dark, w: 0.9 });
+      var cl = cells[r][c];
+      if (cl[0] === "?") txt(gTable, colX[c] + CW / 2, rowY[r] + 17, "?", { size: 15, anchor: "middle" });
+      else sym(gTable, colX[c] + CW / 2, rowY[r] + 16, cl[0], cl[1], { size: 14 });
+      var f = shades(4);
+      vecFills[r].push(f);
+      vvec(gTable, VX(c), rowY[r], f, SQ, SG);
+    }
+  }
+
+  // ---------- step 1 only: one token magnified ----------
+  var g1 = grp("1");
+  // the magnified token sits in the space the residual stream takes from step 2 on
+  var mc = { x: 252, y: 118, w: 76, h: 46 };
+  var my = mc.y + mc.h / 2;
+  rect(g1, colX[1] - 3, rowY[0] - 3, CW + 4 + SQ + 6, CH + 6, { fill: "none", stroke: COL.ink, w: 1.2 });
+  rect(g1, mc.x, mc.y, mc.w, mc.h, { fill: COL.paper, stroke: COL.dark, w: 1 });
+  sym(g1, mc.x + mc.w / 2, mc.y + 30, "x", "12", { size: 22 });
+  txt(g1, mc.x + mc.w / 2, mc.y - 10, "one cell", { size: 12, anchor: "middle", italic: true, fill: COL.grey });
+  line(g1, mc.x + mc.w + 8, my, 446, my, { w: 1.2, arrow: "ah" });
+  txt(g1, (mc.x + mc.w + 446) / 2 + 3, my - 8, "embed", { size: 12, anchor: "middle", italic: true, fill: COL.grey });
+  vvec(g1, 458, my - 31, vecFills[0][1], 14, 2);
+  txt(g1, 482, my + 4, "its vector", { size: 12, italic: true, fill: COL.grey });
+  // dotted leader from the small table cell up to the magnified one
+  path(g1, "M" + (colX[1] + CW / 2) + "," + (rowY[0] - 5) + " C" + (colX[1] + CW / 2) + ",190 " + (mc.x - 40) + "," + my + " " + (mc.x - 6) + "," + my,
+    { stroke: COL.rule, w: 0.8, dash: "2 3" });
+
+  // ---------- step 3: attention across features (within each row) ----------
+  var gFeat = grp("3");
+  [[0, 1, 14], [1, 2, 14], [0, 2, 24]].forEach(function (pr) {
+    for (var r = 0; r < 4; r++) {
+      var x1 = colX[pr[0]] + CW / 2, x2 = colX[pr[1]] + CW / 2, y = rowY[r];
+      var isTest = r === 3;
+      path(gFeat, "M" + x1 + "," + y + " Q" + (x1 + x2) / 2 + "," + (y - pr[2]) + " " + x2 + "," + y,
+        { stroke: COL.red, w: isTest ? 1.5 : 0.9, opacity: isTest ? 1 : 0.45 });
+    }
+  });
+  for (var r3 = 0; r3 < 4; r3++) for (var c3 = 0; c3 < 3; c3++)
+    el("circle", { cx: colX[c3] + CW / 2, cy: rowY[r3], r: r3 === 3 ? 2 : 1.5, fill: COL.red, opacity: r3 === 3 ? 1 : 0.5 }, gFeat);
+
+  // ---------- step 4: attention across samples (within each column) ----------
+  var gSamp = grp("4");
+  var W_ILLUS = [0.55, 0.15, 0.30];   // made-up weights, for line thickness only
+  for (var c4 = 0; c4 < 3; c4++) {
+    var x0 = VX(c4) + SQ + 1;
+    for (var r4 = 0; r4 < 3; r4++) {
+      var y1 = rowY[r4] + CH / 2, dy = testCY - y1;
+      var isLab = c4 === 2;
+      var bulge = isLab ? 8 + 0.2 * dy : 5 + 0.14 * dy;
+      path(gSamp, "M" + x0 + "," + testCY + " Q" + (x0 + bulge) + "," + (testCY + y1) / 2 + " " + x0 + "," + y1,
+        { stroke: COL.blue, w: isLab ? 0.6 + 3.5 * W_ILLUS[r4] : 0.8, opacity: isLab ? 1 : 0.5 });
+      el("circle", { cx: x0, cy: y1, r: isLab ? 2 : 1.5, fill: COL.blue, opacity: isLab ? 1 : 0.6 }, gSamp);
+    }
+    el("circle", { cx: x0, cy: testCY, r: 2, fill: COL.blue }, gSamp);
+  }
+  txt(gSamp, 262, 230, "line width ∝ attention weight (illustrative)", { size: 11, anchor: "end", italic: true, fill: COL.blue });
+
+  // ---------- step 2+: the residual stream of the "?" token ----------
+  var gStream = grp("2-6");
+  // emphasise the "?" token
+  rect(gStream, colX[2] - 2, rowY[3] - 2, VX(2) + SQ - colX[2] + 4, CH + 4, { fill: "none", stroke: COL.ink, w: 1.4 });
+  path(gStream, "M" + (VX(2) + SQ + 3) + "," + testCY + " H" + SX + " V" + STOP, { stroke: COL.dark, w: 2.2 });
+  var gStub = grp("2-4");
+  line(gStub, SX, STOP + 10, SX, STOP - 2, { w: 2.2, arrow: "ah" });
+  txt(gStream, SX - 10, 88, "residual stream of “?”", { size: 12, anchor: "end", italic: true });
+
+  // layers
+  layers.forEach(function (L, i) {
+    path(gStream, "M" + SX + "," + L.read + " H" + BR + " V" + (L.top + BH + 1), { w: 1, arrow: "ahg", stroke: COL.grey });
+    path(gStream, "M" + BR + "," + L.top + " V" + L.add + " H" + (SX + 7), { w: 1, arrow: "ahg", stroke: COL.grey });
+    rect(gStream, BX, L.top, BW, BH, { fill: COL.paper, stroke: COL.dark, w: 1 });
+    var lt = el("text", { x: BX + BW / 2, y: L.top + 18, "font-size": 13, "text-anchor": "middle" }, gStream);
+    var a = el("tspan", {}, lt); a.textContent = "layer ";
+    var b = el("tspan", { "font-style": L.name === "1" ? "normal" : "italic" }, lt); b.textContent = L.name;
+    oplus(gStream, SX, L.add);
+    L.fills = shades(4);
+    hvec(gStream, SX, L.snap, L.fills, 6, 1.5);
+    sym(gStream, SX + 22, L.snap + 4, "h", L.name, { size: 13, anchor: "start" });
+  });
+  dotsY.forEach(function (y) { txt(gStream, BX + BW / 2, y + 5, "⋮", { size: 15, anchor: "middle", fill: COL.grey }); });
+  // "read" and "add" hints at layer 1
+  txt(gStream, 366, layers[0].read + 13, "read", { size: 11, italic: true, fill: COL.grey });
+  txt(gStream, SX - 10, layers[0].add + 4, "add", { size: 11, italic: true, anchor: "end", fill: COL.grey });
+
+  // highlight of layer l while zoomed
+  var gLhi = grp("3-6");
+  rect(gLhi, BX, layers[1].top, BW, BH, { fill: "none", stroke: COL.ink, w: 2 });
+
+  // ---------- steps 3+: inside layer l ----------
+  var PX = 466, PY = 168, PW = 272, PH = 244;
+  var gPanel = grp("3-6");
+  line(gPanel, BX + BW, layers[1].top, PX, PY, { stroke: COL.rule, w: 0.8, dash: "3 3" });
+  line(gPanel, BX + BW, layers[1].top + BH, PX, PY + PH, { stroke: COL.rule, w: 0.8, dash: "3 3" });
+  rect(gPanel, PX, PY, PW, PH, { fill: COL.paper, stroke: COL.rule, w: 0.9 });
+  var pt = el("text", { x: 496, y: 186, "font-size": 13, "font-style": "italic" }, gPanel);
+  var pa = el("tspan", { "font-style": "normal" }, pt); pa.textContent = "inside layer ";
+  var pb = el("tspan", {}, pt); pb.textContent = "ℓ";
+
+  var MX = 480, MBX = 494, MBW = 238, MBH = 28, MBR = 508;
+  var blocks = [
+    { name: "attention across features", col: COL.red, top: 350, heads: true, show: "3" },
+    { name: "attention across samples", col: COL.blue, top: 278, heads: true, show: "4" },
+    { name: "feed-forward, each token alone", col: COL.grey, top: 206, heads: false, show: "4" }
+  ];
+  path(gPanel, "M" + MX + "," + (PY + PH - 8) + " V" + 190, { w: 1.6, arrow: "ah" });
+  blocks.forEach(function (B) {
+    B.read = B.top + MBH + 10; B.add = B.top - 10;
+    path(gPanel, "M" + MX + "," + B.read + " H" + MBR + " V" + (B.top + MBH + 1), { w: 0.9, arrow: "ahg", stroke: COL.grey });
+    path(gPanel, "M" + MBR + "," + B.top + " V" + B.add + " H" + (MX + 7), { w: 0.9, arrow: "ahg", stroke: COL.grey });
+    rect(gPanel, MBX, B.top, MBW, MBH, { fill: COL.paper, stroke: B.col, w: 0.9 });
+    txt(gPanel, MBX + 10, B.top + 18, B.name, { size: 12.5, fill: B.col });
+    if (B.heads) {
+      B.headX = [];
+      for (var h = 0; h < 3; h++) {
+        var hx = 680 + h * 11;
+        B.headX.push(hx);
+        rect(gPanel, hx, B.top + 9.5, 9, 9, { fill: COL.paper, stroke: B.col, w: 0.8 });
+      }
+      txt(gPanel, 721, B.top + 18, "⋯", { size: 12, anchor: "middle", fill: B.col });
+    }
+    oplus(gPanel, MX, B.add);
+    // step-specific emphasis
+    var gB = grp(B.show);
+    rect(gB, MBX, B.top, MBW, MBH, { fill: "none", stroke: B.col, w: 2.2 });
+  });
+
+  // ---------- step 5+: readout ----------
+  var gOut = grp("5-6");
+  path(gOut, "M" + SX + "," + (STOP + 1) + " H" + (BX - 1), { w: 2.2, arrow: "ah" });
+  rect(gOut, BX, STOP - 12, BW, 24, { fill: COL.paper, stroke: COL.dark, w: 1 });
+  txt(gOut, BX + BW / 2, STOP + 4, "readout", { size: 13, anchor: "middle" });
+  line(gOut, BX + BW, STOP, 500, STOP, { w: 1.2, arrow: "ah" });
+  var base = 128, bx0 = 514, bw = 26, bgap = 14, probs = [0.20, 0.65, 0.15]; // illustrative
+  line(gOut, 506, base, 622, base, { w: 0.9 });
+  probs.forEach(function (p, i) {
+    var x = bx0 + i * (bw + bgap);
+    rect(gOut, x, base - p * 100, bw, p * 100, { fill: "#bdbdbd", stroke: COL.dark, w: 0.8 });
+    txt(gOut, x + bw / 2, base + 14, String(i + 1), { size: 12, anchor: "middle" });
+  });
+  txt(gOut, 630, base + 4, "class", { size: 12, italic: true, fill: COL.grey });
+  var ft = el("text", { x: 506, y: 34, "font-size": 14, "font-style": "italic" }, gOut);
+  [["p(y", 0], ["∗", 4], [" | x", -4], ["∗", 4], [", D)", -4]].forEach(function (s) {
+    var a = {};
+    if (s[1]) a.dy = s[1];
+    if (s[1] > 0) a["font-size"] = 10;
+    var ts = el("tspan", a, ft); ts.textContent = s[0];
+  });
+  txt(gOut, 734, 34, "illustrative", { size: 11, anchor: "end", italic: true, fill: COL.grey });
+
+  // ---------- step 6: where the interpretability tools act ----------
+  var g6 = grp("6");
+  // probing: a linear map tapping the stream
+  var py = 176;
+  el("circle", { cx: SX, cy: py, r: 2.8, fill: COL.ink }, g6);
+  line(g6, SX, py, 306, py, { w: 1 });
+  path(g6, "M306," + (py - 7) + " L306," + (py + 7) + " L290," + (py + 3.5) + " L290," + (py - 3.5) + " Z", { w: 1, fill: COL.paper, stroke: COL.ink });
+  line(g6, 290, py, 278, py, { w: 1, arrow: "ah" });
+  txt(g6, 272, py - 2, "probing", { size: 13, anchor: "end", weight: "bold" });
+  txt(g6, 272, py + 11, "linear read-out", { size: 11, anchor: "end", italic: true, fill: COL.grey });
+  // intervention: overwrite h_l
+  var L1 = layers[1];
+  var newF = ["#3a3a3a", "#ffffff", "#3a3a3a", "#ffffff"];
+  rect(g6, SX - 17.5, L1.snap - 6.5, 35, 13, { fill: COL.paper, stroke: COL.ink, w: 1, dash: "2.5 2" });
+  hvec(g6, SX, L1.snap, newF, 6, 1.5, { stroke: COL.ink });
+  hvec(g6, 287, L1.snap, newF, 6, 1.5, { stroke: COL.ink });
+  line(g6, 303, L1.snap, SX - 19, L1.snap, { w: 1, arrow: "ah" });
+  txt(g6, 268, L1.snap - 7, "intervention", { size: 13, anchor: "end", weight: "bold" });
+  sym(g6, 268, L1.snap + 6, "h", "ℓ", { size: 11, anchor: "end", pre: "overwrite ", fill: COL.grey });
+  // circuit tracing: one attention head singled out
+  var SB = blocks[1];
+  rect(g6, SB.headX[1] - 1.5, SB.top + 8, 12, 12, { fill: COL.blue, stroke: COL.ink, w: 1.6 });
+  txt(g6, 732, SB.top - 21, "circuit tracing", { size: 13, anchor: "end", weight: "bold" });
+  txt(g6, 732, SB.top - 9 + 1, "which heads matter", { size: 11, anchor: "end", italic: true, fill: COL.grey });
+
+  // ---------- stepping ----------
+  var capEl = document.getElementById("caption");
+  var ctr = document.getElementById("counter");
+  var prev = document.getElementById("prev"), next = document.getElementById("next"), reset = document.getElementById("reset");
+  var groups = Array.prototype.slice.call(document.querySelectorAll("[data-show]"));
+  groups.forEach(function (g) {
+    var spec = g.getAttribute("data-show"), set = {};
+    spec.split(",").forEach(function (part) {
+      var ab = part.split("-").map(Number);
+      for (var k = ab[0]; k <= (ab.length > 1 ? ab[1] : ab[0]); k++) set[k] = true;
+    });
+    g._steps = set;
+  });
+
+  var step = 1;
+  function show(n) {
+    step = Math.max(1, Math.min(N, n));
+    groups.forEach(function (g) { g.classList.toggle("off", !g._steps[step]); });
+    capEl.textContent = CAPTIONS[step - 1];
+    ctr.textContent = step + " / " + N;
+    prev.disabled = step === 1;
+    next.disabled = step === N;
+  }
+
+  // keep the caption box at the height of the longest caption, so the figure does not jump
+  function fixCaptionHeight() {
+    var m = document.createElement("div");
+    m.className = "measure";
+    var cs = window.getComputedStyle(capEl);
+    m.style.cssText = "position:absolute;visibility:hidden;left:0;top:0;width:" + capEl.clientWidth + "px;" +
+      "font-size:" + cs.fontSize + ";line-height:" + cs.lineHeight + ";font-style:italic;text-align:center;font-family:" + cs.fontFamily;
+    document.body.appendChild(m);
+    var hmax = 0;
+    CAPTIONS.forEach(function (c) { m.textContent = c; hmax = Math.max(hmax, m.offsetHeight); });
+    document.body.removeChild(m);
+    capEl.style.minHeight = hmax + "px";
+  }
+
+  prev.addEventListener("click", function () { show(step - 1); });
+  next.addEventListener("click", function () { show(step + 1); });
+  reset.addEventListener("click", function () { show(1); });
+  document.addEventListener("keydown", function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "PageDown") { show(step + 1); e.preventDefault(); }
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "PageUp") { show(step - 1); e.preventDefault(); }
+    else if (e.key === "Home") { show(1); e.preventDefault(); }
+    else if (e.key === "End") { show(N); e.preventDefault(); }
+  });
+  window.addEventListener("resize", fixCaptionHeight);
+
+  var h = parseInt((window.location.hash || "").replace(/[^0-9]/g, ""), 10);
+  show(isNaN(h) ? 1 : h);
+  fixCaptionHeight();
+  window.requestAnimationFrame(function () {
+    window.requestAnimationFrame(function () { document.body.classList.remove("notrans"); });
+  });
+})();
+</script>
+</body>
+</html>
