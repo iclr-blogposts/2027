@@ -603,7 +603,7 @@ Traditional CoT employs an autoregressive cross-entropy (CE) loss on the reasoni
 
 The latents are directly supervised using oracle visual embeddings: encodings of intermediate visual states that the model should be thinking about, such as a zoomed crop of the input image, or an auxiliary image like a sketch or a transformed version of the input image. The other option is to first train a teacher model that has access to the helper or auxiliary images in its context, and reasons on top of it. The latents of this teacher model is closer to the "reasoning state" representation in Coconut and is used to distill into the final model's latent (which doesn't have access to the helper images)<d-cite key="wang2026monet"></d-cite>.
 
-All methods fix the length of the latent span at inference, and <!-- TODO: \cite{} --> explores ways to adaptively ascertain the optimal number of latents for each input but find the methods fail to perform well. Most methods use Qwen-2.5VL 7B as the backbone for further LVR training.
+All methods fix the length of the latent span at inference, and LVR<d-cite key="li2026latent"></d-cite> explores ways to adaptively ascertain the optimal number of latents for each input but find the methods fail to perform well. Most methods use Qwen-2.5VL 7B as the backbone for further LVR training.
 
 Overall, the LVR training strategy can be described as a 2-stage paradigm: a supervised fine-tuning stage to align the latents to the supervision signal, and an optional Reinforcement Learning (RL) stage. Different methods differ in their supervision signals, SFT training-curriculum and more recent methods focus on improving the RL contribution.
 
@@ -621,7 +621,7 @@ Since Coconut and a discrete "perception token"-based visual precursor to LVR, A
 \* CoVT: The latents are not fed back as input<br>
 \*\* During SFT, all methods also use the autoregressive CE loss on text throughout. 'Kept to end' = whether the latent loss is still active in the final SFT steps. When it isn't (no), for the remaining steps, the latents are free to drift from the target and encode whatever helps the text loss.
 
-_See also_: Methods that vary the supervision target such as external encoder features (VaLR<d-cite key="jeon2026vision"></d-cite>), teacher attention and semantics (LaViT), latent sketches (SkiLa), rendered text-and-image canvases (UniVLR<d-cite key="jiang2026univlr"></d-cite>), future reasoning semantics (Laser<d-cite key="wang2026forest"></d-cite>), or no explicit target (CrystaL<d-cite key="zhang2026crystal"></d-cite>, LIVR); and methods that focus on RL over latents (HyLaR, ReaLVR).
+_See also_: Methods that vary the supervision target such as external encoder features (VaLR<d-cite key="jeon2026vision"></d-cite>), teacher attention and semantics (LaViT<d-cite key="wu2026lavit"></d-cite>), latent sketches (SkiLa<d-cite key="tong2025sketch"></d-cite>), rendered text-and-image canvases (UniVLR<d-cite key="jiang2026univlr"></d-cite>), future reasoning semantics (Laser<d-cite key="wang2026forest"></d-cite>), or no explicit target (CrystaL<d-cite key="zhang2026crystal"></d-cite>, LIVR<d-cite key="li2026livr"></d-cite>); and methods that focus on RL over latents (HyLaR<d-cite key="cheng2026hylar"></d-cite>, ReaLVR<d-cite key="xiao2026rethinking"></d-cite>).
 
 ### A need for community consensus on benchmarks and comparison checkpoints
 
@@ -767,7 +767,7 @@ Despite these sobering results, the incentive to use LVR remains if it satisfies
   </tbody>
 </table>
 
-Apart from [Imagination Helps Visual Reasoning, But Not Yet in Latent Space](https://arxiv.org/abs/2602.22766)<d-cite key="li2026imagination"></d-cite>, which rejects latent visual imagination in favor of textual imagination, most remaining methods propose a fix to existing methodologies. However, they disagree on the causes of the issue: the latent medium itself [1], the data [2], format and markers as control signals [3], optimization suppressing Z [4], norm/subspace geometry [5], and RL not rewarding latent use [6, 7]. The following table summarizes the papers based on the main claims:
+Apart from [Imagination Helps Visual Reasoning, But Not Yet in Latent Space](https://arxiv.org/abs/2602.22766)<d-cite key="li2026imagination"></d-cite>, which rejects latent visual imagination in favor of textual imagination, most remaining methods propose a fix to existing methodologies. However, they disagree on the causes of the issue: the latent medium itself (Imagination Helps<d-cite key="li2026imagination"></d-cite>), the data (What's Holding Back LVR?<d-cite key="viveiros2026s"></d-cite>), format and markers as control signals (Beyond Visual Memory<d-cite key="guo2026beyond"></d-cite>), optimization suppressing Z (Visual Latents Know More Than They Say<d-cite key="zhang2026visual"></d-cite>), norm/subspace geometry (Fill the GAP<d-cite key="miao2026fill"></d-cite>), and RL not rewarding latent use (Leveraging LVR in Silence<d-cite key="zhu2026leveraging"></d-cite>, ReaLVR<d-cite key="xiao2026rethinking"></d-cite>). The following table summarizes the papers based on the main claims:
 
 | Claim                            | Supports                            | Contradicts                                  |
 | -------------------------------- | ----------------------------------- | -------------------------------------------- |
@@ -779,7 +779,7 @@ Apart from [Imagination Helps Visual Reasoning, But Not Yet in Latent Space](htt
 | RL erodes latent use             | 6, 7                                | LVR and Monet report accuracy gains from RL  |
 {: .lvr-table}
 
-The papers broadly agree on the symptoms, but not on the cause. Each diagnosis comes with its own fixes or suggestions and does not rule out the explanations offered by others. Of course, the same symptoms may be caused by different underlying mechanisms<d-cite key="aswal2026observable"></d-cite>, though that too is unsubstantiated. A bit problematically, some experiments in the papers lack enough evidence or are underreported. For example, Figure 2 b in [4] shows a highly surprising result that base models equipped with latents from LVR methods show a monotonic increase in accuracy, unlike the LVR methods that the latents come from. This, however, is shown on only one benchmark (MMVP). In [2], the Tetris ablation, to see if models use latents when they have information not already present in the input, uses final answers as supervision, which is a confound. The field would benefit from an examination of the varied claims reproduced under one protocol.
+The papers broadly agree on the symptoms, but not on the cause. Each diagnosis comes with its own fixes or suggestions and does not rule out the explanations offered by others. Of course, the same symptoms may be caused by different underlying mechanisms<d-cite key="aswal2026observable"></d-cite>, though that too is unsubstantiated. A bit problematically, some experiments in the papers lack enough evidence or are underreported. For example, Figure 2b in Visual Latents Know More Than They Say<d-cite key="zhang2026visual"></d-cite> shows a highly surprising result that base models equipped with latents from LVR methods show a monotonic increase in accuracy, unlike the LVR methods that the latents come from. This, however, is shown on only one benchmark (MMVP). In What's Holding Back LVR?<d-cite key="viveiros2026s"></d-cite>, the Tetris ablation, to see if models use latents when they have information not already present in the input, uses final answers as supervision, which is a confound. The field would benefit from an examination of the varied claims reproduced under one protocol.
 
 Finally, we revisit the two motivations for LVR we started with and ask the following questions:
 
@@ -787,9 +787,9 @@ Finally, we revisit the two motivations for LVR we started with and ask the foll
 
 - Multiple papers carry out perturbations on Z to see its effect on Y. One of the major observations the majority of the analysis papers make is that perturbing the latents shows no effect on the output.
 - The second biggest common observation made across the works is that the latents are homogeneous / low-rank.
-- Counter claim 1: ReaLVR [7] reports Z affecting Y after its fix, and [3] finds diverse latents in MVH/ILVR-s1.
-- Counter claim 2: Even if the latents are not useful at inference, they act as training time scaffolds, leading to changes in model behaviour <!-- TODO: \cite{} -->
-  - "In Silence" reports that RL reduces latent generation, going as far as to suggest using them only during training and dropping them at inference.
+- Counter claim 1: ReaLVR<d-cite key="xiao2026rethinking"></d-cite> reports Z affecting Y after its fix, and Beyond Visual Memory<d-cite key="guo2026beyond"></d-cite> finds diverse latents in MVH/ILVR-s1.
+- Counter claim 2: Even if the latents are not useful at inference, they act as training time scaffolds, leading to changes in model behaviour (Leveraging LVR in Silence<d-cite key="zhu2026leveraging"></d-cite>)
+  - "Leveraging Latent Visual Reasoning in Silence" reports that RL reduces latent generation, going as far as to suggest using them only during training and dropping them at inference.
 
 **Q2. Do these models behave as alternatives to thinking with images?**
 
