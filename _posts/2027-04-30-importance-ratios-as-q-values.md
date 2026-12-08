@@ -12,7 +12,7 @@ related_posts: false
 authors:
   - name: Anonymous
 
-bibliography: 2027-04-30-grpo-is-direct-policy-iteration.bib
+bibliography: 2027-04-30-importance-ratios-as-q-values.bib
 
 toc:
   - name: "RLVR setting and objective"
@@ -46,7 +46,7 @@ In the update, along with the group-level advantage, GRPO applies the clipped im
 This post examines whether this ratio, beyond a correction, connects to the Q-values of a token in the LLM post-training setting, where the Q-value is the probability of outcome success from that token.
 
 <div class="l-body">
-  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-grpo-is-direct-policy-iteration/fig_intro_loop_v19.html' | relative_url }}" title="From classification to GRPO and back" frameborder="0" scrolling="no" width="100%" height="440px"></iframe>
+  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-importance-ratios-as-q-values/fig_intro_loop_v19.html' | relative_url }}" title="From classification to GRPO and back" frameborder="0" scrolling="no" width="100%" height="440px"></iframe>
 </div>
 <div class="caption">
   <b>Figure 1.</b> RLVR in LLM post-training becomes an iterative classification update on its own policy rollouts.
@@ -154,7 +154,7 @@ $$
 We call this target the **tilted policy**. The tilted policy multiplies an incorrect response by a factor below one, so both the correct and the incorrect responses shape the target. The weight depends only on the outcome, so a step does not change the success-conditioned policy $$q^\star$$ that rejection sampling fine-tuning targets. The mirror descent steps thus track the same policy $$q^\star$$.
 
 <div class="l-body">
-  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-grpo-is-direct-policy-iteration/anim_filter_update_v12.html' | relative_url }}" title="Generate, test, target: rejection sampling and GRPO" frameborder="0" scrolling="no" width="100%" height="250px"></iframe>
+  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-importance-ratios-as-q-values/anim_filter_update_v12.html' | relative_url }}" title="Generate, test, target: rejection sampling and GRPO" frameborder="0" scrolling="no" width="100%" height="250px"></iframe>
 </div>
 <div class="caption">
   <b>Figure 2.</b> Rejection sampling filters out incorrect responses. GRPO filters out groups that are all correct or all incorrect.
@@ -194,7 +194,7 @@ $$
 This difference is therefore the change that the token makes to the log probability of success. It is positive when the token raises the probability of success, and negative when the token lowers it. Thus a zero Q-value difference is the boundary between the tokens that raise the probability of success and the tokens that lower it.
 
 <div class="l-body">
-  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-grpo-is-direct-policy-iteration/anim_token_v06.html' | relative_url }}" title="The target at one token" frameborder="0" scrolling="no" width="100%" height="190px" style="display:block;margin:0 auto;max-width:500px"></iframe>
+  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-importance-ratios-as-q-values/anim_token_v06.html' | relative_url }}" title="The target at one token" frameborder="0" scrolling="no" width="100%" height="190px" style="display:block;margin:0 auto;max-width:500px"></iframe>
 </div>
 <div class="caption">
   <b>Figure 3.</b> Bayes' rule at one state, from the policy and the probability of success to the success-conditioned policy.
@@ -238,7 +238,7 @@ $$
 **Max-margin classification.** The update is thus a max-margin classification, as in a support vector machine (SVM). A token from a correct response is pushed up until its ratio reaches $$1 + \varepsilon$$, and a token from an incorrect response is pushed down until its ratio reaches $$1 - \varepsilon$$.
 
 <div class="l-body">
-  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-grpo-is-direct-policy-iteration/anim_hinge_v11.html' | relative_url }}" title="The clip sets the update of a token to zero" frameborder="0" scrolling="no" width="100%" height="410px" style="display:block;margin:0 auto;max-width:660px"></iframe>
+  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-importance-ratios-as-q-values/anim_hinge_v11.html' | relative_url }}" title="The clip sets the update of a token to zero" frameborder="0" scrolling="no" width="100%" height="410px" style="display:block;margin:0 auto;max-width:660px"></iframe>
 </div>
 <div class="caption">
   <b>Figure 4.</b> The update of a token is zero when its ratio is past the margin.
