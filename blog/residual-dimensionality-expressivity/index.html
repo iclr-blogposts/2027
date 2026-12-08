@@ -98,7 +98,7 @@
 </span><span class="n">m</span> <span class="o">=</span> <span class="n">m</span><span class="p">.</span><span class="nf">transpose</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">).</span><span class="nf">reshape</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">N</span> <span class="o">*</span> <span class="n">C</span><span class="p">)</span>
 <span class="n">out</span> <span class="o">=</span> <span class="p">(</span><span class="n">m</span> <span class="o">+</span> <span class="n">dv</span><span class="p">).</span><span class="nf">view</span><span class="p">(</span><span class="n">C</span><span class="p">,</span> <span class="n">N</span><span class="p">).</span><span class="n">T</span>
 
-<span class="k">assert</span> <span class="n">torch</span><span class="p">.</span><span class="nf">allclose</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="n">ref</span><span class="p">,</span> <span class="n">atol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>                 <span class="c1"># True</span></code></pre></figure> <hr> <h2 id="expressivity-versus-stability-inside-the-widened-highway">Expressivity Versus Stability Inside the Widened Highway</h2> <p>Widening the residual state to \(\mathbb{R}^{NC}\) raises a natural question: how much additional expressivity can the model gain by transforming \(\mathbb{R}^{NC} \to \mathbb{R}^{NC}\) along the skip path itself?</p> <h3 id="stream-mixing-in-the-hc-family-as-a-sliding-linear-map">Stream Mixing in the HC Family as a Sliding Linear Map</h3> <p>In our interleaved representation \(v_l\), the HC family’s mixing term \(H_{\text{res}} X_l\) applies the exact same \(N \times N\) linear map to every length-\(N\) coordinate window:</p> \[m^{(c)} = H_{\text{res}}\, v_l^{(c)}, \qquad c = 0, 1, \dots, C-1.\] <p>Geometrically, \(H_{\text{res}}\) is <strong>a single \(N \times N\) linear map (no hidden layer, bias, or activation) sliding across all \(C\) non-overlapping windows with shared weights</strong>—equivalently, the block-diagonal operator \(I_C \otimes H_{\text{res}}\) on \(v_l\).<d-footnote>In 1D convolution terms, as in the PyTorch snippet above, this is an <em>N</em>-filter strided <code>Conv1d</code> (<code>kernel_size = stride = N</code>) whose <em>N</em> outputs are interleaved back into each window; reshaped as <em>X</em><sub><em>l</em></sub><sup>⊤</sup> ∈ ℝ<sup><em>C</em>×<em>N</em></sup>, it is a shared pointwise (1×1) linear projection <code>nn.Linear(N, N, bias=False)</code> across all <em>C</em> coordinates.</d-footnote> This factorization drops the highway transition cost from \(N^2 C^2\) to \(N^2\), while creating a sharp tension between <strong>expressivity</strong> and <strong>depth stability</strong>.</p> <h3 id="why-birkhoff-constraints-stabilize-depth-yet-cap-mixing-expressivity">Why Birkhoff Constraints Stabilize Depth Yet Cap Mixing Expressivity</h3> <p>On the <strong>stability</strong> side, the skip path has no nonlinearity or normalization between layers, so stacking \(L\) sublayers composes \(L\) sliding linear maps directly on every window \(c\):</p> \[v_L^{(c)} = \left(\prod_{l=0}^{L-1} H_{\text{res}}^{(l)}\right) v_0^{(c)} + \sum_{l=0}^{L-1} \left(\prod_{k=l+1}^{L-1} H_{\text{res}}^{(k)}\right) \Delta v_l^{(c)}.\] <p>In unconstrained HC <d-cite key="zhu2025hyperconnections"></d-cite>, singular values drifting even slightly away from \(1\) compound exponentially with \(L\), triggering severe instabilities at frontier scale <d-cite key="xie2025mhc"></d-cite>. <strong>mHC</strong> <d-cite key="xie2025mhc"></d-cite> and <strong>mHC-lite</strong> <d-cite key="yang2026mhclite"></d-cite> resolve this by restricting \(H_{\text{res}}\) to the <strong>Birkhoff polytope</strong> of doubly stochastic matrices (via 20 Sinkhorn–Knopp iterations in mHC, or explicit convex combinations of the \(N!\) permutation matrices in mHC-lite), guaranteeing spectral norm \(\le 1\) and closure under depth composition.</p> <figure class="l-page fig-block"> <iframe src="/2027/assets/html/2027-04-30-residual-dimensionality-expressivity/sliding-map-check.html" frameborder="0" scrolling="no" height="315px" width="100%"></iframe> <figcaption class="fig-caption"> <strong>Figure 3.</strong> Stability–expressivity trade-off of the HC family's ℝ<sup>NC</sup> → ℝ<sup>NC</sup> sliding linear map across 24 layers (N = 4, C = 4). Unconstrained maps (Sinkhorn = 0) diverge exponentially with depth; Birkhoff projection bounds the norm across depth while keeping stream and convolution outputs identical. </figcaption> </figure> <p>On the <strong>expressivity</strong> side, however, once \(H_{\text{res}}\) is doubly stochastic, purely linear, and tied identically across all \(C\) feature coordinates, its per-token expressive power is tightly bounded. Empirical measurements by Zhao et al. <d-cite key="zhao2026howdoesmhc"></d-cite> across all 86 sublayers (43 layers) of a trained DeepSeek-V4-Flash model reflect this exact ceiling:</p> <table> <thead> <tr> <th style="text-align: left">Measurement on DeepSeek-V4-Flash (mHC) <d-cite key="zhao2026howdoesmhc"></d-cite> </th> <th style="text-align: left">Expressivity interpretation via our sliding-map lens</th> </tr> </thead> <tbody> <tr> <td style="text-align: left">Effective streams read (~2.0) and written (~1.8) are small; 87–90% of tokens in a sequence share the same dominant stream.</td> <td style="text-align: left">Even with dynamic per-token generation, a coordinate-shared \(O(N)\) projection settles into a small set of sublayer-level routing patterns.</td> </tr> <tr> <td style="text-align: left">Fixing \(H_{\text{res}}\) in the first 22 layers to dataset averages raises perplexity by only 0.2%.</td> <td style="text-align: left">A single \(N \times N\) linear map shared across all \(C\) features is too coarse for fine token-dependent feature interaction; early mixing acts mostly as static stream organization.</td> </tr> <tr> <td style="text-align: left">Replacing \(H_{\text{res}}\) in the last 21 layers with the identity \(I\) raises perplexity by only 1.9%.</td> <td style="text-align: left">Once features populate the widened \(\mathbb{R}^{NC}\) highway, deeper layers draw most of their expressive benefit from reading and writing across the expanded state rather than extra linear mixing.</td> </tr> </tbody> </table> <p>Although these numbers come from a single trained model, the structural lesson is striking: <strong>inside the HC family, the bulk of the expressivity gain comes from widening the residual state (\(C \to NC\)) and reading/writing across it</strong>, whereas the coordinate-blind linear sliding map \(H_{\text{res}}\) contributes limited dynamic expressivity per token while adding memory traffic and Sinkhorn overhead.</p> <hr> <h2 id="special-cases-and-extensions-on-the-expressivity-frontier">Special Cases and Extensions on the Expressivity Frontier</h2> <p>If \(H_{\text{res}}\) hits an early expressivity ceiling while the shared \(O(N)\) read convolution forces all \(C\) coordinates to use identical weights, a natural design move presents itself: <strong>what if a multi-stream residual drops \(H_{\text{res}}\) altogether and spends its expressivity budget on expanding the read convolution instead?</strong></p> <h3 id="qwen-gated-residual-as-an-expanded-read-special-case">Qwen Gated Residual as an Expanded-Read Special Case</h3> <p>That exact trade-off is realized by <strong>Gated Residual (GR)</strong> in Qwen3.8-Next <d-cite key="qiu2026qwen38next"></d-cite>. Like mHC, GR widens the residual highway into \(N = 4\) parallel streams \(R_1, \dots, R_N \in \mathbb{R}^C\). Around each sublayer \(F\), however, GR makes three targeted choices:</p> <ol> <li> <strong>Identity highway skip (\(H_{\text{res}} = I\)):</strong> GR removes the \(N \times N\) branch-mixing matrix completely, eliminating Sinkhorn normalization and saving a full HBM read of the widened state during decoding.</li> <li> <p><strong>Coordinate-varying gated read:</strong> Each stream is normalized independently via per-stream RMSNorm, \(\widehat{R}_i = \operatorname{RMSNorm}(R_i; \gamma_i)\), and a low-rank bottleneck (\(r = C/8\)) predicts an <strong>element-wise read gate</strong> \(G \in (0, 1)^{N \times C}\) across both streams and channels <d-cite key="qiu2026qwen38next"></d-cite>:</p> \[u = \frac{1}{N} \sum_{i=1}^{N} G_i \odot \widehat{R}_i.\] </li> <li> <strong>Shared scalar write:</strong> The sublayer output \(o = F(u)\) is written back through one data-dependent scalar per stream, \(R'_i = R_i + s_i\, o\) with \(s = 2\sigma(\cdot) \in \mathbb{R}^N\).</li> </ol> <p>Viewed through our convolution lens, <strong>GR is a clean special case of multi-stream dimensionality expansion</strong>—rooted in the same element-wise gating lineage as Highway Networks <d-cite key="srivastava2015highway"></d-cite>, now applied directly to an \(N\)-stream highway:</p> <ul> <li> <strong>Write stays a shared <code class="language-plaintext highlighter-rouge">Deconv1d</code></strong> of length \(N\) (\(O(N)\) degrees of freedom, identical to mHC).</li> <li> <strong>Mix simplifies to the identity</strong> (\(H_{\text{res}} = I\)).</li> <li> <strong>Read expands from a shared <code class="language-plaintext highlighter-rouge">Conv1d</code> into a coordinate-varying (locally connected) 1D convolution:</strong> instead of tying one length-\(N\) kernel \(h_{\text{pre}} \in \mathbb{R}^N\) across all \(C\) windows, window \(c\) receives its own length-\(N\) read kernel \(\frac{1}{N} G[:, c] \in \mathbb{R}^N\), lifting coordinate weight sharing so different feature dimensions selectively pull from different streams!</li> </ul> <p>Controlled ablations on 25B-A3B MoE models trained on 560B tokens in Qiu et al. <d-cite key="qiu2026qwen38next"></d-cite> directly corroborate what our expressivity framework predicts: widening to \(N = 4\) streams with static weights already improves average benchmark accuracy by \(+1.58\) points over single-stream pre-norm; dynamic mHC adds another \(+1.98\) points (54.47 average); and <strong>GR reaches 54.66 average accuracy (and slightly lower loss, 1.590 vs. 1.594) with \(H_{\text{res}}\) completely removed</strong>. Crucially, their component ablations confirm an asymmetry between read and write: expanding <strong>read</strong> from per-stream scalars to per-stream-and-channel weights improves quality, whereas applying the same channel-wise expansion to <strong>write</strong> or re-introducing <strong>\(H_{\text{res}}\)</strong> yields negligible extra gain <d-cite key="qiu2026qwen38next"></d-cite>.</p> <h3 id="comparing-multi-stream-residuals-along-one-frontier">Comparing Multi-Stream Residuals Along One Frontier</h3> <p>Alongside width-stream designs (the HC family and Qwen GR), a related branch of multi-stream residuals expands the accessible state <strong>along depth</strong> rather than persistent width: <strong>DenseFormer</strong> <d-cite key="pagliardini2024denseformer"></d-cite> and <strong>Attention Residuals (AttnRes)</strong> <d-cite key="kimi2026attnres"></d-cite> interleave prior layer outputs \(\{h_0, \dots, h_l\}\) (or \(B\) block summaries) and read them with a growing-length 1D convolution, while <strong>MUDDFormer</strong> <d-cite key="xiao2025muddformer"></d-cite> further widens the read convolution from \(1\) output filter to \(M = 4\) parallel filters for \(Q, K, V\), and residual paths.</p> <p>Placing the HC family, Qwen GR, and depth-stream variants on one coordinate system reveals how every practical multi-stream residual factorizes the space below the prohibitive \(O(N^2 C^2)\) dense ceiling.</p> <figure class="l-page fig-block"> <iframe src="/2027/assets/html/2027-04-30-residual-dimensionality-expressivity/expressivity-spectrum.html" frameborder="0" scrolling="no" height="385px" width="100%"></iframe> <figcaption class="fig-caption"> <strong>Figure 4.</strong> Multi-stream residual architectures along our dimensionality–expressivity frontier, inspected through their effective read convolution kernels. Notice the contrast between the HC family (uniform horizontal stripes from coordinate-tied read kernels plus N×N mixing) and Qwen GR (coordinate-varying read kernels with H<sub>res</sub> = I). </figcaption> </figure> <div class="l-page table-wide"> <table> <thead> <tr> <th style="text-align: left">Architecture</th> <th style="text-align: left">Effective State Dim</th> <th style="text-align: left">Read / Write / Mix DOF</th> <th style="text-align: left">How Expressivity Is Bought (Convolution Lens)</th> <th style="text-align: left">Stability Mechanism</th> </tr> </thead> <tbody> <tr> <td style="text-align: left"> <strong>Single-Stream ResNet</strong> <d-cite key="he2016deep"></d-cite> </td> <td style="text-align: left">\(C\)</td> <td style="text-align: left">\(0 / 0 / 0\)</td> <td style="text-align: left"> <span class="pill pill-slate">Baseline</span> Fixed scalar \([1]\) tied across \(C\)</td> <td style="text-align: left">Exact identity skip</td> </tr> <tr> <td style="text-align: left"> <strong>HC Family (HC / mHC / mHC-lite)</strong> <d-cite key="zhu2025hyperconnections,xie2025mhc,yang2026mhclite"></d-cite> </td> <td style="text-align: left">\(N \cdot C\)</td> <td style="text-align: left">\(O(N) / O(N) / O(N^2)\)</td> <td style="text-align: left"> <span class="pill pill-rose">Width + Mixing</span> Shared length-\(N\) conv/deconv + sliding \(N \times N\) linear map</td> <td style="text-align: left">Birkhoff polytope in mHC / mHC-lite</td> </tr> <tr> <td style="text-align: left"> <strong>Qwen Gated Residual (GR)</strong> <d-cite key="qiu2026qwen38next"></d-cite> </td> <td style="text-align: left">\(N \cdot C\)</td> <td style="text-align: left">\(O(NC)\text{ via rank }r / O(N) / 0\)</td> <td style="text-align: left"> <span class="pill pill-blue">Expanded Read</span> Drops \(H_{\text{res}}\) (\(=I\)); expands read <code class="language-plaintext highlighter-rouge">Conv1d</code> across \(C\)</td> <td style="text-align: left">Identity skip + per-stream RMSNorm + sigmoid gate</td> </tr> <tr> <td style="text-align: left"> <strong>Depth Streams (DenseFormer / AttnRes / MUDD)</strong> <d-cite key="pagliardini2024denseformer,kimi2026attnres,xiao2025muddformer"></d-cite> </td> <td style="text-align: left">\((l+1)C\) or \(BC\)</td> <td style="text-align: left">\(O(L)\) to \(O(ML) / 0 / 0\)</td> <td style="text-align: left"> <span class="pill pill-lav">Depth Support</span> Growing-length read <code class="language-plaintext highlighter-rouge">Conv1d</code> (and \(M\) filters in MUDD)</td> <td style="text-align: left">Softmax / normalized depth weights</td> </tr> <tr> <td style="text-align: left"><strong>Dense Projections (Upper Bound)</strong></td> <td style="text-align: left">\(N \cdot C\)</td> <td style="text-align: left">\(O(NC^2) / O(NC^2) / O(N^2C^2)\)</td> <td style="text-align: left"> <span class="pill pill-slate">Dense Ceiling</span> Unstructured \(W_{\text{down}}, W_{\text{up}}, W_{\text{mix}}\)</td> <td style="text-align: left">Explicit spectral control</td> </tr> </tbody> </table> </div> <hr> <h2 id="open-questions-on-multi-stream-residual-expressivity">Open Questions on Multi-Stream Residual Expressivity</h2> <p>Viewing multi-stream residuals—centered on the HC family and special cases like Qwen GR—through <strong>dimensionality expansion for expressivity</strong> leaves four concrete questions open:</p> <ol> <li> <strong>Why is read expressivity worth more than write or mixing expressivity?</strong> Both DeepSeek-V4-Flash diagnostics on mHC <d-cite key="zhao2026howdoesmhc"></d-cite> and Qwen3.8-Next ablations on GR <d-cite key="qiu2026qwen38next"></d-cite> point in the same direction: expanding read selectivity across channels pays off, whereas per-channel write gates and dynamic \(N \times N\) linear mixing add little once streams are normalized and gated at the read side. A theoretical account of this read–write asymmetry in pre-norm backbones is still missing.</li> <li> <strong>What is the most hardware-efficient parameterization of coordinate-varying read convolutions?</strong> GR parameterizes its \(N \times C\) read gate via a dense rank-\(C/8\) bottleneck over the concatenated streams, costing \(O(NC \cdot r)\) parameters per sublayer. Finding sparser or more structured parameterizations between \(O(N)\) (mHC) and \(O(NCr)\) (GR) could retain feature-level selectivity at near-zero parameter overhead.</li> <li> <strong>When does highway mixing (\(H_{\text{res}} \neq I\)) become necessary again?</strong> Removing \(H_{\text{res}}\) works cleanly at \(N = 4\) when every sublayer writes to all streams via learned scalars \(s \in \mathbb{R}^N\). Whether larger stream counts (\(N \gg 4\)) or ultra-deep models benefit from a lightweight—potentially nonlinear yet norm-preserving—sliding window map remains open.</li> <li> <strong>Width streams (\(NC\)) versus depth streams (\(BC\)) under equal HBM traffic:</strong> Persistent multi-stream highways (the HC family and GR) carry \(N\) streams at every token step, whereas Block AttnRes <d-cite key="kimi2026attnres"></d-cite> caches \(B\) depth summaries. Mapping their exact expressivity-per-byte frontier across context lengths and decoding regimes will help determine how next-generation models allocate residual bandwidth.</li> </ol> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-residual-dimensionality-expressivity.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-kronecker-preconditioners-cannot-see/">What Kronecker Preconditioners Cannot See</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-grpo-dapo-gspo-change/">What GRPO, Dr. GRPO, DAPO, and GSPO Actually Change</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/vlm-benchmark-copies/">How VLM Benchmarks Copy Each Other</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+<span class="k">assert</span> <span class="n">torch</span><span class="p">.</span><span class="nf">allclose</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="n">ref</span><span class="p">,</span> <span class="n">atol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)</span>                 <span class="c1"># True</span></code></pre></figure> <hr> <h2 id="expressivity-versus-stability-inside-the-widened-highway">Expressivity Versus Stability Inside the Widened Highway</h2> <p>Widening the residual state to \(\mathbb{R}^{NC}\) raises a natural question: how much additional expressivity can the model gain by transforming \(\mathbb{R}^{NC} \to \mathbb{R}^{NC}\) along the skip path itself?</p> <h3 id="stream-mixing-in-the-hc-family-as-a-sliding-linear-map">Stream Mixing in the HC Family as a Sliding Linear Map</h3> <p>In our interleaved representation \(v_l\), the HC family’s mixing term \(H_{\text{res}} X_l\) applies the exact same \(N \times N\) linear map to every length-\(N\) coordinate window:</p> \[m^{(c)} = H_{\text{res}}\, v_l^{(c)}, \qquad c = 0, 1, \dots, C-1.\] <p>Geometrically, \(H_{\text{res}}\) is <strong>a single \(N \times N\) linear map (no hidden layer, bias, or activation) sliding across all \(C\) non-overlapping windows with shared weights</strong>—equivalently, the block-diagonal operator \(I_C \otimes H_{\text{res}}\) on \(v_l\).<d-footnote>In 1D convolution terms, as in the PyTorch snippet above, this is an <em>N</em>-filter strided <code>Conv1d</code> (<code>kernel_size = stride = N</code>) whose <em>N</em> outputs are interleaved back into each window; reshaped as <em>X</em><sub><em>l</em></sub><sup>⊤</sup> ∈ ℝ<sup><em>C</em>×<em>N</em></sup>, it is a shared pointwise (1×1) linear projection <code>nn.Linear(N, N, bias=False)</code> across all <em>C</em> coordinates.</d-footnote> This factorization drops the highway transition cost from \(N^2 C^2\) to \(N^2\), while creating a sharp tension between <strong>expressivity</strong> and <strong>depth stability</strong>.</p> <h3 id="why-birkhoff-constraints-stabilize-depth-yet-cap-mixing-expressivity">Why Birkhoff Constraints Stabilize Depth Yet Cap Mixing Expressivity</h3> <p>On the <strong>stability</strong> side, the skip path has no nonlinearity or normalization between layers, so stacking \(L\) sublayers composes \(L\) sliding linear maps directly on every window \(c\):</p> \[v_L^{(c)} = \left(\prod_{l=0}^{L-1} H_{\text{res}}^{(l)}\right) v_0^{(c)} + \sum_{l=0}^{L-1} \left(\prod_{k=l+1}^{L-1} H_{\text{res}}^{(k)}\right) \Delta v_l^{(c)}.\] <p>In unconstrained HC <d-cite key="zhu2025hyperconnections"></d-cite>, singular values drifting even slightly away from \(1\) compound exponentially with \(L\), triggering severe instabilities at frontier scale <d-cite key="xie2025mhc"></d-cite>. <strong>mHC</strong> <d-cite key="xie2025mhc"></d-cite> and <strong>mHC-lite</strong> <d-cite key="yang2026mhclite"></d-cite> resolve this by restricting \(H_{\text{res}}\) to the <strong>Birkhoff polytope</strong> of doubly stochastic matrices (via 20 Sinkhorn–Knopp iterations in mHC, or explicit convex combinations of the \(N!\) permutation matrices in mHC-lite), guaranteeing spectral norm \(\le 1\) and closure under depth composition.</p> <figure class="l-page fig-block"> <iframe src="/2027/assets/html/2027-04-30-residual-dimensionality-expressivity/sliding-map-check.html" frameborder="0" scrolling="no" height="315px" width="100%"></iframe> <figcaption class="fig-caption"> <strong>Figure 3.</strong> Stability–expressivity trade-off of the HC family's ℝ<sup>NC</sup> → ℝ<sup>NC</sup> sliding linear map across 24 layers (N = 4, C = 4). Unconstrained maps (Sinkhorn = 0) diverge exponentially with depth; Birkhoff projection bounds the norm across depth while keeping stream and convolution outputs identical. </figcaption> </figure> <p>On the <strong>expressivity</strong> side, however, once \(H_{\text{res}}\) is doubly stochastic, purely linear, and tied identically across all \(C\) feature coordinates, its per-token expressive power is tightly bounded. Empirical measurements by Zhao et al. <d-cite key="zhao2026howdoesmhc"></d-cite> across all 86 sublayers (43 layers) of a trained DeepSeek-V4-Flash model reflect this exact ceiling:</p> <table> <thead> <tr> <th style="text-align: left">Measurement on DeepSeek-V4-Flash (mHC) <d-cite key="zhao2026howdoesmhc"></d-cite> </th> <th style="text-align: left">Expressivity interpretation via our sliding-map lens</th> </tr> </thead> <tbody> <tr> <td style="text-align: left">Effective streams read (~2.0) and written (~1.8) are small; 87–90% of tokens in a sequence share the same dominant stream.</td> <td style="text-align: left">Even with dynamic per-token generation, a coordinate-shared \(O(N)\) projection settles into a small set of sublayer-level routing patterns.</td> </tr> <tr> <td style="text-align: left">Fixing \(H_{\text{res}}\) in the first 22 layers to dataset averages raises perplexity by only 0.2%.</td> <td style="text-align: left">A single \(N \times N\) linear map shared across all \(C\) features is too coarse for fine token-dependent feature interaction; early mixing acts mostly as static stream organization.</td> </tr> <tr> <td style="text-align: left">Replacing \(H_{\text{res}}\) in the last 21 layers with the identity \(I\) raises perplexity by only 1.9%.</td> <td style="text-align: left">Once features populate the widened \(\mathbb{R}^{NC}\) highway, deeper layers draw most of their expressive benefit from reading and writing across the expanded state rather than extra linear mixing.</td> </tr> </tbody> </table> <p>Although these numbers come from a single trained model, the structural lesson is striking: <strong>inside the HC family, the bulk of the expressivity gain comes from widening the residual state (\(C \to NC\)) and reading/writing across it</strong>, whereas the coordinate-blind linear sliding map \(H_{\text{res}}\) contributes limited dynamic expressivity per token while adding memory traffic and Sinkhorn overhead.</p> <hr> <h2 id="special-cases-and-extensions-on-the-expressivity-frontier">Special Cases and Extensions on the Expressivity Frontier</h2> <p>If \(H_{\text{res}}\) hits an early expressivity ceiling while the shared \(O(N)\) read convolution forces all \(C\) coordinates to use identical weights, a natural design move presents itself: <strong>what if a multi-stream residual drops \(H_{\text{res}}\) altogether and spends its expressivity budget on expanding the read convolution instead?</strong></p> <h3 id="qwen-gated-residual-as-an-expanded-read-special-case">Qwen Gated Residual as an Expanded-Read Special Case</h3> <p>That exact trade-off is realized by <strong>Gated Residual (GR)</strong> in Qwen3.8-Next <d-cite key="qiu2026qwen38next"></d-cite>. Like mHC, GR widens the residual highway into \(N = 4\) parallel streams \(R_1, \dots, R_N \in \mathbb{R}^C\). Around each sublayer \(F\), however, GR makes three targeted choices:</p> <ol> <li> <strong>Identity highway skip (\(H_{\text{res}} = I\)):</strong> GR removes the \(N \times N\) branch-mixing matrix completely, eliminating Sinkhorn normalization and saving a full HBM read of the widened state during decoding.</li> <li> <p><strong>Coordinate-varying gated read:</strong> Each stream is normalized independently via per-stream RMSNorm, \(\widehat{R}_i = \operatorname{RMSNorm}(R_i; \gamma_i)\), and a low-rank bottleneck (\(r = C/8\)) predicts an <strong>element-wise read gate</strong> \(G \in (0, 1)^{N \times C}\) across both streams and channels <d-cite key="qiu2026qwen38next"></d-cite>:</p> \[u = \frac{1}{N} \sum_{i=1}^{N} G_i \odot \widehat{R}_i.\] </li> <li> <strong>Shared scalar write:</strong> The sublayer output \(o = F(u)\) is written back through one data-dependent scalar per stream, \(R'_i = R_i + s_i\, o\) with \(s = 2\sigma(\cdot) \in \mathbb{R}^N\).</li> </ol> <p>Viewed through our convolution lens, <strong>GR is a clean special case of multi-stream dimensionality expansion</strong>—rooted in the same element-wise gating lineage as Highway Networks <d-cite key="srivastava2015highway"></d-cite>, now applied directly to an \(N\)-stream highway:</p> <ul> <li> <strong>Write stays a shared <code class="language-plaintext highlighter-rouge">Deconv1d</code></strong> of length \(N\) (\(O(N)\) degrees of freedom, identical to mHC).</li> <li> <strong>Mix simplifies to the identity</strong> (\(H_{\text{res}} = I\)).</li> <li> <strong>Read expands from a shared <code class="language-plaintext highlighter-rouge">Conv1d</code> into a coordinate-varying (locally connected) 1D convolution:</strong> instead of tying one length-\(N\) kernel \(h_{\text{pre}} \in \mathbb{R}^N\) across all \(C\) windows, window \(c\) receives its own length-\(N\) read kernel \(\frac{1}{N} G[:, c] \in \mathbb{R}^N\), lifting coordinate weight sharing so different feature dimensions selectively pull from different streams!</li> </ul> <p>Controlled ablations on 25B-A3B MoE models trained on 560B tokens in Qiu et al. <d-cite key="qiu2026qwen38next"></d-cite> directly corroborate what our expressivity framework predicts: widening to \(N = 4\) streams with static weights already improves average benchmark accuracy by \(+1.58\) points over single-stream pre-norm; dynamic mHC adds another \(+1.98\) points (54.47 average); and <strong>GR reaches 54.66 average accuracy (and slightly lower loss, 1.590 vs. 1.594) with \(H_{\text{res}}\) completely removed</strong>. Crucially, their component ablations confirm an asymmetry between read and write: expanding <strong>read</strong> from per-stream scalars to per-stream-and-channel weights improves quality, whereas applying the same channel-wise expansion to <strong>write</strong> or re-introducing <strong>\(H_{\text{res}}\)</strong> yields negligible extra gain <d-cite key="qiu2026qwen38next"></d-cite>.</p> <h3 id="comparing-multi-stream-residuals-along-one-frontier">Comparing Multi-Stream Residuals Along One Frontier</h3> <p>Alongside width-stream designs (the HC family and Qwen GR), a related branch of multi-stream residuals expands the accessible state <strong>along depth</strong> rather than persistent width: <strong>DenseFormer</strong> <d-cite key="pagliardini2024denseformer"></d-cite> and <strong>Attention Residuals (AttnRes)</strong> <d-cite key="kimi2026attnres"></d-cite> interleave prior layer outputs \(\{h_0, \dots, h_l\}\) (or \(B\) block summaries) and read them with a growing-length 1D convolution, while <strong>MUDDFormer</strong> <d-cite key="xiao2025muddformer"></d-cite> further widens the read convolution from \(1\) output filter to \(M = 4\) parallel filters for \(Q, K, V\), and residual paths.</p> <p>Placing the HC family, Qwen GR, and depth-stream variants on one coordinate system reveals how every practical multi-stream residual factorizes the space below the prohibitive \(O(N^2 C^2)\) dense ceiling.</p> <figure class="l-page fig-block"> <iframe src="/2027/assets/html/2027-04-30-residual-dimensionality-expressivity/expressivity-spectrum.html" frameborder="0" scrolling="no" height="385px" width="100%"></iframe> <figcaption class="fig-caption"> <strong>Figure 4.</strong> Multi-stream residual architectures along our dimensionality–expressivity frontier, inspected through their effective read convolution kernels. Notice the contrast between the HC family (uniform horizontal stripes from coordinate-tied read kernels plus N×N mixing) and Qwen GR (coordinate-varying read kernels with H<sub>res</sub> = I). </figcaption> </figure> <div class="l-page table-wide"> <table> <thead> <tr> <th style="text-align: left">Architecture</th> <th style="text-align: left">Effective State Dim</th> <th style="text-align: left">Read / Write / Mix DOF</th> <th style="text-align: left">How Expressivity Is Bought (Convolution Lens)</th> <th style="text-align: left">Stability Mechanism</th> </tr> </thead> <tbody> <tr> <td style="text-align: left"> <strong>Single-Stream ResNet</strong> <d-cite key="he2016deep"></d-cite> </td> <td style="text-align: left">\(C\)</td> <td style="text-align: left">\(0 / 0 / 0\)</td> <td style="text-align: left"> <span class="pill pill-slate">Baseline</span> Fixed scalar \([1]\) tied across \(C\)</td> <td style="text-align: left">Exact identity skip</td> </tr> <tr> <td style="text-align: left"> <strong>HC Family (HC / mHC / mHC-lite)</strong> <d-cite key="zhu2025hyperconnections,xie2025mhc,yang2026mhclite"></d-cite> </td> <td style="text-align: left">\(N \cdot C\)</td> <td style="text-align: left">\(O(N) / O(N) / O(N^2)\)</td> <td style="text-align: left"> <span class="pill pill-rose">Width + Mixing</span> Shared length-\(N\) conv/deconv + sliding \(N \times N\) linear map</td> <td style="text-align: left">Birkhoff polytope in mHC / mHC-lite</td> </tr> <tr> <td style="text-align: left"> <strong>Qwen Gated Residual (GR)</strong> <d-cite key="qiu2026qwen38next"></d-cite> </td> <td style="text-align: left">\(N \cdot C\)</td> <td style="text-align: left">\(O(NC)\text{ via rank }r / O(N) / 0\)</td> <td style="text-align: left"> <span class="pill pill-blue">Expanded Read</span> Drops \(H_{\text{res}}\) (\(=I\)); expands read <code class="language-plaintext highlighter-rouge">Conv1d</code> across \(C\)</td> <td style="text-align: left">Identity skip + per-stream RMSNorm + sigmoid gate</td> </tr> <tr> <td style="text-align: left"> <strong>Depth Streams (DenseFormer / AttnRes / MUDD)</strong> <d-cite key="pagliardini2024denseformer,kimi2026attnres,xiao2025muddformer"></d-cite> </td> <td style="text-align: left">\((l+1)C\) or \(BC\)</td> <td style="text-align: left">\(O(L)\) to \(O(ML) / 0 / 0\)</td> <td style="text-align: left"> <span class="pill pill-lav">Depth Support</span> Growing-length read <code class="language-plaintext highlighter-rouge">Conv1d</code> (and \(M\) filters in MUDD)</td> <td style="text-align: left">Softmax / normalized depth weights</td> </tr> <tr> <td style="text-align: left"><strong>Dense Projections (Upper Bound)</strong></td> <td style="text-align: left">\(N \cdot C\)</td> <td style="text-align: left">\(O(NC^2) / O(NC^2) / O(N^2C^2)\)</td> <td style="text-align: left"> <span class="pill pill-slate">Dense Ceiling</span> Unstructured \(W_{\text{down}}, W_{\text{up}}, W_{\text{mix}}\)</td> <td style="text-align: left">Explicit spectral control</td> </tr> </tbody> </table> </div> <hr> <h2 id="open-questions-on-multi-stream-residual-expressivity">Open Questions on Multi-Stream Residual Expressivity</h2> <p>Viewing multi-stream residuals—centered on the HC family and special cases like Qwen GR—through <strong>dimensionality expansion for expressivity</strong> leaves four concrete questions open:</p> <ol> <li> <strong>Why is read expressivity worth more than write or mixing expressivity?</strong> Both DeepSeek-V4-Flash diagnostics on mHC <d-cite key="zhao2026howdoesmhc"></d-cite> and Qwen3.8-Next ablations on GR <d-cite key="qiu2026qwen38next"></d-cite> point in the same direction: expanding read selectivity across channels pays off, whereas per-channel write gates and dynamic \(N \times N\) linear mixing add little once streams are normalized and gated at the read side. A theoretical account of this read–write asymmetry in pre-norm backbones is still missing.</li> <li> <strong>What is the most hardware-efficient parameterization of coordinate-varying read convolutions?</strong> GR parameterizes its \(N \times C\) read gate via a dense rank-\(C/8\) bottleneck over the concatenated streams, costing \(O(NC \cdot r)\) parameters per sublayer. Finding sparser or more structured parameterizations between \(O(N)\) (mHC) and \(O(NCr)\) (GR) could retain feature-level selectivity at near-zero parameter overhead.</li> <li> <strong>When does highway mixing (\(H_{\text{res}} \neq I\)) become necessary again?</strong> Removing \(H_{\text{res}}\) works cleanly at \(N = 4\) when every sublayer writes to all streams via learned scalars \(s \in \mathbb{R}^N\). Whether larger stream counts (\(N \gg 4\)) or ultra-deep models benefit from a lightweight—potentially nonlinear yet norm-preserving—sliding window map remains open.</li> <li> <strong>Width streams (\(NC\)) versus depth streams (\(BC\)) under equal HBM traffic:</strong> Persistent multi-stream highways (the HC family and GR) carry \(N\) streams at every token step, whereas Block AttnRes <d-cite key="kimi2026attnres"></d-cite> caches \(B\) depth summaries. Mapping their exact expressivity-per-byte frontier across context lengths and decoding regimes will help determine how next-generation models allocate residual bandwidth.</li> </ol> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-residual-dimensionality-expressivity.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-short-helps-long/">Why do short windows help at long contexts? A mechanistic perspective</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-kronecker-preconditioners-cannot-see/">What Kronecker Preconditioners Cannot See</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-grpo-dapo-gspo-change/">What GRPO, Dr. GRPO, DAPO, and GSPO Actually Change</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
   window.alFolio = {
     compatBootstrap: false
   };
@@ -195,6 +195,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/world-models-need-experiments/";
+          
+        },
+      },{id: "post-why-do-short-windows-help-at-long-contexts-a-mechanistic-perspective",
+        
+          title: "Why do short windows help at long contexts? A mechanistic perspective",
+        
+        description: "Counterintuitively, shorter sliding windows lead to better long-context performance in hybrids of sliding window and full attention. We try to understand this phenomenon mechanistically, by looking at where attention heads, responsible for a crucial long-context modeling ability (i.e. in-context recall), emerge during pretraining.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/why-short-helps-long/";
           
         },
       },{id: "post-who-39-s-wrong-when-the-model-disagrees-evaluating-llm-label-sets",
@@ -461,6 +472,28 @@ ninja.data = [{
             window.location.href = "/2027/blog/spatial-consistency-pixels-3d-code/";
           
         },
+      },{id: "post-slide-then-match-backpropagation-by-hand-without-chasing-indices",
+        
+          title: "Slide, then Match: Backpropagation by Hand Without Chasing Indices",
+        
+        description: "Autograd lets you train a network without ever deriving a gradient, but it cannot tell you what a custom backward pass should look like, or why yours is wrong. We distill matrix differential calculus into a procedure that lets a student, with only single-variable calculus and a first course in linear algebra, derive gradients by hand without the index tracking that modern layers make unmanageable. The procedure covers every layer of seven modern open-weight LLMs, including Llama, Gemma 3, and DeepSeek-V3, and we propose it as the way to teach backpropagation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/slide-then-match/";
+          
+        },
+      },{id: "post-can-a-3d-virtual-try-on-reproduce-the-change-in-t-shirt-hem-position-across-sizes",
+        
+          title: "Can a 3D Virtual Try-On Reproduce the Change in T-Shirt Hem Position Across...",
+        
+        description: "This one-person feasibility study compared a fixed-pose 3D try-on with worn photographs of measured L and XL T-shirt samples. The front photos left the direction of hem movement unresolved. In the back view, the rendered hem rose from L to XL while the photographed hem fell.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/size-aware-virtual-fitting/";
+          
+        },
       },{id: "post-what-a-high-simpletom-score-can-39-t-tell-you",
         
           title: "What a High SimpleToM Score Can't Tell You",
@@ -503,6 +536,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/scaling-laws-for-marketing-ai/";
+          
+        },
+      },{id: "post-what-a-scaling-curve-leaves-out-inside-a-harness",
+        
+          title: "What a Scaling Curve Leaves Out Inside a Harness",
+        
+        description: "Language models today rarely run alone; they operate inside agent harnesses with verifiers, retries, feedback loops, and context compaction. Combining three recent studies with paired reanalyses of public evaluation records, we show that decisions guided by model-only scaling curves can become suboptimal once a harness is in the loop, and that repeated failure under one protocol does not establish incapability. Moving toward compute-optimal scaling laws for harnesses first requires explicit protocol discipline and a clearer separation between model capacity and elicitation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scaling-curve-leaves-out/";
           
         },
       },{id: "post-a-path-towards-scalable-ai-control",
@@ -593,6 +637,28 @@ ninja.data = [{
             window.location.href = "/2027/blog/reproducing-interpretability/";
           
         },
+      },{id: "post-reproducible-is-not-verified-lessons-from-pyod-39-s-pca-detector",
+        
+          title: "Reproducible Is Not Verified: Lessons from PyOD's PCA Detector",
+        
+        description: "Reproducibility in scientific practice typically means that published code produces the same numbers when fed the same input, not that it implements the method it cites. We illustrate this gap with PyOD’s PCA detector. Its documentation references Shyu et al., but the anomaly score depends on the arbitrary sign of the eigenvectors and largely ignores the correlation structure. Because of this sign dependence, even ADBench’s published PCA numbers turn out to be reproducible only with a scikit-learn version the benchmark never pinned. Although the deviation has been public since 2019, the detector has nonetheless remained a common baseline, reported under a method it does not implement. Inspired by how security vulnerabilities are tracked, we sketch correctness advisories that link known deviations to the results they affect.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/reproducible-is-not-verified/";
+          
+        },
+      },{id: "post-how-many-tasks-make-an-ai-evaluation-decision-repeatable",
+        
+          title: "How Many Tasks Make an AI Evaluation Decision Repeatable?",
+        
+        description: "On SWE-bench Verified, 43 tasks make scores dependable (Φ ≥ 0.90), but with the pass mark at the median score it takes 66 before two random task sets give the same pass/fail verdict 90% of the time on average. Across seven benchmarks, again at the median, the count for 90% agreement runs from about a fifth fewer than the Φ count to almost ten times it, so decide which target you need before choosing how many tasks to run.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/repeatable-evaluation-decisions/";
+          
+        },
       },{id: "post-what-changes-the-reliability-exponent",
         
           title: "What Changes the Reliability Exponent",
@@ -635,6 +701,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/price-of-patience/";
+          
+        },
+      },{id: "post-preserving-the-tail-how-probabilistic-optimization-alignment-and-architectural-balancing-erode-epistemic-exceptions",
+        
+          title: "Preserving the Tail: How Probabilistic Optimization, Alignment, and Architectural Balancing Erode Epistemic Exceptions...",
+        
+        description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms—maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment—through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/preserving-the-tail/";
           
         },
       },{id: "post-policy-ratio-clipping-in-llm-rlvr-from-ppo-grpo-and-dapo-to-verl",
@@ -681,6 +758,28 @@ ninja.data = [{
             window.location.href = "/2027/blog/one-step-objective/";
           
         },
+      },{id: "post-one-recipe-for-the-geometries-of-flow-matching-from-densities-to-amplitudes",
+        
+          title: "One recipe for the geometries of flow matching: from densities to amplitudes",
+        
+        description: "Flow matching assumes your data lives in Euclidean space, but when each data point is a distribution, the straight line and the L2 norm need replacing, and Wasserstein, the linear mixture and Fisher-Rao are the usual choices. We show that all three come from one recipe with three ingredients, a state, a rule for how it may change and a price for each change. Made with complex amplitudes as the state, the same recipe gives a fourth geometry, Fubini-Study; samples cannot see its phase, and a signed amplitude lets a network represent zeros of a density that survive small errors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/one-recipe-for-flow-matching-geometries/";
+          
+        },
+      },{id: "post-on-the-threats-and-prospects-of-ai-agent-swarms",
+        
+          title: "On the Threats and Prospects of AI Agent Swarms",
+        
+        description: "Frontier AI agents are increasingly deployed in interacting groups, or agent swarms, whose collective capabilities and risks are under-explored. In this blogpost, we review the core mechanisms that define agent swarms, categorize the threat models they pose, and explore their application prospects across science, engineering, and social systems. Drawing from existing work, we identify gaps in current evaluation practices and outline open challenges for future work.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/on-the-threats-and-prospects-of-agent-swarms/";
+          
+        },
       },{id: "post-what-offline-policy-replay-can-and-cannot-tell-us",
         
           title: "What Offline Policy Replay Can—and Cannot—Tell Us",
@@ -690,6 +789,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/offline-policy-replay-bounds/";
+          
+        },
+      },{id: "post-the-many-homes-of-multidisciplinary-ai-the-publication-dilemma-and-scientific-exchange",
+        
+          title: "The Many Homes of Multidisciplinary AI: The Publication Dilemma and Scientific Exchange",
+        
+        description: "As AI becomes increasingly intertwined with other sciences, multidisciplinary researchers face choices about where to publish and which scientific communities to reach. Analyzing approximately 312,000 papers across 42 venues (2017–2025), we find growing AI representation in scientific journals but a declining share of AI research linked to other disciplines within traditional AI venues; an exploratory survey also reveals a gap between researchers' sense of belonging to the AI community and their sense that its conferences value their work. We discuss the trade-offs involved in publication choices, ways researchers can maintain connections across communities and extend the reach of their findings beyond their publication venue, and how publication venues can foster scientific exchange in both directions.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/multidisciplinary-ai/";
           
         },
       },{id: "post-memory-and-creativity",
@@ -714,6 +824,39 @@ ninja.data = [{
             window.location.href = "/2027/blog/medical-ai-benchmarks/";
           
         },
+      },{id: "post-mathematical-intuitions-behind-long-context-attention",
+        
+          title: "Mathematical Intuitions Behind Long-Context Attention",
+        
+        description: "Long-context transformers must preserve useful information from the past and read it efficiently. This article uses attention as an expectation and the cache as a memory representation to explain the costs and failure modes of representative approaches.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mathematical-intuitions-behind-long-context-attention/";
+          
+        },
+      },{id: "post-mamba-as-a-hierarchy-of-input-driven-linear-systems",
+        
+          title: "Mamba as a Hierarchy of Input-Driven Linear Systems",
+        
+        description: "Mamba's building block is a data-driven linear dynamical system. This post presents an interactive guide to these basic units through small hand-set demonstrations. We start with a single real and complex pole, continue through latches, a gyroscope–compass filter, path integration and a rhythm grammar and end up with the full Mamba-3 block.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mamba-input-driven/";
+          
+        },
+      },{id: "post-loopuno-a-free-lunch-for-speculating-looped-transformers",
+        
+          title: "LoopUno: A Free Lunch for Speculating Looped Transformers",
+        
+        description: "Looped Transformers have become popular this year because they keep the ability of a larger model with fewer parameters, at the cost of more computation on each token. We find that a simple LoRA adapter lets a looped Transformer use diffusion generation for self-speculative decoding and gives a speedup of up to 2× after one hour of training, and in this blog we study how the method works and what advantages and trade-offs it has against traditional speculative decoding.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/loopuno/";
+          
+        },
       },{id: "post-do-more-loops-mean-better-reasoning",
         
           title: "Do More Loops Mean Better Reasoning?",
@@ -736,6 +879,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/loop-reasoning-attractors/";
           
         },
+      },{id: "post-scaling-small-llms-to-128k-reasoning-with-a-critic",
+        
+          title: "Scaling Small LLMs to 128K Reasoning with a Critic",
+        
+        description: "A practical recipe for scaling small LLMs to 128K long-CoT RL by pairing a learned critic with GRPO-style grouped rollouts and calibrated training data. We detail the design choices, ablations, and diagnostics that keep critic-based RL improving past the GRPO plateau and transfer the same recipe across domains.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/long-cot-with-a-critic/";
+          
+        },
       },{id: "post-lessons-from-wildchat-a-practical-guide-for-working-with-user-chatbot-conversation-data",
         
           title: "Lessons from WildChat: A Practical Guide for Working with User-Chatbot Conversation Data",
@@ -745,6 +899,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/lessons-from-wildchat/";
+          
+        },
+      },{id: "post-learning-local-universes-neural-cellular-automata-as-decentralized-world-models",
+        
+          title: "Learning Local Universes: Neural Cellular Automata as decentralized world models",
+        
+        description: "Can a world model simulate complex environments using decentralized, repeated, and mostly local rules? We investigate Neural Cellular Automata (NCA) as a foundation for world modeling (W-NCA), achieving lightweight and generalizable simulations across diverse environments. To do that, W-NCA uses only 40k–140k parameters, making it runnable directly in the browser.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/learning-local-universes/";
           
         },
       },{id: "post-why-the-laws-of-physics-matter-to-kolmogorov-complexity",
@@ -813,6 +978,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/in-scaling-we-trust/";
           
         },
+      },{id: "post-when-an-llm-gets-it-wrong-what-actually-went-wrong-revisiting-the-imperfective-paradox-in-large-language-models",
+        
+          title: "When an LLM Gets It Wrong, What Actually Went Wrong? Revisiting the Imperfective...",
+        
+        description: "An ACL 2026 Best Paper reports a Teleological Bias toward inferring event completion and a Calibration Crisis, where prompting reduces completion errors but disrupts valid entailments. We identify three recurring benchmark validity concerns and show that characteristic NLI errors often occur without corresponding culmination errors, undermining their reliability as evidence of Teleological Bias. We further examine how prompting shifts answers without reliably improving semantic judgments, show that aspectual classification remains a persistent bottleneck, and also reassess the representational evidence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/imperfective-paradox/";
+          
+        },
       },{id: "post-humotar-retargeting-through-reasoning-for-humanoid-object-interaction",
         
           title: "HuMoTAR: Retargeting Through Reasoning for Humanoid–Object Interaction",
@@ -822,6 +998,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/humotar/";
+          
+        },
+      },{id: "post-unlearning-forgets-the-sentence-not-the-fact-a-code-mixing-stress-test-in-hinglish",
+        
+          title: "Unlearning forgets the sentence, not the fact: a code-mixing stress test in Hinglish...",
+        
+        description: "When a language model forgets a fact, does it forget the knowledge or just the language used to erase it? I study this through 2,000 TOFU questions in seven forms, ranging from English to increasingly code-mixed Roman-script Hindi. I find that forgetting is largely language-dependent and fades as the input shifts along the code-mixing dial, that the choice of retain list strongly affects measured forgetting, and that unlearning across all forms offers a way to reduce cross-lingual leakage.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/hinglish-unlearning/";
           
         },
       },{id: "post-h3-video-editing-through-qk-fusion",
@@ -835,6 +1022,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/h3-video-editing/";
           
         },
+      },{id: "post-guidance-is-becoming-a-cheat-code-for-llms-with-loooop",
+        
+          title: "Guidance is becoming a cheat code for LLMs (with Loooop)",
+        
+        description: "Guidance can dramatically improve generation. Looped models offer a way to reduce the normalization gap between token-level guidance and the guided joint distribution over a full sequence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/guidance-in-looped-models/";
+          
+        },
       },{id: "post-even-gpt-2-passes-most-functional-global-workspace-tests",
         
           title: "Even GPT-2 passes most functional global workspace tests",
@@ -844,6 +1042,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/gpt2-global-workspace/";
+          
+        },
+      },{id: "post-designing-agents-for-language-based-economic-games-lessons-from-the-glee-competition",
+        
+          title: "Designing Agents for Language-based Economic Games: Lessons from the GLEE Competition",
+        
+        description: "How can we build an autonomous agent that operates in a strategic environment and communicates with humans and other agents in natural language? To study this question, we organized the GLEE competition. Participants could play bargaining, negotiation, and persuasion games themselves or build their own agents and refine them between games. During the 29 days of the competition, 542 agents and 315 human players played a total of 8.6 million games. We analyze 35 papers submitted by participants to understand how teams built their agents.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/glee-competition-lessons/";
           
         },
       },{id: "post-why-genomics-can-39-t-do-lean-style-rlvr-and-needs-multi-fidelity-active-verification-instead",
@@ -877,6 +1086,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/fno-ruler/";
+          
+        },
+      },{id: "post-why-are-ai-assisted-ml-papers-so-hard-to-follow",
+        
+          title: "Why Are AI-Assisted ML Papers So Hard to Follow?",
+        
+        description: "We examine three recurring patterns in AI-assisted scientific writing across complete manuscripts, controlled drafting experiments, and ten years of ICLR submissions (2018–2027). We also test whether targeted writing instructions can mitigate them.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/fluent-yet-hard-to-follow/";
           
         },
       },{id: "post-flow-matching-a-particle-perspective",
@@ -923,15 +1143,15 @@ ninja.data = [{
             window.location.href = "/2027/blog/ephemeral-models/";
           
         },
-      },{id: "post-the-eos-paradox-which-slot-should-a-masked-diffusion-model-fill-first",
+      },{id: "post-ema-a-quiet-hyperparameter-that-moves-diffusion-leaderboards",
         
-          title: "The EOS Paradox: Which Slot Should a Masked Diffusion Model Fill First?",
+          title: "EMA: A Quiet Hyperparameter That Moves Diffusion Leaderboards",
         
-        description: "Fixing the canvas, the weights and the number of forward passes, we find that delaying the end-of-sequence token helps long reasoning by 21 points, costs short answers 22 points, and changes nothing at all when a code suffix already closes the span. The same instruction produces opposite effects in the three regimes.",
+        description: "Diffusion transformers are increasingly compared by convergence speed: who can reach a target FID in the fewest training epochs. But before changing the model architecture, loss, or input space, one quiet hyperparameter can already move the number: EMA decay.",
         section: "Posts",
         handler: () => {
           
-            window.location.href = "/2027/blog/eos-paradox-unmasking/";
+            window.location.href = "/2027/blog/ema-in-diffusion-training/";
           
         },
       },{id: "post-interpretability-explainability-and-the-role-of-training",
@@ -945,6 +1165,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/eft/";
           
         },
+      },{id: "post-don-39-t-overthink-your-distributed-training",
+        
+          title: "Don't Overthink Your Distributed Training",
+        
+        description: "Communication is often described as the bottleneck of distributed training, and many methods aim to reduce it. We measure how large it actually is. With PyTorch's DDP on up to 32 GPUs, communication takes at most 6.5% of training time across transformer and CNN architectures. For models that fit on one GPU, on a well-connected cluster, plain DDP is hard to beat.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distributed-training/";
+          
+        },
       },{id: "post-sample-blog-post",
         
           title: "Sample Blog Post",
@@ -954,6 +1185,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/distill-example/";
+          
+        },
+      },{id: "post-what-do-we-actually-mean-by-frequency-bias-in-neural-forecasting",
+        
+          title: "What Do We Actually Mean by Frequency Bias in Neural Forecasting?",
+        
+        description: "Neural forecasting papers routinely blame frequency bias for high-frequency errors, often citing classical spectral bias. Holding a Transformer fixed and manipulating only the data-generating process, we separate signal power, broadband noise, and latent map complexity to show why these mechanisms should not share one label.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/disambiguating-freq-bias-in-tsfm/";
           
         },
       },{id: "post-delegating-work-without-surrendering-understanding",
@@ -987,6 +1229,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/dark-scaling/";
+          
+        },
+      },{id: "post-on-curiosity-predictive-inference-and-open-ended-discovery",
+        
+          title: "On curiosity, predictive inference, and open-ended discovery",
+        
+        description: "Even a sequence model capable of Bayes-optimal in-context prediction cannot drive open-ended epistemic exploration in general sequential environments. Drawing on Karl Popper's critique of pure induction, we examine why explicitly represented and falsifiable models remain essential, and how modern reasoning models and agent harnesses offer a path toward AI systems that conjecture, test, and refine world models.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/curiosity-predictive-inference/";
           
         },
       },{id: "post-can-a-coding-agent-judge-its-own-patch",
@@ -1088,6 +1341,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/amortized-solvers-to-world-substrates/";
           
         },
+      },{id: "post-aligning-vdms-and-mdms-through-maths-and-code",
+        
+          title: "Aligning VDMs and MDMs through Maths and Code",
+        
+        description: "Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/aligning-vdm-and-mdm/";
+          
+        },
       },{id: "post-ai-science-vs-human-science",
         
           title: "AI Science vs. Human Science",
@@ -1097,6 +1361,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/ai-science-vs-human-science/";
+          
+        },
+      },{id: "post-do-ai-generated-reviews-miss-obvious-red-flags",
+        
+          title: "Do AI-generated reviews miss obvious red flags?",
+        
+        description: "An introduction to AI as a reviewer. We conduct review experiments using the latest models on 200 ICLR 2027 submissions, and compare the results to both human reviews and AI-detection scores. We include a breakdown of paper features preferred by AI against those preferred by humans, and conclude with review experiments using a well-written but absurd paper.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-reviewers/";
           
         },
       },{id: "post-is-holm-correction-the-new-delve-tracing-ai-influence-on-research-design-in-iclr-submissions",
@@ -1165,6 +1440,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/activation-plateaus/";
           
         },
+      },{id: "post-show-me-the-incentive-and-i-ll-show-you-the-outcome-accuracy-is-not-automation-readiness",
+        
+          title: "Show Me the Incentive and I’ll Show You the Outcome: Accuracy Is Not...",
+        
+        description: "Accuracy tells us how often an LLM is right, but automating a task without a human depends on whether the model knows when it is wrong and on what a mistake costs. We introduce automation readiness, adapted from net benefit in clinical decision science, and find that across 28 open-weight models released over three years, accuracy rose steadily while models did not get better at flagging their own wrong answers. We argue this follows from how models are rewarded, since post-training and benchmarks score whether an answer is right, not whether a model knows when it is wrong.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/accuracy-is-not-automation-readiness/";
+          
+        },
       },{id: "post-a-two-lane-road-to-flow-matching",
         
           title: "A Two-Lane Road to Flow Matching",
@@ -1176,15 +1462,15 @@ ninja.data = [{
             window.location.href = "/2027/blog/a-two-lane-road-to-flow-matching/";
           
         },
-      },{id: "post-a-pass-is-not-a-guard",
+      },{id: "post-a-filesystem-with-history-is-a-world-model",
         
-          title: "A Pass Is Not a Guard",
+          title: "A filesystem with history is a world model",
         
-        description: "A truncated tool call wrote a 16-line file while the agent reported success. Building a conformance suite around that case exposed a harder problem: nine ways our own measurement produced a confident wrong answer, and the rules we added to stop it.",
+        description: "Can a folder under version control serve as a world model for an agent? I store simulated cities and forests and eight real California reservoirs as git repositories and test what agents get from the history and a bundled simulator. Frontier agents repaired a slightly wrong simulator from the recorded history, while a smaller model gained much less.",
         section: "Posts",
         handler: () => {
           
-            window.location.href = "/2027/blog/a-pass-is-not-a-guard/";
+            window.location.href = "/2027/blog/a-filesystem-with-history-is-a-world-model/";
           
         },
       },{id: "post-a-defense-of-academic-gatekeeping",

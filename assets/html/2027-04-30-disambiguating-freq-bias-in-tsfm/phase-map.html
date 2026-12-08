@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Interactive phase-map explorer</title>
+    <style>
+      :root {
+        color: #242424;
+        background: white;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 12px 8px 0;
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+        max-width: 760px;
+        margin: 0 auto 12px;
+      }
+      .control {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 4px 8px;
+      }
+      .control input {
+        grid-column: 1 / -1;
+      }
+      label {
+        font-size: 12px;
+      }
+      output {
+        font:
+          11px ui-monospace,
+          SFMono-Regular,
+          Consolas,
+          monospace;
+        text-align: right;
+        white-space: nowrap;
+      }
+      input[type="range"] {
+        width: 100%;
+        height: 16px;
+        margin: 0;
+        accent-color: #d55e00;
+        cursor: pointer;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        max-width: 760px;
+        height: auto;
+        margin: 0 auto;
+      }
+      .plot-title {
+        font-size: 12px;
+        font-weight: 600;
+        fill: #242424;
+      }
+      .axis-label,
+      .tick {
+        font-size: 10px;
+        fill: #666;
+      }
+      .grid {
+        stroke: #d9d9d9;
+        stroke-width: 0.7;
+        opacity: 0.65;
+      }
+      .axis {
+        stroke: #777;
+        stroke-width: 0.8;
+      }
+      .reference {
+        fill: none;
+        stroke: #999;
+        stroke-width: 1;
+        stroke-dasharray: 4 4;
+      }
+      .modulated {
+        fill: none;
+        stroke: #d55e00;
+        stroke-width: 1.35;
+      }
+      .note {
+        max-width: 760px;
+        margin: -2px auto 0;
+        padding-left: 38px;
+        font-size: 10px;
+        color: #666;
+      }
+      @media (max-width: 560px) {
+        body {
+          padding-inline: 2px;
+        }
+        .controls {
+          grid-template-columns: 1fr;
+          gap: 8px;
+        }
+        label {
+          font-size: 11px;
+        }
+        output {
+          font-size: 9px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="controls">
+      <div class="control">
+        <label for="level">Harmonic order <i>m</i></label>
+        <input id="level" type="range" min="0" max="3" step="1" value="1" />
+        <output id="level-value" for="level">1</output>
+      </div>
+      <div class="control">
+        <label for="omega">Carrier advance <i>ω</i></label>
+        <input
+          id="omega"
+          type="range"
+          min="0.8"
+          max="2.6"
+          step="0.01"
+          value="0.98"
+        />
+        <output id="omega-value" for="omega">0.98 rad/sample</output>
+      </div>
+      <div class="control">
+        <label for="gamma">Harmonic weight <i>γ</i></label>
+        <input
+          id="gamma"
+          type="range"
+          min="0"
+          max="0.15"
+          step="0.005"
+          value="0.14"
+        />
+        <output id="gamma-value" for="gamma">0.140 rad</output>
+      </div>
+    </div>
+
+    <svg
+      id="modulated-plot"
+      viewBox="0 0 720 174"
+      role="img"
+      aria-label="Phase-modulated waveform, with the original carrier dashed"
+    >
+      <text class="plot-title" x="38" y="15">
+        Circle-map phase modulation · cos(θₜ)
+      </text>
+      <line class="grid" x1="38" x2="710" y1="34" y2="34" />
+      <line class="grid" x1="38" x2="710" y1="78" y2="78" />
+      <line class="grid" x1="38" x2="710" y1="122" y2="122" />
+      <text class="tick" x="29" y="37" text-anchor="end">1</text>
+      <text class="tick" x="29" y="81" text-anchor="end">0</text>
+      <text class="tick" x="29" y="125" text-anchor="end">−1</text>
+      <line class="axis" x1="38" x2="38" y1="27" y2="129" />
+      <line class="axis" x1="38" x2="710" y1="129" y2="129" />
+      <path id="reference-path" class="reference" />
+      <path id="modulated-path" class="modulated" />
+      <text class="tick" x="38" y="145" text-anchor="middle">0</text>
+      <text class="tick" x="206" y="145" text-anchor="middle">32</text>
+      <text class="tick" x="374" y="145" text-anchor="middle">64</text>
+      <text class="tick" x="542" y="145" text-anchor="middle">96</text>
+      <text class="tick" x="710" y="145" text-anchor="middle">127</text>
+      <text class="axis-label" x="374" y="164" text-anchor="middle">
+        Time (samples)
+      </text>
+    </svg>
+    <div class="note">
+      Dashed: original carrier. Here γ is shared by every active harmonic;
+      harmonic phases are fixed.
+    </div>
+
+    <script>
+      const level = document.querySelector("#level");
+      const omega = document.querySelector("#omega");
+      const gamma = document.querySelector("#gamma");
+      const phases = [0.35, 1.7, 2.6];
+      const initialPhase = 0.6;
+      const count = 128;
+
+      function path(values) {
+        return values
+          .map((value, index) => {
+            const x = 38 + (672 * index) / (count - 1);
+            const y = 78 - 44 * value;
+            return `${index ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`;
+          })
+          .join(" ");
+      }
+
+      function update() {
+        const m = Number(level.value);
+        const w = Number(omega.value);
+        const g = Number(gamma.value);
+        const original = [];
+        const modulated = [];
+        let theta = initialPhase;
+        for (let t = 0; t < count; t += 1) {
+          original.push(Math.cos(w * t + initialPhase));
+          modulated.push(Math.cos(theta));
+          let increment = w;
+          for (let harmonic = 1; harmonic <= m; harmonic += 1) {
+            increment += g * Math.sin(harmonic * theta + phases[harmonic - 1]);
+          }
+          theta += increment;
+        }
+        const originalPath = path(original);
+        document
+          .querySelector("#reference-path")
+          .setAttribute("d", originalPath);
+        document
+          .querySelector("#modulated-path")
+          .setAttribute("d", path(modulated));
+        document.querySelector("#level-value").value = String(m);
+        document.querySelector("#omega-value").value =
+          `${w.toFixed(2)} rad/sample`;
+        document.querySelector("#gamma-value").value = `${g.toFixed(3)} rad`;
+      }
+
+      for (const input of [level, omega, gamma])
+        input.addEventListener("input", update);
+      update();
+    </script>
+  </body>
+</html>

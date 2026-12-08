@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Figure 3 · Key properties of swarm scaling</title><link rel="stylesheet" href="figures.css">
+<style>#fig-properties .node-key::before{background:#90afce;border:1px solid #486980}</style>
+<script>(()=>{const q=new URLSearchParams(location.search).get('theme');if(q){document.documentElement.dataset.theme=q;return}
+if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'})();</script>
+</head><body><main class="article"><figure class="sx-fig" id="fig-properties" aria-label="Figure 3 · Key properties of swarm scaling">
+<figcaption class="figure-caption"><div class="figure-heading"><span class="sx-hint">Hover and click</span></div>
+</figcaption>
+<div class="sx-key"><span class="node-key">One agent</span><span class="edge-key">Interaction</span></div>
+<div class="sx-stage" style="aspect-ratio:16/7.6"><canvas role="img" aria-label="Each displayed node represents one agent. Lines show who interacts with whom. Use the controls to change group size, topology, and heterogeneity."></canvas></div>
+<div class="sx-controls three">
+<div class="hs" data-k="n"><div class="hs-label"><span>Number of agents</span><output></output></div><div class="hs-track"><div class="hs-rail"><i class="hs-fill"></i></div><span class="hs-thumb" aria-hidden="true"></span></div><div class="hs-stops"></div><input type="range" min="0" max="1000" step="1" aria-label="Number of agents"></div>
+<div class="hs" data-k="topo"><div class="hs-label"><span>Topology</span><output></output></div><div class="hs-track"><div class="hs-rail"><i class="hs-fill"></i></div><span class="hs-thumb" aria-hidden="true"></span></div><div class="hs-stops"><span>decentralized</span><span>hierarchical</span></div><input type="range" min="0" max="1000" step="1" aria-label="Topology"></div>
+<div class="hs" data-k="het"><div class="hs-label"><span>Heterogeneity</span><output></output></div><div class="hs-track"><div class="hs-rail"><i class="hs-fill"></i></div><span class="hs-thumb" aria-hidden="true"></span></div><div class="hs-stops"><span>same</span><span>prompts</span><span>tools</span><span>weights</span></div><input type="range" min="0" max="1000" step="1" aria-label="Heterogeneity"></div>
+</div>
+<div class="sx-readout" aria-live="polite"><span class="sx-tag"></span><b></b><span class="sx-text"></span></div>
+</figure></main>
+<script src="frame.js"></script>
+<script>
+(()=>{
+const fig=document.getElementById("fig-properties"),stage=fig.querySelector('.sx-stage'),cv=stage.querySelector('canvas'),mctx=cv.getContext('2d');
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+/* ---------- state and copy (unchanged from the current figure) ---------- */
+const st={n:40,topo:.25,het:1};
+const HET=['identical agents','different prompts · roles','different tools · access · memory','different model weights'];
+const MAXD=420,agents=[];
+const rng=s=>()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296};
+const r=rng(5);for(let i=0;i<MAXD;i++)agents.push({u:r(),v:r(),s:r(),k:r(),tool:r()});
+const tagEl=fig.querySelector('.sx-tag'),titleEl=fig.querySelector('.sx-readout b'),textEl=fig.querySelector('.sx-text');
+function say(){const h=Math.min(3,Math.round(st.het));
+  const het=h===0?'All agents share one model and role. Whether homogeneity helps coordination depends on the task.'
+    :h===3?'Differences arise at <em>training time</em>, when distinct datasets or training recipes produce different model weights.'
+    :'Differences arise at <em>inference time</em>, when agents sharing weights differ in prompts, roles, tools, decoding, or local memory.';
+  const topo=st.topo<.5?'Loosely connected peers act on local information without a central controller.':'A central orchestrator with a global view assigns subtasks down the hierarchy.';
+  tagEl.textContent='N = '+Math.round(st.n).toLocaleString('en-US')+' · '+(st.topo<.5?'Decentralized':'Hierarchical')+' · '+HET[h];
+  titleEl.textContent=st.topo<.5?'Decentralized swarm':'Hierarchical swarm';textEl.innerHTML=topo+' '+het}
+
+/* ---------- sliders: hover sets the value, click/drag and keyboard too ---------- */
+function slider(el,o){const out=el.querySelector('output'),fill=el.querySelector('.hs-fill'),thumb=el.querySelector('.hs-thumb'),inp=el.querySelector('input'),track=el.querySelector('.hs-track');
+  const toF=v=>o.log?Math.log(v/o.min)/Math.log(o.max/o.min):(v-o.min)/(o.max-o.min),fromF=f=>o.log?o.min*Math.pow(o.max/o.min,f):o.min+f*(o.max-o.min);
+  function set(f){f=Math.max(0,Math.min(1,f));let v=fromF(f);if(o.round)v=o.round(v);const p=(toF(v)*100)+'%';fill.style.width=p;thumb.style.left=p;out.textContent=o.format(v);
+    inp.value=Math.round(f*1000);inp.setAttribute('aria-valuetext',o.format(v));o.onChange(v)}
+  const fx=e=>{const b=(track||el).getBoundingClientRect();return (e.clientX-b.left)/b.width};
+  el.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)set(fx(e))});
+  el.addEventListener('pointerdown',e=>set(fx(e)));
+  inp.addEventListener('input',()=>set(inp.value/1000));
+  set(toF(o.value))}
+
+const heads = new Image();
+heads.src = '../../img/2027-04-30-on-the-threats-and-prospects-of-agent-swarms/agent-heads.webp';
+const colors = ['#90afce','#8fc2a4','#d3ba85','#bac2c4'];
+const outlines = ['#486980','#507661','#816b48','#65747c'];
+const initialRatio = devicePixelRatio || 1;
+let t=0,eTopo=st.topo,eHet=st.het,last=null,raf=0,visible=false;
+let density=1,headOpacity=1,delta=1/60;
+function size(){
+  density=Math.min(devicePixelRatio || 1,2);
+  cv.width=Math.round(stage.clientWidth*density);
+  cv.height=Math.round(stage.clientHeight*density);
+}
+function draw(){
+  const W=stage.clientWidth,Hh=stage.clientHeight;
+  if(!W||!Hh)return;
+  const dark=document.documentElement.dataset.theme==='dark';
+  const n=Math.round(st.n),shown=Math.min(n,MAXD),T=eTopo,het=eHet;
+  const top=26,bot=Hh-14,left=20,right=W-20;
+  const m=Math.max(1,Math.round(Math.sqrt(shown)/1.4)),orch={x:W/2,y:top+8};
+  const P=[];for(let i=0;i<shown;i++){const a=agents[i];
+    const dx=left+30+a.u*(right-left-60),dy=top+30+a.v*(bot-top-40);
+    const grp=(i-1)%m,levelIndex=Math.floor((i-1)/m);
+    const groupWidth=(right-left)/m,groupX=left+(grp+.5)*groupWidth,managerY=top+58;
+    let hx=orch.x,hy=orch.y;
+    if(i>0){hx=groupX;hy=managerY;
+      if(levelIndex>0){const leafCount=Math.ceil((shown-1-grp)/m)-1;const columns=Math.ceil(Math.sqrt(leafCount)),rows=Math.ceil(leafCount/columns);
+        const row=Math.floor((levelIndex-1)/columns),col=(levelIndex-1)%columns;const rowCount=Math.min(columns,leafCount-row*columns);
+        hx+=(col-(rowCount-1)/2)*Math.min(48,groupWidth/(columns+1));const firstRow=managerY+Math.min(56,(bot-managerY)*.45);
+        hy=firstRow+row*Math.min(48,(bot-firstRow)/Math.max(1,rows-1))}}
+    const e=T*T*(3-2*T);P.push({x:dx+(hx-dx)*e,y:dy+(hy-dy)*e,grp,mgr:levelIndex===0,i})}
+  const small=shown<=120;
+  // Message paths and timing follow the same agents through topology changes.
+  const packs=[],L=[];
+  if(1-T>.02)for(let i=0;i<shown;i++){let best=-1,bd=1e9,best2=-1,bd2=1e9;for(let j=0;j<shown;j++){if(i===j)continue;const d=(P[i].x-P[j].x)**2+(P[i].y-P[j].y)**2;if(d<bd){bd2=bd;best2=best;bd=d;best=j}else if(d<bd2){bd2=d;best2=j}}
+    if(best>=0)L.push([P[i],P[best],(1-T)*(small?1:.6)]);
+    if(best2>=0&&small)L.push([P[i],P[best2],(1-T)*.7]);
+    if(small&&best>=0&&i%3===0)packs.push([P[i],P[best],(t*.6+i*.13)%1,1-T])}
+  if(T>.02){const root=P[0];for(let i=1;i<shown;i++){const p=P[i],par=p.mgr?root:P[1+p.grp];L.push([par,p,T*(small?1:.6)]);
+    if(small&&p.mgr)packs.push([par,p,(t*.5+p.grp*.21)%1,T])}}
+  const scale=Math.min(1,(devicePixelRatio||1)/initialRatio)*(window.comparisonZoom||1);
+  const spacing=Math.sqrt(W*Math.max(1,Hh-40)/shown);
+  const readable=Math.min(28,spacing*.46)*scale;
+  const threshold=Math.max(0,Math.min(1,(readable-16)/5));
+  const target=shown>=120||!heads.naturalWidth?0:threshold*threshold*(3-2*threshold);
+  headOpacity=reduce.matches?target:headOpacity+(target-headOpacity)*(1-Math.exp(-delta*12));
+  if(Math.abs(headOpacity-target)<.005)headOpacity=target;
+  fig.dataset.marker=headOpacity<.05?'dots':headOpacity>.95?'heads':'transition';
+  const baseSize=Math.min(32,spacing*.53);
+  // Keep node labels legible in the head view. Links retain their original endpoints.
+  if(headOpacity>.05&&shown<120){
+    const separation=baseSize*.72*headOpacity;
+    for(let pass=0;pass<7;pass++){
+      for(let i=1;i<P.length;i++){
+        const node=P[i];
+        for(let j=0;j<i;j++){
+          const peer=P[j],dx=node.x-peer.x,dy=node.y-peer.y;
+          const distance=Math.hypot(dx,dy);
+          if(distance>=separation)continue;
+          const shift=(separation-distance)*.48;
+          const ux=distance>.001?dx/distance:1,uy=distance>.001?dy/distance:0;
+          node.x+=shift*ux;node.y+=shift*uy;
+          peer.x-=shift*ux;peer.y-=shift*uy;
+        }
+      }
+    }
+  }
+  mctx.setTransform(density,0,0,density,0,0);
+  mctx.clearRect(0,0,W,Hh);
+  mctx.lineWidth=1;
+  mctx.strokeStyle=dark?'#6da4e8':'#628dc2';
+  for(const [a,b,strength] of L){
+    if(strength<.02)continue;
+    mctx.globalAlpha=strength*(dark?.72:.67);
+    mctx.beginPath();mctx.moveTo(a.x,a.y);mctx.lineTo(b.x,b.y);mctx.stroke();
+  }
+
+  const exchanges=new Map();
+  mctx.fillStyle=dark?'#9cdae8':'#4483a1';
+  for(const [sender,receiver,progress,strength] of packs){
+    if(strength<.25)continue;
+    const x=sender.x+(receiver.x-sender.x)*progress;
+    const y=sender.y+(receiver.y-sender.y)*progress;
+    mctx.globalAlpha=strength*.95;
+    mctx.beginPath();mctx.arc(x,y,1.7,0,Math.PI*2);mctx.fill();
+    if(progress<.2)exchanges.set(sender.i,{partner:receiver,pose:2});
+    if(progress>.78)exchanges.set(receiver.i,{partner:sender,pose:1});
+  }
+
+  for(const p of P){
+    const a=agents[p.i];
+    const role=het>.5?Math.floor(a.u*4):0;
+    const shell=het>2.5?Math.floor(a.s*4):role;
+    const lead=p.i===0&&T>.5;
+    const size=baseSize*(lead?1.14:1);
+    const radius=(shown>200?2.8:4)*(lead?1.2:1);
+    if(headOpacity<1){
+      mctx.globalAlpha=1-headOpacity;
+      mctx.fillStyle=colors[shell];mctx.strokeStyle=outlines[role];mctx.lineWidth=1;
+      mctx.beginPath();mctx.arc(p.x,p.y,radius,0,Math.PI*2);mctx.fill();mctx.stroke();
+    }
+    if(headOpacity>0&&heads.naturalWidth){
+      const action=exchanges.get(p.i);
+      const direction=action&&!reduce.matches?Math.sign(action.partner.x-p.x):0;
+      const pose=action&&!reduce.matches?action.pose:0;
+      mctx.globalAlpha=headOpacity;
+      mctx.drawImage(heads,(pose*3+direction+1)*96,shell*96,96,96,p.x-size/2,p.y-size/2,size,size);
+    }
+    if(het>1.5&&a.tool<.6){
+      const markRadius=radius*(1-headOpacity)+size*.39*headOpacity;
+      mctx.globalAlpha=.85;mctx.lineWidth=1.2;
+      mctx.strokeStyle=dark?'#a7d5bd':'#467a66';
+      mctx.beginPath();mctx.arc(p.x,p.y,markRadius+1.7,0,Math.PI*2);mctx.stroke();
+    }
+  }
+  mctx.globalAlpha=1;
+  mctx.fillStyle=dark?'#d1e1e9':'#354d5c';
+  mctx.font='600 12px system-ui,sans-serif';mctx.textAlign='left';
+  mctx.fillText('N = '+n.toLocaleString('en-US')+(n>MAXD?' (showing '+MAXD+')':''),16,20);
+  mctx.font='500 12px system-ui,sans-serif';mctx.textAlign='right';
+  mctx.fillText(HET[Math.min(3,Math.round(het))],W-16,20);
+}
+let anim=false;
+function tick(now){anim=true;const dt=last===null?16:Math.min(80,now-last);last=now;delta=dt/1000;t+=delta;
+  const r=1-Math.pow(1-.08,dt/16.7);eTopo+=(st.topo-eTopo)*r;eHet+=(st.het-eHet)*r;draw();raf=requestAnimationFrame(tick)}
+function playback(){cancelAnimationFrame(raf);anim=false;last=null;if(reduce.matches||!visible||document.hidden){eTopo=st.topo;eHet=st.het;draw();return}raf=requestAnimationFrame(tick)}
+
+const els=fig.querySelectorAll('.hs');
+slider(els[0],{min:2,max:1000,log:true,value:40,round:Math.round,format:v=>Math.round(v).toLocaleString('en-US'),onChange:v=>{st.n=v;say();if(!anim){eTopo=st.topo;eHet=st.het;draw()}}});
+slider(els[1],{min:0,max:1,value:.25,format:v=>v<.5?'decentralized':'hierarchical',onChange:v=>{st.topo=v;say();if(!anim){eTopo=st.topo;eHet=st.het;draw()}}});
+slider(els[2],{min:0,max:3,value:1,format:v=>['identical','prompts · roles','tools · access · memory','model weights'][Math.min(3,Math.round(v))],onChange:v=>{st.het=v;say();if(!anim){eTopo=st.topo;eHet=st.het;draw()}}});
+say();
+new ResizeObserver(()=>{size();draw()}).observe(stage);
+new IntersectionObserver(([en])=>{visible=en.isIntersecting;playback()}).observe(fig);
+document.addEventListener('visibilitychange',playback);
+document.addEventListener('swarm-theme',draw);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+heads.addEventListener('load',draw,{once:true});
+function watchResolution(){
+  matchMedia('(resolution: '+devicePixelRatio+'dppx)').addEventListener('change',()=>{
+    size();draw();watchResolution();
+  },{once:true});
+}
+watchResolution();size();playback();
+})();
+</script>
+</body></html>
