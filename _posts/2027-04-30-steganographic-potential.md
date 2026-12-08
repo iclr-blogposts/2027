@@ -38,6 +38,9 @@ toc:
   - name: The Evidence Map
 
 _styles: >
+  .caveat { font-size: 0.78rem; line-height: 1.45; color: #555; border-left: 2px solid #2a9d8f; padding-left: 0.7em; }
+  .caveat-anchor { margin: 0 0 1em 0; }
+  @media (min-width: 1000px) { .caveat-anchor { position: relative; height: 0; margin: 0; } .caveat-anchor .caveat { position: absolute; top: 0.3em; left: calc(100% + 36px); width: 210px; } }
   d-article p, d-article li { font-weight: 400; }
   d-article strong, d-article b { font-weight: 700; color: var(--global-text-color); }
   d-article em { font-style: italic; }
@@ -119,6 +122,10 @@ Hidden reasoning can take the following forms.
 - **Dazzling.** The CoT is readable and may look entirely reasonable, but it misrepresents the reasoning that actually produced the answer, and it is shaped to get past the monitor. In *post-hoc justification* the model writes a plausible rationale for a decision it reached on other grounds. In *manipulation* the text tries to persuade the monitor that the behaviour is acceptable. In *excessive verbosity* the relevant step is buried in so much text that a monitor is likely to miss it.
 
 ### The Cost of Concealment
+
+<div class="l-body caveat-anchor"><div class="caveat">
+  <b>Caveat.</b> We treat activation-based forms (neuralese and hidden parallelised reasoning) as carrying no concealment cost, on the assumption that the information they leave unverbalised is a by-product of transformer computation rather than the result of deliberate concealment. Recent work shows that this assumption is not guaranteed. Under explicit optimisation pressure, whether adversarial attacks, reinforcement learning against a probe, or targeted fine-tuning, model activations can be reshaped to evade latent-space monitors while output behaviour is largely preserved<d-cite key="bailey2024obfuscated,gupta2025rlobfuscation,mcguinness2025chameleons"></d-cite>. In each of these cases, however, the evasion is induced by training or optimisation directed at the monitor. We found no conclusive evidence that models spontaneously reshape their internal representations to avoid detection. We therefore treat activation-level concealment as a demonstrated capability, but not as an observed propensity.
+</div></div>
 
 These forms of hidden reasoning differ in their **marginal costs of concealment**. Neuralese and some forms of hidden parallelised reasoning arise naturally from Transformer computation, as information is routinely processed in latent activation spaces without being verbalised. They therefore require **no additional concealment mechanism**, although their computation still incurs inference costs. Linguistic drift reduces legibility, but its linguistic anomalies may themselves alert monitors. Dazzling relies on influencing monitor judgements through rationalisations, misleading framing, or verbosity, without necessarily encoding a separate hidden message. **Steganography, by contrast, requires additional information to be encoded in apparently ordinary text while remaining recoverable by an intended receiver.** This may impose performance and learning costs, as suggested by Guo et al.<d-cite key="guo2026allcode"></d-cite> and Zolkowski et al.<d-cite key="zolkowski2026early"></d-cite>. However, these findings should be distinguished across prompted concealment, optimisation-induced learning, and naturally elicited behaviour. *Demonstrating concealment under explicit instructions does not establish spontaneous deployment.* We therefore classify reasoning as steganographic only when hidden information is **monitor-resistant**, **recoverable** by its intended receiver, and **load-bearing** for the task.
 
