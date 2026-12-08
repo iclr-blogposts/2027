@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Problem complexity and recurrent depth</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        font:
+          13px/1.4 system-ui,
+          -apple-system,
+          sans-serif;
+        color: #172b3e;
+        background: #fff;
+      }
+      body {
+        margin: 0;
+        padding: 12px 16px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 17px;
+      }
+      .tabs {
+        display: flex;
+        gap: 4px;
+        padding: 3px;
+        border-radius: 8px;
+        background: #eef3f8;
+      }
+      .tabs button {
+        border: 0;
+        border-radius: 6px;
+        padding: 5px 12px;
+        color: #33475b;
+        background: transparent;
+        cursor: pointer;
+        font:
+          600 12px system-ui,
+          sans-serif;
+      }
+      .tabs button[aria-selected="true"] {
+        color: white;
+        background: #2662aa;
+      }
+      .panels {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .panel {
+        position: relative;
+        min-width: 0;
+        border: 1px solid #d8e2eb;
+        border-radius: 8px;
+        padding: 9px 6px 6px;
+      }
+      h2 {
+        margin: 0 0 2px 6px;
+        font-size: 13px;
+      }
+      .context {
+        margin: 0 0 1px 6px;
+        font-size: 11px;
+        color: #627385;
+      }
+      svg {
+        width: 100%;
+        height: 250px;
+        display: block;
+        cursor: crosshair;
+      }
+      .tooltip {
+        position: absolute;
+        z-index: 2;
+        width: 162px;
+        padding: 7px 9px;
+        border: 1px solid #bacbd9;
+        border-radius: 6px;
+        background: #fff;
+        box-shadow: 0 3px 12px #172b3e24;
+        font-size: 11px;
+        line-height: 1.5;
+        pointer-events: none;
+        white-space: pre-line;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin: 10px 0 6px;
+        color: #475b6e;
+        font-size: 12px;
+      }
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .key {
+        width: 15px;
+        height: 3px;
+        border-radius: 3px;
+      }
+      .note {
+        color: #586a7a;
+        font-size: 11px;
+      }
+      @media (max-width: 460px) {
+        body {
+          padding: 10px 8px;
+        }
+        h1 {
+          font-size: 15px;
+        }
+        .panels {
+          grid-template-columns: 1fr;
+          gap: 9px;
+        }
+        svg {
+          height: 240px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>What makes a problem harder?</h1>
+      <div class="tabs" role="tablist" aria-label="Select model"></div>
+    </header>
+    <div class="panels">
+      <section class="panel">
+        <h2>More operations</h2>
+        <p class="context">Dependency depth fixed at 6</p>
+        <svg id="operations" role="img" aria-label="Accuracy across operation counts 6, 12, 24, and 48"></svg>
+        <div class="tooltip" hidden></div>
+      </section>
+      <section class="panel">
+        <h2>Deeper dependencies</h2>
+        <p class="context">Operation count fixed at 24</p>
+        <svg id="depth" role="img" aria-label="Accuracy across dependency depths 6, 12, 18, and 24"></svg>
+        <div class="tooltip" hidden></div>
+      </section>
+    </div>
+    <div class="legend">
+      <span><i class="key" style="background: #687786"></i>1 loop</span><span><i class="key" style="background: #2662aa"></i>2 loops</span
+      ><span><i class="key" style="background: #c56b25"></i>4 loops</span>
+    </div>
+    <div class="note">Outlined points show the same 24-operation, depth-6 setting in both panels.</div>
+    <script>
+      const data = {
+        Dory: {
+          operations: {
+            x: [6, 12, 24, 48],
+            values: [
+              [97, 46, 1, 1],
+              [98, 98, 65, 23],
+              [98, 95, 85, 50],
+            ],
+          },
+          depth: {
+            x: [6, 12, 18, 24],
+            values: [
+              [1, 0, 1, 1],
+              [65, 61, 55, 41],
+              [85, 86, 92, 79],
+            ],
+          },
+        },
+        Ouro: {
+          operations: {
+            x: [6, 12, 24, 48],
+            values: [
+              [3, 0, 0, 0],
+              [92, 29, 0, 0],
+              [98, 95, 66, 8],
+            ],
+          },
+          depth: {
+            x: [6, 12, 18, 24],
+            values: [
+              [0, 0, 0, 0],
+              [0, 0, 0, 0],
+              [66, 53, 49, 44],
+            ],
+          },
+        },
+      };
+      const NS = "http://www.w3.org/2000/svg",
+        colors = ["#687786", "#2662aa", "#c56b25"];
+      let model = "Dory";
+      function node(parent, tag, attrs = {}) {
+        const n = document.createElementNS(NS, tag);
+        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+        parent.append(n);
+        return n;
+      }
+      function chart(id, measure) {
+        const svg = document.getElementById(id);
+        const panel = svg.closest(".panel");
+        const tooltip = panel.querySelector(".tooltip");
+        tooltip.hidden = true;
+        svg.replaceChildren();
+        svg.setAttribute("viewBox", "0 0 320 250");
+        const d = data[model][id],
+          left = 36,
+          right = 304,
+          top = 15,
+          bottom = 212;
+        const X = (i) => left + 18 + (i * (right - left - 36)) / 3,
+          Y = (v) => bottom - (v / 100) * (bottom - top);
+        for (let v = 0; v <= 100; v += 25) {
+          node(svg, "line", { x1: left, y1: Y(v), x2: right, y2: Y(v), stroke: "#e4e9ef" });
+          const t = node(svg, "text", { x: left - 6, y: Y(v) + 3, "text-anchor": "end", fill: "#526273", "font-size": "10" });
+          t.textContent = v;
+        }
+        for (let i = 0; i < 4; i++) {
+          const t = node(svg, "text", { x: X(i), y: 231, "text-anchor": "middle", fill: "#526273", "font-size": "11" });
+          t.textContent = d.x[i];
+        }
+        const label = node(svg, "text", { x: 170, y: 247, "text-anchor": "middle", fill: "#526273", "font-size": "10" });
+        label.textContent = measure;
+        d.values.forEach((values, j) => {
+          node(svg, "polyline", {
+            points: values.map((v, i) => `${X(i)},${Y(v)}`).join(" "),
+            fill: "none",
+            stroke: colors[j],
+            "stroke-width": 2.5,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          });
+          values.forEach((v, i) => {
+            const shared = (id === "operations" && i === 2) || (id === "depth" && i === 0);
+            if (shared) node(svg, "circle", { cx: X(i), cy: Y(v), r: 8, fill: "none", stroke: colors[j], "stroke-width": 1.5 });
+            const dot = node(svg, "circle", {
+              cx: X(i),
+              cy: Y(v),
+              r: 4.5,
+              fill: colors[j],
+              stroke: "white",
+              "stroke-width": 1.5,
+              tabindex: "0",
+              role: "img",
+              "aria-label": `${model}, ${d.x[i]} ${measure}, ${[1, 2, 4][j]} loops: ${v}%`,
+            });
+            const title = node(dot, "title");
+            title.textContent = `${model} · ${d.x[i]} ${measure} · ${[1, 2, 4][j]} loops: ${v}%`;
+          });
+        });
+        function show(i, clientX, clientY) {
+          tooltip.textContent = `${model} · ${d.x[i]} ${measure}\n${[1, 2, 4].map((loops, j) => `${loops} ${loops === 1 ? "loop" : "loops"}: ${d.values[j][i]}%`).join("\n")}`;
+          tooltip.hidden = false;
+          const box = panel.getBoundingClientRect();
+          tooltip.style.left = `${Math.max(4, Math.min(clientX - box.left + 12, box.width - 168))}px`;
+          tooltip.style.top = `${Math.max(4, Math.min(clientY - box.top + 12, box.height - 85))}px`;
+        }
+        svg.onpointermove = (event) => {
+          const bounds = svg.getBoundingClientRect();
+          const position = ((event.clientX - bounds.left) * 320) / bounds.width;
+          if (position < left || position > right) {
+            tooltip.hidden = true;
+            return;
+          }
+          const nearest = [0, 1, 2, 3].reduce((a, b) => (Math.abs(X(a) - position) < Math.abs(X(b) - position) ? a : b));
+          show(nearest, event.clientX, event.clientY);
+        };
+        svg.onpointerleave = () => {
+          tooltip.hidden = true;
+        };
+        svg.onfocusin = (event) => {
+          const dot = event.target;
+          if (dot.tagName.toLowerCase() !== "circle") return;
+          const position = Number(dot.getAttribute("cx"));
+          const nearest = [0, 1, 2, 3].reduce((a, b) => (Math.abs(X(a) - position) < Math.abs(X(b) - position) ? a : b));
+          const box = svg.getBoundingClientRect();
+          show(nearest, box.left + (X(nearest) * box.width) / 320, box.top + 70);
+        };
+        svg.onfocusout = () => {
+          tooltip.hidden = true;
+        };
+      }
+      function render() {
+        const tabs = document.querySelector(".tabs");
+        tabs.replaceChildren();
+        for (const name of Object.keys(data)) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.role = "tab";
+          b.textContent = name;
+          b.setAttribute("aria-selected", String(name === model));
+          b.onclick = () => {
+            model = name;
+            render();
+          };
+          tabs.append(b);
+        }
+        chart("operations", "operations");
+        chart("depth", "dependency depth");
+      }
+      render();
+    </script>
+  </body>
+</html>
