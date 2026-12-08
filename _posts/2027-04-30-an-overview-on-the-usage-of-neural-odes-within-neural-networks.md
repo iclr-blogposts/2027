@@ -317,10 +317,9 @@ libraries with CPU. That said, the model's code itself was not changed.
 
 ### Classification Accuracy
 
-We focus on the reaction-diffusion variant introduced by the paper,
-**GREAD-BS** (blurring-sharpening). We compare it against GRAND, its
-purely diffusive ancestor, and against the strongest baselines in the
-paper. The baseline rows are copied from the paper and were not re-run
+We mainly focus on the reaction-diffusion variant introduced by the paper,
+**GREAD-BS** (blurring-sharpening) and compare it against the strongest baselines in the
+paper. Something to note is that the baseline rows are copied from the paper and were not re-run for validation.
 <d-cite key="choi2023gread"></d-cite>.
 
   -----------------------------------------------------------------------
