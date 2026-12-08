@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where our 16 defects sat</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1d1f23; --muted: #5d636e; --line: #d9dce1; --row: #f6f7f9;
+    --silent: #b4232a; --silent-bg: #fbe9ea;
+    --loud: #8a5a00;   --loud-bg: #fdf1dc;
+    --crash: #3d5a80;  --crash-bg: #e7eef7;
+    --lost: #6b3fa0;   --lost-bg: #f1eaf9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1d; --fg: #e6e8eb; --muted: #a3a9b3; --line: #3a3f47; --row: #23262b;
+      --silent: #ff8a8f; --silent-bg: #3a2023;
+      --loud: #f2c56b;   --loud-bg: #3a3020;
+      --crash: #9cbbe6;  --crash-bg: #22303f;
+      --lost: #c9a6f2;   --lost-bg: #30253d;
+    }
+  }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); }
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 14px 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  .flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; align-items: stretch; }
+  .stage { border: 1px solid var(--line); border-radius: 8px; background: var(--row); padding: 10px; position: relative; display: flex; flex-direction: column; }
+  .stage:not(:last-child)::after {
+    content: "→"; position: absolute; right: -11px; top: 12px; transform: translateX(50%);
+    color: var(--muted); font-size: 18px; line-height: 1;
+  }
+  .stage h3 { margin: 0; font-size: 13.5px; }
+  .stage .sub { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+  .chips { display: flex; flex-direction: column; gap: 5px; }
+  .chip { border-radius: 5px; padding: 4px 7px; font-size: 12px; line-height: 1.3; border-left: 3px solid; }
+  .chip b { font-variant-numeric: tabular-nums; }
+  .silent { background: var(--silent-bg); border-color: var(--silent); }
+  .loud   { background: var(--loud-bg);   border-color: var(--loud); }
+  .crash  { background: var(--crash-bg);  border-color: var(--crash); }
+  .lost   { background: var(--lost-bg);   border-color: var(--lost); }
+  .tally { margin-top: auto; padding-top: 8px; font-size: 12px; color: var(--muted); }
+  .tally strong { color: var(--silent); }
+  .foot { margin-top: 10px; font-size: 12px; color: var(--muted); }
+  @media (max-width: 620px) {
+    .flow { grid-template-columns: 1fr; }
+    .stage:not(:last-child)::after { content: "↓"; right: 50%; top: auto; bottom: -11px; transform: translate(50%, 50%); }
+  }
+</style>
+</head>
+<body>
+<div class="legend" id="legend"></div>
+<div class="flow" id="flow"></div>
+<div class="foot" id="foot"></div>
+<script>
+// Source: EVIDENCE.md §3b defect ledger (16 defects, each with a fix commit); same data as Widget 1.
+// kind: silent = false pass / false assurance; loud = false fail; crash = crash; lost = silent evidence loss.
+// #8 had two effects (false fail in Gate C, false pass in Gate E); it is counted once, as a false pass.
+const KINDS = {
+  silent: "False pass / false assurance",
+  loud: "False fail",
+  crash: "Crash",
+  lost: "Evidence silently lost"
+};
+const STAGES = [
+  { id: "build",  name: "Build and scripts", sub: "recheck.sh, audit.sh, lakefile" },
+  { id: "ci",     name: "CI and log archive", sub: "upload of the run's logs" },
+  { id: "gates",  name: "The gates", sub: "Gates A–F, the mechanical checks" },
+  { id: "report", name: "The report", sub: "README text people read; #4 and #5 led to Gate G, which then caught #9" }
+];
+const D = [
+  { n: 1,  s: "build",  k: "crash",  t: "audit.sh took its root from $PWD; exited before any gate ran" },
+  { n: 10, s: "build",  k: "crash",  t: "require mathlib written first; cache refused to load" },
+  { n: 11, s: "build",  k: "crash",  t: "third-party library built without upstream's patch" },
+  { n: 16, s: "build",  k: "crash",  t: "scripts not executable in git; CI's chmod hid it" },
+  { n: 3,  s: "ci",     k: "lost",   t: "upload-artifact skipped .work/; every log dropped" },
+  { n: 2,  s: "gates",  k: "silent", t: "Gate A: 42/42 counted source files, not build outputs" },
+  { n: 6,  s: "gates",  k: "silent", t: "Gate C: two empty dumps judged IDENTICAL" },
+  { n: 8,  s: "gates",  k: "silent", t: "Gate E: PASS carried by module-name noise (also 26 false DIFFERS in C)" },
+  { n: 15, s: "gates",  k: "silent", t: "Gate F: pattern missed 4 of 7 real commands" },
+  { n: 7,  s: "gates",  k: "loud",   t: "Gate D: parser glued two abbrevs into one" },
+  { n: 12, s: "gates",  k: "loud",   t: "Gate F: failed on any set_option" },
+  { n: 13, s: "gates",  k: "loud",   t: "Gate F: quotPrecheck not on the benign list" },
+  { n: 14, s: "gates",  k: "loud",   t: "Gate F: pattern matched doc-comment prose" },
+  { n: 4,  s: "report", k: "silent", t: "quoted #print axioms output no file had produced" },
+  { n: 5,  s: "report", k: "silent", t: "pointed at verify.log; 0 matching lines" },
+  { n: 9,  s: "report", k: "silent", t: "quoted Gate G's own PASS line, absent from the logs" }
+];
+// Self-check against the ledger totals printed in the post (16 = 7 + 4 + 4 + 1).
+const tot = {}; for (const d of D) tot[d.k] = (tot[d.k] || 0) + 1;
+const ok = D.length === 16 && tot.silent === 7 && tot.loud === 4 && tot.crash === 4 && tot.lost === 1
+  && new Set(D.map(d => d.n)).size === 16;
+if (!ok) { const w = document.createElement("p"); w.style.cssText = "color:var(--silent);font-weight:600;margin:0 0 8px"; w.textContent = "Data check failed: " + JSON.stringify(tot); document.body.prepend(w); }
+
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const legend = document.getElementById("legend");
+for (const [k, label] of Object.entries(KINDS)) {
+  const s = el("span"); const sw = el("i", "sw"); sw.style.background = `var(--${k})`;
+  s.append(sw, `${label} (${tot[k]})`); legend.append(s);
+}
+const flow = document.getElementById("flow");
+for (const st of STAGES) {
+  const box = el("section", "stage");
+  const items = D.filter(d => d.s === st.id);
+  box.append(el("h3", null, st.name), el("div", "sub", st.sub));
+  const chips = el("div", "chips");
+  for (const d of items) {
+    const c = el("div", "chip " + d.k); c.title = KINDS[d.k];
+    c.append(el("b", null, "#" + d.n + " "), d.t); chips.append(c);
+  }
+  box.append(chips);
+  const silent = items.filter(d => d.k === "silent" || d.k === "lost").length;
+  const t = el("div", "tally"); t.append(`${items.length} defect${items.length > 1 ? "s" : ""}`);
+  if (silent) { t.append(", "); t.append(el("strong", null, `${silent} of them silent`)); }
+  box.append(t); flow.append(box);
+}
+document.getElementById("foot").textContent =
+  "Each defect is one error with its own fix commit; for #6 and #7 the fix landed in the commit that introduced the tool. #8 had two effects and is counted once, as a false pass. \"Silent\" counts false passes, false assurances and the lost logs.";
+const post = () => parent && parent.postMessage({ type: "pipeline-widget-height", height: document.documentElement.scrollHeight }, "*");
+addEventListener("load", post); addEventListener("resize", post);
+</script>
+</body>
+</html>

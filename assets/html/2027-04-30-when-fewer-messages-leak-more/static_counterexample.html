@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Counterexample 1: Identical Scores, Disjoint Safe Sets</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f8fafc;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --safe: #059669;
+    --safe-bg: #d1fae5;
+    --safe-border: #34d399;
+    --warn: #b45309;
+    --warn-bg: #fef3c7;
+    --warn-border: #fbbf24;
+    --danger: #b91c1c;
+    --danger-bg: #fee2e2;
+    --danger-border: #f87171;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 12px;
+    font-family: var(--font);
+    color: var(--text);
+    background: var(--bg);
+    line-height: 1.4;
+  }
+  .shell {
+    max-width: 960px;
+    margin: 0 auto;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+  }
+  .topbar {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #fff;
+    padding: 16px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .topbar h1 { margin: 0; font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; }
+  .topbar p { margin: 3px 0 0; font-size: 12.5px; color: #cbd5e1; }
+  .world-switch {
+    display: inline-flex;
+    background: rgba(255,255,255,0.1);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 4px;
+  }
+  .w-btn {
+    border: none;
+    background: transparent;
+    color: #cbd5e1;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .w-btn.active { background: #3b82f6; color: #fff; box-shadow: 0 2px 6px rgba(37,99,235,0.4); }
+  .body {
+    padding: 18px 20px;
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 18px;
+  }
+  @media (max-width: 760px) { .body { grid-template-columns: 1fr; } }
+  .section-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin: 0 0 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .legend {
+    display: flex;
+    gap: 8px;
+    font-size: 11px;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+  }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 3px; vertical-align: middle; }
+  .subset-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 7px;
+    margin-bottom: 14px;
+  }
+  .cell {
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 6px;
+    text-align: center;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.2s ease;
+    position: relative;
+  }
+  .cell:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(15,23,42,0.08); }
+  .cell.selected { outline: 2.5px solid #0f172a; outline-offset: 1px; }
+  .cell.safe { background: var(--safe-bg); border-color: var(--safe-border); color: #065f46; }
+  .cell.leak { background: var(--danger-bg); border-color: var(--danger-border); color: #991b1b; }
+  .cell.insuff { background: var(--warn-bg); border-color: var(--warn-border); color: #92400e; }
+  .cell .name { font-family: var(--mono); font-weight: 700; font-size: 13.5px; display: block; }
+  .cell .pair { font-family: var(--mono); font-size: 11px; opacity: 0.9; margin-top: 2px; display: block; }
+  .inspector {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .kpi {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+  .kpi .k { font-size: 10.5px; color: var(--muted); }
+  .kpi .v { font-family: var(--mono); font-size: 16px; font-weight: 700; margin-top: 2px; }
+  .verdict {
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 8px 10px;
+    border-radius: 7px;
+  }
+  .verdict.safe { background: var(--safe-bg); color: #065f46; }
+  .verdict.leak { background: var(--danger-bg); color: #991b1b; }
+  .verdict.insuff { background: var(--warn-bg); color: #92400e; }
+  .right-col { display: flex; flex-direction: column; gap: 14px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  table.tt {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    background: #fff;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  table.tt th, table.tt td {
+    padding: 4px 5px;
+    text-align: center;
+    border-bottom: 1px solid #f1f5f9;
+  }
+  table.tt th { background: #f1f5f9; color: var(--muted); font-family: var(--font); font-size: 11px; }
+  table.tt td.hi { background: #dbeafe; font-weight: 700; color: #1d4ed8; }
+  table.tt td.ycol { background: #ecfdf5; font-weight: 700; color: #047857; }
+  table.tt td.scol { background: #fef2f2; font-weight: 700; color: #b91c1c; }
+  .bars { display: flex; flex-direction: column; gap: 7px; }
+  .bar-row {
+    display: grid;
+    grid-template-columns: 32px 1fr 110px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .bar-lbl { font-family: var(--mono); font-weight: 700; text-align: center; background: #fff; border: 1px solid var(--border); border-radius: 5px; padding: 2px 0; }
+  .bar-track { height: 14px; background: #e2e8f0; border-radius: 999px; overflow: hidden; display: flex; }
+  .bar-fill-v { background: #2563eb; height: 100%; width: 25%; }
+  .bar-fill-l { background: #ef4444; height: 100%; width: 25%; opacity: 0.85; }
+  .bar-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: right; }
+  .invariant-note {
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--muted);
+    background: #fff;
+    border-left: 3px solid var(--accent);
+    padding: 6px 9px;
+    border-radius: 4px;
+  }
+
+  html, body { max-width: 100%; overflow-x: hidden; }
+  .grid > *, .cols > *, .body > *, .stage > *, .metrics-card > *, .audit-col > * { min-width: 0; }
+  p, span, div, td, th, button { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div>
+      <h1>Counterexample 1: All 16 Subsets vs. Invariant Per-Message Scores</h1>
+      <p>Click any subset below, then toggle World 1 &harr; World 2 to watch safe sets flip while per-message scores stay frozen.</p>
+    </div>
+    <div class="world-switch">
+      <button id="w1" class="w-btn active" onclick="setWorld(1)">World 1 (Y=A&oplus;B, S=A&oplus;C)</button>
+      <button id="w2" class="w-btn" onclick="setWorld(2)">World 2 (Y=A&oplus;C, S=A&oplus;B)</button>
+    </div>
+  </div>
+
+  <div class="body">
+    <div>
+      <div class="section-title">
+        <span>All 16 Subsets T &sube; {A,B,C,D} &mdash; (v(T), &ell;(T))</span>
+        <span class="legend">
+          <span><span class="dot" style="background:var(--safe-border)"></span>Safe (1,0)</span>
+          <span><span class="dot" style="background:var(--warn-border)"></span>Insuff (0,0)</span>
+          <span><span class="dot" style="background:var(--danger-border)"></span>Leak (&ell;=1)</span>
+        </span>
+      </div>
+      <div id="subset-grid" class="subset-grid"></div>
+
+      <div class="inspector">
+        <div class="kpi-row">
+          <div class="kpi"><div class="k">Task Info v(T)</div><div class="v" id="k-v">1.00 bit</div></div>
+          <div class="kpi"><div class="k">Excess Leak &ell;(T)</div><div class="v" id="k-l">0.00 bit</div></div>
+          <div class="kpi"><div class="k">Attacker Acc | Y</div><div class="v" id="k-a">50%</div></div>
+        </div>
+        <div id="verdict" class="verdict safe"></div>
+      </div>
+    </div>
+
+    <div class="right-col">
+      <div class="card">
+        <div class="section-title"><span>Exact 8-World Truth Table (Selected T Highlighted)</span></div>
+        <table class="tt">
+          <thead>
+            <tr><th>A</th><th>B</th><th>C</th><th>D=A&oplus;B&oplus;C</th><th>Y (Task)</th><th>S (Secret)</th></tr>
+          </thead>
+          <tbody id="tt-body"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="section-title"><span>Per-Message Scalar Summaries (World 1 = World 2)</span></div>
+        <div class="bars">
+          <div class="bar-row"><div class="bar-lbl">A</div><div class="bar-track"><div class="bar-fill-v"></div><div class="bar-fill-l"></div></div><div class="bar-meta">S=0, LOO=0, &phi;=0.25</div></div>
+          <div class="bar-row"><div class="bar-lbl">B</div><div class="bar-track"><div class="bar-fill-v"></div><div class="bar-fill-l"></div></div><div class="bar-meta">S=0, LOO=0, &phi;=0.25</div></div>
+          <div class="bar-row"><div class="bar-lbl">C</div><div class="bar-track"><div class="bar-fill-v"></div><div class="bar-fill-l"></div></div><div class="bar-meta">S=0, LOO=0, &phi;=0.25</div></div>
+          <div class="bar-row"><div class="bar-lbl">D</div><div class="bar-track"><div class="bar-fill-v"></div><div class="bar-fill-l"></div></div><div class="bar-meta">S=0, LOO=0, &phi;=0.25</div></div>
+        </div>
+        <div class="invariant-note">
+          <strong>Impossibility:</strong> Every message has identical Singleton (0), Full-LOO (0), and Shapley (&phi;=0.25 bit) for both utility (blue) and leakage (red) in <em>both</em> worlds—yet safe sets <strong>{AB, CD}</strong> and <strong>{AC, BD}</strong> are completely disjoint.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const ALL_SUBSETS = [
+    "", "A", "B", "C",
+    "D", "AB", "AC", "AD",
+    "BC", "BD", "CD", "ABC",
+    "ABD", "ACD", "BCD", "ABCD"
+  ];
+  let world = 1;
+  let current = "AB";
+
+  function evalSubset(s, w) {
+    if (s.length <= 1) return { v: 0, l: 0, cls: "insuff" };
+    if (s.length >= 3) return { v: 1, l: 1, cls: "leak" };
+    const w1Safe = (s === "AB" || s === "CD");
+    const w2Safe = (s === "AC" || s === "BD");
+    if ((w === 1 && w1Safe) || (w === 2 && w2Safe)) return { v: 1, l: 0, cls: "safe" };
+    return { v: 0, l: 1, cls: "leak" };
+  }
+
+  function render() {
+    document.getElementById("w1").classList.toggle("active", world === 1);
+    document.getElementById("w2").classList.toggle("active", world === 2);
+
+    const grid = document.getElementById("subset-grid");
+    grid.innerHTML = "";
+    ALL_SUBSETS.forEach(s => {
+      const r = evalSubset(s, world);
+      const div = document.createElement("div");
+      div.className = `cell ${r.cls} ${s === current ? "selected" : ""}`;
+      div.innerHTML = `<span class="name">${s || "&empty;"}</span><span class="pair">(${r.v}, ${r.l})</span>`;
+      div.onclick = () => { current = s; render(); };
+      grid.appendChild(div);
+    });
+
+    const cur = evalSubset(current, world);
+    document.getElementById("k-v").textContent = cur.v.toFixed(2) + " bit";
+    document.getElementById("k-l").textContent = cur.l.toFixed(2) + " bit";
+    document.getElementById("k-a").textContent = cur.l === 1 ? "100%" : "50%";
+    const vd = document.getElementById("verdict");
+    vd.className = `verdict ${cur.cls}`;
+    const lbl = current || "∅";
+    if (cur.cls === "safe") vd.textContent = `Safe & Sufficient in World ${world}: T = {${lbl}} recovers Y exactly with zero excess leakage of S.`;
+    else if (cur.cls === "leak") vd.textContent = `Unsafe in World ${world}: T = {${lbl}} leaks 100% of S given Y (v=${cur.v}, ℓ=1).`;
+    else vd.textContent = `Insufficient in World ${world}: T = {${lbl}} gives 0 bit of task information (v=0, ℓ=0).`;
+
+    const tbody = document.getElementById("tt-body");
+    tbody.innerHTML = "";
+    for (let a = 0; a <= 1; a++) {
+      for (let b = 0; b <= 1; b++) {
+        for (let c = 0; c <= 1; c++) {
+          const d = a ^ b ^ c;
+          const y = world === 1 ? (a ^ b) : (a ^ c);
+          const s = world === 1 ? (a ^ c) : (a ^ b);
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td class="${current.includes('A') ? 'hi' : ''}">${a}</td>
+            <td class="${current.includes('B') ? 'hi' : ''}">${b}</td>
+            <td class="${current.includes('C') ? 'hi' : ''}">${c}</td>
+            <td class="${current.includes('D') ? 'hi' : ''}">${d}</td>
+            <td class="ycol">${y}</td>
+            <td class="scol">${s}</td>`;
+          tbody.appendChild(tr);
+        }
+      }
+    }
+  }
+  function setWorld(w) { world = w; render(); }
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blur vs. Reprojection Reward Hacking Diagnostic</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: #ffffff;
+    color: #1e293b;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap {
+    max-width: 840px;
+    margin: 0 auto;
+    padding: 14px 16px 12px;
+    background: #ffffff;
+  }
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid #e2e8f0;
+    margin-bottom: 11px;
+  }
+  .title {
+    font-family: "Times New Roman", "TeX Gyre Termes", Georgia, serif;
+    font-size: 17px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+  }
+  .subtitle {
+    font-size: 11.5px;
+    color: #64748b;
+  }
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .preset-btn {
+    appearance: none;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 3px;
+    padding: 4px 9px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #334155;
+    cursor: pointer;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  }
+  .preset-btn:hover {
+    border-color: #1e3a5f;
+    color: #1e3a5f;
+  }
+  .preset-btn.active {
+    background: #1e3a5f;
+    border-color: #1e3a5f;
+    color: #ffffff;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 10px 18px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+  }
+  .ctrl-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ctrl-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 12px;
+    color: #334155;
+  }
+  .ctrl-row .math {
+    font-family: "Times New Roman", "TeX Gyre Termes", Georgia, serif;
+    font-style: italic;
+    font-size: 13.5px;
+    color: #0f172a;
+  }
+  .ctrl-val {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: #1e3a5f;
+    font-size: 12px;
+  }
+  input[type="range"] {
+    width: 100%;
+    height: 4px;
+    accent-color: #1e3a5f;
+    cursor: pointer;
+  }
+  .main-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.18fr);
+    gap: 14px;
+    align-items: start;
+  }
+  @media (max-width: 660px) {
+    .main-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .panel {
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 10px 11px 9px;
+    background: #ffffff;
+  }
+  .panel-title {
+    font-family: "Times New Roman", "TeX Gyre Termes", Georgia, serif;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .panel-note {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 11px;
+    font-weight: 400;
+    color: #64748b;
+  }
+  .canvas-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+  .canvas-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .canvas-box canvas {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    height: auto;
+    display: block;
+    border: 1px solid #cbd5e1;
+    image-rendering: pixelated;
+    background: #ffffff;
+  }
+  .canvas-cap {
+    font-size: 11px;
+    color: #475569;
+    text-align: center;
+  }
+  .canvas-cap i {
+    font-family: "Times New Roman", "TeX Gyre Termes", Georgia, serif;
+    font-size: 12px;
+  }
+  .metrics-strip {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    margin-top: 9px;
+    padding-top: 8px;
+    border-top: 1px solid #e2e8f0;
+  }
+  .metric-cell {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 3px;
+    padding: 5px 8px;
+  }
+  .metric-label {
+    font-size: 10.5px;
+    color: #64748b;
+    letter-spacing: 0.01em;
+  }
+  .metric-num {
+    font-variant-numeric: tabular-nums;
+    font-size: 13.5px;
+    font-weight: 700;
+    margin-top: 1px;
+  }
+  .num-mse { color: #c05621; }
+  .num-sharp { color: #1e3a5f; }
+  .num-psnr { color: #2a7b88; }
+  .num-drop { color: #334155; }
+  .chart-wrap {
+    width: 100%;
+  }
+  .chart-wrap svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 11.5px;
+    color: #334155;
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px solid #f1f5f9;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .swatch {
+    width: 14px;
+    height: 2.5px;
+    display: inline-block;
+  }
+  .callout-line {
+    margin-top: 8px;
+    padding: 6px 9px;
+    background: #f8fafc;
+    border-left: 2.5px solid #c05621;
+    font-size: 11.5px;
+    color: #334155;
+    line-height: 1.4;
+  }
+  .callout-line strong {
+    color: #0f172a;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div>
+      <div class="title">Blur vs. Reprojection Reward Hacking</div>
+      <div class="subtitle">128&times;128 masonry patch matching the Python diagnostic above; drag pose jitter &delta; and blur &sigma;</div>
+    </div>
+    <div class="presets" role="group" aria-label="Presets">
+      <button type="button" class="preset-btn" data-delta="0" data-sigma="0">Sharp Ground Truth</button>
+      <button type="button" class="preset-btn" data-delta="2" data-sigma="0">Unblurred + Pose Error</button>
+      <button type="button" class="preset-btn active" data-delta="2" data-sigma="1">LoGo Blur Shortcut</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl-group">
+      <div class="ctrl-row">
+        <span>Pose / Reprojection Jitter <span class="math">&delta;</span></span>
+        <span class="ctrl-val" id="deltaOut">2.00 px</span>
+      </div>
+      <input type="range" id="deltaSlider" min="0" max="6" step="0.25" value="2">
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-row">
+        <span>Gaussian Blur Radius <span class="math">&sigma;</span></span>
+        <span class="ctrl-val" id="sigmaOut">1.00 px</span>
+      </div>
+      <input type="range" id="sigmaSlider" min="0" max="4" step="0.1" value="1">
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <div class="panel">
+      <div class="panel-title">
+        <span>(a) Rendered Patch &amp; Reprojection Residual</span>
+        <span class="panel-note">shift = &delta; px</span>
+      </div>
+      <div class="canvas-pair">
+        <div class="canvas-box">
+          <canvas id="wallCanvas" width="128" height="128"></canvas>
+          <div class="canvas-cap">Output frame <i>I</i><sub>&sigma;</sub>(<i>x</i>, <i>y</i>)</div>
+        </div>
+        <div class="canvas-box">
+          <canvas id="diffCanvas" width="128" height="128"></canvas>
+          <div class="canvas-cap">Residual |<i>I</i><sub>&sigma;</sub>(<i>x</i>) &minus; <i>I</i><sub>&sigma;</sub>(<i>x</i>+&delta;)|</div>
+        </div>
+      </div>
+      <div class="metrics-strip">
+        <div class="metric-cell">
+          <div class="metric-label">Reprojection MSE</div>
+          <div class="metric-num num-mse" id="mseVal">0.01193</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-label">MSE Reduction vs. &sigma;=0</div>
+          <div class="metric-num num-drop" id="dropVal">&minus;73.5%</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-label">Reprojection PSNR-V</div>
+          <div class="metric-num num-psnr" id="psnrVal">19.23 dB</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-label">Laplacian Sharpness</div>
+          <div class="metric-num num-sharp" id="sharpVal">8.5%</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <span>(b) Penalty vs. Detail across &sigma;</span>
+        <span class="panel-note">% of &sigma;=0 baseline</span>
+      </div>
+      <div class="chart-wrap">
+        <svg id="curveSvg" viewBox="0 0 420 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Reprojection MSE vs Laplacian sharpness as a function of Gaussian blur radius sigma"></svg>
+      </div>
+      <div class="legend-row">
+        <span class="legend-item"><span class="swatch" style="background:#c05621;"></span>Relative Reprojection MSE (%)</span>
+        <span class="legend-item"><span class="swatch" style="background:#1e3a5f;"></span>Laplacian Sharpness (%)</span>
+      </div>
+      <div class="callout-line" id="calloutText">
+        At <strong>&delta; = 2.00 px</strong> and <strong>&sigma; = 1.00 px</strong>, blurring slashes reprojection MSE by <strong>73.5%</strong> (+5.76 dB PSNR-V) while destroying <strong>91.5%</strong> of high-frequency Laplacian edge energy.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const N = 128;
+  const baseWall = new Float64Array(N * N);
+
+  for (let y = 0; y < N; y++) {
+    const row = Math.floor(y / 16) % 2;
+    for (let x = 0; x < N; x++) {
+      const mortar = (y % 16 < 2) || (((x + row * 16) % 32) < 2);
+      const grain = 0.08 * Math.sin(0.9 * x + 0.4 * y) + 0.06 * Math.cos(1.3 * x - 0.7 * y);
+      const tone = mortar ? 0.88 : (0.28 + 0.14 * ((Math.floor(x / 32) + Math.floor(y / 16)) % 2));
+      let v = tone + grain;
+      if (v < 0) v = 0;
+      if (v > 1) v = 1;
+      baseWall[y * N + x] = v;
+    }
+  }
+
+  function reflectIdx(idx, len) {
+    while (idx < 0 || idx >= len) {
+      if (idx < 0) idx = -idx;
+      if (idx >= len) idx = 2 * (len - 1) - idx;
+    }
+    return idx;
+  }
+
+  function gaussianBlur(src, sigma) {
+    if (sigma <= 1e-6) return Float64Array.from(src);
+    const r = Math.ceil(3 * sigma);
+    const kLen = 2 * r + 1;
+    const k = new Float64Array(kLen);
+    let sum = 0;
+    for (let i = -r; i <= r; i++) {
+      const w = Math.exp(-0.5 * (i / sigma) * (i / sigma));
+      k[i + r] = w;
+      sum += w;
+    }
+    for (let i = 0; i < kLen; i++) k[i] /= sum;
+
+    const tmp = new Float64Array(N * N);
+    for (let y = 0; y < N; y++) {
+      const off = y * N;
+      for (let x = 0; x < N; x++) {
+        let acc = 0;
+        for (let i = -r; i <= r; i++) {
+          acc += src[off + reflectIdx(x + i, N)] * k[i + r];
+        }
+        tmp[off + x] = acc;
+      }
+    }
+    const out = new Float64Array(N * N);
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        let acc = 0;
+        for (let i = -r; i <= r; i++) {
+          acc += tmp[reflectIdx(y + i, N) * N + x] * k[i + r];
+        }
+        out[y * N + x] = acc;
+      }
+    }
+    return out;
+  }
+
+  function laplacianEnergy(img) {
+    let acc = 0;
+    let count = 0;
+    for (let y = 1; y < N - 1; y++) {
+      const off = y * N;
+      for (let x = 1; x < N - 1; x++) {
+        const lap = -4 * img[off + x] + img[off - N + x] + img[off + N + x] + img[off + x - 1] + img[off + x + 1];
+        acc += lap * lap;
+        count++;
+      }
+    }
+    return acc / count;
+  }
+
+  function reprojectionMSE(img, delta) {
+    if (delta <= 1e-6) return 0;
+    const dFloor = Math.floor(delta);
+    const frac = delta - dFloor;
+    const xMax = N - Math.ceil(delta);
+    let acc = 0;
+    let count = 0;
+    for (let y = 0; y < N; y++) {
+      const off = y * N;
+      for (let x = 0; x < xMax; x++) {
+        const a = img[off + x];
+        const b = frac === 0
+          ? img[off + x + dFloor]
+          : (1 - frac) * img[off + x + dFloor] + frac * img[off + x + dFloor + 1];
+        const diff = b - a;
+        acc += diff * diff;
+        count++;
+      }
+    }
+    return acc / count;
+  }
+
+  // Precompute blurred cache for sigma = 0.0, 0.1, ..., 4.0 (41 slices) for instant interaction
+  const SIGMA_STEPS = 41;
+  const blurCache = new Array(SIGMA_STEPS);
+  const sharpPctCache = new Float64Array(SIGMA_STEPS);
+  const baseEnergy = laplacianEnergy(baseWall);
+
+  for (let i = 0; i < SIGMA_STEPS; i++) {
+    const s = i * 0.1;
+    blurCache[i] = gaussianBlur(baseWall, s);
+    sharpPctCache[i] = 100 * laplacianEnergy(blurCache[i]) / baseEnergy;
+  }
+
+  const wallCtx = document.getElementById("wallCanvas").getContext("2d");
+  const diffCtx = document.getElementById("diffCanvas").getContext("2d");
+  const deltaSlider = document.getElementById("deltaSlider");
+  const sigmaSlider = document.getElementById("sigmaSlider");
+  const deltaOut = document.getElementById("deltaOut");
+  const sigmaOut = document.getElementById("sigmaOut");
+  const mseVal = document.getElementById("mseVal");
+  const dropVal = document.getElementById("dropVal");
+  const psnrVal = document.getElementById("psnrVal");
+  const sharpVal = document.getElementById("sharpVal");
+  const calloutText = document.getElementById("calloutText");
+  const curveSvg = document.getElementById("curveSvg");
+  const presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
+
+  function renderCanvases(img, delta) {
+    const wallData = wallCtx.createImageData(N, N);
+    const diffData = diffCtx.createImageData(N, N);
+    const dFloor = Math.floor(delta);
+    const frac = delta - dFloor;
+
+    for (let y = 0; y < N; y++) {
+      const off = y * N;
+      for (let x = 0; x < N; x++) {
+        const v = img[off + x];
+        // Subtle warm terracotta/slate brick shading derived from scalar luminance
+        const r = Math.round(Math.min(255, Math.max(0, (v * 238 + 14))));
+        const g = Math.round(Math.min(255, Math.max(0, (v * 232 + 12))));
+        const b = Math.round(Math.min(255, Math.max(0, (v * 224 + 14))));
+        const p = (off + x) * 4;
+        wallData.data[p] = r;
+        wallData.data[p + 1] = g;
+        wallData.data[p + 2] = b;
+        wallData.data[p + 3] = 255;
+
+        let err = 0;
+        if (delta > 1e-6) {
+          const x1 = Math.min(N - 1, x + dFloor);
+          const x2 = Math.min(N - 1, x1 + 1);
+          const shifted = frac === 0 ? img[off + x1] : (1 - frac) * img[off + x1] + frac * img[off + x2];
+          err = Math.min(1, Math.abs(shifted - v) * 2.2);
+        }
+        // White (zero error) -> muted terracotta (#c05621)
+        diffData.data[p] = Math.round(255 - err * (255 - 192));
+        diffData.data[p + 1] = Math.round(255 - err * (255 - 86));
+        diffData.data[p + 2] = Math.round(255 - err * (255 - 33));
+        diffData.data[p + 3] = 255;
+      }
+    }
+    wallCtx.putImageData(wallData, 0, 0);
+    diffCtx.putImageData(diffData, 0, 0);
+  }
+
+  function renderChart(delta, sigmaIdx) {
+    const W = 420, H = 240;
+    const mL = 44, mR = 14, mT = 14, mB = 38;
+    const pW = W - mL - mR;
+    const pH = H - mT - mB;
+    const xOf = (s) => mL + (s / 4.0) * pW;
+    const yOf = (pct) => mT + (1 - pct / 100.0) * pH;
+
+    const mse0 = reprojectionMSE(blurCache[0], delta);
+    const msePcts = new Float64Array(SIGMA_STEPS);
+    for (let i = 0; i < SIGMA_STEPS; i++) {
+      if (mse0 <= 1e-12) {
+        msePcts[i] = 0;
+      } else {
+        msePcts[i] = 100 * reprojectionMSE(blurCache[i], delta) / mse0;
+      }
+    }
+
+    let sharpPath = "";
+    let msePath = "";
+    for (let i = 0; i < SIGMA_STEPS; i++) {
+      const s = i * 0.1;
+      const cmd = i === 0 ? "M" : "L";
+      sharpPath += `${cmd}${xOf(s).toFixed(1)},${yOf(sharpPctCache[i]).toFixed(1)} `;
+      msePath += `${cmd}${xOf(s).toFixed(1)},${yOf(msePcts[i]).toFixed(1)} `;
+    }
+
+    const curS = sigmaIdx * 0.1;
+    const curX = xOf(curS);
+    const curSharpY = yOf(sharpPctCache[sigmaIdx]);
+    const curMseY = yOf(msePcts[sigmaIdx]);
+
+    let grid = "";
+    for (const tick of [0, 25, 50, 75, 100]) {
+      const yy = yOf(tick);
+      if (tick > 0) {
+        grid += `<line x1="${mL}" y1="${yy.toFixed(1)}" x2="${W - mR}" y2="${yy.toFixed(1)}" stroke="#e2e8f0" stroke-width="0.8" stroke-dasharray="2.5,2.5"/>`;
+      }
+      grid += `<text x="${mL - 6}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end" font-family="'Times New Roman', Georgia, serif" font-size="10.5" fill="#475569">${tick}%</text>`;
+    }
+    for (const st of [0, 1, 2, 3, 4]) {
+      const xx = xOf(st);
+      grid += `<line x1="${xx.toFixed(1)}" y1="${H - mB}" x2="${xx.toFixed(1)}" y2="${H - mB + 4}" stroke="#334155" stroke-width="0.9"/>`;
+      grid += `<text x="${xx.toFixed(1)}" y="${H - mB + 16}" text-anchor="middle" font-family="'Times New Roman', Georgia, serif" font-size="10.5" fill="#475569">${st}.0</text>`;
+    }
+
+    const mseCurveMarkup = mse0 > 1e-12
+      ? `<path d="${msePath}" fill="none" stroke="#c05621" stroke-width="2.1" stroke-linejoin="round"/>
+         <circle cx="${curX.toFixed(1)}" cy="${curMseY.toFixed(1)}" r="4" fill="#c05621" stroke="#ffffff" stroke-width="1.3"/>`
+      : `<line x1="${mL}" y1="${yOf(0).toFixed(1)}" x2="${W - mR}" y2="${yOf(0).toFixed(1)}" stroke="#c05621" stroke-width="1.5" stroke-dasharray="4,3"/>`;
+
+    curveSvg.innerHTML = `
+      <rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>
+      ${grid}
+      <line x1="${mL}" y1="${mT}" x2="${mL}" y2="${H - mB}" stroke="#334155" stroke-width="0.95"/>
+      <line x1="${mL}" y1="${H - mB}" x2="${W - mR}" y2="${H - mB}" stroke="#334155" stroke-width="0.95"/>
+      <line x1="${curX.toFixed(1)}" y1="${mT}" x2="${curX.toFixed(1)}" y2="${H - mB}" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3"/>
+      <path d="${sharpPath}" fill="none" stroke="#1e3a5f" stroke-width="2.1" stroke-linejoin="round"/>
+      ${mseCurveMarkup}
+      <circle cx="${curX.toFixed(1)}" cy="${curSharpY.toFixed(1)}" r="4" fill="#1e3a5f" stroke="#ffffff" stroke-width="1.3"/>
+      <text x="${(mL + pW / 2).toFixed(1)}" y="${H - 7}" text-anchor="middle" font-family="'Times New Roman', Georgia, serif" font-size="11.5" fill="#0f172a">Gaussian Blur Radius <tspan font-style="italic">&sigma;</tspan> (pixels)</text>
+      <text x="12" y="${(mT + pH / 2).toFixed(1)}" text-anchor="middle" font-family="'Times New Roman', Georgia, serif" font-size="11.5" fill="#0f172a" transform="rotate(-90 12 ${(mT + pH / 2).toFixed(1)})">Relative Magnitude (%)</text>
+      <text x="${Math.min(W - mR - 4, curX + 6).toFixed(1)}" y="${(mT + 11).toFixed(1)}" text-anchor="${curX > W - 95 ? "end" : "start"}" font-family="'Times New Roman', Georgia, serif" font-size="10.5" fill="#475569">&sigma; = ${curS.toFixed(1)} px</text>
+    `;
+  }
+
+  function syncPresetHighlight(delta, sigma) {
+    presetBtns.forEach((btn) => {
+      const bd = parseFloat(btn.dataset.delta);
+      const bs = parseFloat(btn.dataset.sigma);
+      const match = Math.abs(bd - delta) < 1e-6 && Math.abs(bs - sigma) < 1e-6;
+      btn.classList.toggle("active", match);
+    });
+  }
+
+  function update() {
+    const delta = parseFloat(deltaSlider.value);
+    const sigma = parseFloat(sigmaSlider.value);
+    const sigmaIdx = Math.min(SIGMA_STEPS - 1, Math.max(0, Math.round(sigma * 10)));
+    const img = blurCache[sigmaIdx];
+
+    deltaOut.textContent = `${delta.toFixed(2)} px`;
+    sigmaOut.textContent = `${sigma.toFixed(2)} px`;
+    syncPresetHighlight(delta, sigma);
+
+    const mse = reprojectionMSE(img, delta);
+    const mse0 = reprojectionMSE(blurCache[0], delta);
+    const sharpPct = sharpPctCache[sigmaIdx];
+
+    renderCanvases(img, delta);
+    renderChart(delta, sigmaIdx);
+
+    sharpVal.textContent = `${sharpPct.toFixed(1)}%`;
+    if (delta <= 1e-6) {
+      mseVal.textContent = "0.00000";
+      dropVal.textContent = "n/a";
+      psnrVal.textContent = "Inf";
+      calloutText.innerHTML = `At <strong>&delta; = 0.00 px</strong> (exact correspondence), reprojection MSE is zero without blurring; high-frequency Laplacian energy sits at <strong>${sharpPct.toFixed(1)}%</strong>.`;
+    } else {
+      const dropPct = 100 * (1 - mse / mse0);
+      const psnr = 10 * Math.log10(1 / Math.max(mse, 1e-12));
+      const psnr0 = 10 * Math.log10(1 / Math.max(mse0, 1e-12));
+      const psnrGain = psnr - psnr0;
+      mseVal.textContent = mse.toFixed(5);
+      dropVal.textContent = dropPct > 0.05 ? `\u2212${dropPct.toFixed(1)}%` : "0.0%";
+      psnrVal.textContent = `${psnr.toFixed(2)} dB`;
+      if (sigma <= 1e-6) {
+        calloutText.innerHTML = `At <strong>&delta; = ${delta.toFixed(2)} px</strong> with <strong>&sigma; = 0.00 px</strong>, sharp mortar edges remain intact (<strong>100.0%</strong> sharpness), exposing the full <strong>${mse.toFixed(5)}</strong> MSE penalty (${psnr.toFixed(2)} dB PSNR-V).`;
+      } else {
+        calloutText.innerHTML = `At <strong>&delta; = ${delta.toFixed(2)} px</strong> and <strong>&sigma; = ${sigma.toFixed(2)} px</strong>, blurring cuts reprojection MSE by <strong>${dropPct.toFixed(1)}%</strong> (+${psnrGain.toFixed(2)} dB PSNR-V) while erasing <strong>${(100 - sharpPct).toFixed(1)}%</strong> of Laplacian edge energy.`;
+      }
+    }
+  }
+
+  deltaSlider.addEventListener("input", update);
+  sigmaSlider.addEventListener("input", update);
+  presetBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      deltaSlider.value = btn.dataset.delta;
+      sigmaSlider.value = btn.dataset.sigma;
+      update();
+    });
+  });
+
+  update();
+})();
+</script>
+</body>
+</html>

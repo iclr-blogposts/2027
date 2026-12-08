@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learned step + correction: dynamics learning vs generative sampling</title>
+<style>
+  :root {
+    --ink:#1f2430; --muted:#6b7280; --line:#e3e7ee;
+    --dyn:#1d9e75; --dyn-d:#0f6e56; --dyn-bg:#eef8f4;   /* dynamics-learning family */
+    --gen:#7b68d9; --gen-d:#4b3ba8; --gen-bg:#f4f2fd;   /* generative family        */
+  }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:transparent; }
+  .wrap { max-width:900px; margin:0 auto; padding:8px; }
+  .panels { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .panel { border-radius:0 0 12px 12px; padding:10px 12px 8px; }
+  .panel.dyn { background:var(--dyn-bg); border-top:4px solid var(--dyn); }
+  .panel.gen { background:var(--gen-bg); border-top:4px solid var(--gen); }
+  .panel h3 { margin:0; font-size:15px; }
+  .dyn h3 { color:var(--dyn-d); } .gen h3 { color:var(--gen-d); }
+  .panel .sub { margin:0; color:var(--muted); font-size:13px; }
+  .panel svg { width:100%; height:auto; display:block; }
+  .status { min-height:22px; font-size:13px; font-weight:600; }
+  .status b { color:var(--ink); font-weight:600; }
+  .controls { display:flex; gap:8px; align-items:center; justify-content:center; margin-top:10px; flex-wrap:wrap; }
+  button { font:inherit; font-size:13px; border:1px solid var(--line); background:#fff; border-radius:8px; padding:5px 12px; cursor:pointer; }
+  .kcount { font-variant-numeric:tabular-nums; color:var(--muted); min-width:170px; text-align:center; }
+  .legend { display:flex; gap:16px; justify-content:center; flex-wrap:wrap; font-size:12.5px; color:var(--muted); margin-top:6px; }
+  .legend i { display:inline-block; width:18px; border-top:2.5px solid; vertical-align:middle; margin-right:6px; }
+  svg text { font-family:"STIX Two Text","Cambria Math",Georgia,serif; font-style:italic; font-size:0.22px; }
+  @media (max-width:640px) { .panels { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panels">
+    <div class="panel dyn">
+      <h3>Dynamics learning</h3>
+      <p class="sub">k = physical time. Each iterate is a state.</p>
+      <svg id="svgDyn" viewBox="-1.5 -2.3 4.4 3.6"></svg>
+      <div class="status" id="statusDyn"></div>
+    </div>
+    <div class="panel gen">
+      <h3>Generative sampling</h3>
+      <p class="sub">k = sampling time. The whole trajectory moves at once.</p>
+      <svg id="svgGen" viewBox="-1.5 -2.3 4.4 3.6"></svg>
+      <div class="status" id="statusGen"></div>
+    </div>
+  </div>
+  <div class="controls">
+    <button id="btnReset">↺ reset</button>
+    <button id="btnStep">steps ›</button>
+    <span class="kcount" id="kcount"></span>
+  </div>
+</div>
+
+<script>
+/* Spiral landing system: dr/dt = -(r-1), dθ/dt = α(r-1)/r, so I = θ + α ln r is constant.
+   C = {x : I(x) = I(x0)}: the spiral from x0 down to the unit circle. */
+const ALPHA = 2, K = 3;
+const r0 = 2.5, th0 = 0;
+const I0 = th0 + ALPHA * Math.log(r0);
+const cart = (r, t) => [r * Math.cos(t), r * Math.sin(t)];
+const polar = ([x, y]) => [Math.hypot(x, y), Math.atan2(y, x)];
+const onC = (r) => cart(r, I0 - ALPHA * Math.log(r));
+const x0 = onC(r0);
+const T = [0.6, 1.2, 1.8];                                  // the three physical times
+const truth = T.map(t => onC(1 + (r0 - 1) * Math.exp(-t)));
+
+/* generic correction: move towards C (Newton step on g = I - I0), with strength beta */
+function P(p, beta) {
+  const [x, y] = p, r2 = x * x + y * y, [r, th] = polar(p);
+  let gval = th + ALPHA * Math.log(r) - I0; gval -= 2 * Math.PI * Math.round(gval / (2 * Math.PI));
+  const grad = [(-y + ALPHA * x) / r2, (x + ALPHA * y) / r2], n2 = grad[0] ** 2 + grad[1] ** 2;
+  const q = [x - beta * gval * grad[0] / n2, y - beta * gval * grad[1] / n2];
+  return beta === 1 ? P(q, 0.999) : q;                      // full correction = two Newton steps
+}
+
+/* dynamics learning: x̃_{k+1} = x_k + h f_θ(x_k), x_{k+1} = P_k(x̃_{k+1}).
+   Here the learned step is written as the true step Φ_h plus a model error (angle and radius). */
+const H = 0.6, ERR_TH = 0.28, ERR_R = 1.07;
+function learnedStep(p) {
+  const [r, th] = polar(p), I = th + ALPHA * Math.log(r);
+  const rn = 1 + (r - 1) * Math.exp(-H), thn = I - ALPHA * Math.log(rn);   // exact step Φ_h
+  return cart(rn * ERR_R, thn + ERR_TH);                                   // + model error
+}
+const dyn = { xs: [x0], xt: [null] };
+for (let k = 0; k < K; k++) { const t = learnedStep(dyn.xs[k]); dyn.xt.push(t); dyn.xs.push(P(t, 1)); }
+
+/* generative sampling: X = [x_1, x_2, x_3] from noise; X̃^{k+1} = X^k + h f_θ(X^k, k), X^{k+1} = P_k(X̃^{k+1}) */
+const noise = [[0.2, -0.9], [-0.9, 0.2], [0.9, 0.7]];
+const BETA = [0.5, 0.75, 1];                               // correction gets stronger with k
+function vTheta(x, n, k) {                                 // flow-matching velocity with a wrong target
+  const [r, th] = polar(truth[n]), aim = cart(r * 1.08, th + 0.35), tau = k / K;
+  return [(aim[0] - x[0]) / (1 - tau), (aim[1] - x[1]) / (1 - tau)];
+}
+const gen = { Xs: [noise], Xt: [null] };
+for (let k = 0; k < K; k++) {
+  const t = gen.Xs[k].map((x, n) => { const v = vTheta(x, n, k); return [x[0] + v[0] / K, x[1] + v[1] / K]; });
+  gen.Xt.push(t); gen.Xs.push(t.map(p => P(p, BETA[k])));
+}
+
+/* ---------- drawing ---------- */
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, a, par) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); par && par.appendChild(e); return e; };
+const pt = p => `${p[0]},${-p[1]}`;
+const arrow = (svg, a, b, c) => el("line", { x1: a[0], y1: -a[1], x2: b[0], y2: -b[1], stroke: c, "stroke-width": 0.04, "marker-end": `url(#m${c.slice(1)})` }, svg);
+const dot = (svg, p, fill, stroke, r = 0.075) => el("circle", { cx: p[0], cy: -p[1], r, fill, stroke, "stroke-width": 0.03 }, svg);
+const label = (svg, p, s, dx, dy, c = "#1f2430") => { el("text", { x: p[0] + dx, y: -p[1] + dy, fill: c }, svg).innerHTML = s; };
+const out = (svg, p, s, c) => { const r = Math.hypot(...p); label(svg, p, s, 0.2 * p[0] / r - 0.06, -0.24 * p[1] / r + 0.07, c); };
+const sub = (base, i, sup) => `${base}<tspan dy="${sup ? -0.09 : 0.06}" font-size="0.15">${i}</tspan>`;
+
+function frame(id) {
+  const svg = document.getElementById(id); svg.innerHTML = "";
+  const defs = el("defs", {}, svg);
+  for (const c of ["#1f2430", "#e08a1c"]) {
+    const m = el("marker", { id: "m" + c.slice(1), viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 3.5, markerHeight: 3.5, orient: "auto" }, defs);
+    el("path", { d: "M1 1L9 5L1 9z", fill: c }, m);
+  }
+  el("circle", { cx: 0, cy: 0, r: 1, fill: "none", stroke: "#c3c9d3", "stroke-width": 0.03 }, svg);
+  const curve = [...Array(120)].map((_, i) => onC(r0 + 0.2 - (r0 + 0.2 - 1.003) * i / 119));
+  el("polyline", { points: curve.map(pt).join(" "), fill: "none", stroke: "#d94848", "stroke-width": 0.035, "stroke-dasharray": "0.1 0.07" }, svg);
+  label(svg, onC(2.1), "C", 0.12, -0.05, "#d94848");
+  dot(svg, x0, "#1f2430", "#1f2430", 0.085);
+  label(svg, x0, sub("x", 0), 0.12, 0.05);
+  return svg;
+}
+
+/* phase 0 = start; 2k+1 = after learned step k; 2k+2 = after correction k */
+function drawDyn(phase) {
+  const svg = frame("svgDyn"), { xs, xt } = dyn;
+  const k = Math.ceil(phase / 2), done = Math.floor(phase / 2), after = phase > 0 && phase % 2 === 0;
+  el("polyline", { points: xs.slice(0, done + 1).map(pt).join(" "), fill: "none", stroke: "#0f6e56", "stroke-width": 0.03 }, svg);
+  for (let j = 1; j <= done; j++) { dot(svg, xs[j], "#1d9e75", "#0f6e56"); out(svg, xs[j], sub("x", j), "#0f6e56"); }
+  let msg = "<b>Start</b> at x<sub>0</sub>. The solver's trajectory follows C down to the circle.";
+  if (phase > 0) {
+    arrow(svg, xs[k - 1], xt[k], "#1f2430");
+    if (!after) { dot(svg, xt[k], "#fff", "#1f2430"); out(svg, xt[k], sub("x̃", k), "#1f2430");
+      msg = `<b>Learned step</b>: x̃<sub>${k}</sub> = x<sub>${k-1}</sub> + h f<sub>θ</sub>(x<sub>${k-1}</sub>). The model error takes it off C.`; }
+    else { dot(svg, xt[k], "#fff", "#9aa3b0"); arrow(svg, xt[k], xs[k], "#e08a1c");
+      msg = `<b>Correction</b>: x<sub>${k}</sub> = P<sub>${k}</sub>(x̃<sub>${k}</sub>) is back on C. It is the state at time ${k}Δt and is kept.`; }
+  }
+  if (phase === 2 * K) msg += " Output: x<sub>0</sub>, x<sub>1</sub>, x<sub>2</sub>, x<sub>3</sub>.";
+  document.getElementById("statusDyn").innerHTML = phaseLabel(phase);
+}
+
+function drawGen(phase) {
+  const svg = frame("svgGen"), { Xs, Xt } = gen;
+  const k = Math.ceil(phase / 2), done = Math.floor(phase / 2), after = phase > 0 && phase % 2 === 0, final = phase === 2 * K;
+  const cur = phase % 2 ? Xt[k] : Xs[done];
+  el("polyline", { points: [x0, ...cur].map(pt).join(" "), fill: "none", stroke: final ? "#4b3ba8" : "#a99fe6",
+    "stroke-width": 0.03, "stroke-dasharray": final ? "" : "0.07 0.06" }, svg);
+  if (phase > 0) {
+    if (!after) Xs[k - 1].forEach((p, n) => arrow(svg, p, Xt[k][n], "#1f2430"));
+    else Xt[k].forEach((p, n) => { dot(svg, p, "#fff", "#9aa3b0"); arrow(svg, p, Xs[k][n], "#e08a1c"); });
+  }
+  cur.forEach((p, n) => { dot(svg, p, final ? "#7b68d9" : "#fff", "#4b3ba8"); out(svg, p, sub("x", n + 1), "#4b3ba8"); });
+  let msg;
+  if (phase === 0) msg = "<b>Start</b> from noise: X<sup>0</sup> = (x<sub>1</sub>, x<sub>2</sub>, x<sub>3</sub>), a whole trajectory given x<sub>0</sub>. Not physical.";
+  else if (!after) msg = `<b>Learned step</b>: X̃<sup>${k}</sup> = X<sup>${k-1}</sup> + h f<sub>θ</sub>(X<sup>${k-1}</sup>, ${k-1}). The three points move together.`;
+  else msg = `<b>Correction</b>: X<sup>${k}</sup> = P<sub>${k}</sub>(X̃<sup>${k}</sup>) pulls every point towards C.` +
+    (final ? " Only X<sup>K</sup> is returned: a trajectory on C." : " Intermediate iterates are not states.");
+  document.getElementById("statusGen").innerHTML = phaseLabel(phase);
+}
+
+const phaseLabel = (ph) => ph === 0 ? "" : ph % 2
+  ? '<span style="color:#1f2430">learned step</span>'
+  : '<span style="color:#e08a1c">correction step</span>';
+
+/* ---------- controls ---------- */
+let phase = 0;
+function render() {
+  drawDyn(phase); drawGen(phase);
+  const k = Math.ceil(phase / 2);
+  document.getElementById("kcount").textContent = phase === 0 ? "k = 0" : `k = ${k - 1} → ${k}`;
+}
+document.getElementById("btnStep").onclick = () => { if (phase < 2 * K) { phase++; render(); } };
+document.getElementById("btnReset").onclick = () => { phase = 0; render(); };
+render();
+</script>
+</body>
+</html>
