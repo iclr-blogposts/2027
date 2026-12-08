@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "Thinking in Latents: Is Latent Visual Reasoning Delivering on Its Promise?"
-description: "Visual reasoning in MLLMs has rapidly moved from thinking about images, to thinking with images, to the more recent latent visual reasoning (LVR). We compile claims and observations across recent LVR method and analysis papers, and ask whether LVR delivers on its two motivations: a cheaper alternative to thinking with images, and human-like visual imagination. We find that LVR comes close to the first but remains far from the more ambitious second, and call for community agreement on standardized comparisons and reproduction."
+description: "Visual reasoning in Multimodal Large Language Models (MLLMs) has rapidly moved from thinking about images, to thinking with images, to the more recent latent visual reasoning (LVR). We compile claims and observations across recent LVR method and analysis papers, and ask whether LVR delivers on its two motivations: a cheaper alternative to thinking with images, and a step towards human-like visual imagination. We find that LVR comes close to the first but remains far from the more ambitious second motivation, and call for community agreement on standardized comparisons and reproduction."
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -91,6 +91,12 @@ _styles: >
   .c-green {
     color: #2e9e3e;
   }
+  .c-blue {
+    color: #1e88e5;
+  }
+  .fig-anchor {
+    scroll-margin-top: 80px;
+  }
   .c-orange {
     color: #f08c00;
   }
@@ -101,42 +107,55 @@ _styles: >
 
 ## Introduction
 
+<div id="fig-1" class="fig-anchor"></div>
 {% include figure.liquid path="assets/img/2027-04-30-latent-visual-reasoning/Figure1.png" class="img-fluid" width="50%" %}
 <div class="caption">
-  Figure 1: A curve-tracing puzzle from the BabyVision benchmark.
+  Figure 1: A curve-tracing puzzle from the BabyVision benchmark <d-cite key="chen2026babyvision"></d-cite>.
 </div>
 
-Question: Which color trash do the items go into?
+> **Question**: *In [Figure 1](#fig-1), which color bin do each of the items go into?*
 
-How did you reason to reach the answer? Maybe you trace your fingers across the smooth curves? Or maybe simple visual tracking was enough. For humans, such manifold separation tasks are natural; at every crossing / overlap we are not faced with indecision regarding the direction of continuity.
+<details class="trace" markdown="1">
+<summary>Show answer</summary>
+<div class="trace-body" markdown="1">
 
-Now compare this to reasoning traces from few of the most capable modern MLLMs:
+- A (cup) → blue, B (paper) → yellow, C (apple) → green
 
-This visual reasoning puzzle is taken from the BabyVision benchmark<d-cite key="babyvision2026"></d-cite> which tests MLLMs on basic visual capabilities independent of linguistic knowledge. When it had come out in January 2026, most of the frontier MLLMs could not reach the performance of even 3-year old human children and the best fell short of 6-year old human performance (Figure 2).
+</div>
+</details>
 
+How did you reason to reach the answer? Maybe you traced your fingers across the smooth curves? Or maybe, simple visual tracking was enough? For humans, solving such manifold separation tasks comes quite naturally; at every crossing we are not faced with indecision regarding the direction of continuity.
+
+This visual reasoning puzzle comes from the BabyVision benchmark<d-cite key="chen2026babyvision"></d-cite>, designed to test MLLMs on such basic visual capabilities independent of linguistic knowledge. When it first appeared (January 2026), most frontier MLLMs lagged behind even 3-year-old human children, and the best (Gemini3-Pro-Preview) fell short of 6-year-old human performance ([Figure 2](#fig-2)). Howevr, in a really short period of time (within ~7 months), MLLMs have closed the gap to human performance (as per the leaderboard status at the time of writing, see [Figure 3](#fig-3)).
+
+<div id="fig-2" class="fig-anchor"></div>
 {% include figure.liquid path="assets/img/2027-04-30-latent-visual-reasoning/Figure2.png" class="img-fluid" %}
 <div class="caption">
-  Figure 2: Comparison of human and MLLM performance on BabyVision-Mini at the time of the benchmark's release.
+  Figure 2: Comparison of human and MLLM performance at the time of the benchmark's release <d-cite key="chen2026babyvision"></d-cite>. 
 </div>
 
-In a really short span though, models are now close to human performance as per the leaderboard status at the time of writing (Figure 3)
 
+
+<div id="fig-3" class="fig-anchor"></div>
 {% include figure.liquid path="assets/img/2027-04-30-latent-visual-reasoning/Figure3.png" class="img-fluid" %}
 <div class="caption">
-  Figure 3: BabyVision performance timeline. Blue: open models; orange: proprietary models; dashed line: human baseline (94.1%).
+  Figure 3: BabyVision performance timeline. <span class="c-blue">Blue</span>: open models; <span class="c-orange">orange</span>: proprietary models; <span class="c-green">green</span> dashed line: human baseline (94.1%). (Source: <a href="https://unipat.ai/benchmarks/BabyVision">https://unipat.ai/benchmarks/BabyVision</a>)
 </div>
 
-What changed? Leaderboards mainly show improvement in accuracy, but accuracy does not reveal what changed in the reasoning trace. Do the models now have a better grasp of visual primitives, or did something else improve? In this post, we revisit the evolution of visual reasoning; from thinking _about_ images, where the model take images as input and continues reasoning in text, to thinking _with_ images, a more active visual reasoning paradigm with images in the reasoning trace (using tools like cropping, rotation, etc), and most recently to latent visual reasoning, where reasoning happens in a hidden continuous space. We dive deeper into LVR, a rapidly-growing direction positioned to offer two benefits: 1) an alternative to the expensive approach of thinking with images, and 2) an intrinsic imagination approach, closer to human reasoning. We attempt at detangling the claims made so far, compare them against each other and argue that the current crop of LVR is still far from both motivations.
+So, what changed? Leaderboards mainly show changes in accuracy, but accuracy does not reveal what changed in the reasoning mechanism. Do the models now have a better grasp of visual primitives, or did something else improve? In this post, we revisit the evolution of visual reasoning; from thinking _about_ images, where the models take images as input and continue reasoning in text, to thinking _with_ images, a more active visual reasoning paradigm with intermediate images in the reasoning trace (using tools like cropping, rotation, etc), and most recently to latent visual reasoning (LVR), where reasoning happens in a hidden continuous space. We dive deeper into LVR, a rapidly-growing direction positioned to offer two broad benefits: 1) an alternative to the expensive approach of thinking with images, and 2) an intrinsic imagination approach, closer to human reasoning. We attempt to detangle the claims made so far, compare them against each other and argue that the current crop of LVR methods is still far from the second motivation.
 
 ## Types of Visual Reasoning
 
 {% include figure.liquid path="assets/img/2027-04-30-latent-visual-reasoning/types-of-visual-reasoning.png" class="img-fluid" %}
+<div class="caption">
+  Figure 4: The three types of visual reasoning (Source: <d-cite key="li2026latent"></d-cite>)
+</div>
 
-In the earliest versions of MLLMs, visual capabilities were bolted on top of large language models (for eg, Qwen-VL had a 7.7B LLM with a 1.9B ViT bolted on top of it using a 0.08B adapter for alignment<d-cite key="bai2023qwenvl"></d-cite>). The ViT would provide an encoding of the image and the adapter would align the encoding for processing in the language space. The image tokens were essentially seen only once and treated as static, initial context. The model would output an answer as a result of autoregression. The models were deemed "competent but not exceptional"<d-cite key="bai2025qwen25vl"></d-cite>.
+In the earlier versions of MLLMs, visual capabilities were bolted on top of large language models (e.g., Qwen-VL had a 7.7B LLM with a 1.9B ViT bolted on top of it using a 0.08B adapter for alignment<d-cite key="bai2023qwenvl"></d-cite>). The ViT would provide an encoding of the image and the adapter would align the encoding for processing in the language space. The image tokens were essentially seen only once and treated as static, initial context. The model would output an answer as a result of autoregressive computation on top of this context. These models were deemed "_competent across various tasks but falling short of exceptional performance_" <d-cite key="bai2025qwen25vl"></d-cite>.
 
 ### Thinking about images
 
-Chain of Thought brought huge improvements in the model's capabilities in many fields like math-reasoning <!-- TODO: cite an example -->. It turned out that allowing extra test-time compute in the form of "reasoning" tokens allowed the model to reach much better results. In case of vision, this took the form of holding vision tokens as an initial static context as before while the reasoning was done in text. The reports from Qwen2.5VL shows that the developers thought of visual reasoning at that point as two separate streams: 1) perception 2) reasoning on top of good perception. They believed reasoning is linguistic. While there were some improvements on perception benchmarks, especially math-related ones (MathVision 25.9 → 38.1 for the 72B model<d-cite key="wang2024qwen2vl"></d-cite>), many questions started being raised. For eg: why is reasoning leading to worsening performance on spatial understanding? <!-- TODO: cite -->, models losing track of images over long reasoning leading to hallucination<d-cite key="qwen2024qvq"></d-cite>. This led to questioning the status quo of text-centric reasoning even though humans frequently reason without first translating everything to language. See the following reasoning trace on the above curve tracing puzzle from the latest Qwen-Max 4 with thinking mode on:
+Chain of Thought (CoT) introduced substantial improvements in the model's capabilities, particularly in tasks like math-reasoning<!-- TODO: cite an example -->. It turned out that allowing extra test-time compute in the form of "reasoning" tokens allowed the model to reach much better results. In case of vision, this took the form of holding vision tokens as an initial static context as before while the reasoning was done in text. The reports from Qwen2.5VL shows that the developers thought of visual reasoning at that point as two separate streams: 1) perception 2) reasoning on top of good perception. They believed reasoning is linguistic. While there were some improvements on perception benchmarks, especially math-related ones (MathVision 25.9 → 38.1 for the 72B model<d-cite key="wang2024qwen2vl"></d-cite>), many questions started being raised. For eg: why is reasoning leading to worsening performance on spatial understanding? <!-- TODO: cite -->, models losing track of images over long reasoning leading to hallucination<d-cite key="qwen2024qvq"></d-cite>. This led to questioning the status quo of text-centric reasoning even though humans frequently reason without first translating everything to language. See the following reasoning trace on the above curve tracing puzzle from the latest Qwen-Max 4 with thinking mode on:
 
 <details class="trace" markdown="1">
 <summary>Reasoning trace: Qwen-Max 4 (thinking mode)</summary>
@@ -192,8 +211,9 @@ The model provides a long reasoning trace but is unable to ground its answer to 
 
 Thinking with images was proposed as a way for more active form of "visual reasoning" and not just seeing them once<d-cite key="openai2025thinkingwithimages"></d-cite>.
 
-There are few different lines of development here. First, is using tools like cropping and zooming to extract parts of the input image, encode them and feed back to the model so following reasoning can refer to this context. This led to improvement in benchmarks like V\* and HRBench which needs fine-grained perception. However, benchmarks like ERQA which need spatial understanding showed limited improvements. The other line used code-based tools as part of the reasoning trace, this could be as simple as using code to convert image to grayscale from RGB to figure out parts of the image that are more saturated, to a BFS algorithm to solve a maze problem given as an image input. This seems to be the most common form of "visual thinking" in latest eval-reports from closed frontier models. This has led to substantial improvements across benchmarks like BabyVision. See Figure 4 for example, the current BabyVision leaderboard the top 5 models are all based on this paradigm ("with tools"):
+There are few different lines of development here. First, is using tools like cropping and zooming to extract parts of the input image, encode them and feed back to the model so following reasoning can refer to this context. This led to improvement in benchmarks like V\* and HRBench which needs fine-grained perception. However, benchmarks like ERQA which need spatial understanding showed limited improvements. The other line used code-based tools as part of the reasoning trace, this could be as simple as using code to convert image to grayscale from RGB to figure out parts of the image that are more saturated, to a BFS algorithm to solve a maze problem given as an image input. This seems to be the most common form of "visual thinking" in latest eval-reports from closed frontier models. This has led to substantial improvements across benchmarks like BabyVision. See [Figure 4](#fig-4) for example, the current BabyVision leaderboard the top 5 models are all based on this paradigm ("with tools"):
 
+<div id="fig-4" class="fig-anchor"></div>
 {% include figure.liquid path="assets/img/2027-04-30-latent-visual-reasoning/Figure4.png" class="img-fluid" %}
 <div class="caption">
   Figure 4: Top 5 models on the BabyVision leaderboard at the time of writing.
@@ -546,7 +566,7 @@ The lines are tangled, so I followed each one through the crossings on enlarged 
 
 The approach still converts the image into a text format which can act like a bottleneck. It correctly identifies one path (blue annotated), but fails on the remaining despite calling the zoom tool multiple times.
 
-Another line in this thinking with images paradigm is the unified models capable of image generation which generate images as part of the reasoning trace and reason on top of these intermediate generations. Despite being closest to the starting motivation, their performance has shown to be limited<d-cite key="menticoculi"></d-cite>, a possible reason being competing goals of logical reasoning as well as synthesizing pixels \cite{ autoregressive semantic visual reconstruction helps vlms understand better}.
+Another line in this thinking with images paradigm is the unified models capable of image generation which generate images as part of the reasoning trace and reason on top of these intermediate generations. Despite being closest to the starting motivation, their performance has shown to be limited<d-cite key="zeller2026mentisoculi"></d-cite>, a possible reason being competing goals of logical reasoning as well as synthesizing pixels \cite{ autoregressive semantic visual reconstruction helps vlms understand better}.
 
 ### Latent Visual Reasoning
 
@@ -554,15 +574,17 @@ Recently, the field is seeing a rapidly growing interest in Latent Visual Reason
 
 ## LVR Architecture and Training Paradigm
 
-Latent Visual Reasoning builds on prior work on latent (or implicit) reasoning in language models. Some of these methods distill a teacher model's explicit reasoning into the student's latents \cite{Deng2023iCoT, CODI}, while others gradually remove reasoning steps until the model internalizes them \cite{Deng2024stepwise}. Closest in mechanism to most LVR methods is Coconut \cite{}, where instead of projecting the model's last hidden state onto the explicit vocabulary space, it is fed back into the model as the next input. Repeating this k times yields k "latent tokens". Much like CoT, the latents facilitate increasing the _"effective depth"_ of the model \cite{https://arxiv.org/abs/2305.15408}. Except, traditional CoT demands immediate commitment to a reasoning path (in the form of discrete vocabulary space tokens). The latents, on the other hand, act as a representation of the "reasoning state", capable of encoding more than one explicit alternative reasoning step at a time \cite{cocnut}. Figure shows a schematic followed by most LVR methods. L\_s and L\_e are special tokens denoting the start and end of the latent span, e.g., "&lt;\|lvr\_start\|&gt;" in \cite{lvr}.
+Latent Visual Reasoning builds on prior work on latent (or implicit) reasoning in language models. Some of these methods distill a teacher model's explicit reasoning into the student's latents \cite{Deng2023iCoT, CODI}, while others gradually remove reasoning steps until the model internalizes them \cite{Deng2024stepwise}. Closest in mechanism to most LVR methods is Coconut \cite{}, where instead of projecting the model's last hidden state onto the explicit vocabulary space, it is fed back into the model as the next input. Repeating this k times yields k "latent tokens". Much like CoT, the latents facilitate increasing the _"effective depth"_ of the model \cite{https://arxiv.org/abs/2305.15408}. Except, traditional CoT demands immediate commitment to a reasoning path (in the form of discrete vocabulary space tokens). The latents, on the other hand, act as a representation of the "reasoning state", capable of encoding more than one explicit alternative reasoning step at a time \cite{cocnut}. [Figure](#fig-lvr-schematic) shows a schematic followed by most LVR methods. L\_s and L\_e are special tokens denoting the start and end of the latent span, e.g., "&lt;\|lvr\_start\|&gt;" in \cite{lvr}.
 
+<div id="fig-lvr-schematic" class="fig-anchor"></div>
 {% include figure.liquid path="assets/img/2027-04-30-latent-visual-reasoning/lvr-schematic.png" class="img-fluid" %}
 <div class="caption">
   Figure: Latent Visual Reasoning (Source: <a href="https://arxiv.org/abs/2605.18445">https://arxiv.org/abs/2605.18445</a>)
 </div>
 
-Traditional CoT employs an autoregressive cross-entropy (CE) loss on the reasoning textual tokens. In Coconut, the latents do not receive any direct supervision, and hence, are shaped only by the loss from the explicit text that follows. LVR keeps the mechanism of feeding hidden states back as input. The main difference is that, in most LVR methods, a supervision signal reached the latents during SFT. Figure presents the two common latent supervision methods.
+Traditional CoT employs an autoregressive cross-entropy (CE) loss on the reasoning textual tokens. In Coconut, the latents do not receive any direct supervision, and hence, are shaped only by the loss from the explicit text that follows. LVR keeps the mechanism of feeding hidden states back as input. The main difference is that, in most LVR methods, a supervision signal reached the latents during SFT. [Figure](#fig-lvr-supervision) presents the two common latent supervision methods.
 
+<div id="fig-lvr-supervision" class="fig-anchor"></div>
 {% include figure.liquid path="assets/img/2027-04-30-latent-visual-reasoning/lvr-supervision.png" class="img-fluid" %}
 <div class="caption">
   Figure: LVR differs from Coconut in that the latents receive supervision during SFT stage. (a) Direct supervision from target embeddings (b) Indirect supervision from distilled embeddings.
