@@ -49,7 +49,7 @@ This post examines whether this ratio, beyond a correction, connects to the Q-va
   <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-importance-ratios-as-q-values/fig_intro_loop_v19.html' | relative_url }}" title="From classification to GRPO and back" frameborder="0" scrolling="no" width="100%" height="440px" style="display:block;margin:0 auto;max-width:520px"></iframe>
 </div>
 <div class="caption">
-  <b>Fig. 1.</b> RLVR in LLM post-training becomes an iterative classification update on its own policy rollouts.
+  <b>Fig. 1.</b> RLVR reduces to an iterative classification update on its self-generated policy rollouts.
 </div>
 
 **TL;DR.** We show that the log importance sampling ratio of the target at a token equals its Q-value difference. We build this view upon two prior findings.
