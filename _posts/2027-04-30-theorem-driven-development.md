@@ -836,12 +836,9 @@ AutoAssumption’s agentic translation approach introduces the opportunity for t
 ## Conclusion and Outlook {#conclusion-and-outlook}
 
 
-Misalignments between expected mathematical properties, their handwritten proofs and the actual implementation have
-always existed. So has the demand for formalisations, which have historically been infeasible due to the significant
-engineering workload. With the arrival of agentic workflows and automated research, this demand has skyrocketed.
-Implementations evolve at a faster pace than humans can reasonably review, creating a gap in understanding usually
-bridged only with blind trust. However, we can realise that the shift that fuels the demand for formal verification also
-makes it feasible.
+As agents automate more of the research process, they produce methods faster than humans can review them.
+Formal verification lets humans keep steering this process by specifying theorems that new methods must satisfy, and lets them trust the results without checking every detail.
+Writing the proofs used to take considerable human effort, but the agents developing the methods can now write them themselves.
 
 We have outlined Theorem-Driven Development, a versatile workflow that integrates formal verification into the machine learning research process and
 achieves three things:
@@ -849,21 +846,18 @@ achieves three things:
 2. Specifying non-negotiable properties of any agent-proposed solution allows us to control the automated research process.
 3. We gain trust in the generated method, since a proof about its exact implementation is delivered alongside it.
 
-In our demonstrations we observed that the workflow is applicable in a wide range of subject areas, from geometric deep
-learning and architecture development, over inference acceleration to active learning, and that it provides benefits
-in varying stages of research: rederiving existing results from first principles, combining existing ideas in a
-new context with full guarantee of correctness and gaining insight into novel methodologies developed outside the
-generative workflow. It not only enhances the discovery process, but also produces a code base with accopanying proofs.
-These provide structure that aids agent-enhanced navigation of the project as well as enhances further research.
+Our demonstrations show that the workflow applies across a wide range of areas, from geometric deep learning through inference acceleration to active learning.
+It also helps at different stages of research, whether rederiving existing results, applying ideas in a new context, or gaining insight into new methods developed outside the workflow.
+It not only enhances the discovery process, but also produces a code base with accompanying proofs.
 
-To achieve full and seamless integration, there is more engineering work to be done. The interaction between,
-in our case python and Lean, but more generally established languages for experimentation and formal languages
-expressive enough for mathematical guarantees is a bottleneck in performance-critical experiments. Nevertheless even
-without perfect performance the outlined process provides benefits to automated research pipelines. Our hope is that
-workflows similar to ours create demand for and justify development of the required tooling.
+Because AI code generation writes the proofs, the cost to humans of doing research with verified code is small.
+Toolchains, however, still need improvements.
+In particular, the interaction between established languages for experimentation and formal languages expressive enough for mathematical guarantees, in our case Python and Lean, can be a bottleneck in performance-critical experiments.
+Nevertheless, even without perfect performance, the outlined process already benefits automated research pipelines.
+Going forward, we hope that workflows similar to ours create demand and justify development of the required tooling.
 
-As a result the focus of human-directed research sharpens. Instead of investigating whether certain properties hold, we can
-instead think about when they hold and crystallise assumptions, understand more deeply why certain properties are
+As agents take on the proofs, the focus of human-directed research sharpens. Instead of investigating whether certain properties hold, we can
+think about when they hold and crystallise assumptions, understand more deeply why certain properties are
 desirable and how they impact empirical results, and evaluate their relevance and application in the real world.
 In this way, Theorem-Driven Development does not replace human ideas and judgement, but elevates them by
 providing insight into results, control of the process and trust in generated code.
