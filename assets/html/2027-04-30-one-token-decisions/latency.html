@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Latency and accuracy</title>
+    <link rel="stylesheet" href="theme.css" />
+    <script>
+      document.documentElement.dataset.theme = new URLSearchParams(location.search).get("theme") || "okabe";
+      // ?static=1 turns off animation (screenshots, print)
+      if (new URLSearchParams(location.search).has("static")) document.documentElement.classList.add("static");
+    </script>
+    <style>
+      .wrap {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 22px 20px 18px;
+      }
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 10px 16px;
+        margin-bottom: 14px;
+      }
+      /* fixed basis: the buttons drop below the title only when the width is too small, the same for every view */
+      .head > div:first-child {
+        flex: 1 1 360px;
+        min-width: 0;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      /* the Accuracy view has more rows than fit; it scrolls inside the panel instead of shrinking */
+      .scroll {
+        overflow-y: auto;
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 2px;
+        background: var(--surface);
+      }
+      .seg button {
+        border: 0;
+        background: transparent;
+        padding: 5px 11px;
+        border-radius: 999px;
+        font: inherit;
+        font-size: 12.5px;
+        color: var(--sub);
+        cursor: pointer;
+      }
+      .seg button.on {
+        background: var(--card);
+        color: var(--ink);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+      }
+      .panel {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        padding: 16px 18px 10px;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      .axis text {
+        font-size: 11px;
+        fill: var(--sub);
+      }
+      .grid line {
+        stroke: var(--surface-2);
+      }
+      .name {
+        font-size: 12.5px;
+        fill: var(--ink);
+      }
+      .name.ours {
+        fill: var(--accent);
+        font-weight: 700;
+      }
+      .name.ref {
+        fill: var(--ref);
+        font-weight: 600;
+      }
+      .val {
+        font-size: 11.5px;
+        fill: var(--sub);
+        font-family: var(--mono);
+      }
+      .val.ours {
+        fill: var(--accent);
+        font-weight: 700;
+      }
+      /* final state is set in the DOM; CSS only animates into it, so a stalled tab still shows the right chart */
+      @keyframes grow {
+        from {
+          transform: scaleX(0);
+        }
+      }
+      @keyframes pop {
+        from {
+          transform: scale(0);
+        }
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+        }
+      }
+      .grow {
+        transform-box: fill-box;
+        transform-origin: left center;
+        animation: grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+      }
+      .pop {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: pop 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+      }
+      .fade {
+        animation: fade 0.4s ease-out backwards;
+      }
+      .static .grow,
+      .static .pop,
+      .static .fade {
+        animation: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .grow,
+        .pop,
+        .fade {
+          animation: none;
+        }
+      }
+      .row:hover .hit {
+        fill: var(--surface);
+      }
+      .dim {
+        opacity: 0.25;
+      }
+      .legend {
+        display: flex;
+        gap: 16px;
+        font-size: 12px;
+        color: var(--sub);
+        margin: 10px 2px 2px;
+        flex-wrap: wrap;
+      }
+      .legend i {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        margin-right: 6px;
+        vertical-align: -1px;
+      }
+      .callout {
+        font-size: 12px;
+        fill: var(--accent);
+        font-style: italic;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="head">
+        <div>
+          <div class="fig-eyebrow" id="eyebrow">End-to-end latency per request</div>
+          <div class="fig-title" id="title">One forward pass vs. frontier APIs</div>
+          <div class="fig-sub" id="sub">Bar = median, whisker = p95. Shorter is better. Hover a row for numbers.</div>
+        </div>
+        <div class="controls">
+          <div class="seg" id="view">
+            <button data-v="bars" class="on">Latency</button>
+            <button data-v="acc">Accuracy</button>
+            <button data-v="scatter">Accuracy vs. latency</button>
+          </div>
+          <div class="seg" id="task">
+            <button data-t="intent" class="on">Intent</button>
+            <button data-t="sst2">SST-2</button>
+            <button data-t="voice">Voice</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="scroll" id="scroll"><svg id="chart" viewBox="0 0 1000 470"></svg></div>
+        <div class="legend">
+          <span><i style="background: var(--accent)"></i>one-token readout</span>
+          <span id="lg-ref"><i style="background: var(--ref)"></i>another single-token system</span>
+          <span><i style="background: var(--base)"></i>frontier API, generate the label</span>
+          <span id="lg-open"><i style="background: var(--base-ink)"></i>open decision model (accuracy only)</span>
+        </div>
+      </div>
+    </div>
+    <div class="tip" id="tip"></div>
+
+    <script>
+      // ---- data: edit here. kind: ours | ref | api | open. lat = [p50, p95] seconds, acc = %
+      // open = open decision models run on our own GPU with each author's own decision code: accuracy only, no latency
+      const OURS = "31B + one token";
+      const DATA = {
+        intent: {
+          label: "Intent routing",
+          rows: [
+            [OURS, "ours", 0.641, 0.806, 86.37],
+            ["GPT-4.1-mini", "api", 1.024, 2.29, 69.34],
+            ["GPT-4.1", "api", 1.025, 1.536, 86.03],
+            ["GPT-5", "api", 1.338, 2.408, 83.99],
+            ["Claude-4-Sonnet", "api", 1.471, 2.183, 86.03],
+            ["Claude-4.8-Opus", "api", 1.607, 2.702, 87.73],
+            ["Claude-5-Sonnet", "api", 2.132, 3.192, 85.69],
+            ["Gemini-2.5-Pro", "api", 2.261, 2.711, 84.5],
+            ["Gemini-Pro-3.1", "api", 3.993, 5.708, 87.05],
+            ["AJev-Gemma4-31B", "open", null, null, 87.05],
+            ["AutoTrust-JEV-27B", "open", null, null, 85.86],
+            ["Jeffan-31B", "open", null, null, 85.35],
+            ["pplx-decider-v1.2", "open", null, null, 84.5],
+            ["StartLux-27B-Instant", "open", null, null, 84.16],
+            ["Mammoth-1", "open", null, null, 77.51],
+          ],
+        },
+        sst2: {
+          label: "SST-2",
+          rows: [
+            [OURS, "ours", 0.524, 0.571, 96.67],
+            ["Jev (TypeSafe)", "ref", 0.547, 0.66, 96.1, "below"],
+            ["GPT-4.1-mini", "api", 0.915, 1.155, 94.61],
+            ["GPT-4.1", "api", 0.96, 1.144, 95.99],
+            ["GPT-5", "api", 1.248, 1.56, 95.64],
+            ["Claude-4.8-Opus", "api", 1.568, 2.69, 96.33],
+            ["Claude-4-Sonnet", "api", 1.616, 2.625, 95.41],
+            ["Claude-5-Sonnet", "api", 2.057, 3.091, 95.76, "left"],
+            ["Gemini-2.5-Pro", "api", 2.081, 2.461, 95.64],
+            ["Gemini-Pro-3.1", "api", 3.319, 4.166, 96.79],
+            ["AJev-Gemma4-31B", "open", null, null, 95.53],
+            ["AutoTrust-JEV-27B", "open", null, null, 96.79],
+            ["Jeffan-31B", "open", null, null, 96.9],
+            ["pplx-decider-v1.2", "open", null, null, 96.44],
+            ["StartLux-27B-Instant", "open", null, null, 96.22],
+            ["Mammoth-1", "open", null, null, 96.44],
+          ],
+        },
+        voice: {
+          label: "Voice end-of-turn",
+          rows: [
+            [OURS, "ours", 0.523, 0.602, 94.33],
+            ["Jev (TypeSafe)", "ref", 0.547, 0.686, 93.2],
+            ["GPT-4.1-mini", "api", 0.979, 1.356, 94.62],
+            ["GPT-4.1", "api", 1.025, 1.484, 96.03],
+            ["GPT-5", "api", 1.298, 1.809, 96.88, "left"],
+            ["Claude-4-Sonnet", "api", 1.496, 2.913, 97.17],
+            ["Claude-4.8-Opus", "api", 1.762, 3.015, 96.6, "belowleft"],
+            ["Gemini-2.5-Pro", "api", 2.203, 2.639, 96.6, "below"],
+            ["Claude-5-Sonnet", "api", 2.234, 3.53, 96.88],
+            ["Gemini-Pro-3.1", "api", 2.878, 3.783, 95.18],
+            ["AJev-Gemma4-31B", "open", null, null, 94.62],
+            ["AutoTrust-JEV-27B", "open", null, null, 94.62],
+            ["Jeffan-31B", "open", null, null, 94.33],
+            ["pplx-decider-v1.2", "open", null, null, 95.75],
+            ["StartLux-27B-Instant", "open", null, null, 95.47],
+            ["Mammoth-1", "open", null, null, 92.63],
+          ],
+        },
+      };
+
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = document.getElementById("chart");
+      const tip = document.getElementById("tip");
+      const W = 1000,
+        L = 170,
+        R = 70;
+      // ?view=bars|acc|scatter&task=intent|sst2|voice pick the initial state (used by the post's iframes)
+      const Q = new URLSearchParams(location.search);
+      let task = DATA[Q.get("task")] ? Q.get("task") : "intent",
+        view = ["acc", "scatter"].includes(Q.get("view")) ? Q.get("view") : "bars";
+      document.querySelectorAll("#task button").forEach((b) => b.classList.toggle("on", b.dataset.t === task));
+      document.querySelectorAll("#view button").forEach((b) => b.classList.toggle("on", b.dataset.v === view));
+
+      const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+      const color = (k) => css(k === "ours" ? "--accent" : k === "ref" ? "--ref" : k === "open" ? "--base-ink" : "--base");
+      function el(tag, attrs, parent) {
+        const e = document.createElementNS(NS, tag);
+        for (const k in attrs) e.setAttribute(k, attrs[k]);
+        (parent || svg).appendChild(e);
+        return e;
+      }
+      function showTip(ev, html) {
+        tip.innerHTML = html;
+        tip.style.opacity = 1;
+        tip.style.left = Math.min(ev.clientX + 14, innerWidth - 270) + "px";
+        tip.style.top = ev.clientY + 14 + "px";
+      }
+      const hideTip = () => (tip.style.opacity = 0);
+      const fmt = (s) => s.toFixed(2) + " s";
+
+      function bars() {
+        const d = DATA[task];
+        const rows = d.rows.filter((r) => r[2] != null).sort((a, b) => a[2] - b[2]);
+        const H = 40 + rows.length * 38 + 30;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.innerHTML = "";
+        const max = Math.ceil(Math.max(...rows.map((r) => r[3])) + 0.2);
+        const x = (v) => L + (v / max) * (W - L - R);
+        const g = el("g", { class: "grid axis" });
+        for (let t = 0; t <= max; t++) {
+          el("line", { x1: x(t), x2: x(t), y1: 20, y2: H - 26 }, g);
+          el("text", { x: x(t), y: H - 8, "text-anchor": "middle" }, g).textContent = t + "s";
+        }
+        const best = rows[0][2];
+        rows.forEach((r, i) => {
+          const [name, kind, p50, p95, acc] = r;
+          const y = 30 + i * 38;
+          const row = el("g", { class: "row" });
+          el("rect", { class: "hit", x: 0, y: y - 6, width: W, height: 34, rx: 6, fill: "transparent" }, row);
+          el("text", { class: "name " + kind, x: L - 14, y: y + 16, "text-anchor": "end" }, row).textContent = name;
+          const delay = { style: `animation-delay:${45 * i}ms` };
+          el("rect", { class: "grow", x: L, y: y + 2, width: x(p50) - L, height: 20, rx: 5, fill: color(kind), ...delay }, row);
+          el("line", { class: "fade", x1: x(p50), x2: x(p95), y1: y + 12, y2: y + 12, stroke: color(kind), "stroke-width": 2, "stroke-linecap": "round", opacity: 0.45, style: `animation-delay:${45 * i + 350}ms` }, row);
+          el("line", { class: "fade", x1: x(p95), x2: x(p95), y1: y + 6, y2: y + 18, stroke: color(kind), "stroke-width": 2, opacity: 0.45, style: `animation-delay:${45 * i + 350}ms` }, row);
+          const v = el("text", { class: "val fade " + kind, x: x(p95) + 10, y: y + 16, style: `animation-delay:${45 * i + 400}ms` }, row);
+          v.textContent = fmt(p50) + (kind === "ours" ? "" : `  ${(p50 / best).toFixed(1)}×`);
+          row.addEventListener("mousemove", (ev) =>
+            showTip(
+              ev,
+              `<b>${name}</b><br>median ${fmt(p50)} · p95 ${fmt(p95)}` +
+                (kind === "ours" ? "" : `<br>${(p50 / best).toFixed(1)}× the one-token median`) +
+                (acc != null ? `<br>accuracy ${acc.toFixed(1)}%` : ""),
+            ),
+          );
+          row.addEventListener("mouseleave", hideTip);
+        });
+      }
+
+      function accBars() {
+        const d = DATA[task];
+        const rows = d.rows.filter((r) => r[4] != null).sort((a, b) => b[4] - a[4]);
+        const H = 40 + rows.length * 38 + 30;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.innerHTML = "";
+        const x = (v) => L + (v / 100) * (W - L - R);
+        const g = el("g", { class: "grid axis" });
+        for (let t = 0; t <= 100; t += 20) {
+          el("line", { x1: x(t), x2: x(t), y1: 20, y2: H - 26 }, g);
+          el("text", { x: x(t), y: H - 8, "text-anchor": "middle" }, g).textContent = t + "%";
+        }
+        const best = rows[0][4];
+        rows.forEach((r, i) => {
+          const [name, kind, p50, p95, acc] = r;
+          const y = 30 + i * 38;
+          const row = el("g", { class: "row" });
+          el("rect", { class: "hit", x: 0, y: y - 6, width: W, height: 34, rx: 6, fill: "transparent" }, row);
+          el("text", { class: "name " + kind, x: L - 14, y: y + 16, "text-anchor": "end" }, row).textContent = name;
+          el("rect", { class: "grow", x: L, y: y + 2, width: x(acc) - L, height: 20, rx: 5, fill: color(kind), style: `animation-delay:${45 * i}ms` }, row);
+          const v = el("text", { class: "val fade " + kind, x: x(acc) + 10, y: y + 16, style: `animation-delay:${45 * i + 400}ms` }, row);
+          v.textContent = acc.toFixed(1) + "%";
+          row.addEventListener("mousemove", (ev) =>
+            showTip(ev, `<b>${name}</b><br>accuracy ${acc.toFixed(2)}%` + (acc < best ? ` (${(acc - best).toFixed(1)} vs. best)` : "") + (p50 != null ? `<br>median ${fmt(p50)}` : "<br>open decision model, own GPU, no latency")),
+          );
+          row.addEventListener("mouseleave", hideTip);
+        });
+      }
+
+      function scatter() {
+        const d = DATA[task];
+        const rows = d.rows.filter((r) => r[4] != null && r[2] != null);
+        const H = 470,
+          T = 24,
+          B = 50,
+          SL = 70;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.innerHTML = "";
+        if (rows.length < 3) {
+          el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "val" }).textContent =
+            "Accuracy for frontier APIs on this task is not filled in yet.";
+          return;
+        }
+        // drop far outliers below the cluster, note them in the subtitle
+        const accs = rows.map((r) => r[4]).sort((a, b) => a - b);
+        const med = accs[Math.floor(accs.length / 2)];
+        const shown = rows.filter((r) => r[4] > med - 8);
+        const hidden = rows.filter((r) => r[4] <= med - 8);
+        const lo = Math.floor(Math.min(...shown.map((r) => r[4])) - 1),
+          hi = Math.ceil(Math.max(...shown.map((r) => r[4])) + 1);
+        const lx0 = Math.log(0.4),
+          lx1 = Math.log(6);
+        const x = (v) => SL + ((Math.log(v) - lx0) / (lx1 - lx0)) * (W - SL - 30);
+        const y = (a) => T + (1 - (a - lo) / (hi - lo)) * (H - T - B);
+        const g = el("g", { class: "grid axis" });
+        [0.5, 1, 2, 4].forEach((t) => {
+          el("line", { x1: x(t), x2: x(t), y1: T, y2: H - B }, g);
+          el("text", { x: x(t), y: H - B + 18, "text-anchor": "middle" }, g).textContent = t + "s";
+        });
+        for (let a = lo; a <= hi; a++) {
+          if ((a - lo) % Math.max(1, Math.round((hi - lo) / 6))) continue;
+          el("line", { x1: SL, x2: W - 30, y1: y(a), y2: y(a) }, g);
+          el("text", { x: SL - 10, y: y(a) + 4, "text-anchor": "end" }, g).textContent = a + "%";
+        }
+        el("text", { x: (SL + W) / 2, y: H - 10, "text-anchor": "middle" }, g).textContent = "median latency (log scale)  ·  up and to the left is better";
+        // Pareto frontier
+        const pts = [...shown].sort((a, b) => a[2] - b[2]);
+        const front = [];
+        let bestAcc = -1;
+        pts.forEach((r) => {
+          if (r[4] > bestAcc) {
+            front.push(r);
+            bestAcc = r[4];
+          }
+        });
+        const path = front.map((r, i) => (i ? "L" : "M") + x(r[2]) + "," + y(r[4])).join(" ");
+        el("path", { d: path, fill: "none", stroke: css("--accent-mid"), "stroke-width": 2, "stroke-dasharray": "5 5" });
+        shown.forEach((r, i) => {
+          const [name, kind, p50, p95, acc] = r;
+          const ours = kind === "ours";
+          if (ours) el("circle", { class: "pop", cx: x(p50), cy: y(acc), r: 20, fill: css("--accent-soft"), style: `animation-delay:${40 * i}ms` });
+          const c = el("circle", { class: "dot pop", cx: x(p50), cy: y(acc), r: ours ? 10 : 6.5, fill: color(kind), stroke: "#fff", "stroke-width": 2, style: `animation-delay:${40 * i}ms;cursor:pointer` });
+          // optional 6th field moves a crowded label: "below", "left" or "belowleft"
+          const pos = r[5];
+          const t = el("text", {
+            class: "name fade " + kind,
+            x: pos === "left" || pos === "belowleft" ? x(p50) - 10 : x(p50) + (ours ? 14 : 10),
+            y: ours ? y(acc) + 26 : pos === "below" || pos === "belowleft" ? y(acc) + 18 : y(acc) - 9,
+            "text-anchor": pos === "left" || pos === "belowleft" ? "end" : "start",
+            style: `animation-delay:${40 * i + 200}ms`,
+          });
+          t.textContent = name;
+          c.addEventListener("mousemove", (ev) => showTip(ev, `<b>${name}</b><br>accuracy ${acc.toFixed(1)}%<br>median ${fmt(p50)} · p95 ${fmt(p95)}`));
+          c.addEventListener("mouseleave", hideTip);
+        });
+        document.getElementById("sub").textContent =
+          "Dashed line = Pareto frontier. Hover a point for numbers." +
+          (hidden.length ? " Off the chart: " + hidden.map((r) => `${r[0]} (${r[4].toFixed(1)}%)`).join(", ") + "." : "");
+      }
+
+      function draw() {
+        hideTip();
+        const d = DATA[task];
+        document.getElementById("eyebrow").textContent =
+          d.label + (view === "bars" ? ": end-to-end latency per request" : view === "acc" ? ": accuracy" : ": accuracy vs. latency");
+        document.getElementById("title").textContent =
+          view === "bars" ? "One forward pass vs. frontier APIs" : view === "acc" ? "Accuracy on the same rows" : "Where the one-token model sits";
+        document.getElementById("sub").textContent =
+          view === "acc" ? "Accuracy (%) on the full set, highest first. Scroll for all models. Open decision models: accuracy only, run on our own GPU." : "Bar = median, whisker = p95. Shorter is better. Hover a row for numbers.";
+        document.getElementById("lg-ref").style.display = d.rows.some((r) => r[1] === "ref") ? "" : "none";
+        document.getElementById("lg-open").style.display = view === "acc" ? "" : "none";
+        view === "bars" ? bars() : view === "acc" ? accBars() : scatter();
+        const sc = document.getElementById("scroll");
+        sc.scrollTop = 0;
+        const sw = svg.getBoundingClientRect().width || sc.clientWidth || 960;
+        sc.style.maxHeight = view === "acc" ? Math.round((sw * (40 + 10 * 38 + 30)) / W) + "px" : "none";
+      }
+      document.querySelectorAll("#task button").forEach((b) =>
+        b.addEventListener("click", () => {
+          document.querySelectorAll("#task button").forEach((x) => x.classList.remove("on"));
+          b.classList.add("on");
+          task = b.dataset.t;
+          draw();
+        }),
+      );
+      document.querySelectorAll("#view button").forEach((b) =>
+        b.addEventListener("click", () => {
+          document.querySelectorAll("#view button").forEach((x) => x.classList.remove("on"));
+          b.classList.add("on");
+          view = b.dataset.v;
+          draw();
+        }),
+      );
+      draw();
+      addEventListener("resize", () => view === "acc" && draw());
+      // replay the grow-in animation once the figure scrolls into view
+      const io = new IntersectionObserver(
+        (es) => {
+          if (es[0].isIntersecting) {
+            draw();
+            io.disconnect();
+          }
+        },
+        { threshold: 0.3 },
+      );
+      io.observe(svg);
+    </script>
+  </body>
+</html>

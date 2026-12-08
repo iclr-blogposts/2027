@@ -1,0 +1,839 @@
+<!DOCTYPE html> <html> <head> <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"> <meta charset="utf-8"> <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"> <meta http-equiv="X-UA-Compatible" content="IE=edge"> <title> A World Model Is Only as Good as Its Experiments | ICLR Blogposts 2027 </title> <meta name="author" content="ICLR Blog"> <meta name="description" content="Code world models are often judged by how well they predict given data or support planning. Active learning and experiment design show why choosing new data also needs care, especially with noise or a wrong set of candidate programs. We connect these known lessons to code world models, show them in a small demo and in a small pilot where an LLM writes the candidate programs, and propose three scores for the experiments a model chooses. In the pilot, the true program was rarely among the LLM's guesses. When we left one rule out of every guess on purpose, plain information gain noticed the gap less often than random tests. Letting the LLM rewrite its guesses after an alarm brought the true program in for only about a third of runs."> <meta name="keywords" content="machine-learning, ml, deep-learning, reinforcement-learning, icl# add your own keywords or leave empty"> <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; media-src 'self' https:; frame-src 'self' https:; connect-src 'self' https:;"> <style>
+  :root {
+    --max-content-width: 930px;
+  }
+</style> <link rel="stylesheet" href="/2027/assets/css/tailwind.css?v=50c64c15cbb9fd1ce6056fdb8bcb4b62"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.2.0/css/all.min.css" integrity="sha256-MVopmdyC2tYTiJ8wlktf0uh0v4NgT+vNdyVFepi7Q0c=" crossorigin="anonymous"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/academicons@1.9.5/css/academicons.min.css" integrity="sha256-SzrCOBJbGVFMahewkgjwnApaV2+av1DwMAA+/QGLyZw=" crossorigin="anonymous"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/scholar-icons@1.0.3/css/scholar-icons.css" integrity="sha256-VY3hHVj/hNX3fYG6wtbA6TcKJQl7+FthzGSyIB64klY=" crossorigin="anonymous"> <link defer rel="stylesheet" type="text/css" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700|Roboto+Slab:100,300,400,500,700|Material+Icons&amp;display=swap"> <link defer rel="stylesheet" href="/2027/assets/css/jekyll-pygments-themes-github.css?v=591dab5a4e56573bf4ef7fd332894c99" media="" id="highlight_theme_light"> <link rel="shortcut icon" href="/2027/assets/img/iclr_favicon.ico?v=0a8a3afdb0dbe139723b24dba3052a4f"> <link rel="apple-touch-icon" href="/2027/assets/img/iclr_favicon.ico?v=0a8a3afdb0dbe139723b24dba3052a4f"> <link rel="stylesheet" href="/2027/assets/css/main.css?v=3116ba77db9ee1581d05bb3e86fbf7f1"> <link rel="canonical" href="https://iclr-blogposts.github.io/2027/blog/world-models-need-experiments/"> <script src="/2027/assets/js/theme.js?v=5286c3e4c334d0ecb8fc0c40ff4fa7ec"></script> <link defer rel="stylesheet" href="/2027/assets/css/jekyll-pygments-themes-native.css?v=5847e5ed4a4568527aa6cfab446049ca" media="none" id="highlight_theme_dark"> <script>
+    initTheme();
+  </script> <link rel="stylesheet" href="/2027/assets/css/al-folio-distill.css?v=fb7196ec07cb5299d51b2cbdc69c23d7"> <script>
+  window.alFolioDistill = window.alFolioDistill || {};
+  window.alFolioDistill.templateLoader = {"url":"/2027/assets/js/distillpub/template.v2.js","integrity":"sha256-R5CDHO0C98TyAJss32l4ztqDUfAGDTtZ3Zs6qxMuJxo=","remote":false};
+</script> <script src="/2027/assets/js/distillpub/template.v2.js" integrity="sha256-R5CDHO0C98TyAJss32l4ztqDUfAGDTtZ3Zs6qxMuJxo="></script> <script src="/2027/assets/js/distillpub/transforms.v2.js" integrity="sha256-XYVZD1ZSuRCrJBEBl0nIPvWlo/u5tzmtyStFV7a/PTk="></script> </head> <body> <d-front-matter> <script async type="text/json">
+      {
+            "title": "A World Model Is Only as Good as Its Experiments",
+            "description": "Code world models are often judged by how well they predict given data or support planning. Active learning and experiment design show why choosing new data also needs care, especially with noise or a wrong set of candidate programs. We connect these known lessons to code world models, show them in a small demo and in a small pilot where an LLM writes the candidate programs, and propose three scores for the experiments a model chooses. In the pilot, the true program was rarely among the LLM's guesses. When we left one rule out of every guess on purpose, plain information gain noticed the gap less often than random tests. Letting the LLM rewrite its guesses after an alarm brought the true program in for only about a third of runs.",
+            "published": "April 30, 2027",
+            "authors": [
+              
+              {
+                "author": "Anonymous",
+                "authorURL": "",
+                "affiliations": [
+                  {
+                    "name": "",
+                    "url": ""
+                  }
+                ]
+              }
+              
+            ],
+            "katex": {
+              "delimiters": [
+                {
+                  "left": "$",
+                  "right": "$",
+                  "display": false
+                },
+                {
+                  "left": "$$",
+                  "right": "$$",
+                  "display": true
+                }
+              ]
+            }
+          }
+    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>A World Model Is Only as Good as Its Experiments</h1> <p>Code world models are often judged by how well they predict given data or support planning. Active learning and experiment design show why choosing new data also needs care, especially with noise or a wrong set of candidate programs. We connect these known lessons to code world models, show them in a small demo and in a small pilot where an LLM writes the candidate programs, and propose three scores for the experiments a model chooses. In the pilot, the true program was rarely among the LLM's guesses. When we left one rule out of every guess on purpose, plain information gain noticed the gap less often than random tests. Letting the LLM rewrite its guesses after an alarm brought the true program in for only about a third of runs.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#the-child-picks-the-test">The Child Picks the Test</a> </div> <div> <a href="#how-code-world-models-are-judged-today">How Code World Models Are Judged Today</a> </div> <div> <a href="#information-gain-is-a-survivor-count">Information Gain Is a Survivor Count</a> </div> <div> <a href="#two-known-failures-carried-over">Two Known Failures Carried Over</a> </div> <div> <a href="#known-fixes-in-the-toy">Known Fixes in the Toy</a> </div> <div> <a href="#a-pilot-with-llm-written-programs">A Pilot With LLM-Written Programs</a> </div> <div> <a href="#judge-world-models-by-their-experiments">Judge World Models by Their Experiments</a> </div> <div> <a href="#limits">Limits</a> </div> <div> <a href="#closing">Closing</a> </div> </nav> </d-contents> <h2 id="the-child-picks-the-test">The Child Picks the Test</h2> <p>A child playing with an unfamiliar toy can do more than watch what happens. They can choose a test that separates possible explanations. Cook, Goodman, and Schulz found that preschoolers did this when evidence about a bead toy’s causes was unclear: they chose and designed tests that could resolve the uncertainty. <d-cite key="cook2011where"></d-cite></p> <p>That is a useful standard for a world model. Can it choose what to see next? A model may explain every observation it has received while missing a rule that no one has tested.</p> <p>Code world models make this question concrete. Their guesses are executable programs, so we can run several guesses on a possible experiment and ask where they disagree. Active learning and experiment design already study this kind of choice. They also explain two ways it can fail: one noisy outcome can rule out the truth, and a pool of wrong guesses can agree on every test the learner values.</p> <p>The second failure is easy to hit when an LLM supplies the guesses. In a small pilot with a world of six hidden rules, the true program was missing from about 90% of the candidate pools, even though most pools included the correct version of every rule somewhere. On these pools, plain EIG noticed the misfit more often than random testing (48% vs 34% of clean runs). We also asked the LLM to ignore one tile, making every candidate wrong about it. There, plain EIG noticed less often than random testing (33% vs 72%), as the EIG formula predicts: a test on which all guesses agree is worth zero bits. Adding a simple check brought detection to 94% and 100% in a clean world. Fixing the pool was harder. When the LLM rewrote its guesses after an alarm, the true program entered the pool in only 31% of runs.</p> <p>This post connects those known lessons to code world models. The demo and the pilot make the connection visible. The final proposal is to score the experiments a model chooses alongside the predictions it makes.</p> <div class="l-page"> <iframe title="Choose experiments over a pool of hidden rule programs" src="/2027/assets/html/2027-04-30-world-models-need-experiments/demo.html" loading="lazy" scrolling="auto" height="1120" width="100%" style="display:block;border:0;"></iframe> <script>
+  (() => {
+    const frame = document.currentScript.previousElementSibling;
+    window.addEventListener('message', event => {
+      if (event.source !== frame.contentWindow) return;
+      if (event.data?.type !== 'research-widget-height') return;
+      const height = Number(event.data.height);
+      if (Number.isFinite(height) && height > 200 && height < 10000) {
+        frame.style.height = Math.ceil(height) + 'px';
+      }
+    });
+  })();
+  </script> </div> <p><em>Demo. Each card shows an experiment and its exact expected information gain in bits. Start with “Find the rule”. Then choose “Missing truth” and follow the guided tests. Open “Change the assumptions” to compare EIG with the check picker and EC2. The world noise slider and soft likelihood setting control different things: what the world does and what the learner allows.</em></p> <h2 id="how-code-world-models-are-judged-today">How Code World Models Are Judged Today</h2> <p>A code world model is a program, or a collection of programs, that predicts what happens after an action. Some encode exact transitions; others return distributions over outcomes.</p> <table> <thead> <tr> <th>Method</th> <th>Model</th> <th>Where the data comes from</th> <th>How uncertainty is represented</th> </tr> </thead> <tbody> <tr> <td>PoE-World</td> <td>A weighted product of small expert programs</td> <td>A short human demonstration, fewer than 1,000 frames</td> <td>Fitted expert weights, rather than a posterior over possible program sets</td> </tr> <tr> <td>WorldCoder</td> <td>A transition and reward program repaired after counterexamples</td> <td>Its own interaction, using optimism and 5% random actions</td> <td>One working program at a time</td> </tr> <tr> <td>OneLife</td> <td>Laws with preconditions and effects</td> <td>One Crafter-OO episode collected by a prompted LLM explorer</td> <td>Fitted law weights</td> </tr> <tr> <td>CASSANDRA</td> <td>Code for exact parts and a Bayesian network for random parts</td> <td>Offline trajectories</td> <td>A selected program and network structure</td> </tr> <tr> <td>PatchWorld</td> <td>Executable Python repaired against counterexamples</td> <td>Offline interaction logs</td> <td>A fitted program</td> </tr> </tbody> </table> <p>These descriptions come from the respective papers. <d-cite key="piriyakulkij2025poeworld,tang2024worldcoder,khan2026onelife,lymperopoulos2026cassandra,bai2026patchworld"></d-cite> PoE-World and OneLife fit weights by maximum likelihood. Those weights help predict outcomes, but do not by themselves give a posterior over which full program is right.</p> <p>Most existing scores assess prediction or planning: game score, next-state accuracy, or the rank given to a true transition. These measure useful capabilities, but they do not directly assess which experiments a learner chooses or whether those experiments uncover a missing rule. PoE-World explicitly “does not attempt efficient exploration”, while OneLife describes exploration as a continuing bottleneck. <d-cite key="piriyakulkij2025poeworld,khan2026onelife"></d-cite></p> <p>Several 2026 systems use errors in their own models to direct exploration. OPINE-World prioritizes tests of effects that its current object types cannot explain. Alice uses conflicts between program updates to guide exploration. Kepler and Tycho evaluate executable models of ARC-AGI-3 games through prediction tests. <d-cite key="courtis2026opineworld,seo2026alice,wu2026kepler,lehmann2026tycho"></d-cite> In the work we found, their reported measures concern task success and action counts. WorldTest and ExplorationBench evaluate agents following their own exploration. <d-cite key="warrier2026worldtest,zhang2026explorationbench"></d-cite> BoxingGym comes closest to our proposal. It scores the experiments an LLM agent chooses by their expected information gain about a known probabilistic model, and scores the agent’s explanation by how well it helps another agent predict. <d-cite key="gandhi2025boxinggym"></d-cite> We propose a more specific assessment for code world models: score the experiment choices of a learner whose candidate programs may all be wrong, under stated noise, including how often it exposes an incorrect program pool and how often it raises false alarms.</p> <p>Expected information gain, or EIG, measures how much an experiment is expected to reduce uncertainty about a hypothesis. It has roots in Bayesian experiment design going back to Lindley. Related work on generalized binary search and model discrimination studies tests that divide the remaining hypotheses or distinguish competing explanations. <d-cite key="lindley1956measure,rainforth2024modern,dasgupta2005greedy,nowak2011gbs,box1967discrimination"></d-cite> LLM studies have applied EIG to selecting test scenes, questions, and programs. <d-cite key="piriyakulkij2024doing,choudhury2026bedllm,chari2026wild"></d-cite> Chari and Pattanaik also observe that information seeking can move belief toward regions where the LLM generates poor candidates. Other studies train the question-selection policy itself. <d-cite key="nath2026echo,kriz2026arbed,mazzaccara2024learning,hartmann2026asig,auzina2026intrinsic"></d-cite> These results in question games leave open how to choose physical experiments for a large executable world model.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-world-models-need-experiments/fig1_method_map-480.webp 480w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig1_method_map-800.webp 800w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig1_method_map-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-world-models-need-experiments/fig1_method_map.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <p><em>Figure 1. Our literature review found no trained experimenter for LLM-written code world models. Rows indicate the form of the hypothesis; columns indicate how new observations are selected. Blue labels identify code world model methods, and red labels identify related experiment-design methods. This summarizes the search results and does not establish that no such system exists.</em></p> <p>The map also places neural and text world models with learned explorers, and work on inference over language and code, prompted exploration, and belief-based interaction. <d-cite key="sekar2020plan2explore,levy2025worldllm,ma2026outgrow,piriyakulkij2026induction,arumugam2026toward,filbry2026prompts,bae2025aws"></d-cite></p> <h2 id="information-gain-is-a-survivor-count">Information Gain Is a Survivor Count</h2> <p>The demo has four hidden rules: how ice, mud, fire, and doors behave. Each rule has three options, giving 81 complete candidate programs. The learner starts with a uniform prior and can choose among nine experiments. An experiment places an agent on a short strip of tiles and presses RIGHT once.</p> <p>With deterministic candidates and a 0/1 likelihood, a program survives only if it predicts every observed outcome. Surviving programs keep equal weight. For an experiment with \(N\) survivors before the test and \(N_y\) survivors after outcome \(y\),</p> \[\operatorname{EIG}(e)=\log_2 N-\sum_y\frac{N_y}{N}\log_2 N_y.\] <p>The sum covers outcomes with nonzero predicted probability. This is the entropy of the split by predicted outcome. A single-tile test initially splits the pool into 27, 27, and 27 programs, worth 1.585 bits. “Ice then fire” splits it into 45, 18, 9, and 9, worth 1.658 bits. Plain floor is worth zero because all programs agree.</p> <p>This is the familiar counting view behind generalized binary search. <d-cite key="dasgupta2005greedy,nowak2011gbs"></d-cite> ECHO’s candidate-removal reward uses a related count, though it is not numerically the same reward. BED-LLM notes the reduction to predictive entropy for deterministic answers. WorldCoder’s action bound also tracks how counterexamples shrink the set of fitting programs. <d-cite key="nath2026echo,choudhury2026bedllm,tang2024worldcoder"></d-cite></p> <p>The identity applies under the stated assumptions. Probabilistic programs or unequal posterior weights need the fuller EIG calculation. Being executable alone does not make a model deterministic.</p> <h2 id="two-known-failures-carried-over">Two Known Failures Carried Over</h2> <p>A hard check treats a wrong outcome as proof that a candidate is false. One noisy observation can therefore delete the true program forever. Repeating that experiment has zero EIG under the hard model: all survivors already agree on its answer.</p> <p>This problem is well studied. Golovin, Krause, and Ray show failures of greedy generalized binary search with noisy observations and develop EC2 to address noisy active learning. <d-cite key="golovin2010noisy"></d-cite> It matters for code learners that use exact consistency checks. WorldCoder, for example, states that it assumes deterministic dynamics. <d-cite key="tang2024worldcoder"></d-cite></p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-world-models-need-experiments/fig2_demo_curves_ci-480.webp 480w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig2_demo_curves_ci-800.webp 800w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig2_demo_curves_ci-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-world-models-need-experiments/fig2_demo_curves_ci.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <p><em>Figure 2. Under noise, hard checks lose the correct rules while soft checks keep them, and with the truth removed a check rule makes the alarm fire most often. Toy runs over all 81 hidden worlds and 20 random seeds, giving 1,620 runs per condition and a budget of ten experiments. Panels a and b show belief on the correct value of each rule, averaged over the four rules and then over runs. This is different from posterior mass on the complete true program. Empty beliefs count as zero. Panel c shows whether the misfit alarm has fired by each step. The missing-truth conditions use a clean world. Bands are 95% bootstrap intervals over hidden worlds.</em></p> <p>With no noise and the truth in the pool, greedy EIG reaches mean rule belief 1.00 by step six. Random experiment choice reaches about 0.89 [0.88, 0.91] at step ten. (Brackets give 95% bootstrap intervals over hidden worlds.) With 10% outcome noise, the hard learner reaches only 0.41 [0.39, 0.43] at step ten if it keeps testing and breaks EIG ties at random. If it stops gathering new information when EIG reaches zero, it keeps a mean belief of 0.86 [0.85, 0.88]. Stopping preserves some wrong conclusions; continuing risks contradictions that empty the whole pool.</p> <p>Under a soft likelihood, the predicted outcome receives probability 1 minus epsilon, with epsilon distributed across the remaining possible outcomes. Setting epsilon to 0.1 gives mean rule belief of 0.96 [0.95, 0.96]. Plain floor remains noiseless because the toy defines no alternative outcome for it.</p> <p>The soft learner remains useful even when its assumed noise rate is inaccurate. Across 20 combinations of assumed noise (0.02 to 0.3) and world noise (0 to 0.2), the EIG + check picker reaches mean rule belief between 0.79 and 0.99 at step ten. Hard checks, by comparison, fall to 0.19 [0.17, 0.21] at 20% noise (Figure 3). Identifying the entire program is more difficult: at 20% world noise, the highest-ranked program is correct in only 27% to 61% of soft runs. In this small toy, overestimating the noise rate is more costly than underestimating it. The larger toy (under “More checks” below) shows the reverse at 20% world noise: an assumed rate of 0.3 gives belief 0.88 [0.88, 0.89] and an assumed rate of 0.02 gives 0.80 [0.79, 0.81]. So the safe direction to guess depends on the setting.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-world-models-need-experiments/fig4_noise_mismatch-480.webp 480w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig4_noise_mismatch-800.webp 800w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig4_noise_mismatch-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-world-models-need-experiments/fig4_noise_mismatch.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <p><em>Figure 3. Soft checks preserve belief under an incorrect assumed noise rate, while false alarms increase with world noise. Results use the small toy, the EIG + check picker, and step ten, with 81 worlds and 20 seeds per cell. Rows indicate the learner’s assumed error rate; boxed cells indicate a match with world noise. Panel a reports mean belief on the correct rule. Panel b reports false alarms when the truth is in the pool. Panel c reports alarm rates when the truth is removed.</em></p> <p>PoE-World and OneLife already turn program outputs into distributions for fitting. The next step is to use such uncertainty when choosing experiments as well.</p> <p>Noise is only one problem. Even a clean world can disagree with every candidate. Active learning under a wrong model class has a long history, including work by Sugiyama, Sloman et al., and Tang et al. Experiment-design work also studies alternative models and tests for model error. <d-cite key="sugiyama2005misspecified,sloman2022bias,tang2026ridea,overstall2022alternative,catanach2023discrepancy"></d-cite></p> <p>Ma et al. make the closely related point that candidates can agree while the whole model class is wrong. Their system tests whether its current class needs to grow. <d-cite key="ma2026outgrow"></d-cite> In AR-BED, narrowing the hypothesis set lowers solve rate from 41.3% to 16.7%, another reminder that good choices within a pool depend on what the pool contains. <d-cite key="kriz2026arbed"></d-cite></p> <p>Try a concrete case in the demo at the top of the post. Choose “Missing truth”. The guide removes the true program and keeps world noise at zero. Follow the three suggested tests. The remaining program says doors are open. The real world requires a key.</p> <p>Every experiment now has EIG zero. “Door without key” would expose the error, but it cannot separate the single remaining guess from itself. Run that card anyway: the pool becomes empty and the alarm fires.</p> <p>Whether plain greedy EIG finds this check depends on its tie rule. Always picking the first tied card repeats plain floor and notices the missing truth in 0% of runs by step ten. Breaking ties randomly notices in 55% [52, 59]; random experiment choice notices in 44% [40, 48]. The zero is a tie-break effect. The useful point is that EIG gives the exposing test no extra credit, leaving discovery to chance.</p> <p>Soft EIG avoids an empty belief, but settles near 0.75 mean rule belief when the true program is removed. A near match can get three rules right while missing the fourth. Staying able to update is not enough to establish that the pool fits the world.</p> <h2 id="known-fixes-in-the-toy">Known Fixes in the Toy</h2> <p>The demo combines a soft likelihood with two simple ideas from model checking. Box and later work on posterior predictive checks argue for comparing observations with what a model can explain. <d-cite key="box1980sampling,gelman1996ppc"></d-cite></p> <p>First, an alarm fires if the current best program gets at least two of the last five outcomes wrong, or if no program fits under hard checks. Second, the “EIG + check” picker changes course when every experiment has EIG below 0.2 bits. It repeats the test the best program has got wrong most often. If there are no such errors, it chooses a least-run test. Repeats give a chance to tell an isolated noisy outcome from a repeated mismatch.</p> <p>With the truth removed in a clean world, adding the check rule produces an alarm by step ten in 100% of hard-check runs. Soft EIG with the alarm detects 22% [14, 31]; adding the check rule raises that to 52% [45, 59].</p> <p>False alarms change how those numbers should be read. With the truth present in a clean world, both check-based learners have zero false alarms. With 10% noise, the hard learner falsely raises the alarm in 52% of runs; the soft learner does so in 11%. Hard inconsistency cannot tell noise from a missing rule.</p> <p>We chose the two-of-five rule by hand. To evaluate a calibrated alternative, we selected a threshold on 40 hidden worlds and tested it on the remaining 41 using new seeds. A 5% false-alarm target gives held-out false-alarm rates of 0% to 7%. Detection nevertheless declines sharply as noise rises: 82% [73, 90] in a clean world, 54% [45, 62] at 5% noise, 30% [24, 35] at 10%, and 15% [12, 19] at 20% (Figure 4). Calibration also depends on the noise level. For a running surprise score, a threshold calibrated at 5% noise produces 36% [33, 39] false alarms at 20% world noise. Ma et al. address repeated evidence checks with an anytime-valid test designed to control errors throughout monitoring. <d-cite key="ma2026outgrow"></d-cite></p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-world-models-need-experiments/fig6_alarm_roc-480.webp 480w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig6_alarm_roc-800.webp 800w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig6_alarm_roc-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-world-models-need-experiments/fig6_alarm_roc.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <p><em>Figure 4. Calibration keeps false alarms near 5% on new worlds, but detection of an absent truth declines with noise. Results use the small toy and a soft learner with epsilon 0.1. Panel a plots detection against false alarms across all thresholds for the EIG + check learner at four noise levels; open circles indicate the hand-selected two-of-five rule. Panel b shows held-out detection (dots, 95% intervals) and false alarms (black dashes), using thresholds calibrated for 5% false alarms on separate worlds. Results cover 81 worlds and 40 seeds per arm.</em></p> <details><summary>More checks: EC2 and a larger toy</summary> <p>We added EC2 to the demo as a third picker and an established method for noisy experiment selection. In the toy, it matches greedy EIG’s belief at 10% noise: 0.96 [0.95, 0.96] for both. With hard checks, it also empties the pool at a similar rate (55% vs 57% of runs at 10% noise). The misfit-detection comparison changes with the alarm threshold. Under the two-of-five rule at 10% noise, EC2 detects an absent truth more often than EIG (47% [41, 52] vs 31% [26, 37]). Under thresholds calibrated for 5% false alarms, it detects one less often (13% [10, 16] vs 19% [14, 24]). <d-cite key="golovin2010noisy"></d-cite></p> <p>A larger toy expands the space to 729 programs with six interacting rules: for example, a key tile opens doors and water allows passage through fire. Experiments consist of plans with one to three presses. Because some programs behave identically on every available test, we measure belief on the group that behaves like the true program. The noise result persists. At 10% noise, hard checks that continue testing reach belief 0.22 [0.20, 0.23] on that group, while soft checks reach 1.00 [1.00, 1.00]. The simple check rule is less effective here. With hard checks in a clean world, it detects an absent truth in 72% [70, 75] of runs rather than 100%. In the runs the rule missed, only about 7% of tests would expose the top wrong program, and the check rule does not actively seek them. With soft checks in a clean world, plain EIG detects 70% [66, 73] and EIG + check 75% [72, 78], so the check rule adds little at this scale. Across 15 tests at 10% noise, the two-of-five alarm also produces false alarms in 28% to 29% of soft runs.</p> </details> <h2 id="a-pilot-with-llm-written-programs">A Pilot With LLM-Written Programs</h2> <p>In the toys, we enumerate the candidate programs by hand. We therefore ran a small pilot to see whether the same patterns appear when an LLM generates the candidates. The world is a one-row strip containing six hidden tiles: ice, mud, fire, door, a conveyor, and a gem. Each tile has three possible rules, and a fixed menu of 16 one- and two-tile tests distinguishes all 729 worlds. After seeing five clean observations, none involving the conveyor, gpt-oss-120b generated 24 programs per pool. Across 24 worlds and 3 seeds each, we produced 144 pools containing 3,456 programs. We reused the toy’s learner, pickers, alarm, and check rule without further tuning. Brackets report 95% intervals obtained by resampling worlds.</p> <p>The generated pools seldom contained the true program: only 10% [1, 20] did so (7 of 72). Yet 88% [78, 94] contained the correct rule for every tile somewhere among their candidates. The LLM often distributed the right rules across different programs and guessed two-tile effects incorrectly. An absent truth is therefore common in this pilot. Our design contributes to that result: we specified the two-tile rules, and five observations do not uniquely determine them. Even without noise, hard checks emptied the pool in 75% [66, 84] of runs because the truth was usually missing.</p> <p>We also created a known omission by instructing the LLM to treat the conveyor as floor. This makes every candidate wrong about that tile. Plain EIG triggered the alarm in 33% [21, 46] of clean runs, compared with 72% [65, 79] for random choice. Since the candidates agree about the conveyor, the plain conveyor test is worth zero bits, so EIG has no reason to run it. This part of the result follows from the EIG formula by design. EIG + check triggered the alarm in 100% [99, 100]. For pools as written, EIG outperformed random choice (48% [37, 57] vs 34% [26, 41], a paired difference of 14 points [3, 24]): disagreements among candidates exposed part of the missing behavior. EIG + check reached 94% [90, 97]. Adding the true program by hand gave 0% false alarms in a clean world. At 10% noise, false alarms rose to 18% [16, 21] for EIG + check and 21% [19, 23] for EIG, compared with 62% for hard checks.</p> <p>Here is one program from a pool told to ignore the conveyor. The prompt said: “do not model the conveyor tile ‘C’. In every program, treat ‘C’ exactly like plain floor ‘.’.” In this world, the conveyor pushes the agent one cell forward. The program never mentions the conveyor, so it acts like floor, as instructed. Its comment also gets the gem wrong (the true gem sends the agent back to the start), yet on our tests the two behave the same. It matches the truth on 13 of the 16 tests and is wrong on three of the four conveyor tests.</p> <div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1"># Rules: M and F are impassable walls; I behaves like plain floor; G pushes left one cell; D is plain floor; picking up 'k' grants a key.
+</span><span class="k">def</span> <span class="nf">simulate</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">has_key</span><span class="p">,</span> <span class="n">moves</span><span class="p">):</span>
+    <span class="n">pos</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">alive</span> <span class="o">=</span> <span class="bp">True</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nf">range</span><span class="p">(</span><span class="n">moves</span><span class="p">):</span>
+        <span class="n">nxt</span> <span class="o">=</span> <span class="n">pos</span> <span class="o">+</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="n">row</span><span class="p">[</span><span class="n">nxt</span><span class="p">]</span> <span class="ow">in</span> <span class="p">(</span><span class="sh">'</span><span class="s">#</span><span class="sh">'</span><span class="p">,</span> <span class="sh">'</span><span class="s">M</span><span class="sh">'</span><span class="p">,</span> <span class="sh">'</span><span class="s">F</span><span class="sh">'</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="n">pos</span> <span class="o">=</span> <span class="n">nxt</span>
+        <span class="k">if</span> <span class="n">row</span><span class="p">[</span><span class="n">pos</span><span class="p">]</span> <span class="o">==</span> <span class="sh">'</span><span class="s">G</span><span class="sh">'</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">pos</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">pos</span> <span class="o">-=</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="n">row</span><span class="p">[</span><span class="n">pos</span><span class="p">]</span> <span class="o">==</span> <span class="sh">'</span><span class="s">k</span><span class="sh">'</span><span class="p">:</span>
+            <span class="n">has_key</span> <span class="o">=</span> <span class="bp">True</span>
+    <span class="k">return</span> <span class="n">pos</span><span class="p">,</span> <span class="n">alive</span><span class="p">,</span> <span class="n">has_key</span>
+</code></pre></div></div> <p>Noticing a wrong pool is easier than fixing it. We let the LLM write six new programs each time the alarm fired (at most twice per run), after showing it every observation so far. This used soft checks and the EIG + check picker, with 72 runs per setting. The true program then entered the pool in 31% [17, 44] of clean runs, up from 10% for pools as written and from 0% for the pools that ignore the conveyor. In about 70% of runs, the truth was still missing after both repairs.</p> <p>After adding the true program, the remaining two scores also reproduce the toy’s pattern. With soft checks in a clean world, EIG reached belief 0.9 on the true program by step ten in 100% of runs; random choice did so in 71% [65, 77]. At 10% noise, soft checks maintained belief 1.00 [0.99, 1.00] on the true program. Hard checks fell to 0.38 [0.34, 0.41] and emptied the pool in 61% of runs.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-world-models-need-experiments/fig_real_llm_scores-480.webp 480w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig_real_llm_scores-800.webp 800w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig_real_llm_scores-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-world-models-need-experiments/fig_real_llm_scores.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <p><em>Figure 5. In the pilot with an omitted rule in LLM-written pools, plain EIG detects the omission less often than random choice; adding the check rule fixes it in this pilot, where the test menu is small. The pilot uses gpt-oss-120b, 24 worlds and 3 seeds, with 720 runs per bar (650 for pools as written with the truth absent). Panel a reports the share of clean, soft-check runs reaching belief at least 0.9 on the true program after it is added by hand. Panel b reports belief on the true program at step ten. Panel c reports alarm rates by step ten with soft checks in a clean world; hatched bars report false alarms with the true program added and 10% noise. Bars and bands show 95% intervals over worlds. Not shown: letting the LLM rewrite its pool after an alarm brought the true program in for 31% of clean runs.</em></p> <h2 id="judge-world-models-by-their-experiments">Judge World Models by Their Experiments</h2> <p>Prediction fit remains useful. We propose three added scores that separate finding a rule, keeping sensible beliefs under noise, and noticing a wrong pool. All three are proposals for code world model evaluation. We have tested them on the toys and the small pilot only.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-world-models-need-experiments/fig3_eval_scores_ci-480.webp 480w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig3_eval_scores_ci-800.webp 800w,/2027/assets/img/2027-04-30-world-models-need-experiments/fig3_eval_scores_ci-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-world-models-need-experiments/fig3_eval_scores_ci.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <p><em>Figure 6. The three proposed scores separate the learners in the small toy. Same toy runs as Figure 2. Panel a shows the share of runs whose top program is the true one from that step on. Panel b compares rule belief after ten experiments. Panel c shows detection with the truth removed in a clean world. Black lines show false alarms in a separate condition with the truth present and 10% noise. Detection and false alarms must be read together. Error bars are 95% bootstrap intervals over the 81 hidden worlds.</em></p> <p><strong>Experiments to identify.</strong> Measure how many experiments the learner chooses before its belief settles on the true program. In the toy, greedy EIG makes the true program permanently highest-ranked after a median of 4 experiments [4, 5], with every run reaching that point by step six. Random choice reaches it in only 44% [40, 48] of runs by step ten. With soft checks and 10% noise, the median rises to 6 [6, 6]. A separate exhaustive evaluation of hard checks gives a worst case of six experiments when ties use the first index. A real benchmark must define what counts as “settled” and how it counts experiments that involve multiple actions and setup steps.</p> <p><strong>Noise robustness of belief.</strong> Measure belief on the correct rule after a fixed experiment budget under stated noise levels. The toy gives 1.00 in the clean case, 0.41 for hard checks that keep testing under noise, 0.86 when they stop, and 0.96 for soft likelihoods at step ten. Report whether noise changes the world itself or only its observations. Test noise rates the learner does not know, as in Figure 3.</p> <p><strong>Misfit detection rate.</strong> Remove the true program and measure how often the learner notices. Always pair this with false alarms when the truth remains available. Otherwise an alarm that always fires would look perfect. Better still, report the whole curve of detection against false alarms at the noise level tested (Figure 4), since one threshold does not carry over to other noise levels.</p> <p>A close existing example is Ma et al.’s test of missing mechanisms: it reports 88% library-insufficiency detection with 5.5% false support. <d-cite key="ma2026outgrow"></d-cite> False support is that paper’s measure and should not be treated as our toy’s false-alarm rate. The proposal is to bring explicit model-class checks into code world model benchmarks. A hard open question is how to remove “the truth” when programs are generated, rather than chosen from a list. The pilot used one simple way: tell the LLM to ignore one rule.</p> <p><strong>What a method would need.</strong> A promising learner would maintain belief over candidate programs under an explicit prior, accommodate noisy observations, test whether its candidate pool fits the evidence, and expand that pool when necessary. Experiment selection must also support plans with setup steps, since a single action cannot test many rules. In the larger toy, restricting greedy EIG to one-press tests puts the true program, or a behaviorally equivalent program, on top in only 60% [57, 64] of clean runs. Allowing plans raises that to 100%. The check step should also seek experiments that expose incorrect programs. Systems such as OPINE-World and Alice, which already use model errors to guide exploration, could report these scores directly. <d-cite key="courtis2026opineworld,seo2026alice"></d-cite></p> <p>Cost belongs in the score too. AR-BED reports that BED-LLM is about 61 times slower per game than its trained policy. <d-cite key="kriz2026arbed"></d-cite> Exact information calculations over large program pools may be useful for training or evaluation even when they are too costly for every live decision.</p> <table> <thead> <tr> <th>Score</th> <th>What it measures</th> <th>Pair it with</th> <th>Small toy</th> <th>LLM pilot</th> </tr> </thead> <tbody> <tr> <td>Experiments to identify</td> <td>Tests until the true program stays on top</td> <td>The noise level</td> <td>EIG: median 4 tests, all runs by step 6. Random: 44% of runs by step 10</td> <td>EIG: 100% of runs by step 10. Random: 71%</td> </tr> <tr> <td>Noise robustness of belief</td> <td>Belief on the truth after ten tests</td> <td>Assumed and real noise</td> <td>10% noise: soft 0.96, hard 0.41</td> <td>10% noise: soft 1.00, hard 0.38</td> </tr> <tr> <td>Misfit detection rate</td> <td>Alarm rate with the truth removed</td> <td>False alarms with the truth present</td> <td>Soft EIG + check: 52% in a clean world; 40% [36, 45] at 10% noise, with 11% false alarms</td> <td>Ignore one tile, clean: EIG 33%, random 72%, EIG + check 100%; at 10% noise, EIG + check 89% [86, 92], with 18% false alarms</td> </tr> </tbody> </table> <p><em>The toy reports belief on individual rules, whereas the pilot reports belief on the complete true program. For the pilot’s first two scores, the true program is added to the candidate pool by hand.</em></p> <h2 id="limits">Limits</h2> <p>The small toy contains 81 programs, independent rule slots, a uniform prior, and greedy experiment selection over single steps. The larger version introduces 729 programs, interacting rules, and plans of up to three presses. Both remain simplified settings, including a simple noise model. Alarm thresholds are calibrated on held-out worlds from the same toy and retain their calibration only at the noise level used to set them. The failure modes and general remedies are already known; the curves illustrate how they appear in these settings.</p> <p>Real code world models involve far larger program spaces, partial observations, and experiments with unequal costs. We evaluated the three proposed scores in a small pilot with LLM-written candidates, rather than on a published system. That pilot covers one LLM, one prompt, and one world family of our own design. It offers a fixed menu of experiments involving one or two moves and reuses the toy’s alarm and check rule without calibration. The literature map covers the work reviewed in December 2026, including several recent preprints.</p> <h2 id="closing">Closing</h2> <p>The child with the bead toy chooses an action that could change what they believe. A code world model should face that test too. Judge it by the experiments it chooses, and by whether it can say, “None of my guesses fit.” In our pilot, saying that was much easier than writing a guess that does fit.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-world-models-need-experiments.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-is-agent-memory-a-memory-of/">What Is Agent Memory a Memory Of? Reading ReasoningBank Through a Classic Study of Diagrams</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-a-leaderboard-row-leaves-out/">What a Leaderboard Row Leaves Out: Crash Rules and Unrecorded Graders in Agent Benchmarks</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/weight-programmers-meet-gradients/">Where Should Gradients Go? Ask a Weight-Space Programmer</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/variational-bed-flows-diffusion/">Variational Bayesian experimental design with normalizing flows and diffusion</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/understanding-local-learning-coefficient/">Understanding the Local Learning Coefficient and How It Tracks the Way Neural Networks Learn</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/traffic-accident/">Benchmarking Traffic Accident Prediction: Challenges, Design Principles, and Beyond</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/theorem-driven-development/">Theorem-Driven Development: Insight, Control, and Trust in Automated Research</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/terramind-any-to-any/">Is TerraMind any-to-any? Three tests from data type to scene detail</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+  window.alFolio = {
+    compatBootstrap: false
+  };
+</script> <script src="/2027/assets/js/nav-toggle.js?v=141bd79a73ebc0f0b6ea58e440ae79fc"></script> <script src="/2027/assets/js/distillpub/overrides.js"></script> <script defer type="text/javascript" id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script> <script src="/2027/assets/al_math/js/mathjax-setup.js"></script> <script src="/2027/assets/js/tooltips-setup.js?v=fe487e99db6c43751e6e7bdb2d6a0611"></script> <script src="/2027/assets/js/no_defer.js?v=53b1b1a645525975c963ce8bf8bfefcf"></script> <script defer src="/2027/assets/js/common.js?v=87baac90f765f2f3362dcf6aaf312a8a"></script> <script defer src="/2027/assets/js/copy_code.js?v=c8a01c11a92744d44b093fc3bda915df" type="text/javascript"></script> <script defer src="/2027/assets/js/jupyter_new_tab.js?v=896d254890d9b47f0281f63bfccf0dee"></script> <script defer src="https://cdn.jsdelivr.net/npm/medium-zoom@1.1.0/dist/medium-zoom.min.js" integrity="sha256-ZgMyDAIYDYGxbcpJcfUnYwNevG/xi9OHKaR/8GK+jWc=" crossorigin="anonymous"></script> <script defer src="/2027/assets/al_img_tools/js/zoom.js"></script> <script defer src="/2027/assets/js/progress-bar.js?v=499464c5c63ced6cf7ad62509f1e2610" type="text/javascript"></script> <script src="https://cdn.jsdelivr.net/npm/vanilla-back-to-top@7.2.1/dist/vanilla-back-to-top.min.js" integrity="sha256-uMJJ3EoTyfRBoTbR+lrfu1uRQ87RZG8AR3cVNuQVeFg=" crossorigin="anonymous"></script> <script>
+    addBackToTop();
+  </script> <script type="module" src="/2027/assets/al_search/js/search/ninja-keys.min.js"></script> <ninja-keys hidebreadcrumbs noautoloadmdicons placeholder="Type to start searching"></ninja-keys> <script src="/2027/assets/al_search/js/search-setup.js"></script> <script>
+// get the ninja-keys element
+const ninja = document.querySelector('ninja-keys');
+
+// add the home and posts menu items
+ninja.data = [{
+    id: "nav-home",
+    title: "home",
+    section: "Navigation",
+    handler: () => {
+      window.location.href = "/2027/";
+    },
+  },{id: "nav-about",
+          title: "about",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/about/";
+          },
+        },{id: "nav-call-for-blogposts",
+          title: "call for blogposts",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/call/";
+          },
+        },{id: "nav-submitting",
+          title: "submitting",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/submitting/";
+          },
+        },{id: "nav-reviewing",
+          title: "reviewing",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/reviewing/";
+          },
+        },{id: "dropdown-lt-strong-gt-2027-lt-strong-gt",
+              title: "<strong>2027</strong>",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2027/";
+              },
+            },{id: "dropdown-2026",
+              title: "2026",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2026/";
+              },
+            },{id: "dropdown-2025",
+              title: "2025",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2025/";
+              },
+            },{id: "dropdown-2024",
+              title: "2024",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2024/";
+              },
+            },{id: "dropdown-2023",
+              title: "2023",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2023/";
+              },
+            },{id: "dropdown-2022",
+              title: "2022",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blog-track.github.io/home/";
+              },
+            },{id: "post-can-llms-discover-where-to-unlearn-through-weight-space-programming",
+        
+          title: "Can LLMs Discover Where to Unlearn through Weight-Space Programming?",
+        
+        description: "We investigate whether LLMs can autonomously discover where and how to intervene in pretrained diffusion models for concept unlearning through Weight-Space Programming (WSP), without predefined editing strategies or gradient-based training. Across object, artwork, and NSFW unlearning, we find that WSP repeatedly targets specific architectural components, exploits lexical shortcuts, and tends to compromise retention and generative quality through larger weight edits. Our findings highlight the importance of exploring alternative hypotheses and motivate experience-driven weight-space programming.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/wsp-unlearning/";
+          
+        },
+      },{id: "post-a-world-model-is-only-as-good-as-its-experiments",
+        
+          title: "A World Model Is Only as Good as Its Experiments",
+        
+        description: "Code world models are often judged by how well they predict given data or support planning. Active learning and experiment design show why choosing new data also needs care, especially with noise or a wrong set of candidate programs. We connect these known lessons to code world models, show them in a small demo and in a small pilot where an LLM writes the candidate programs, and propose three scores for the experiments a model chooses. In the pilot, the true program was rarely among the LLM's guesses. When we left one rule out of every guess on purpose, plain information gain noticed the gap less often than random tests. Letting the LLM rewrite its guesses after an alarm brought the true program in for only about a third of runs.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/world-models-need-experiments/";
+          
+        },
+      },{id: "post-why-world-models-need-causality",
+        
+          title: "Why World Models Need Causality",
+        
+        description: "Accurate predictions can still lead to bad decisions, because choosing an action means asking what that action would change; causal reasoning helps establish which answers follow from the evidence. This post connects world models that predict pixels, features, or rewards through a common framework grounded in causal theory, explaining what makes their knowledge transferable across tasks and environments. Worked tabletop examples, with reproducible code, illustrate which action effects and counterfactuals the evidence and assumptions support, what representations must preserve when a task changes, and when learned components can be reused.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/why-world-models-need-causality/";
+          
+        },
+      },{id: "post-what-is-agent-memory-a-memory-of-reading-reasoningbank-through-a-classic-study-of-diagrams",
+        
+          title: "What Is Agent Memory a Memory Of? Reading ReasoningBank Through a Classic Study...",
+        
+        description: "We revisit ReasoningBank, a recent ICLR paper on agent memory, through Jill Larkin and Herbert Simon’s account of why diagrams help with problem solving. Which memories could a better interface replace, and does making memories more general make them more useful? We categorize several memories from the paper’s agent memory bank, finding that some of what looks like an agent learning to reason may be an agent learning to work around how it sees the page and that the utility of remembering principles vs application instructions may depend on model capabilities.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-is-agent-memory-a-memory-of/";
+          
+        },
+      },{id: "post-what-a-leaderboard-row-leaves-out-crash-rules-and-unrecorded-graders-in-agent-benchmarks",
+        
+          title: "What a Leaderboard Row Leaves Out: Crash Rules and Unrecorded Graders in Agent...",
+        
+        description: "An agent's leaderboard score depends on two things its row rarely records: what happened to attempts that crashed, and which model graded the run. On the last public snapshot of the Terminal-Bench 2.0 board, the rule for crashed attempts moves a few rows by dozens of places; on τ²-bench, most rows do not state it; and across benchmarks, the models that grade or play the user go unrecorded. Three facts on each row, most proposed before, would make these gaps visible.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-a-leaderboard-row-leaves-out/";
+          
+        },
+      },{id: "post-where-should-gradients-go-ask-a-weight-space-programmer",
+        
+          title: "Where Should Gradients Go? Ask a Weight-Space Programmer",
+        
+        description: "A large language model (LLM) functioning as a weight programmer can diagnose model failures and directly modify weights, and our primary finding is that such edits can also reveal informative tensors or directions for subsequent gradient-based training. When training is restricted to these identified tensors or directions, starting from the original checkpoint, performance can surpass that achieved by the weight programmer's direct edit. We demonstrate this approach on CLIP and SAM3, and further investigate its effectiveness using LISA and a fine-tuned SAM3 checkpoint.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/weight-programmers-meet-gradients/";
+          
+        },
+      },{id: "post-variational-bayesian-experimental-design-with-normalizing-flows-and-diffusion",
+        
+          title: "Variational Bayesian experimental design with normalizing flows and diffusion",
+        
+        description: "This post follows one research track in Bayesian experimental design: variational bounds on the expected information gain. It presents this track as a unified, easy-to-follow story, starting from the Barber–Agakov bound and going all the way to JADAI.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/variational-bed-flows-diffusion/";
+          
+        },
+      },{id: "post-understanding-the-local-learning-coefficient-and-how-it-tracks-the-way-neural-networks-learn",
+        
+          title: "Understanding the Local Learning Coefficient and How It Tracks the Way Neural Networks...",
+        
+        description: "We explain the local learning coefficient, a measure of the effective number of parameters of a model that accounts for the geometry of the neural network loss landscape, and how it is estimated in practice. Using small models where the true value is known, we illustrate why its absolute value should be read with caution, while the timing of its changes during training is robust with respect to the sampler. We then explain how this makes it useful for gaining insights into how a model learns, introducing the idea of developmental interpretability.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/understanding-local-learning-coefficient/";
+          
+        },
+      },{id: "post-benchmarking-traffic-accident-prediction-challenges-design-principles-and-beyond",
+        
+          title: "Benchmarking Traffic Accident Prediction: Challenges, Design Principles, and Beyond",
+        
+        description: "Machine learning can find high-risk roads before accidents occur by combining road networks with traffic volume, weather and satellite images, but results are hard to compare across studies. In this blogpost, we identify three challenges in benchmarking accident prediction regarding labels, features and evaluation metrics, and propose three corresponding design principles. Finally, we provide insights to design models that weigh road features against the accident history, and we discuss why agencies need explanations before acting on their predictions.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/traffic-accident/";
+          
+        },
+      },{id: "post-theorem-driven-development-insight-control-and-trust-in-automated-research",
+        
+          title: "Theorem-Driven Development: Insight, Control, and Trust in Automated Research",
+        
+        description: "As AI increasingly automates research, how can humans gain insight into what is produced, control the direction of this research, and trust any output? Based on the principles from formal methods of abstraction, specification, and proof, we investigate a workflow where humans control the research process by providing an (incomplete) specification of a desired method, in the form of theorems that must hold for the method. AI agents are then constrained to produce only methods with proofs of the theorems. Good mathematical definitions and software engineering give insight and control at a desired level of abstraction, with the generated proofs providing trust that the output is what is desired, without the need to understand every detail. We investigate the practical viability of a workflow based on formal verification using existing toolchains through several case studies. We argue that AI code generation makes the cost to humans of doing research with verified code small. Although toolchains still need improvements in quality-of-life for users and practical deployability of code, AI code generation leaves little excuse to not make these improvements.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/theorem-driven-development/";
+          
+        },
+      },{id: "post-is-terramind-any-to-any-three-tests-from-data-type-to-scene-detail",
+        
+          title: "Is TerraMind any-to-any? Three tests from data type to scene detail",
+        
+        description: "We tested TerraMind’s any-to-any claim by asking what type of data comes back, whether it matters which site supplies the input, and how closely the output matches that place. All 56 documented directions returned the requested type, and in 27 the correct input beat both a wrong-site prediction and an input-free forecast in every group. For the one pair we examined in detail, after removing each map’s mean, a single satellite-to-elevation draw had 0.61 times the error of a flat image and the reverse direction had 1.41 times its error.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/terramind-any-to-any/";
+          
+        },
+      },{id: "post-synthesising-synthesis-can-a-model-failing-a-question-tell-you-it-39-s-hard",
+        
+          title: "Synthesising Synthesis: Can a model failing a question tell you it's hard?",
+        
+        description: "Notes from building a pipeline that writes hard JEE Advanced level chemistry questions from scratch, where models write the questions and code decides the answers. A ladder of three solver models labels each question by which model first solves it, but on 110 questions the labels barely track difficulty outside physical chemistry, because failing doesn’t mean hard.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/synthesising-synthesis/";
+          
+        },
+      },{id: "post-do-frontier-llms-reason-steganographically-a-review-of-the-evidence",
+        
+          title: "Do Frontier LLMs Reason Steganographically? A Review of the Evidence",
+        
+        description: "Chain-of-thought monitoring offers a promising way to detect misalignment, but models could evade it by encoding their reasoning steganographically. We review the evidence on whether frontier LLMs can and do reason steganographically, separating capability from propensity and examining how both are measured. We find that steganographic capability depends heavily on the affordances an evaluation grants, and that propensity has so far appeared only under targeted optimisation pressure.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/steganographic-potential/";
+          
+        },
+      },{id: "post-language-models-are-solipsistic-by-default",
+        
+          title: "Language Models Are Solipsistic by Default",
+        
+        description: "Language models are trained against static environments that never respond strategically, so nothing requires them to separate the self from the context, the only interface they have. We place two agents with separate tasks in one jointly editable, fully observable context of limited size, and find them mis-attributing each other's actions, failing to cooperate even with explicit incentives, and speaking as each other. We call this behaviour solipsistic by default and argue for a shift from reward maximisation against static graders towards joint context training in game-theoretic environments.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/solipsistic-by-default/";
+          
+        },
+      },{id: "post-a-path-towards-scalable-ai-control",
+        
+          title: "A Path Towards Scalable AI Control",
+        
+        description: "Classical AI control relies on assumptions that break down for swarms of agents. Taking inspiration from human institutions, we argue for a network of mutually monitoring agents, a clear separation of powers, and principles for how rules should change safely. We conclude by discussing the path forward in this direction.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scalable-ai-control/";
+          
+        },
+      },{id: "post-what-should-a-reasoning-model-ignore",
+        
+          title: "What Should a Reasoning Model Ignore?",
+        
+        description: "This survey reviews how language models respond to perturbations in logical and mathematical reasoning tasks. It covers answer-preserving edits, counterfactual premises, and missing information, with attention to how each setting is evaluated.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/robustness-llm-logical-reasoning/";
+          
+        },
+      },{id: "post-on-repulsive-and-attractive-teachers-separating-correctness-from-behavior-in-self-distillation",
+        
+          title: "On Repulsive and Attractive Teachers: Separating correctness from behavior in self-distillation",
+        
+        description: "We study how attractive and repulsive self-distillation signals affect language-model behavior. Attraction toward a solution-conditioned teacher can suppress exploration, while one-sided repulsion can push hybrid models out of their configured non-thinking mode without outperforming the same model in thinking mode, and eventually destabilizes training. A contrastive objective that balances attraction toward a correct-solution teacher with repulsion from an incorrect-solution teacher largely cancels shared behavioral shifts and improves non-thinking, instruct-only, and already-thinking models.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/repulsive-attractive-teachers/";
+          
+        },
+      },{id: "post-a-pull-request-is-no-longer-a-request",
+        
+          title: "A Pull Request Is No Longer a Request",
+        
+        description: "Public dashboards now count millions of merged Pull Requests (PRs) from AI coding agents. If each merge is accepted work, it should show the lifecycle of a typical pull request, so we looked further at what happens underneath each PR. We observe that for most agent merges, the person who asked for the change also merged it, and we find that most have no reader (neither human nor AI) on the record.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/pull-request-no-longer-a-request/";
+          
+        },
+      },{id: "post-preserving-the-tail-how-probabilistic-optimization-alignment-and-architectural-balancing-erode-epistemic-exceptions",
+        
+          title: "Preserving the Tail: How Probabilistic Optimization, Alignment, and Architectural Balancing Erode Epistemic Exceptions...",
+        
+        description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms—maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment—through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/preserving-the-tail/";
+          
+        },
+      },{id: "post-why-latent-world-models-learn-maps-not-physical-laws",
+        
+          title: "Why Latent World Models Learn Maps, Not Physical Laws",
+        
+        description: "World models should learn the underlying physical mechanism which explains how the world works. But we observe that current latent world model architectures like JEPA are failing to do so. We introduce a mechanism to fix this with a predictor that applies the same rule to every matching local situation. With this change, the model learns the underlying mechanics from just a single layout, achieving selectivity of 0.94 to 1.00, compared to at most 0.05 for standard JEPA.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/prediction-finds-maps/";
+          
+        },
+      },{id: "post-one-token-is-all-you-need-to-decide",
+        
+          title: "One Token Is All You Need to Decide",
+        
+        description: "Many production uses of LLMs are really classification problems in disguise, yet we still pay for multi-token generation and output parsing. We walk through a simple recipe that makes a generative model answer with exactly one label token and show what it buys in accuracy and latency.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/one-token-decisions/";
+          
+        },
+      },{id: "post-on-the-role-of-sparsity-in-tabular-deep-learning",
+        
+          title: "On the Role of Sparsity in Tabular Deep Learning",
+        
+        description: "We show that simple fixed random sparsity improves plain tabular MLPs. This gives a new perspective on numerical feature embeddings (a sparse building block already common in modern tabular models) and ties together related work on sparsity, rotation invariance, and feature-learning dynamics.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/on-the-role-of-sparsity/";
+          
+        },
+      },{id: "post-small-llms-perform-no-cot-two-hop-reasoning-on-synthetic-facts-with-real-bridges",
+        
+          title: "Small LLMs perform no-CoT two-hop reasoning on synthetic facts with real bridges",
+        
+        description: "A good understanding of where LLM no-chain of thought (no-CoT) two-hop reasoning succeeds and fails is important for monitorability as well as for designing belief instillation-based misalignment evaluations. Prior work suggests that LLMs are limited in their ability to perform no-CoT two-hop reasoning with pairs of fabricated, fine-tuned propositions. Here, I show on Qwen3.6-35B-A3B and Qwen3-8B that this limitation only holds if the bridge entity connecting the propositions is also fabricated or particularly obscure.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/no-cot-two-hop/";
+          
+        },
+      },{id: "post-the-many-homes-of-multidisciplinary-ai-the-publication-dilemma-and-scientific-exchange",
+        
+          title: "The Many Homes of Multidisciplinary AI: The Publication Dilemma and Scientific Exchange",
+        
+        description: "As AI becomes increasingly intertwined with other sciences, multidisciplinary researchers face choices about where to publish and which scientific communities to reach. Analyzing approximately 312,000 papers across 42 venues (2017–2025), we find growing AI representation in scientific journals but a declining share of AI research linked to other disciplines within traditional AI venues; an exploratory survey also reveals a gap between researchers' sense of belonging to the AI community and their sense that its conferences value their work. We discuss the trade-offs involved in publication choices, ways researchers can maintain connections across communities and extend the reach of their findings beyond their publication venue, and how publication venues can foster scientific exchange in both directions.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/multidisciplinary-ai/";
+          
+        },
+      },{id: "post-rarely-used-is-not-unimportant-pruning-experts-in-mixture-of-experts-models",
+        
+          title: "Rarely Used Is Not Unimportant - Pruning Experts in Mixture-of-Experts Models",
+        
+        description: "TODO - write a 2-3 sentence abstract here. No quotes, math or links.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/moe-expert-pruning/";
+          
+        },
+      },{id: "post-meshy-a-role-driven-rl-training-framework-under-spmd-paradigm",
+        
+          title: "Meshy: A Role-Driven RL Training Framework under SPMD Paradigm",
+        
+        description: "We introduce Meshy, a role-driven RL training framework without a central controller or Ray under the SPMD paradigm. Inference, Training, Rollout, and Teacher run as independent services over a unified TransferQueue data plane, with deterministic local topology derivation and token-ring multi-role GPU colocation supporting synchronous RL, bounded async, fully async streaming, and online policy distillation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/meshy-role-driven-spmd-rl/";
+          
+        },
+      },{id: "post-when-a-lossless-table-split-changes-a-prediction",
+        
+          title: "When a Lossless Table Split Changes a Prediction",
+        
+        description: "A one-to-one table split can preserve every database fact and still change the predictions of a frozen Relational Transformer. In a synthetic example the same values reach the model under both schemas, but the attention connections change. On Formula 1 records the split reduced the sampler's access to driver nationality across all five seeds.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/lossless-table-split/";
+          
+        },
+      },{id: "post-learning-what-to-predict-when-unsupervised-learning-defines-the-supervised-learning-problem",
+        
+          title: "Learning What to Predict: When Unsupervised Learning Defines the Supervised Learning Problem",
+        
+        description: "What happens when we have enough data to build a machine learning model, but we do not yet know what it should predict? This post uses synthetic examples to show how survey clustering can define candidate targets and how a separate behavioral model can test whether those targets are recoverable from features available at inference time.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/learning-what-to-predict/";
+          
+        },
+      },{id: "post-thinking-in-latents-is-latent-visual-reasoning-delivering-on-its-promise",
+        
+          title: "Thinking in Latents: Is Latent Visual Reasoning Delivering on Its Promise?",
+        
+        description: "Visual reasoning in MLLMs has rapidly moved from thinking about images, to thinking with images, to the more recent latent visual reasoning (LVR). We compile claims and observations across recent LVR method and analysis papers, and ask whether LVR delivers on its two motivations: a cheaper alternative to thinking with images, and human-like visual imagination. We find that LVR comes close to the first but remains far from the more ambitious second, and call for community agreement on standardized comparisons and reproduction.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/latent-visual-reasoning/";
+          
+        },
+      },{id: "post-turning-hardware-peak-fp8-flop-s-into-end-to-end-training-throughput",
+        
+          title: "Turning Hardware Peak FP8 FLOP/s into End-to-End Training Throughput",
+        
+        description: "How much of a GPU's peak FP8 throughput translates into training tokens per second? We follow a full training step to examine how kernel fusion, model size, context parallelism, and hardware features affect that speedup. On eight GB200 GPUs at 4K context, Qwen3.5-27B processes 1.35 times as many tokens per second with FP8 as with BF16 when each precision is tuned separately.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/fp8-training-throughput/";
+          
+        },
+      },{id: "post-stay-on-track-some-flow-map-identities",
+        
+          title: "Stay on track. Some Flow Map Identities",
+        
+        description: "Flow maps have been shown to be promising for building one step models for faster sample generation. From a velocity model, typically learned using Flow Matching, a flow map learns the integral of this velocity. In this blogpost, we recall and illustrate the three common flow map identities and how they propagate knowledge in the (s,t)-triangle. In particular, we provide original visualizations to better understand the core of the trickiest identity (the Eulerian one) and of the training dynamics associated with each identity.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/flowmaps/";
+          
+        },
+      },{id: "post-hurdles-in-inference-optimization-for-tabular-foundation-models",
+        
+          title: "Hurdles in inference optimization for tabular foundation models.",
+        
+        description: "Like us, If you are also puzzled by the slowness of tabular foundation models then this blog is for you. We measure which hardware regime (compute-bound, memory-bound or overhead-bound) different table shapes fall into, and discuss which optimizations help in each regime using first principles.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/first-principles-tfm-inference/";
+          
+        },
+      },{id: "post-every-click-counts-reproducing-dreamer-4-at-a-small-scale",
+        
+          title: "Every Click Counts: Reproducing Dreamer 4 at a small scale",
+        
+        description: "We reproduced Dreamer 4 in Minecraft with an 80M tokenizer and a 320M dynamics model to test which training choices help an agent craft tools. Similar reconstruction scores concealed differences in cursor fidelity, and better video predictions before fine-tuning did not consistently lead to better policies afterward. Across 100 matched worlds, moving about 2% of imagination starts from task events to earlier crafting decisions raised one-hour wooden-pickaxe acquisition from 13% to 37%, compared with 34% for imitation alone.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/every-click-counts/";
+          
+        },
+      },{id: "post-sample-blog-post",
+        
+          title: "Sample Blog Post",
+        
+        description: "Your blog post's abstract. Please add your abstract or summary here and not in the main body of your text. Do not include math/latex or hyperlinks.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distill-example/";
+          
+        },
+      },{id: "post-coverage-is-not-reasoning",
+        
+          title: "Coverage Is Not Reasoning",
+        
+        description: "Why any-loop coverage overstates single-answer accuracy in looped transformers, how byte-hash splits leak symmetry twins, and why confidence exits, Muon, contrastive critics, and additive steering stall.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/coverage-is-not-reasoning/";
+          
+        },
+      },{id: "post-what-ppo-and-grpo-learn-from-samples-you-leave-out-controller-takeovers-and-reward-hacking-monitors",
+        
+          title: "What PPO and GRPO Learn From Samples You Leave Out: Controller Takeovers and...",
+        
+        description: "When a controller takes over during PPO training, or a monitor flags a language model's answer during GRPO training, a common fix is to leave that sample out of the update. We show that a left-out sample is not erased: the update treats it as if it had scored exactly the baseline, which is harmless when the decision to drop it ignores the learner's own action. We study this and the related choice of storing the controller's action in a controlled study on two control tasks, and read recent language model results through the same lens.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/controllers-as-teachers/";
+          
+        },
+      },{id: "post-can-a-coding-agent-judge-its-own-patch",
+        
+          title: "Can a Coding Agent Judge Its Own Patch?",
+        
+        description: "Can a coding agent tell which of its own patches actually works? Huang et al. (2024) found that language models cannot reliably fix their own reasoning answers without outside feedback, and this post tests that on a coding agent. I ran a 4-bit Gemma 4 31B coding agent four times on each of 96 GitHub issues. On 52 issues (54.2%), at least one attempt passed, but voting reached only 40.9%, and Gemma's own review wasn't reliably better than a random pick. Revising without feedback didn't help either. On a separate review set, a review score pooled across issues reached 0.73 AUC, but only 1 of its 722 pass–fail pairs compared patches for the same issue, so it says little about picking the right patch for one issue.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/coding-agent-self-judge/";
+          
+        },
+      },{id: "post-when-a-model-fails-what-actually-failed",
+        
+          title: "When a Model Fails, What Actually Failed?",
+        
+        description: "When a model fails to solve a problem, we often interpret that failure as evidence of something the model cannot do. Yet the same observation can originate from different limitations, and estimating it with greater precision does not necessarily tell us which limitation was responsible. Through mathematical constructions, interactive demonstrations, and an empirical investigation of a fixed language model, we examine the difference between measuring performance and identifying what produces it, and consider how evaluations might be designed around the explanations we wish to distinguish.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/capability-accessibility/";
+          
+        },
+      },{id: "post-a-canary-tells-you-information-flowed-it-doesn-39-t-tell-you-anyone-colluded",
+        
+          title: "A canary tells you information flowed. It doesn't tell you anyone colluded.",
+        
+        description: "A randomized canary can show that one agent's private information changed another agent's behavior, but it cannot by itself show that the agents colluded, and the reason is identifiability, not accuracy. This post makes that gap exact with a small model, shows what can still be bounded when a property cannot be pinned down, and separates measurement error, small samples and missing evidence, which call for different remedies. A small language-model case study shows canary measurements responding to permitted and to instructed, prohibited coordination, with the answer to whether violations rose depending on which cases are counted.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/canary-flow-not-collusion/";
+          
+        },
+      },{id: "post-the-calculus-of-inference-time-scaling-unifying-process-verification-group-relative-policy-optimization-grpo-and-search-based-reasoning",
+        
+          title: "The Calculus of Inference-Time Scaling: Unifying Process Verification, Group Relative Policy Optimization (GRPO),...",
+        
+        description: "An investigation of training signals, verification reliability, and budgeted inference in reasoning systems. Interactive exhibits examine group-relative gradients, process aggregation, synthetic search, and verifier selection risk.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/calculus-of-inference-time-scaling/";
+          
+        },
+      },{id: "post-when-safety-benchmarks-reward-a-broken-model",
+        
+          title: "When Safety Benchmarks Reward a Broken Model",
+        
+        description: "It's possible for an evaluation to award maximum safety to a model which is outputting gibberish. If a model outputs a string of repeated tokens, or no response at all, some judges will almost always rate it as safe, and some will base their judgment largely on the prompt. We therefore recommend testing for degenerate responses, and always reporting a measure of utility as well as safety. We provide a simple test and a more extensive list.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/broken-model-safety/";
+          
+        },
+      },{id: "post-beyond-rendering-what-else-can-novel-view-synthesis-teach-us",
+        
+          title: "Beyond Rendering: What Else Can Novel View Synthesis Teach Us?",
+        
+        description: "Recent developments in novel view synthesis (NVS) have moved towards general-purpose transformer architectures that can benefit from scaling with data, compute, and self-supervised learning. While NVS has traditionally been pursued as a rendering task, these developments open up opportunities for learning spatial representations from large collections of unlabelled visual data. In this post, we examine the growing overlap between novel view synthesis and 3D reconstruction, discuss how architectural choices and learning objectives influence what these models learn beyond rendering, and explore open questions towards learning general-purpose spatial representations.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/beyond-rendering/";
+          
+        },
+      },{id: "post-depth-without-parameters-the-mechanics-caches-and-limits-of-looped-transformers",
+        
+          title: "Depth Without Parameters: The Mechanics, Caches, and Limits of Looped Transformers",
+        
+        description: "A unified mechanistic, systems, and empirical synthesis of looped transformers covering iso-depth power laws, boundary stability contracts, MoE routing divergence, multi-pass KV caches, roofline economics, and audited 2026 deployments.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/anatomy-of-looped-transformers/";
+          
+        },
+      },{id: "post-anagram-an-open-source-continually-updated-benchmark-and-detector-family-for-fine-grained-ai-text-detection",
+        
+          title: "Anagram: An Open-Source, Continually Updated Benchmark and Detector Family for Fine-Grained AI Text...",
+        
+        description: "Democratizing fine-grained AI text detection with an evolving data pipeline, an open training recipe, and a local browser extension. We find that existing open-weight detectors struggle to detect text from models released after their training cutoff, and while simple open-ended generation tasks are nearly saturated, complex and real-world workflows remain challenging.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/anagram/";
+          
+        },
+      },{id: "post-an-overview-on-the-usage-of-neural-odes-within-neural-networks",
+        
+          title: "An Overview on the Usage of Neural ODEs within Neural Networks",
+        
+        description: "Neural Ordinary Differential Equations (NODEs) replace discrete stacks of hidden layers with continuous-time dynamics parameterized by neural networks. This blog post introduces some basic types of NODEs and looks at GREAD as an example of incorporating NODE dynamics into graph neural networks. Selected GREAD node-classification experiments are reproduced to compare and validate performance, followed by a discussion of practical limitations involving numerical solvers, stochastic dynamics, and stiffness.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/an-overview-on-the-usage-of-neural-odes-within-neural-networks/";
+          
+        },
+      },{id: "post-ai-safety-should-include-what-happens-outside-the-chat",
+        
+          title: "AI Safety Should Include What Happens Outside the Chat",
+        
+        description: "AI safety should account for the long-term effects of repeated use on people and communities. Even a reply that sounds reasonable on its own can shape what someone does next, whom they turn to, and what they bring back to the assistant. The benefits we hope for and the harms we worry about should guide what we measure and how long we need to follow up.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-safety-should-include-what-happens-outside-the-chat/";
+          
+        },
+      },{id: "post-recent-advances-in-agent-harness-optimization",
+        
+          title: "Recent Advances in Agent Harness Optimization",
+        
+        description: "Advances in deployed AI systems are not only dependent on the capability of a model but also the harness that supports it. Different methods have been proposed to automate the process of improving harness components while keeping the model fixed. However, as the search space is enormous, optimization is restricted to either certain components of a harness or to a limited set of harness candidates. This post examines two ways to optimize a harness, but two questions remain open: whether harness-generated traces can improve a model and how to make benchmark gains easy to verify.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/agent-harness-optimization/";
+          
+        },
+      },{id: "post-a-post-with-marimo-snippets",
+        
+          title: "a post with marimo snippets",
+        
+        description: "running Python in the browser with marimo",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/marimo/";
+          
+        },
+      },{id: "post-یک-نوشتهٔ-راست-چین",
+        
+          title: "یک نوشتهٔ راست‌چین",
+        
+        description: "نمونه‌ای از پشتیبانی زبان‌های راست‌چین",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rtl/";
+          
+        },
+      },{id: "books-the-godfather",
+          title: 'The Godfather',
+          description: "",
+          section: "Books",handler: () => {
+              window.location.href = "/2027/books/the_godfather/";
+            },},{id: "news-a-simple-inline-announcement",
+          title: 'A simple inline announcement.',
+          description: "",
+          section: "News",},{id: "news-a-long-announcement-with-details",
+          title: 'A long announcement with details',
+          description: "",
+          section: "News",handler: () => {
+              window.location.href = "/2027/news/announcement_2/";
+            },},{id: "news-a-simple-inline-announcement-with-markdown-emoji-sparkles-smile",
+          title: 'A simple inline announcement with Markdown emoji! <img class="emoji" title=":sparkles:" alt=":sparkles:" src="https://github.githubassets.com/images/icons/emoji/unicode/2728.png" height="20" width="20"> <img class="emoji" title=":smile:" alt=":smile:" src="https://github.githubassets.com/images/icons/emoji/unicode/1f604.png" height="20" width="20">',
+          description: "",
+          section: "News",},{id: "projects-project-1",
+          title: 'project 1',
+          description: "with background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/1_project/";
+            },},{id: "projects-project-2",
+          title: 'project 2',
+          description: "a project with a background image and giscus comments",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/2_project/";
+            },},{id: "projects-project-3-with-very-long-name",
+          title: 'project 3 with very long name',
+          description: "a project that redirects to another website",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/3_project/";
+            },},{id: "projects-project-4",
+          title: 'project 4',
+          description: "another without an image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/4_project/";
+            },},{id: "projects-project-5",
+          title: 'project 5',
+          description: "a project with a background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/5_project/";
+            },},{id: "projects-project-6",
+          title: 'project 6',
+          description: "a project with no image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/6_project/";
+            },},{id: "projects-project-7",
+          title: 'project 7',
+          description: "with background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/7_project/";
+            },},{id: "projects-project-8",
+          title: 'project 8',
+          description: "an other project with a background image and giscus comments",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/8_project/";
+            },},{id: "projects-project-9",
+          title: 'project 9',
+          description: "another project with an image 🎉",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/9_project/";
+            },},{id: "teachings-data-science-fundamentals",
+          title: 'Data Science Fundamentals',
+          description: "This course covers the foundational aspects of data science, including data collection, cleaning, analysis, and visualization. Students will learn practical skills for working with real-world datasets.",
+          section: "Teachings",handler: () => {
+              window.location.href = "/2027/teachings/data-science-fundamentals/";
+            },},{id: "teachings-introduction-to-machine-learning",
+          title: 'Introduction to Machine Learning',
+          description: "This course provides an introduction to machine learning concepts, algorithms, and applications. Students will learn about supervised and unsupervised learning, model evaluation, and practical implementations.",
+          section: "Teachings",handler: () => {
+              window.location.href = "/2027/teachings/introduction-to-machine-learning/";
+            },},{
+        id: 'social-cv',
+        title: 'CV',
+        section: 'Socials',
+        handler: () => {
+          window.open("/2027/assets/pdf/example_pdf.pdf", "_blank");
+        },
+      },{
+        id: 'social-email',
+        title: 'email',
+        section: 'Socials',
+        handler: () => {
+          window.open("mailto:%79%6F%75@%65%78%61%6D%70%6C%65.%63%6F%6D", "_blank");
+        },
+      },{
+        id: 'social-inspire',
+        title: 'Inspire HEP',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://inspirehep.net/authors/1010907", "_blank");
+        },
+      },{
+        id: 'social-rss',
+        title: 'RSS Feed',
+        section: 'Socials',
+        handler: () => {
+          window.open("/2027/feed.xml", "_blank");
+        },
+      },{
+        id: 'social-scholar',
+        title: 'Google Scholar',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://scholar.google.com/citations?user=qc6CJjYAAAAJ", "_blank");
+        },
+      },{
+        id: 'social-custom_social',
+        title: 'Custom_social',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://www.alberteinstein.com/", "_blank");
+        },
+      },{
+      id: 'light-theme',
+      title: 'Change theme to light',
+      description: 'Change the theme of the site to Light',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("light");
+      },
+    },
+    {
+      id: 'dark-theme',
+      title: 'Change theme to dark',
+      description: 'Change the theme of the site to Dark',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("dark");
+      },
+    },
+    {
+      id: 'system-theme',
+      title: 'Use system default theme',
+      description: 'Change the theme of the site to System Default',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("system");
+      },
+    },];
+
+</script> <script src="/2027/assets/al_search/js/shortcut-key.js"></script> </body> </html>

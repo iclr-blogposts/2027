@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The chain of enforcers and its two equilibria</title>
+<style>
+  :root { --bg:#f6f5f1; --card:#ffffff; --line:#e3e0d8; --ink:#24201b; --muted:#6b665e;
+          --blue:#2b5d93; --green:#1f7a52; --red:#a8323e; }
+  html, body { height:100%; margin:0; background:transparent; color:var(--ink);
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #fig { position:relative; box-sizing:border-box; height:100vh; min-height:420px; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:54fr 46fr;
+    gap:10px; padding:10px; background:var(--bg); border:1px solid var(--line); border-radius:12px; user-select:none; }
+  .cell { position:relative; overflow:hidden; background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  .cell.wide { grid-column:1 / 3; }
+  .cell canvas { position:absolute; left:0; top:40px; width:100%; height:calc(100% - 40px); display:block; }
+  .ttl { position:absolute; left:12px; right:12px; top:7px; z-index:2; pointer-events:none; }
+  .ttl b { display:block; font-size:14px; line-height:1.2; }
+  .ttl span { display:block; font-size:12px; color:var(--muted); margin-top:1px; }
+  .c1 .ttl b { color:var(--blue); } .c2 .ttl b { color:var(--green); } .c3 .ttl b { color:var(--red); }
+  .labels { position:absolute; left:0; top:40px; right:0; bottom:0; pointer-events:none; }
+  .pill { position:absolute; transform:translate(-50%, 0); white-space:nowrap; font-size:11px; font-weight:600;
+    padding:1px 7px; border:1.5px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink); }
+  #vs { position:absolute; left:50%; top:calc(20px + (100% - 30px) * .77); transform:translate(-50%,-50%); z-index:3;
+    width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:700;
+    background:#fff; border:1.5px solid #bdb7aa; color:var(--muted); box-shadow:0 2px 6px rgba(0,0,0,.08); }
+  #play { position:absolute; right:18px; bottom:16px; z-index:4; width:30px; height:30px; border-radius:8px;
+    border:1px solid var(--line); background:#fff; cursor:pointer; color:var(--ink); font-size:11px; }
+  .bubble { position:absolute; transform:translate(-50%, -100%); white-space:nowrap; font-size:13.5px; font-weight:600;
+    padding:4px 10px; border:1.5px solid var(--ink); border-radius:10px; background:#fff; color:var(--ink); opacity:0; }
+  .bubble:after { content:''; position:absolute; left:50%; bottom:-7px; width:10px; height:10px; background:#fff;
+    border-right:1.5px solid var(--ink); border-bottom:1.5px solid var(--ink); transform:translateX(-50%) rotate(45deg); }
+  .bubble.yes { color:var(--green); } .bubble.no { color:var(--red); }
+  #fallback { display:none; position:absolute; inset:0; place-items:center; color:var(--muted); font-size:14px; }
+  @media (max-width: 600px) {
+    html, body { height:auto; }
+    #fig { height:auto; min-height:0; grid-template-columns:1fr; grid-template-rows:none; grid-auto-rows:320px; }
+    .cell.wide { grid-column:auto; }
+    #vs { top:calc(25px + 2 * 320px); }
+    .bubble:after { left:calc(50% + var(--tail, 0px)); }
+  }
+</style>
+</head>
+<body>
+<div id="fig" tabindex="0" aria-label="Animation in three scenes. Press Space to pause or play.">
+  <div class="cell wide c1"><div class="ttl"><b>1. The chain closes</b><span>A simplified example of a network of monitoring behaviours.</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell c2"><div class="ttl"><b>2. Everyone expects to be checked</b><span>every enforcer does its duty → the theft is stopped</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell c3"><div class="ttl"><b>3. Nobody expects to be checked</b><span>same people, same rules → the theft succeeds</span></div><canvas></canvas><div class="labels"></div></div>
+  <div id="vs">vs</div>
+  <button id="play" aria-label="Pause">❚❚</button>
+  <div id="fallback">This animation needs WebGL, which is not available in this browser.</div>
+</div>
+
+<script type="module">
+import * as THREE from './lib/three.module.min.js';
+
+/* ---------------- helpers ---------------- */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const hop = t => Math.sin(Math.PI * clamp(t)) ;           // 0 -> 1 -> 0
+const lerp = (a, b, t) => a + (b - a) * t;
+const CYCLE = 11.5;                                          // seconds; all scenes loop together
+const INK = 0x24201b;
+
+/* paper grain: faint speckles multiplied into every surface */
+const GRAIN = (() => {
+  const s = 256, cv = document.createElement('canvas'); cv.width = cv.height = s;
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, s, s);
+  let seed = 11; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 1600; i++) { const g = 230 + r() * 20 | 0; x.fillStyle = `rgb(${g},${g},${g - 6})`; x.fillRect(r() * s, r() * s, 1 + r() * 1.6, 1 + r() * 1.6); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+/* three hard light bands: the illustrated look */
+const BANDS = (() => { const t = new THREE.DataTexture(new Uint8Array([120,120,120,255, 196,196,196,255, 255,255,255,255]), 3, 1, THREE.RGBAFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+const toon = hex => new THREE.MeshToonMaterial({ color: new THREE.Color(hex), map: GRAIN, gradientMap: BANDS });
+const inkHull = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+const flat = hex => new THREE.MeshBasicMaterial({ color: hex });
+
+/* a mesh with an ink outline (inverted hull, scaled about the geometry's centre) */
+function outlined(geo, mat, w = 0.035, shadow = true) {
+  geo.computeBoundingBox(); const c = new THREE.Vector3(); geo.boundingBox.getCenter(c); geo.translate(-c.x, -c.y, -c.z);
+  geo.computeBoundingSphere(); const r = geo.boundingSphere.radius;
+  const g = new THREE.Group(); g.position.copy(c);
+  const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; g.add(m);
+  const h = new THREE.Mesh(geo, inkHull); h.scale.setScalar(1 + w / r); g.add(h);
+  return g;
+}
+
+/* ---------------- characters: pawns with role hats ---------------- */
+const ROLE = {
+  police:    { body: '#86a3d2', label: 'police officer' },
+  magistrate: { body: '#5f5a57', label: 'magistrate' },
+  government: { body: '#c8a36c', label: 'government' },
+  voter:     { body: '#9ccaa2', label: 'voters' },
+  thief:     { body: '#c9bba8', label: 'thief' },
+};
+function pawn(role) {
+  const R = ROLE[role];
+  const root = new THREE.Group();            // placed on the table, yaw = facing
+  const bob = new THREE.Group(); root.add(bob);
+  const prof = [[0,0],[.42,0],[.43,.07],[.33,.13],[.27,.45],[.19,.7],[.23,.76],[.0,.79]].map(p => new THREE.Vector2(p[0], p[1]));
+  bob.add(outlined(new THREE.LatheGeometry(prof, 32), toon(R.body), .03));
+  const head = new THREE.Group(); head.position.y = 1.05; bob.add(head);
+  head.add(outlined(new THREE.SphereGeometry(.3, 32, 20), toon('#f0dcc4'), .028));
+  // eyes: white disc, ink ring, pupil that can look around
+  const pupils = [];
+  [-1, 1].forEach(s => {
+    const e = new THREE.Group(); e.position.set(s * .11, .03, .285); e.rotation.y = s * .32; head.add(e);
+    e.add(new THREE.Mesh(new THREE.CircleGeometry(.085, 24), flat(0xfcfbf7)));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.085, .105, 28), flat(INK)); ring.position.z = .001; e.add(ring);
+    const p = new THREE.Mesh(new THREE.CircleGeometry(.042, 18), flat(INK)); p.position.z = .002; e.add(p); pupils.push(p);
+  });
+  // hats
+  const navy = toon('#2f4a78'), black = toon('#2d2926'), white = toon('#f4f2ec'), gold = toon('#e4b44a');
+  if (role === 'police') {
+    const cap = outlined(new THREE.CylinderGeometry(.25, .27, .16, 28), navy, .025); cap.position.y = .29; head.add(cap);
+    const brim = outlined(new THREE.CylinderGeometry(.2, .2, .03, 24, 1, false, -Math.PI / 2, Math.PI), black, .015); brim.position.set(0, .23, .17); head.add(brim);
+  } else if (role === 'magistrate') {
+    [-1, 1].forEach(s => [0, 1, 2].forEach(k => { const c = outlined(new THREE.SphereGeometry(.09, 16, 12), white, .02); c.position.set(s * .27, .12 - k * .13, -.05); head.add(c); }));
+    const top = outlined(new THREE.SphereGeometry(.31, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2.4), white, .02); top.position.y = .05; head.add(top);
+  } else if (role === 'government') {
+    const hat = outlined(new THREE.CylinderGeometry(.18, .19, .34, 28), black, .022); hat.position.y = .42; head.add(hat);
+    const brim = outlined(new THREE.CylinderGeometry(.29, .29, .03, 28), black, .015); brim.position.y = .26; head.add(brim);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(.192, .192, .06, 28), toon('#c2453f')); band.position.y = .31; head.add(band);
+  } else if (role === 'voter') {
+    const ros = outlined(new THREE.CylinderGeometry(.1, .1, .03, 20), toon('#c2453f'), .015); ros.rotation.x = Math.PI / 2; ros.position.set(.09, .55, .25); bob.add(ros);
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(.04, 14), flat(0xe4b44a)); dot.position.set(.09, .55, .272); bob.add(dot);
+  } else if (role === 'thief') {
+    const bea = outlined(new THREE.SphereGeometry(.31, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2.1), toon('#55606e'), .022); bea.position.y = .06; head.add(bea);
+    const bob2 = outlined(new THREE.SphereGeometry(.07, 14, 10), toon('#c2453f'), .015); bob2.position.y = .37; head.add(bob2);
+  }
+  root.userData = { bob, head, pupils, role };
+  return root;
+}
+function look(fig, x, y) { fig.userData.pupils.forEach(p => p.position.set(x * .035, y * .03, .002)); }
+
+/* ---------------- one diorama per canvas ---------------- */
+const ORDER = ['voter', 'government', 'magistrate', 'police'];   // around the ring
+const RING_R = 2.05;
+function ringPos(i) { const a = Math.PI * 3 / 4 + i * Math.PI / 2; return new THREE.Vector3(Math.cos(a) * RING_R, 0, Math.sin(a) * RING_R); }
+// who checks whom: enforcer -> target (the police protect, and check, the voters)
+const CHECKS = [['police', 'voter'], ['magistrate', 'police'], ['government', 'magistrate'], ['voter', 'government']];
+
+function makeScene(cell, kind) {
+  let canvas = cell.querySelector('canvas'); const labelsEl = cell.querySelector('.labels');
+  // GL contexts are scarce on phones and the post has 13 panels: a panel holds one only while it is on or near
+  // the screen, and frees it when scrolled away (the scene itself is kept, so it resumes where it was).
+  const PHONE = matchMedia('(max-width: 600px)').matches;
+  let renderer = null;
+  function attach() {
+    if (renderer) return;
+    if (canvas.dataset.used) { const c = document.createElement('canvas'); c.style.cssText = canvas.style.cssText; canvas.replaceWith(c); canvas = c; }
+    canvas.dataset.used = '1';
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+    renderer.setPixelRatio(Math.min(PHONE ? 1.5 : 2, window.devicePixelRatio || 1)); renderer.setClearColor(0, 0);
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    resize();
+  }
+  function detach() {
+    if (!renderer) return;
+    scene.traverse(o => { if (o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } });
+    renderer.dispose(); renderer.forceContextLoss(); renderer = null;
+  }
+  new IntersectionObserver(es => { es[es.length - 1].isIntersecting ? attach() : detach(); }, { rootMargin: '300px 0px' }).observe(cell);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xfffbf2, 0xb9ad94, 1.4));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.1); sun.position.set(4, 10, 6); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); sun.shadow.bias = -.0005; sun.shadow.radius = 4;
+  scene.add(sun);
+
+  // the round table
+  const table = outlined(new THREE.CylinderGeometry(3.0, 3.05, .28, 64), toon('#e9e3d5'), .04, false); table.position.y = -.14;
+  table.children[0].receiveShadow = true; scene.add(table);
+  const top = new THREE.Mesh(new THREE.CircleGeometry(2.85, 64), new THREE.MeshToonMaterial({ color: 0xf7f3ea, map: GRAIN, gradientMap: BANDS }));
+  top.rotation.x = -Math.PI / 2; top.position.y = .005; top.receiveShadow = true; scene.add(top);
+  const shadowCatcher = new THREE.Mesh(new THREE.CircleGeometry(2.85, 64), new THREE.ShadowMaterial({ opacity: .16, color: 0x3a2d18 }));
+  shadowCatcher.rotation.x = -Math.PI / 2; shadowCatcher.position.y = .01; shadowCatcher.receiveShadow = true; scene.add(shadowCatcher);
+
+  const figs = {};
+  ORDER.forEach((role, i) => { const f = pawn(role); f.position.copy(ringPos(i)); f.scale.setScalar(.95); scene.add(f); figs[role] = f; });
+
+  // a light beam from each enforcer's head to the one it checks
+  const beamMat = () => new THREE.MeshBasicMaterial({ color: 0xffd36e, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const coneGeo = new THREE.ConeGeometry(.24, 1, 28, 1, true); coneGeo.translate(0, -.5, 0);   // apex at origin, opens along -y
+  const beams = {};
+  const mkBeam = () => { const m = new THREE.Mesh(coneGeo, beamMat()); m.renderOrder = 2; scene.add(m); return m; };
+  CHECKS.forEach(([a]) => beams[a] = mkBeam());
+  function aimBeam(m, from, to, k, op) {
+    const A = from.clone(), B = to.clone(), d = B.clone().sub(A), L = d.length();
+    m.position.copy(A); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.normalize());
+    m.scale.set(1, Math.max(.001, L * k), 1); m.material.opacity = op; m.visible = op > .005 && k > .01;
+  }
+  const headOf = f => new THREE.Vector3(f.position.x, 1.2, f.position.z);
+  const chestOf = f => new THREE.Vector3(f.position.x, .6, f.position.z);
+
+  // closed-loop ring on the table (scene 1) and outcome rings (scenes 2, 3)
+  const loopRing = new THREE.Mesh(new THREE.RingGeometry(RING_R - .06, RING_R + .06, 96), new THREE.MeshBasicMaterial({ color: 0x2b5d93, transparent: true, opacity: 0 }));
+  loopRing.rotation.x = -Math.PI / 2; loopRing.position.y = .02; scene.add(loopRing);
+
+  let thief, bag, pedestal, outRing;
+  const THIEF0 = new THREE.Vector3(.05, 0, 1.45), THIEF1 = new THREE.Vector3(.42, 0, .38), BAG0 = new THREE.Vector3(0, .42, 0);
+  if (kind !== 'chain') {
+    thief = pawn('thief'); thief.scale.setScalar(.85); scene.add(thief); figs.thief = thief;
+    pedestal = outlined(new THREE.CylinderGeometry(.3, .34, .22, 28), toon('#d8cfbd'), .025); pedestal.position.y = .11; scene.add(pedestal);
+    bag = new THREE.Group();
+    const sack = outlined(new THREE.SphereGeometry(.27, 24, 16), toon('#e4b44a'), .025); sack.scale.set(1, .9, 1); bag.add(sack);
+    const neck = outlined(new THREE.CylinderGeometry(.06, .11, .1, 16), toon('#d29e35'), .015); neck.position.y = .22; bag.add(neck);
+    scene.add(bag);
+    outRing = new THREE.Mesh(new THREE.RingGeometry(.42, .52, 48), new THREE.MeshBasicMaterial({ color: kind === 'good' ? 0x1f9a5f : 0xd23a3a, transparent: true, opacity: 0 }));
+    outRing.rotation.x = -Math.PI / 2; outRing.position.y = .02; scene.add(outRing);
+  }
+
+  const camera = new THREE.PerspectiveCamera(28, 2, .1, 100);
+  // labels (pills) under chosen figures
+  const shown = kind === 'chain' ? ORDER : ['police', 'thief'];
+  let bubble = null;
+  if (kind !== 'chain') { bubble = document.createElement('div'); bubble.className = 'bubble'; labelsEl.appendChild(bubble); }
+  const pills = shown.map(r => { const d = document.createElement('div'); d.className = 'pill'; d.textContent = ROLE[r].label; labelsEl.appendChild(d); return [r, d]; });
+
+  function resize() {
+    // put the scene below the title, however many lines the title takes
+    const top = cell.querySelector('.ttl').offsetHeight + 10;
+    canvas.style.top = labelsEl.style.top = top + 'px';
+    canvas.style.height = `calc(100% - ${top}px)`;
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    if (renderer) renderer.setSize(w, h, false); camera.aspect = w / h;
+    // pull the camera back until the whole table fits, both in height and in width
+    const vt = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), ht = vt * camera.aspect;
+    const d = Math.max(3.05 / vt, 3.55 / ht);
+    camera.position.set(0, d * .62, d * .79); camera.lookAt(0, .35, .6);
+    camera.updateProjectionMatrix();
+  }
+
+  function faceTo(f, p, extra = 0) {
+    // face the target, but turned part of the way toward the viewer so that the eyes stay visible
+    let a = Math.atan2(p.x - f.position.x, p.z - f.position.z) + extra;
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    f.rotation.y = a * .55;
+  }
+
+  function render(t) {
+    if (!renderer) return;
+    const u = ((t % CYCLE) + CYCLE) % CYCLE;
+    const fade = 1 - seg(u, 10.6, 11.3);                  // everything resets at the end of the cycle
+    // idle bob
+    // the idle bob keeps every figure a little above the table: its ink outline reaches below the base, and touching the table made black slivers flicker
+    Object.values(figs).forEach((f, i) => { const b = f.userData.bob; b.position.y = .035 + .03 * (.5 + .5 * Math.sin(t * 4.2 + i * 1.7)); b.rotation.z = 0; });
+    // each figure faces the one it checks
+    CHECKS.forEach(([a, b]) => faceTo(figs[a], figs[b].position));
+
+    if (kind === 'chain') {
+      CHECKS.forEach(([a, b], i) => {
+        const s = .5 + i * .8, k = ease(seg(u, s, s + .6));
+        aimBeam(beams[a], headOf(figs[a]), chestOf(figs[b]), k, .38 * Math.min(k * 3, 1) * fade);
+        figs[b].userData.bob.position.y += .14 * hop(seg(u, s + .45, s + .8));   // the checked one notices
+        look(figs[a], 0, -.3);
+      });
+      loopRing.material.opacity = .55 * seg(u, 4.6, 5.2) * fade;
+    } else {
+      const good = kind === 'good';
+      // expectations run around the loop: voters -> government -> magistrate -> police
+      const seq = [['voter', 'government'], ['government', 'magistrate'], ['magistrate', 'police']];
+      seq.forEach(([a, b], i) => {
+        const s = .4 + i * .55, k = ease(seg(u, s, s + .45));
+        if (good) { aimBeam(beams[a], headOf(figs[a]), chestOf(figs[b]), k, .36 * Math.min(k * 3, 1) * fade); look(figs[a], 0, -.3); }
+        else {      // the beam sputters and dies, and the enforcer turns away
+          const flick = seg(u, s, s + .2) * (1 - seg(u, s + .25, s + .5));
+          aimBeam(beams[a], headOf(figs[a]), chestOf(figs[b]), k, .2 * flick);
+          const away = ease(seg(u, s + .2, s + .6)) * (1 - seg(u, 10.6, 11.3));
+          faceTo(figs[a], figs[b].position, 1.1 * away); look(figs[a], .8 * away, .2);
+        }
+      });
+      // the thief walks up beside the bag
+      const police = figs.police, chief = figs.magistrate;
+      const go = ease(seg(u, 2.6, 3.6));
+      let tp = THIEF0.clone().lerp(THIEF1, go);
+      // 3.6-4.2: the officer turns and sees the thief.  4.3-5.1: the officer glances up at its own checker, the magistrate.
+      const sees = ease(seg(u, 3.6, 4.1)), glance = seg(u, 4.3, 4.5) * (1 - seg(u, 6.25, 6.45));
+      if (u > 3.6) faceTo(police, glance > .5 ? chief.position : tp);
+      look(police, glance > .5 ? 0 : -.3 * sees, glance > .5 ? .9 : -.2);
+      if (good) {
+        // the magistrate's beam is on the officer, so the officer acts: beam on the thief, green ring, the thief backs off
+        const k = ease(seg(u, 6.4, 6.9));
+        aimBeam(beams.police, headOf(police), chestOf({ position: tp }), k, .42 * Math.min(k * 3, 1) * fade);
+        thief.userData.bob.position.y += .16 * hop(seg(u, 6.8, 7.2));
+        if (u >= 7.2) tp = THIEF1.clone().lerp(THIEF0, ease(seg(u, 7.2, 8.2)));
+        look(thief, .6, 0);
+        outRing.material.opacity = .85 * seg(u, 6.8, 7.1) * fade;
+        bag.position.copy(BAG0);
+      } else {
+        // nobody checks the officer, so the officer shrugs and turns away; the thief takes the bag
+        const away = ease(seg(u, 6.45, 6.9)) * fade;
+        if (u >= 6.45) { faceTo(police, tp, Math.PI * .8 * away); look(police, .8 * away, .3); }
+        police.userData.bob.rotation.z = .14 * hop(seg(u, 6.4, 6.8));       // a shrug: a tilt, not a dip into the table
+        const grab = u >= 6.9;
+        if (u >= 7.3) tp = THIEF1.clone().lerp(THIEF0, ease(seg(u, 7.3, 8.3)));
+        if (grab && fade > .02) {
+          const side = new THREE.Vector3(.3, 0, .12).applyAxisAngle(new THREE.Vector3(0, 1, 0), thief.rotation.y);
+          bag.position.set(tp.x + side.x, .5 + .03 * Math.sin(t * 8), tp.z + side.z);
+        } else bag.position.copy(BAG0);
+        bag.scale.setScalar(u > 10.6 ? Math.max(.01, fade) : 1);
+        look(thief, -.5, 0);
+        outRing.material.opacity = .85 * seg(u, 7.0, 7.3) * fade;
+      }
+      thief.position.copy(tp); faceTo(thief, BAG0);
+      outRing.position.set(tp.x, .02, tp.z);
+    }
+    renderer.render(scene, camera);
+    // pills follow their figures
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (bubble) {
+      const u = ((t % CYCLE) + CYCLE) % CYCLE, good = kind === 'good';
+      const ask = u >= 4.2 && u < 6.4, ans = u >= 6.4 && u < 9.0;   // each line stays up for over two seconds
+      bubble.textContent = ask ? 'is the magistrate watching me?' : good ? 'yes, so I act' : 'no, so why bother';
+      bubble.className = 'bubble' + (ans ? (good ? ' yes' : ' no') : '');
+      bubble.style.opacity = (ask || ans) ? 1 : 0;
+      const q = figs.police.position.clone(); q.y = 1.95; q.project(camera);
+      // keep the bubble inside the panel (narrow, stacked panels on phones); the tail still points at the officer
+      const bx = (q.x + 1) / 2 * w, bh = bubble.offsetWidth / 2 + 6, cx = Math.min(w - bh, Math.max(bh, bx));
+      bubble.style.left = cx + 'px'; bubble.style.top = ((1 - q.y) / 2 * h) + 'px'; bubble.style.setProperty('--tail', (bx - cx) + 'px');
+    }
+    pills.forEach(([r, d]) => {
+      const p = figs[r].position.clone(); p.y = 0; p.z += .5; p.project(camera);
+      d.style.left = ((p.x + 1) / 2 * w - (r === 'thief' ? 18 : 0)) + 'px'; d.style.top = ((1 - p.y) / 2 * h - 4) + 'px';
+    });
+  }
+  resize(); new ResizeObserver(resize).observe(cell);
+  return render;
+}
+
+/* ---------------- run ---------------- */
+let renders;
+try {
+  const cells = [...document.querySelectorAll('.cell')];
+  renders = [makeScene(cells[0], 'chain'), makeScene(cells[1], 'good'), makeScene(cells[2], 'bad')];
+} catch (e) { document.getElementById('fallback').style.display = 'grid'; throw e; }
+
+const q = new URLSearchParams(location.search), frozen = q.has('t');
+let offset = frozen ? parseFloat(q.get('t')) : 0, t0 = performance.now() / 1000, playing = !frozen;
+const now = () => playing ? offset + performance.now() / 1000 - t0 : offset;
+const btn = document.getElementById('play');
+function setPlaying(p) { offset = now(); t0 = performance.now() / 1000; playing = p; btn.textContent = p ? '❚❚' : '▶'; btn.setAttribute('aria-label', p ? 'Pause' : 'Play'); }
+btn.onclick = () => setPlaying(!playing);
+document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); } });
+if (frozen) btn.textContent = '▶';
+(function loop() { const t = now(); renders.forEach(r => r(t)); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>
