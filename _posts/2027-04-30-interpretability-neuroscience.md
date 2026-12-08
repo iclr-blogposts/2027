@@ -1,8 +1,8 @@
 ---
 layout: distill
-title: How do we “understand” LLMs? Bitter lessons from decades of research on human cognition
+title: 'Seeing All, Explaining Little: Cognitive Science Lessons for Interpretability'
 description: >-
-  AI interpretability studies aim to promote the scientific understanding of <em>how</em> AI systems behave, and <em>why</em>; this bears striking parallels to research in cognitive science that asks some similar questions about <strong>human</strong> traits and behaviors. In this post we discuss some of the hard-won lessons from decades of research in human-centric disciplines, and argue that they must dictate a profound evolution in the study of AI interpretability. We focus on three interrelated directions: the need to delineate the field into several distinct empirical and theoretical disciplines; to adopt robust methodologies for validity and hypothesis testing; and finally, to recognize the inherent limits in trying to understand, conceptualize and explain complex entities with emergent properties.
+  AI interpretability studies aim to promote the scientific understanding of <em>how</em> AI systems behave, and <em>why</em>; this bears striking parallels to research in cognitive science that asks some similar questions about <strong>human</strong> traits and behaviors. Adopting a meta-scientific perspective, we describe how the differing research landscapes of cognitive science and AI interpretability have shaped the ways in which they approach the challenge of high-level cognitive explanations. Drawing from prominent strategies and attitudes in cognitive science fields, we argue that AI interpretability is in need of a profound evolution in order to meet the immense challenge of “explaining” AI behavior.
 date: 2027-04-30
 future: true
 htmlwidgets: true
