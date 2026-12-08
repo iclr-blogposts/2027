@@ -3,399 +3,510 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Interactive Block-Level Stability Circuits</title>
+<title>PyTorch Mechanistic Experiments: Stability, Gate Collapse, and MoE Routing</title>
 <style>
-  :root {
-    --bg: #FFFFFF; --panel: #F8FAFC; --core-bg: #FDF6F3; --blue-bg: #EEF5FA;
-    --green-bg: #ECF7F2; --amber-bg: #FEF7E8; --red-bg: #FEF2F2;
-    --ink: #111827; --ink2: #334155; --muted: #64748B; --rule: #111827; --border: #CBD5E1; --hair: #E2E8F0;
-    --rust: #C24D2C; --rust-dk: #9A3412; --blue: #1D5B8C; --blue-dk: #133D60;
-    --green: #1E7A56; --amber: #B7791F; --amber-dk: #854D0E; --blk: #FFFFFF;
-  }
-  html.dark {
-    --bg: #0F172A; --panel: #1E293B; --core-bg: #1F1716; --blue-bg: #132538;
-    --green-bg: #0F291E; --amber-bg: #2E2311; --red-bg: #2A1414;
-    --ink: #F1F5F9; --ink2: #CBD5E1; --muted: #94A3B8; --rule: #94A3B8; --border: #334155; --hair: #1E293B;
-    --rust: #E0704E; --rust-dk: #F39B7E; --blue: #5EA3D6; --blue-dk: #93C5FD;
-    --green: #34D399; --amber: #D99B38; --amber-dk: #FCD34D; --blk: #1E293B;
-  }
   * { box-sizing: border-box; }
   body {
-    margin: 0; padding: 2px 0; background: transparent; color: var(--ink);
+    margin: 0; padding: 2px 0;
+    background: transparent;
+    color: #111827;
     font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   }
   .stage {
-    background: var(--bg);
-    border-top: 1.5px solid var(--rule);
-    border-bottom: 1px solid var(--border);
+    background: #FFFFFF;
+    border-top: 1.5px solid #111827;
+    border-bottom: 1px solid #CBD5E1;
     padding: 10px 8px 8px;
   }
   .toolbar {
     display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px;
-    border-bottom: 1px solid var(--hair); padding-bottom: 6px; margin-bottom: 8px;
+    border-bottom: 1px solid #E2E8F0;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
   }
-  .tabs { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
+  .tabs { display: flex; gap: 20px; flex-wrap: wrap; align-items: baseline; }
   .tabs button {
     border: none; background: transparent; padding: 3px 0 5px;
-    font-size: 11.8px; font-weight: 600; color: var(--muted); cursor: pointer;
-    border-bottom: 2px solid transparent; margin-bottom: -7px;
+    font-size: 12px; font-weight: 600; color: #64748B; cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -7px; transition: color .15s;
   }
-  .tabs button:hover { color: var(--ink); }
-  .tabs button.active { color: var(--ink); border-bottom-color: var(--rust); }
-  .subctrl { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--ink2); flex-wrap: wrap; }
+  .tabs button:hover { color: #111827; }
+  .tabs button.active { color: #111827; border-bottom-color: #C24D2C; }
+  .subctrl { display: flex; gap: 8px; align-items: center; font-size: 11px; color: #475569; }
   .pill {
-    border: 1px solid var(--border); background: var(--panel); color: var(--ink2); padding: 2px 8px;
+    border: 1px solid #CBD5E1; background: #F8FAFC; color: #334155; padding: 2px 8px;
     font-size: 10.5px; font-weight: 600; cursor: pointer; border-radius: 2px;
   }
-  .pill.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-  .grid {
-    display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr); gap: 14px; align-items: start;
+  .pill.on { background: #111827; color: #FFFFFF; border-color: #111827; }
+  .readout {
+    display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px;
+    font-size: 11px; color: #475569; margin-bottom: 4px; min-height: 18px;
+    font-variant-numeric: tabular-nums;
   }
-  .info-panel {
-    border-left: 1px solid var(--hair); padding-left: 14px; font-size: 11.8px; line-height: 1.52; color: var(--ink2);
-  }
-  .eq-box {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11px; background: var(--panel); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
-    padding: 7px 9px; margin: 6px 0 10px; color: var(--ink); line-height: 1.5;
-  }
-  .kv-row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--hair); font-size: 11.2px; }
-  .kv-row span:first-child { color: var(--muted); }
-  .kv-row b { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
-  .probe-note {
-    margin-top: 10px; padding: 7px 9px; border-left: 2.5px solid var(--rust); background: var(--panel);
-    font-size: 11.2px; line-height: 1.48; color: var(--ink2);
-  }
-  .probe-note b { color: var(--ink); }
+  .readout b { color: #111827; }
   svg { display: block; width: 100%; height: auto; user-select: none; }
-  @media (max-width: 720px) {
-    .grid { grid-template-columns: 1fr; }
-    .info-panel { border-left: none; border-top: 1px solid var(--hair); padding-left: 0; padding-top: 10px; }
-  }
 </style>
 </head>
 <body>
 <div class="stage">
   <div class="toolbar">
     <div class="tabs" id="mainTabs">
-      <button class="active" data-t="inkling">A · Inkling 2 Mini (AttnRes)</button>
-      <button data-t="glm">B · GLM-5.4 (Exit Damp)</button>
-      <button data-t="retrofit">C · Frozen Retrofit (RMS-Match)</button>
-      <button data-t="ortho">D · Done Right II (Ortho Proj)</button>
+      <button class="active" data-t="stab">A · Fixed-Point &amp; Jacobian Spectrum</button>
+      <button data-t="gate">B · Controlled 2×2 Gate Collapse</button>
+      <button data-t="moe">C · MoE Cross-Pass Routing</button>
     </div>
     <div class="subctrl" id="subCtrl"></div>
   </div>
-  <div class="grid">
-    <div><svg id="svg" viewBox="0 0 540 318" xmlns="http://www.w3.org/2000/svg"></svg></div>
-    <div class="info-panel" id="infoPanel"></div>
-  </div>
+  <div class="readout" id="readout"></div>
+  <svg id="svg" viewBox="0 0 920 338" xmlns="http://www.w3.org/2000/svg"></svg>
 </div>
 
 <script>
-let ready = false;
-function syncTheme() {
-  let dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  try {
-    const pt = window.parent?.document?.documentElement?.getAttribute('data-theme');
-    if (pt === 'dark') dark = true;
-    else if (pt === 'light') dark = false;
-  } catch (e) {}
-  document.documentElement.classList.toggle('dark', dark);
-  if (ready) render();
+// 100% measured outputs from run_loop_experiments.py (PyTorch 2.11.0, seeds 42/123/2027)
+const EXP1 = {
+  passes: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+  rms: {
+    unbounded:     [22.0,22.021,22.081,22.18,22.319,22.496,22.713,22.968,23.262,23.595,23.966,24.376,24.824,25.31,25.833,26.393,26.988],
+    convex_damp:   [22.0,22.002,22.01,22.026,22.048,22.078,22.114,22.158,22.208,22.265,22.33,22.401,22.479,22.565,22.657,22.756,22.863],
+    ortho_inj:     [22.0,22.88,22.88,22.88,22.88,22.88,22.88,22.88,22.88,22.88,22.88,22.88,22.88,22.88,22.88,22.88,22.88],
+    attnres_reset: [22.0,21.995,21.995,21.995,21.995,21.995,21.995,21.995,21.995,21.995,21.995,21.995,21.995,21.995,21.995,21.995,21.995],
+    unscaled_55x:  [22.0,22.001,22.001,22.001,22.001,22.001,22.001,22.001,22.001,22.001,22.001,22.001,22.001,22.001,22.001,22.001,22.001]
+  },
+  rel_step: {
+    unbounded:     [0.0409,0.041,0.0411,0.0414,0.0416,0.0419,0.0422,0.0425,0.0427,0.043,0.0431,0.0433,0.0433,0.0433,0.0433,0.0431],
+    convex_damp:   [0.0115,0.0172,0.0172,0.0172,0.0173,0.0173,0.0173,0.0174,0.0174,0.0175,0.0175,0.0176,0.0176,0.0177,0.0177,0.0178],
+    ortho_inj:     [0.0582,0.4099,0.0211,0.0196,0.0181,0.0167,0.0155,0.0143,0.0133,0.0123,0.0114,0.0106,0.0098,0.0091,0.0085,0.0079],
+    attnres_reset: [0.0142,0.2589,0.0681,0.019,0.0057,0.0018,0.0006,0.0002,0.0001,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005],
+    unscaled_55x:  [0.0061,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005,0.00005]
+  },
+  jac_sv: {
+    unbounded:    [1.1292,1.1266,1.1097,1.1015,1.1005,1.0864,1.0858,1.0817,1.0788,1.0781,1.0729,1.0668,1.0625,1.0564,1.0528,1.052,1.048,1.0467,1.0444,1.0387,1.0353,1.0336,1.0308,1.0302,1.027,1.0226,1.0192,1.0153,1.0126,1.0089,1.0055,1.0025],
+    convex_damp:  [1.0451,1.0442,1.0384,1.0355,1.0352,1.0306,1.0301,1.0287,1.0278,1.0276,1.0258,1.0235,1.0222,1.02,1.0187,1.0184,1.0171,1.0166,1.0158,1.0139,1.0127,1.012,1.011,1.0106,1.0095,1.0081,1.007,1.0054,1.0046,1.003,1.0019,1.0007],
+    deepnorm_1_4: [1.033,1.0322,1.0281,1.0259,1.0257,1.0226,1.0221,1.0211,1.0205,1.0203,1.019,1.0173,1.0165,1.0148,1.0138,1.0136,1.0127,1.0123,1.0117,1.0103,1.0095,1.0089,1.0081,1.0078,1.0071,1.0061,1.0053,1.004,1.0035,1.0022,1.0015,1.0006],
+    deeploop_1_2: [1.0087,1.0085,1.0075,1.0069,1.0068,1.006,1.0059,1.0056,1.0055,1.0054,1.0051,1.0046,1.0044,1.0039,1.0037,1.0036,1.0034,1.0033,1.0031,1.0028,1.0026,1.0024,1.0022,1.0021,1.0019,1.0016,1.0014,1.0011,1.0009,1.0006,1.0004,1.0001]
+  }
+};
+
+const EXP2 = {
+  twohop: {
+    steps: [0,20,40,60,80,100,120,140,160,180,200,220,240,260,280,300],
+    zero_lora:   { gate: [0,5.67,13.63,20.7,24.97,27.32,29.71,30.91,32.81,34.01,35.94,37.51,38.81,40.08,41.49,42.57],
+                   acc:  [10.55,11.33,18.36,29.1,36.72,43.36,45.31,48.44,51.95,53.52,56.25,60.16,63.67,64.65,69.34,71.88] },
+    with_loras:  { gate: [0,5.67,13.47,19.37,22.4,24.06,25.48,26.13,27.61,28.4,29.93,30.88,32.13,32.95,33.75,34.26],
+                   acc:  [10.55,11.91,21.88,34.57,44.92,50.78,55.08,57.23,59.57,64.06,68.55,71.48,75.59,79.1,83.4,86.13] },
+    unscaled_55x:{ gate: [0,4.77,12.26,21.57,31.31,40.77,49.25,56.76,63.0,68.02,72.21,75.81,78.56,80.95,82.86,84.35],
+                   acc:  [10.55,10.55,10.74,10.74,10.94,10.74,11.72,13.09,13.87,14.06,14.84,15.82,16.8,17.77,19.34,19.34] }
+  },
+  shortcut: {
+    steps: [0,20,40,60,80,100,120,140,160,180,200],
+    zero_lora:   { gate: [0,5.46,12.5,19.67,26.04,31.36,35.93,39.69,42.95,45.82,48.32],
+                   acc:  [0.2,0.2,0.78,3.52,7.42,11.91,22.85,35.35,50.0,61.91,69.14] },
+    with_loras:  { gate: [0,5.44,11.78,15.37,17.16,18.17,18.81,19.21,19.51,19.7,19.86],
+                   acc:  [0.2,0.98,31.84,74.8,94.53,99.22,99.41,99.61,99.8,99.8,99.8] }
+  }
+};
+
+const EXP3 = {
+  passes: [1,2,3,4,5,6],
+  shared:   { jaccard: [100.0,83.19,91.65,87.45,91.60,75.09], ent: [0.8392,0.8358,0.8449,0.8418,0.8361,0.8172], rank: [13.29,13.25,13.23,13.20,13.18,13.10] },
+  per_loop: { jaccard: [100.0,2.11,6.25,12.47,6.23,4.14],     ent: [0.8670,0.8643,0.8005,0.8724,0.8567,0.8598], rank: [13.44,13.39,13.42,13.35,13.27,13.15] }
+};
+
+let tab = 'stab';
+let stabMode = 'rms';   // 'rms' | 'step'
+let gateRegime = 'shortcut'; // 'shortcut' | 'twohop'
+let hoverIdx = null;
+
+function pathStr(xs, ys) {
+  return xs.map((x, i) => (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + ys[i].toFixed(1)).join(' ');
 }
-syncTheme();
-try {
-  new MutationObserver(syncTheme).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-} catch (e) {}
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
 
-let tab = 'inkling';
-let pass = 2; // 1, 2, 3
-let probe = 'a'; // toggle inside each tab
-
-function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
-
-function renderSub() {
+function renderSubCtrl() {
   const sc = document.getElementById('subCtrl');
-  const maxP = tab === 'glm' ? 2 : 3;
-  if (pass > maxP) pass = maxP;
-  let pBtns = '';
-  for (let i = 1; i <= maxP; i++) {
-    pBtns += `<button class="pill ${pass===i?'on':''}" onclick="setPass(${i})">Pass ${i}</button>`;
-  }
-  let extra = '';
-  if (tab === 'inkling') {
-    extra = `<button class="pill ${probe==='a'?'on':''}" onclick="setProbe('a')">Normal Flow</button>
-             <button class="pill ${probe==='b'?'on':''}" onclick="setProbe('b')">d₂₀₂₇ Probe</button>`;
-  } else if (tab === 'glm') {
-    extra = `<button class="pill ${probe==='a'?'on':''}" onclick="setProbe('a')">Easy Token</button>
-             <button class="pill ${probe==='b'?'on':''}" onclick="setProbe('b')">Hard Token</button>`;
-  } else if (tab === 'retrofit') {
-    extra = `<button class="pill ${probe==='a'?'on':''}" onclick="setProbe('a')">0 LoRAs (24.7%)</button>
-             <button class="pill ${probe==='b'?'on':''}" onclick="setProbe('b')">+342 LoRAs (1.9%)</button>`;
+  if (tab === 'stab') {
+    sc.innerHTML = `<span>Left axis:</span>
+      <button class="pill ${stabMode==='rms'?'on':''}" onclick="setStabMode('rms')">RMS Norm</button>
+      <button class="pill ${stabMode==='step'?'on':''}" onclick="setStabMode('step')">Log₁₀ Rel. Step</button>`;
+  } else if (tab === 'gate') {
+    sc.innerHTML = `<span>Task regime:</span>
+      <button class="pill ${gateRegime==='shortcut'?'on':''}" onclick="setGateRegime('shortcut')">1-Pass SFT (Shortcut)</button>
+      <button class="pill ${gateRegime==='twohop'?'on':''}" onclick="setGateRegime('twohop')">2-Hop (Depth-Bound)</button>`;
   } else {
-    extra = `<span style="color:var(--muted)">Fixed-point geometric contraction</span>`;
+    sc.innerHTML = `<span>16-expert Top-2 Looped-MoE · 6 passes · PyTorch measured</span>`;
   }
-  sc.innerHTML = `${pBtns}<span style="opacity:.4">|</span>${extra}`;
 }
 
-window.setPass = p => { pass = p; render(); };
-window.setProbe = k => { probe = k; render(); };
+window.setStabMode = m => { stabMode = m; hoverIdx = null; render(); };
+window.setGateRegime = r => { gateRegime = r; hoverIdx = null; render(); };
+
+function renderTabStab() {
+  const svg = document.getElementById('svg');
+  const ro = document.getElementById('readout');
+  const isRms = stabMode === 'rms';
+  const idx = hoverIdx !== null ? hoverIdx : (isRms ? 16 : 8);
+
+  // Left plot geometry: x=54..425, y=38..288
+  const lx0 = 54, lx1 = 415, ly0 = 38, ly1 = 286;
+  const rx0 = 502, rx1 = 876, ry0 = 38, ry1 = 286;
+
+  let leftHtml = '';
+  const seriesL = isRms ? [
+    { k:'unbounded',     lbl:'Unbounded (+)',       col:'#C24D2C', dash:'',    w:2.2, vals: EXP1.rms.unbounded },
+    { k:'ortho_inj',     lbl:'Ortho Inj (Norm)',    col:'#B7791F', dash:'',    w:1.8, vals: EXP1.rms.ortho_inj },
+    { k:'convex_damp',   lbl:'Convex Damp (β=0.4)', col:'#1D5B8C', dash:'',    w:2.0, vals: EXP1.rms.convex_damp },
+    { k:'attnres_reset', lbl:'AttnRes Reset',       col:'#1E7A56', dash:'',    w:2.1, vals: EXP1.rms.attnres_reset },
+    { k:'unscaled_55x',  lbl:'Unscaled (55×)',      col:'#64748B', dash:'4 3', w:1.6, vals: EXP1.rms.unscaled_55x }
+  ] : [
+    { k:'unbounded',     lbl:'Unbounded',     col:'#C24D2C', dash:'',    w:2.2, vals: EXP1.rel_step.unbounded },
+    { k:'convex_damp',   lbl:'Convex Damp',   col:'#1D5B8C', dash:'',    w:2.0, vals: EXP1.rel_step.convex_damp },
+    { k:'ortho_inj',     lbl:'Ortho Inj',     col:'#B7791F', dash:'',    w:1.8, vals: EXP1.rel_step.ortho_inj },
+    { k:'attnres_reset', lbl:'AttnRes Reset', col:'#1E7A56', dash:'',    w:2.2, vals: EXP1.rel_step.attnres_reset },
+    { k:'unscaled_55x',  lbl:'Unscaled (55×)',col:'#64748B', dash:'4 3', w:1.6, vals: EXP1.rel_step.unscaled_55x }
+  ];
+
+  const xMinL = isRms ? 0 : 1, xMaxL = 16;
+  const yMinL = isRms ? 21.6 : -4.3, yMaxL = isRms ? 27.4 : -0.2;
+  const sxL = v => lx0 + (v - xMinL) / (xMaxL - xMinL) * (lx1 - lx0);
+  const syL = v => ly1 - (v - yMinL) / (yMaxL - yMinL) * (ly1 - ly0);
+
+  // Grid & axes left
+  const yTicksL = isRms ? [22, 23, 24, 25, 26, 27] : [-4, -3, -2, -1];
+  yTicksL.forEach(t => {
+    const y = syL(t);
+    leftHtml += `<line x1="${lx0}" y1="${y.toFixed(1)}" x2="${lx1}" y2="${y.toFixed(1)}" stroke="#E2E8F0" stroke-width="1"/>`;
+    const lbl = isRms ? t.toFixed(0) : `10^${t}`;
+    leftHtml += `<text x="${lx0-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="#64748B" text-anchor="end">${lbl}</text>`;
+  });
+  [0,4,8,12,16].forEach(t => {
+    if (!isRms && t === 0) return;
+    const x = sxL(t);
+    leftHtml += `<line x1="${x.toFixed(1)}" y1="${ly1}" x2="${x.toFixed(1)}" y2="${ly1+4}" stroke="#94A3B8" stroke-width="1"/>`;
+    leftHtml += `<text x="${x.toFixed(1)}" y="${ly1+16}" font-size="10" fill="#64748B" text-anchor="middle">${t}</text>`;
+  });
+  leftHtml += `<line x1="${lx0}" y1="${ly0}" x2="${lx0}" y2="${ly1}" stroke="#94A3B8" stroke-width="1"/>`;
+  leftHtml += `<line x1="${lx0}" y1="${ly1}" x2="${lx1}" y2="${ly1}" stroke="#94A3B8" stroke-width="1"/>`;
+
+  // Curves left
+  const xsL = (isRms ? EXP1.passes : EXP1.passes.slice(1)).map(sxL);
+  seriesL.forEach(s => {
+    const ys = s.vals.map(v => syL(isRms ? v : Math.log10(Math.max(5e-5, v))));
+    leftHtml += `<path d="${pathStr(xsL, ys)}" fill="none" stroke="${s.col}" stroke-width="${s.w}" ${s.dash?`stroke-dasharray="${s.dash}"`:''}/>`;
+  });
+
+  // Direct inline endpoint labels (carefully staggered so zero overlap)
+  if (isRms) {
+    leftHtml += `<text x="${lx1-2}" y="${(syL(26.99)-6).toFixed(1)}" font-size="9.8" font-weight="700" fill="#C24D2C" text-anchor="end">Unbounded 26.99</text>`;
+    leftHtml += `<text x="${lx1-2}" y="${(syL(22.88)-10).toFixed(1)}" font-size="9.5" font-weight="600" fill="#B7791F" text-anchor="end">Ortho Inj 22.88</text>`;
+    leftHtml += `<text x="${sxL(10.8).toFixed(1)}" y="${(syL(22.14)-7).toFixed(1)}" font-size="9.5" font-weight="600" fill="#1D5B8C" text-anchor="end">Convex β=0.4 (22.86)</text>`;
+    leftHtml += `<text x="${lx1-2}" y="${(syL(21.995)+13).toFixed(1)}" font-size="9.5" font-weight="700" fill="#1E7A56" text-anchor="end">AttnRes / Unscaled ≈22.00</text>`;
+  } else {
+    leftHtml += `<text x="${lx1-2}" y="${(syL(Math.log10(0.043))-6).toFixed(1)}" font-size="9.8" font-weight="700" fill="#C24D2C" text-anchor="end">Unbounded (stuck 0.043)</text>`;
+    leftHtml += `<text x="${lx1-2}" y="${(syL(Math.log10(0.0178))-5).toFixed(1)}" font-size="9.5" font-weight="600" fill="#1D5B8C" text-anchor="end">Convex β=0.4</text>`;
+    leftHtml += `<text x="${lx1-2}" y="${(syL(Math.log10(0.0079))+12).toFixed(1)}" font-size="9.5" font-weight="600" fill="#B7791F" text-anchor="end">Ortho Inj (slow decay)</text>`;
+    leftHtml += `<text x="${sxL(9.2).toFixed(1)}" y="${(syL(-3.30)).toFixed(1)}" font-size="9.5" font-weight="700" fill="#1E7A56" text-anchor="start">AttnRes → fixed pt</text>`;
+    leftHtml += `<text x="${sxL(2.3).toFixed(1)}" y="${(syL(-4.15)).toFixed(1)}" font-size="9.3" font-weight="600" fill="#64748B" text-anchor="start">Unscaled 55× (dead)</text>`;
+  }
+
+  // Hover crosshair left
+  const clampedL = Math.max(0, Math.min(xsL.length - 1, idx));
+  const hxL = xsL[clampedL];
+  leftHtml += `<line x1="${hxL.toFixed(1)}" y1="${ly0}" x2="${hxL.toFixed(1)}" y2="${ly1}" stroke="#94A3B8" stroke-width="1" stroke-dasharray="2 2"/>`;
+  seriesL.forEach(s => {
+    const v = s.vals[clampedL];
+    const y = syL(isRms ? v : Math.log10(Math.max(5e-5, v)));
+    leftHtml += `<circle cx="${hxL.toFixed(1)}" cy="${y.toFixed(1)}" r="3.4" fill="${s.col}" stroke="#FFFFFF" stroke-width="1.2"/>`;
+  });
+
+  // Right plot: Exact Top-32 Jacobian Singular Values
+  const sxR = k => rx0 + (k - 1) / 31 * (rx1 - rx0);
+  const syR = v => ry1 - (v - 0.986) / (1.140 - 0.986) * (ry1 - ry0);
+  let rightHtml = '';
+  [1.00, 1.03, 1.06, 1.09, 1.12].forEach(t => {
+    const y = syR(t);
+    const isOne = Math.abs(t - 1.0) < 1e-6;
+    rightHtml += `<line x1="${rx0}" y1="${y.toFixed(1)}" x2="${rx1}" y2="${y.toFixed(1)}" stroke="${isOne?'#111827':'#E2E8F0'}" stroke-width="${isOne?1.1:1}" ${isOne?'stroke-dasharray="4 3"':''}/>`;
+    rightHtml += `<text x="${rx0-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="${isOne?'#111827':'#64748B'}" font-weight="${isOne?700:400}" text-anchor="end">${t.toFixed(2)}</text>`;
+  });
+  [1, 8, 16, 24, 32].forEach(k => {
+    const x = sxR(k);
+    rightHtml += `<line x1="${x.toFixed(1)}" y1="${ry1}" x2="${x.toFixed(1)}" y2="${ry1+4}" stroke="#94A3B8" stroke-width="1"/>`;
+    rightHtml += `<text x="${x.toFixed(1)}" y="${ry1+16}" font-size="10" fill="#64748B" text-anchor="middle">${k}</text>`;
+  });
+  rightHtml += `<line x1="${rx0}" y1="${ry0}" x2="${rx0}" y2="${ry1}" stroke="#94A3B8" stroke-width="1"/>`;
+  rightHtml += `<line x1="${rx0}" y1="${ry1}" x2="${rx1}" y2="${ry1}" stroke="#94A3B8" stroke-width="1"/>`;
+
+  const jSeries = [
+    { k:'unbounded',    lbl:'Unbounded  σ₁=1.129',        col:'#C24D2C', vals: EXP1.jac_sv.unbounded },
+    { k:'convex_damp',  lbl:'Convex Damp  σ₁=1.045',      col:'#B7791F', vals: EXP1.jac_sv.convex_damp },
+    { k:'deepnorm_1_4', lbl:'DeepNorm (T⁻¹/⁴)  σ₁=1.033', col:'#1D5B8C', vals: EXP1.jac_sv.deepnorm_1_4 },
+    { k:'deeploop_1_2', lbl:'DeepLoop (T⁻¹/²)  σ₁=1.009', col:'#1E7A56', vals: EXP1.jac_sv.deeploop_1_2 }
+  ];
+  const xsR = Array.from({length:32}, (_, i) => sxR(i + 1));
+  jSeries.forEach(s => {
+    const ys = s.vals.map(syR);
+    rightHtml += `<path d="${pathStr(xsR, ys)}" fill="none" stroke="${s.col}" stroke-width="2.1"/>`;
+  });
+
+  // Clean upper-right inline legend for Jacobian plot
+  jSeries.forEach((s, i) => {
+    const ly = ry0 + 12 + i * 16;
+    rightHtml += `<line x1="${rx1-178}" y1="${ly}" x2="${rx1-160}" y2="${ly}" stroke="${s.col}" stroke-width="2.2"/>`;
+    rightHtml += `<text x="${rx1-154}" y="${ly+3.5}" font-size="10" font-weight="600" fill="${s.col}">${s.lbl}</text>`;
+  });
+  rightHtml += `<text x="${rx1-4}" y="${(syR(1.0)+12).toFixed(1)}" font-size="9.2" font-weight="600" fill="#475569" text-anchor="end">σ = 1.00 (isometry)</text>`;
+
+  // Hover readout
+  const pNum = isRms ? clampedL : clampedL + 1;
+  const rUnb = isRms ? EXP1.rms.unbounded[clampedL].toFixed(2) : EXP1.rel_step.unbounded[clampedL].toFixed(4);
+  const rAtt = isRms ? EXP1.rms.attnres_reset[clampedL].toFixed(2) : EXP1.rel_step.attnres_reset[clampedL].toFixed(4);
+  const rCvx = isRms ? EXP1.rms.convex_damp[clampedL].toFixed(2) : EXP1.rel_step.convex_damp[clampedL].toFixed(4);
+  ro.innerHTML = `<span><b>Pass t = ${pNum}</b> (${isRms?'RMS norm':'‖yₜ−yₜ₋₁‖/‖yₜ‖'}): Unbounded <b style="color:#C24D2C">${rUnb}</b> · Convex <b style="color:#1D5B8C">${rCvx}</b> · AttnRes <b style="color:#1E7A56">${rAtt}</b></span>
+    <span>Exact Jacobian (T=4): DeepLoop cuts excess σ₁−1 by <b>14.8×</b> (0.129 → 0.0087)</span>`;
+
+  svg.innerHTML = `
+    <text x="${lx0}" y="18" font-size="11.5" font-weight="700" fill="#111827">12L PreNorm Core · ${isRms ? 'Hidden-State RMS Drift (t = 0..16)' : 'Log₁₀ Relative Step Size (t = 1..16)'}</text>
+    <text x="${rx0}" y="18" font-size="11.5" font-weight="700" fill="#111827">Exact Autograd Jacobian Top-32 Singular Values (T = 4)</text>
+    ${leftHtml}
+    ${rightHtml}
+    <text x="${(lx0+lx1)/2}" y="322" font-size="10.5" fill="#475569" text-anchor="middle">Recurrent Pass t (hover plot to inspect)</text>
+    <text x="${(rx0+rx1)/2}" y="322" font-size="10.5" fill="#475569" text-anchor="middle">Singular Value Rank k (1 … 32)</text>
+    <rect id="hitL" x="${lx0}" y="${ly0}" width="${lx1-lx0}" height="${ly1-ly0}" fill="transparent" style="cursor:crosshair"/>
+  `;
+  const hit = document.getElementById('hitL');
+  if (hit) {
+    hit.onmousemove = e => {
+      const r = hit.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      hoverIdx = Math.round(frac * (xsL.length - 1));
+      renderTabStab();
+    };
+  }
+}
+
+function renderTabGate() {
+  const svg = document.getElementById('svg');
+  const ro = document.getElementById('readout');
+  const isSC = gateRegime === 'shortcut';
+  const D = isSC ? EXP2.shortcut : EXP2.twohop;
+  const maxStep = D.steps[D.steps.length - 1];
+  const idx = hoverIdx !== null ? Math.min(D.steps.length - 1, hoverIdx) : D.steps.length - 1;
+
+  const lx0 = 54, lx1 = 425, ly0 = 38, ly1 = 286;
+  const rx0 = 502, rx1 = 876, ry0 = 38, ry1 = 286;
+  const sxL = s => lx0 + s / maxStep * (lx1 - lx0);
+  const syG = v => ly1 - v / 90 * (ly1 - ly0);
+  const sxR = s => rx0 + s / maxStep * (rx1 - rx0);
+  const syA = v => ry1 - v / 105 * (ry1 - ry0);
+
+  let leftHtml = '', rightHtml = '';
+  // Grids
+  [0, 20, 40, 60, 80].forEach(t => {
+    const y = syG(t);
+    leftHtml += `<line x1="${lx0}" y1="${y.toFixed(1)}" x2="${lx1}" y2="${y.toFixed(1)}" stroke="#E2E8F0" stroke-width="1"/>`;
+    leftHtml += `<text x="${lx0-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="#64748B" text-anchor="end">${t}%</text>`;
+  });
+  [0, 25, 50, 75, 100].forEach(t => {
+    const y = syA(t);
+    rightHtml += `<line x1="${rx0}" y1="${y.toFixed(1)}" x2="${rx1}" y2="${y.toFixed(1)}" stroke="#E2E8F0" stroke-width="1"/>`;
+    rightHtml += `<text x="${rx0-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="#64748B" text-anchor="end">${t}%</text>`;
+  });
+  const xTicks = isSC ? [0, 40, 80, 120, 160, 200] : [0, 60, 120, 180, 240, 300];
+  xTicks.forEach(s => {
+    const x1 = sxL(s), x2 = sxR(s);
+    leftHtml += `<text x="${x1.toFixed(1)}" y="${ly1+16}" font-size="10" fill="#64748B" text-anchor="middle">${s}</text>`;
+    rightHtml += `<text x="${x2.toFixed(1)}" y="${ry1+16}" font-size="10" fill="#64748B" text-anchor="middle">${s}</text>`;
+  });
+  leftHtml += `<line x1="${lx0}" y1="${ly0}" x2="${lx0}" y2="${ly1}" stroke="#94A3B8"/><line x1="${lx0}" y1="${ly1}" x2="${lx1}" y2="${ly1}" stroke="#94A3B8"/>`;
+  rightHtml += `<line x1="${rx0}" y1="${ry0}" x2="${rx0}" y2="${ry1}" stroke="#94A3B8"/><line x1="${rx0}" y1="${ry1}" x2="${rx1}" y2="${ry1}" stroke="#94A3B8"/>`;
+
+  const arms = isSC ? [
+    { k:'zero_lora',  lbl:'Zero-LoRA Bridge (frozen core)', col:'#1D5B8C', dash:'', w:2.3 },
+    { k:'with_loras', lbl:'With In-Layer LoRAs (shortcut)', col:'#C24D2C', dash:'', w:2.3 }
+  ] : [
+    { k:'zero_lora',    lbl:'Zero-LoRA + RMS-Match',       col:'#1D5B8C', dash:'',    w:2.3 },
+    { k:'with_loras',   lbl:'In-Layer LoRAs + RMS-Match',  col:'#B7791F', dash:'',    w:2.1 },
+    { k:'unscaled_55x', lbl:'Unscaled 55× (no RMS-Match)', col:'#C24D2C', dash:'5 3', w:2.0 }
+  ];
+
+  const xsL = D.steps.map(sxL), xsR = D.steps.map(sxR);
+  arms.forEach(a => {
+    const ysG = D[a.k].gate.map(syG);
+    const ysA = D[a.k].acc.map(syA);
+    leftHtml  += `<path d="${pathStr(xsL, ysG)}" fill="none" stroke="${a.col}" stroke-width="${a.w}" ${a.dash?`stroke-dasharray="${a.dash}"`:''}/>`;
+    rightHtml += `<path d="${pathStr(xsR, ysA)}" fill="none" stroke="${a.col}" stroke-width="${a.w}" ${a.dash?`stroke-dasharray="${a.dash}"`:''}/>`;
+  });
+
+  // Annotations
+  if (isSC) {
+    // Vertical gap arrow between zero_lora (48.32%) and with_loras (19.86%) at step 200
+    const gx = lx1 - 14, yTop = syG(48.32), yBot = syG(19.86);
+    leftHtml += `<line x1="${gx}" y1="${(yTop+4).toFixed(1)}" x2="${gx}" y2="${(yBot-4).toFixed(1)}" stroke="#C24D2C" stroke-width="1.4" stroke-dasharray="3 2"/>`;
+    leftHtml += `<text x="${gx-8}" y="${((yTop+yBot)/2+3).toFixed(1)}" font-size="10" font-weight="700" fill="#9A3412" text-anchor="end">2.4× gate suppression</text>`;
+    leftHtml += `<text x="${lx1-2}" y="${(yTop-7).toFixed(1)}" font-size="10" font-weight="700" fill="#1D5B8C" text-anchor="end">Zero-LoRA 48.3%</text>`;
+    leftHtml += `<text x="${lx1-2}" y="${(yBot+13).toFixed(1)}" font-size="10" font-weight="700" fill="#C24D2C" text-anchor="end">With LoRAs 19.9%</text>`;
+    rightHtml += `<text x="${rx1-4}" y="${(syA(99.8)+14).toFixed(1)}" font-size="10" font-weight="700" fill="#C24D2C" text-anchor="end">LoRAs cheat in 1 pass (99.8%)</text>`;
+    rightHtml += `<text x="${rx1-4}" y="${(syA(69.14)-10).toFixed(1)}" font-size="10" font-weight="700" fill="#1D5B8C" text-anchor="end">Zero-LoRA must loop (69.1%)</text>`;
+  } else {
+    leftHtml += `<text x="${lx1-2}" y="${(syG(84.35)-6).toFixed(1)}" font-size="9.8" font-weight="700" fill="#C24D2C" text-anchor="end">Unscaled 84.4% (blind)</text>`;
+    leftHtml += `<text x="${lx1-2}" y="${(syG(42.57)-6).toFixed(1)}" font-size="9.8" font-weight="700" fill="#1D5B8C" text-anchor="end">Zero-LoRA 42.6%</text>`;
+    leftHtml += `<text x="${lx1-2}" y="${(syG(34.26)+19).toFixed(1)}" font-size="9.8" font-weight="700" fill="#B7791F" text-anchor="end">With LoRAs 34.3%</text>`;
+    rightHtml += `<text x="${rx1-2}" y="${(syA(86.13)-8).toFixed(1)}" font-size="9.8" font-weight="700" fill="#B7791F" text-anchor="end">With LoRAs 86.1%</text>`;
+    rightHtml += `<text x="${rx1-2}" y="${(syA(46.0)).toFixed(1)}" font-size="9.8" font-weight="700" fill="#1D5B8C" text-anchor="end">Zero-LoRA 71.9% (+61.4 pp)</text>`;
+    rightHtml += `<text x="${rx1-2}" y="${(syA(19.34)-8).toFixed(1)}" font-size="9.8" font-weight="700" fill="#C24D2C" text-anchor="end">Unscaled 19.3% (55× starves)</text>`;
+  }
+
+  // Synchronized crosshair
+  const hxL = xsL[idx], hxR = xsR[idx];
+  leftHtml  += `<line x1="${hxL.toFixed(1)}" y1="${ly0}" x2="${hxL.toFixed(1)}" y2="${ly1}" stroke="#94A3B8" stroke-dasharray="2 2"/>`;
+  rightHtml += `<line x1="${hxR.toFixed(1)}" y1="${ry0}" x2="${hxR.toFixed(1)}" y2="${ry1}" stroke="#94A3B8" stroke-dasharray="2 2"/>`;
+  arms.forEach(a => {
+    leftHtml  += `<circle cx="${hxL.toFixed(1)}" cy="${syG(D[a.k].gate[idx]).toFixed(1)}" r="3.5" fill="${a.col}" stroke="#FFFFFF" stroke-width="1.2"/>`;
+    rightHtml += `<circle cx="${hxR.toFixed(1)}" cy="${syA(D[a.k].acc[idx]).toFixed(1)}" r="3.5" fill="${a.col}" stroke="#FFFFFF" stroke-width="1.2"/>`;
+  });
+
+  const st = D.steps[idx];
+  if (isSC) {
+    ro.innerHTML = `<span><b>Step ${st} (1-Pass SFT)</b>: Zero-LoRA gate <b style="color:#1D5B8C">${D.zero_lora.gate[idx].toFixed(1)}%</b> (acc ${D.zero_lora.acc[idx].toFixed(1)}%) vs. LoRA gate <b style="color:#C24D2C">${D.with_loras.gate[idx].toFixed(1)}%</b> (acc ${D.with_loras.acc[idx].toFixed(1)}%)</span>
+      <span>Shortcuttable SFT triggers collapse; depth-bound 2-hop keeps gate open</span>`;
+  } else {
+    ro.innerHTML = `<span><b>Step ${st} (2-Hop)</b>: Zero-LoRA <b style="color:#1D5B8C">${D.zero_lora.acc[idx].toFixed(1)}%</b> (gate ${D.zero_lora.gate[idx].toFixed(1)}%) · LoRA <b style="color:#B7791F">${D.with_loras.acc[idx].toFixed(1)}%</b> · Unscaled <b style="color:#C24D2C">${D.unscaled_55x.acc[idx].toFixed(1)}%</b></span>
+      <span>Step-0 grad norm: RMS-match <b>0.0905</b> vs Unscaled <b>0.0031</b> (29× weaker)</span>`;
+  }
+
+  svg.innerHTML = `
+    <text x="${lx0}" y="18" font-size="11.5" font-weight="700" fill="#111827">Recurrent Bridge Mean |Gate| (%) · ${isSC ? '1-Pass Shortcuttable SFT' : '2-Hop Depth-Bound Task'}</text>
+    <text x="${rx0}" y="18" font-size="11.5" font-weight="700" fill="#111827">Held-Out Validation Accuracy (%) · Base Frozen T = 1: ${isSC ? '0.2%' : '10.5%'}</text>
+    ${leftHtml}
+    ${rightHtml}
+    <text x="${(lx0+lx1)/2}" y="322" font-size="10.5" fill="#475569" text-anchor="middle">AdamW Optimization Step (hover either chart)</text>
+    <text x="${(rx0+rx1)/2}" y="322" font-size="10.5" fill="#475569" text-anchor="middle">AdamW Optimization Step</text>
+    <rect id="hitGL" x="${lx0}" y="${ly0}" width="${lx1-lx0}" height="${ly1-ly0}" fill="transparent" style="cursor:crosshair"/>
+    <rect id="hitGR" x="${rx0}" y="${ry0}" width="${rx1-rx0}" height="${ry1-ry0}" fill="transparent" style="cursor:crosshair"/>
+  `;
+  ['hitGL','hitGR'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.onmousemove = e => {
+      const r = el.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      hoverIdx = Math.round(frac * (D.steps.length - 1));
+      renderTabGate();
+    };
+  });
+}
+
+function renderTabMoe() {
+  const svg = document.getElementById('svg');
+  const ro = document.getElementById('readout');
+  const pIdx = hoverIdx !== null ? Math.max(1, Math.min(5, hoverIdx)) : 2; // default P3 (idx 2)
+
+  const lx0 = 54, lx1 = 425, ly0 = 38, ly1 = 286;
+  const rx0 = 502, rx1 = 876, ry0 = 38, ry1 = 286;
+
+  // Left: Cross-Pass Expert Jaccard Overlap (Pass 2..6)
+  const sxL = p => lx0 + (p - 2) / 4 * (lx1 - lx0);
+  const syJ = v => ly1 - v / 105 * (ly1 - ly0);
+
+  let leftHtml = '';
+  // Subtle shaded collapse band (>70%)
+  leftHtml += `<rect x="${lx0}" y="${syJ(100).toFixed(1)}" width="${lx1-lx0}" height="${(syJ(70)-syJ(100)).toFixed(1)}" fill="#FDF1EC" opacity="0.75"/>`;
+  leftHtml += `<text x="${lx1-4}" y="${(syJ(96)+3).toFixed(1)}" font-size="9.2" font-weight="600" fill="#9A3412" text-anchor="end">expert-selection collapse zone</text>`;
+
+  [0, 25, 50, 75, 100].forEach(t => {
+    const y = syJ(t);
+    leftHtml += `<line x1="${lx0}" y1="${y.toFixed(1)}" x2="${lx1}" y2="${y.toFixed(1)}" stroke="#E2E8F0"/>`;
+    leftHtml += `<text x="${lx0-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="#64748B" text-anchor="end">${t}%</text>`;
+  });
+  [2,3,4,5,6].forEach(p => {
+    const x = sxL(p);
+    leftHtml += `<text x="${x.toFixed(1)}" y="${ly1+16}" font-size="10" fill="#64748B" text-anchor="middle">P${p-1}→P${p}</text>`;
+  });
+  leftHtml += `<line x1="${lx0}" y1="${ly0}" x2="${lx0}" y2="${ly1}" stroke="#94A3B8"/><line x1="${lx0}" y1="${ly1}" x2="${lx1}" y2="${ly1}" stroke="#94A3B8"/>`;
+
+  const xsL = [2,3,4,5,6].map(sxL);
+  const ysSh = EXP3.shared.jaccard.slice(1).map(syJ);
+  const ysPl = EXP3.per_loop.jaccard.slice(1).map(syJ);
+  leftHtml += `<path d="${pathStr(xsL, ysSh)}" fill="none" stroke="#C24D2C" stroke-width="2.4"/>`;
+  leftHtml += `<path d="${pathStr(xsL, ysPl)}" fill="none" stroke="#1E7A56" stroke-width="2.4"/>`;
+  xsL.forEach((x, i) => {
+    const hi = (i + 1 === pIdx);
+    leftHtml += `<circle cx="${x.toFixed(1)}" cy="${ysSh[i].toFixed(1)}" r="${hi?5.2:3.6}" fill="#C24D2C" stroke="#FFFFFF" stroke-width="1.4"/>`;
+    leftHtml += `<circle cx="${x.toFixed(1)}" cy="${ysPl[i].toFixed(1)}" r="${hi?5.2:3.6}" fill="#1E7A56" stroke="#FFFFFF" stroke-width="1.4"/>`;
+  });
+  leftHtml += `<text x="${xsL[2].toFixed(1)}" y="${(syJ(62)).toFixed(1)}" font-size="10" font-weight="700" fill="#C24D2C" text-anchor="middle">Shared Router (75–92% reuse)</text>`;
+  leftHtml += `<text x="${xsL[2].toFixed(1)}" y="${(ysPl[2]-11).toFixed(1)}" font-size="10" font-weight="700" fill="#1E7A56" text-anchor="middle">Per-Loop Router / LOOM (2–12% overlap)</text>`;
+
+  // Right: Per-Pass Effective Rank (top half) + Normalized Router Entropy (bottom) — proves static metrics look identical!
+  const sxR = p => rx0 + (p - 1) / 5 * (rx1 - rx0);
+  const syR = v => ry1 - (v - 0.65) / (0.98 - 0.65) * (ry1 - ry0);
+  let rightHtml = '';
+  [0.70, 0.75, 0.80, 0.85, 0.90, 0.95].forEach(t => {
+    const y = syR(t);
+    rightHtml += `<line x1="${rx0}" y1="${y.toFixed(1)}" x2="${rx1}" y2="${y.toFixed(1)}" stroke="#E2E8F0"/>`;
+    rightHtml += `<text x="${rx0-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="#64748B" text-anchor="end">${t.toFixed(2)}</text>`;
+  });
+  [1,2,3,4,5,6].forEach(p => {
+    const x = sxR(p);
+    rightHtml += `<text x="${x.toFixed(1)}" y="${ry1+16}" font-size="10" fill="#64748B" text-anchor="middle">Pass ${p}</text>`;
+  });
+  rightHtml += `<line x1="${rx0}" y1="${ry0}" x2="${rx0}" y2="${ry1}" stroke="#94A3B8"/><line x1="${rx0}" y1="${ry1}" x2="${rx1}" y2="${ry1}" stroke="#94A3B8"/>`;
+
+  const xsR = EXP3.passes.map(sxR);
+  const ysESh = EXP3.shared.ent.map(syR);
+  const ysEPl = EXP3.per_loop.ent.map(syR);
+  rightHtml += `<path d="${pathStr(xsR, ysESh)}" fill="none" stroke="#C24D2C" stroke-width="2.1" stroke-dasharray="5 3"/>`;
+  rightHtml += `<path d="${pathStr(xsR, ysEPl)}" fill="none" stroke="#1E7A56" stroke-width="2.1"/>`;
+  xsR.forEach((x, i) => {
+    const hi = (i === pIdx);
+    rightHtml += `<circle cx="${x.toFixed(1)}" cy="${ysESh[i].toFixed(1)}" r="${hi?5:3.4}" fill="#C24D2C" stroke="#FFFFFF" stroke-width="1.3"/>`;
+    rightHtml += `<circle cx="${x.toFixed(1)}" cy="${ysEPl[i].toFixed(1)}" r="${hi?5:3.4}" fill="#1E7A56" stroke="#FFFFFF" stroke-width="1.3"/>`;
+  });
+  rightHtml += `<text x="${rx0+12}" y="${(syR(0.92)).toFixed(1)}" font-size="10" font-weight="600" fill="#475569">Single-pass load balance looks healthy for BOTH</text>`;
+  rightHtml += `<text x="${rx0+12}" y="${(syR(0.895)).toFixed(1)}" font-size="9.5" fill="#64748B">(Eff. rank: Shared 13.2/16 vs Per-Loop 13.3/16)</text>`;
+  rightHtml += `<text x="${rx1-4}" y="${(syR(0.86)+12).toFixed(1)}" font-size="9.6" font-weight="700" fill="#1E7A56" text-anchor="end">Per-Loop entropy 0.86</text>`;
+  rightHtml += `<text x="${rx1-4}" y="${(syR(0.817)+14).toFixed(1)}" font-size="9.6" font-weight="700" fill="#C24D2C" text-anchor="end">Shared entropy 0.82</text>`;
+
+  const hxL = xsL[pIdx - 1];
+  const hxR = xsR[pIdx];
+  leftHtml  += `<line x1="${hxL.toFixed(1)}" y1="${ly0}" x2="${hxL.toFixed(1)}" y2="${ly1}" stroke="#94A3B8" stroke-dasharray="2 2"/>`;
+  rightHtml += `<line x1="${hxR.toFixed(1)}" y1="${ry0}" x2="${hxR.toFixed(1)}" y2="${ry1}" stroke="#94A3B8" stroke-dasharray="2 2"/>`;
+
+  ro.innerHTML = `<span><b>Transition P${pIdx} → P${pIdx+1}</b>: Shared Router repeats <b style="color:#C24D2C">${EXP3.shared.jaccard[pIdx].toFixed(1)}%</b> of experts · Per-Loop Router repeats only <b style="color:#1E7A56">${EXP3.per_loop.jaccard[pIdx].toFixed(1)}%</b></span>
+    <span>Key trap: static entropy (0.84 vs 0.86) is blind to cross-pass collapse</span>`;
+
+  svg.innerHTML = `
+    <text x="${lx0}" y="18" font-size="11.5" font-weight="700" fill="#111827">Cross-Pass Expert Jaccard Overlap (%) — Same Token Across Passes</text>
+    <text x="${rx0}" y="18" font-size="11.5" font-weight="700" fill="#111827">Per-Pass Normalized Router Entropy (Static Load-Balance Diagnostic)</text>
+    ${leftHtml}
+    ${rightHtml}
+    <text x="${(lx0+lx1)/2}" y="322" font-size="10.5" fill="#475569" text-anchor="middle">Adjacent Pass Transition (hover to inspect)</text>
+    <text x="${(rx0+rx1)/2}" y="322" font-size="10.5" fill="#475569" text-anchor="middle">Recurrent Pass t (1 … 6)</text>
+    <rect id="hitML" x="${lx0}" y="${ly0}" width="${lx1-lx0}" height="${ly1-ly0}" fill="transparent" style="cursor:crosshair"/>
+  `;
+  const hm = document.getElementById('hitML');
+  if (hm) hm.onmousemove = e => {
+    const r = hm.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    hoverIdx = 1 + Math.round(frac * 4);
+    renderTabMoe();
+  };
+}
 
 function render() {
-  renderSub();
-  const svg = document.getElementById('svg');
-  const info = document.getElementById('infoPanel');
-  const defs = `
-    <defs>
-      <marker id="arD" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1.5 L8.5 5 L0 8.5z" fill="var(--ink2)"/></marker>
-      <marker id="arR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1.5 L8.5 5 L0 8.5z" fill="var(--rust)"/></marker>
-      <marker id="arB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1.5 L8.5 5 L0 8.5z" fill="var(--blue)"/></marker>
-      <marker id="arG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1.5 L8.5 5 L0 8.5z" fill="var(--green)"/></marker>
-    </defs>`;
-
-  if (tab === 'inkling') {
-    const isReset = pass >= 2;
-    const semOn = probe === 'b';
-    const d2027State = pass < 3 ? '+32.4 RMS write (L18)' : '−erase pulse (L18)';
-    const d2027Col = pass < 3 ? 'var(--rust)' : 'var(--green)';
-    svg.innerHTML = `${defs}
-      <text x="12" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Inkling 2 Mini · Pass ${pass} of 3 (24 stored → 48 applied)</text>
-      <!-- Prelude -->
-      <rect x="22" y="114" width="102" height="94" rx="2" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.3"/>
-      <text x="73" y="144" font-size="11.5" font-weight="700" fill="var(--blue-dk)" text-anchor="middle">Prelude</text>
-      <text x="73" y="160" font-size="9.6" fill="var(--blue)" text-anchor="middle">Block 1 · L1–6</text>
-      <text x="73" y="176" font-size="9.2" fill="var(--muted)" text-anchor="middle">stores (v₀, v₁)</text>
-
-      <!-- Core Zone -->
-      <rect x="164" y="42" width="246" height="230" rx="2" fill="var(--core-bg)" stroke="var(--rust)" stroke-width="1.3" stroke-dasharray="5 3"/>
-      <text x="174" y="59" font-size="9.6" font-weight="700" fill="var(--rust-dk)">SHARED CORE · 2×6L BLOCK ATTNRES</text>
-
-      <!-- Reset wire -->
-      <line x1="124" y1="161" x2="184" y2="161" stroke="var(--blue)" stroke-width="${isReset?2.4:1.4}" stroke-dasharray="${isReset?'none':'4 3'}" marker-end="url(#arB)"/>
-      <text x="154" y="152" font-size="9.2" font-weight="700" fill="var(--blue)" text-anchor="middle">${isReset?'reset':'x₀'}</text>
-
-      <!-- Block 2 -->
-      <rect x="188" y="132" width="94" height="58" rx="2" fill="var(--blk)" stroke="var(--rust)" stroke-width="1.3"/>
-      <text x="235" y="155" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">Block 2</text>
-      <text x="235" y="170" font-size="9.3" fill="var(--muted)" text-anchor="middle">L7–12 · 5:1 SWA</text>
-
-      <!-- Rank-64 Dual-Tanh Gate -->
-      <rect x="206" y="74" width="162" height="40" rx="2" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="${isReset?2.0:1.1}"/>
-      <text x="287" y="91" font-size="10" font-weight="700" fill="var(--amber-dk)" text-anchor="middle">Rank-64 Dual-Tanh Gate</text>
-      <text x="287" y="105" font-size="9" fill="var(--amber-dk)" text-anchor="middle">κ=1−tanh(Fz) · γ=tanh(Gz)</text>
-
-      <!-- Cross-loop feedback -->
-      <path d="M 351 132 L 351 116" fill="none" stroke="var(--rust)" stroke-width="${isReset?2.1:1.1}" stroke-dasharray="${isReset?'none':'3 3'}" marker-end="url(#arR)"/>
-      <path d="M 235 114 L 235 129" fill="none" stroke="var(--rust)" stroke-width="${isReset?2.1:1.1}" stroke-dasharray="${isReset?'none':'3 3'}" marker-end="url(#arR)"/>
-      <text x="386" y="126" font-size="8.8" font-weight="600" fill="var(--rust-dk)" text-anchor="middle">${isReset?'prior mₛ':'inactive'}</text>
-
-      <!-- Block 2 -> Block 3 -->
-      <line x1="282" y1="161" x2="300" y2="161" stroke="var(--rust)" stroke-width="1.6" marker-end="url(#arR)"/>
-
-      <!-- Block 3 -->
-      <rect x="304" y="132" width="94" height="58" rx="2" fill="var(--blk)" stroke="${semOn?d2027Col:'var(--rust)'}" stroke-width="${semOn?2.1:1.3}"/>
-      <text x="351" y="155" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">Block 3</text>
-      <text x="351" y="170" font-size="9.3" fill="var(--muted)" text-anchor="middle">L13–18 · sum v₃</text>
-
-      <!-- d2027 Semaphore Chip -->
-      <rect x="206" y="210" width="162" height="44" rx="2" fill="${semOn?(pass<3?'var(--core-bg)':'var(--green-bg)'):'var(--panel)'}" stroke="${semOn?d2027Col:'var(--border)'}" stroke-width="${semOn?1.8:1.0}"/>
-      <text x="287" y="228" font-size="9.8" font-weight="700" fill="${semOn?d2027Col:'var(--ink)'}" text-anchor="middle">d₂₀₂₇ Semaphore (46% norm²)</text>
-      <text x="287" y="243" font-size="9.2" fill="var(--ink2)" text-anchor="middle">${d2027State}</text>
-      <line x1="351" y1="190" x2="351" y2="207" stroke="${d2027Col}" stroke-width="${semOn?1.8:1.1}" marker-end="${pass<3?'url(#arR)':'url(#arG)'}"/>
-
-      <!-- Core -> Coda -->
-      <line x1="398" y1="161" x2="432" y2="161" stroke="${pass===3?'var(--ink2)':'var(--border)'}" stroke-width="${pass===3?2.0:1.2}" marker-end="url(#arD)"/>
-      <rect x="436" y="114" width="90" height="94" rx="2" fill="var(--panel)" stroke="${pass===3?'var(--ink)':'var(--border)'}" stroke-width="${pass===3?1.8:1.1}"/>
-      <text x="481" y="144" font-size="11.5" font-weight="700" fill="var(--ink)" text-anchor="middle">Coda</text>
-      <text x="481" y="160" font-size="9.6" fill="var(--muted)" text-anchor="middle">Block 4 · L19–24</text>
-      <text x="481" y="176" font-size="9" fill="var(--muted)" text-anchor="middle">${pass===3?'emits logits':'waiting...'}</text>
-      <text x="270" y="302" font-size="10" fill="var(--muted)" text-anchor="middle">Step Pass 1→3 above to watch Prelude re-anchoring and L18 semaphore write/erase</text>
-    `;
-    info.innerHTML = `
-      <strong style="color:var(--ink)">Per-Sublayer Block AttnRes Contract</strong>
-      <div class="eq-box">u⁽ᵗ⁾ = BlockAttnRes(v₀, v₁, local sums)<br>x ← (1 − tanh(Fz))⊙x + tanh(Gz)⊙mₛ</div>
-      <div class="kv-row"><span>Fixed Anchor</span><b>Prelude (v₀, v₁) reset each pass</b></div>
-      <div class="kv-row"><span>Gate Location</span><b>Every sublayer (Q, K, V, MoE)</b></div>
-      <div class="kv-row"><span>Train → Test Depth</span><b>T ≤ 5 trained → stable at T = 10</b></div>
-      <div class="kv-row"><span>Core Choice Ablation</span><b>Mid 12L beats last 12L (27/28)</b></div>
-      <div class="probe-note"><b>Pass ${pass} behavior:</b> ${pass===1
-        ? 'Block 1 creates Prelude anchor (v₀, v₁). Cross-loop message channel is inactive; L18 writes a strong positive spike into d₂₀₂₇ to signal Block 3 on Pass 2.'
-        : (pass===2
-          ? 'Depth trunk resets cleanly to Prelude (v₀, v₁) so norms never accumulate. Prior-pass Block 3 summaries enter strictly through the rank-64 dual-tanh gate.'
-          : 'Final pass: L18 fires a sharp negative erasure pulse on d₂₀₂₇, leaving a clean Coda-ready representation for Block 4 (L19–24) and the LM head.')}</div>`;
-  } else if (tab === 'glm') {
-    const hard = probe === 'b';
-    const beta = pass === 1 ? (hard ? 0.68 : 0.24) : (hard ? 0.88 : 0.82);
-    const keep = (1 - beta).toFixed(2);
-    svg.innerHTML = `${defs}
-      <text x="12" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">GLM-5.4 · Pass ${pass} of 2 (78 stored → 106 applied · ~750B)</text>
-      <rect x="20" y="114" width="96" height="94" rx="2" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.3"/>
-      <text x="68" y="146" font-size="11.5" font-weight="700" fill="var(--blue-dk)" text-anchor="middle">Prelude</text>
-      <text x="68" y="162" font-size="9.5" fill="var(--blue)" text-anchor="middle">L1–26 (26L)</text>
-      <text x="68" y="177" font-size="9" fill="var(--muted)" text-anchor="middle">2×1 + 6×4 DSA</text>
-
-      <rect x="152" y="42" width="258" height="226" rx="2" fill="var(--core-bg)" stroke="var(--rust)" stroke-width="1.3" stroke-dasharray="5 3"/>
-      <text x="162" y="59" font-size="9.5" font-weight="700" fill="var(--rust-dk)">UNTOUCHED 28L CORE · EXIT CONVEX DAMP</text>
-
-      <line x1="116" y1="161" x2="170" y2="161" stroke="var(--ink2)" stroke-width="1.6" marker-end="url(#arD)"/>
-      <rect x="174" y="122" width="114" height="78" rx="2" fill="var(--blk)" stroke="var(--rust)" stroke-width="1.6"/>
-      <text x="231" y="146" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">Core L27–54</text>
-      <text x="231" y="162" font-size="9.2" fill="var(--muted)" text-anchor="middle">${pass===1?'7×4 DSA + Indexer':'0 Indexers · 1 Softmax'}</text>
-      <text x="231" y="177" font-size="9.2" fill="var(--green)" text-anchor="middle">${pass===1?'→ Cache Top-2048':'Bank 1 + 128-SWA'}</text>
-
-      <line x1="288" y1="161" x2="310" y2="161" stroke="var(--rust)" stroke-width="1.6" marker-end="url(#arR)"/>
-
-      <!-- Exit Damp Valve -->
-      <rect x="314" y="112" width="84" height="98" rx="2" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="2"/>
-      <text x="356" y="132" font-size="10.2" font-weight="700" fill="var(--amber-dk)" text-anchor="middle">Exit Gate β${pass}</text>
-      <rect x="326" y="144" width="60" height="12" rx="1" fill="var(--bg)" stroke="var(--border)"/>
-      <rect x="326" y="144" width="${(60*beta).toFixed(1)}" height="12" rx="1" fill="var(--rust)"/>
-      <text x="356" y="173" font-size="10.5" font-weight="700" fill="var(--rust-dk)" text-anchor="middle">β${pass} ≈ ${beta.toFixed(2)}</text>
-      <text x="356" y="188" font-size="9" fill="var(--amber-dk)" text-anchor="middle">keep ${keep}</text>
-      <text x="356" y="201" font-size="8.4" fill="var(--muted)" text-anchor="middle">(illustrative)</text>
-
-      <!-- Skip residual y^(t-1) around core -->
-      <path d="M 140 161 L 140 86 L 356 86 L 356 109" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="4 2.5" marker-end="url(#arB)"/>
-      <text x="248" y="79" font-size="9.3" font-weight="600" fill="var(--blue)" text-anchor="middle">anchor carry (1 − β${pass}) · y⁽${pass-1}⁾</text>
-
-      <!-- Loopback rail if Pass 1 -->
-      <path d="M 356 210 L 356 244 L 160 244 L 160 166" fill="none" stroke="var(--rust)" stroke-width="${pass===1?1.9:1.0}" stroke-dasharray="${pass===1?'none':'3 3'}" marker-end="url(#arR)"/>
-      <text x="258" y="258" font-size="9.2" font-weight="600" fill="var(--rust-dk)" text-anchor="middle">${pass===1?'feed y⁽¹⁾ back into Pass 2':'Pass 2 complete → exit to Coda'}</text>
-
-      <line x1="398" y1="161" x2="432" y2="161" stroke="${pass===2?'var(--ink2)':'var(--border)'}" stroke-width="${pass===2?2.0:1.2}" marker-end="url(#arD)"/>
-      <rect x="436" y="114" width="90" height="94" rx="2" fill="var(--panel)" stroke="${pass===2?'var(--ink)':'var(--border)'}" stroke-width="${pass===2?1.8:1.1}"/>
-      <text x="481" y="146" font-size="11.5" font-weight="700" fill="var(--ink)" text-anchor="middle">Coda</text>
-      <text x="481" y="162" font-size="9.5" fill="var(--muted)" text-anchor="middle">L55–78 (24L)</text>
-      <text x="481" y="177" font-size="9" fill="var(--muted)" text-anchor="middle">${pass===2?'emits logits':'waiting...'}</text>
-      <text x="270" y="302" font-size="10" fill="var(--muted)" text-anchor="middle">Toggle Easy vs Hard token above · βₜ magnitudes shown are illustrative of Z.ai's qualitative finding</text>
-    `;
-    info.innerHTML = `
-      <strong style="color:var(--ink)">Core-Exit Convex Damping Contract</strong>
-      <div class="eq-box">u⁽ᵗ⁾ = y⁽ᵗ⁻¹⁾<br>y⁽ᵗ⁾ = (1 − βₜ)⊙y⁽ᵗ⁻¹⁾ + βₜ⊙f_core(u⁽ᵗ⁾)</div>
-      <div class="kv-row"><span>Core Interior</span><b>Untouched pretrained PreNorm</b></div>
-      <div class="kv-row"><span>Gate Location</span><b>Strictly at core exit (L54)</b></div>
-      <div class="kv-row"><span>Extra Train Compute</span><b>~10% continual training</b></div>
-      <div class="kv-row"><span>1M Context KV Cost</span><b>+128 local slots (+0.0128%)</b></div>
-      <div class="probe-note"><b>${hard?'Hard token':'Easy token'} · Pass ${pass}:</b> ${pass===1
-        ? (hard ? 'Complex reasoning tokens open β₁ wider on Pass 1 to rewrite working state immediately while DSA caches Top-2048 global indices.'
-                : 'Routine tokens keep β₁ conservative on Pass 1, preserving the Prelude representation while harvesting global context indices.')
-        : 'Pass 2 drops every sparse indexer, attends jointly over Bank 1 (Pass-1 sparse prefix) + Bank 2 (128 local tokens), and opens β₂ wide for synthesis.'}</div>`;
-  } else if (tab === 'retrofit') {
-    const collapsed = probe === 'b';
-    const gatePct = collapsed ? 1.9 : 24.7;
-    const gCol = collapsed ? 'var(--rust)' : 'var(--green)';
-    svg.innerHTML = `${defs}
-      <text x="12" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Frozen Retrofit (Qwen4-35B v2.2) · Pass ${pass} of 3</text>
-      <rect x="20" y="114" width="96" height="94" rx="2" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.3"/>
-      <text x="68" y="144" font-size="11.2" font-weight="700" fill="var(--blue-dk)" text-anchor="middle">Prelude + PLE</text>
-      <text x="68" y="160" font-size="9.4" fill="var(--blue)" text-anchor="middle">L1–12 frozen</text>
-      <text x="68" y="175" font-size="9" fill="var(--muted)" text-anchor="middle">anchor a (RMS≈22)</text>
-
-      <rect x="150" y="42" width="262" height="228" rx="2" fill="var(--core-bg)" stroke="var(--rust)" stroke-width="1.3" stroke-dasharray="5 3"/>
-      <text x="160" y="59" font-size="9.5" font-weight="700" fill="var(--rust-dk)">CORE-ENTRY RMS-MATCH BRIDGE (24.4 MB)</text>
-
-      <line x1="116" y1="161" x2="162" y2="161" stroke="var(--blue)" stroke-width="1.7" marker-end="url(#arB)"/>
-
-      <!-- Entry Bridge -->
-      <rect x="166" y="106" width="108" height="110" rx="2" fill="var(--amber-bg)" stroke="${gCol}" stroke-width="2"/>
-      <text x="220" y="125" font-size="9.8" font-weight="700" fill="var(--amber-dk)" text-anchor="middle">Entry Bridge gₛ</text>
-      <text x="220" y="140" font-size="8.8" fill="var(--amber-dk)" text-anchor="middle">RMS-match(y, a)</text>
-      <rect x="178" y="150" width="84" height="12" rx="1" fill="var(--bg)" stroke="var(--border)"/>
-      <rect x="178" y="150" width="${(pass===1?0:84*(gatePct/35)).toFixed(1)}" height="12" rx="1" fill="${gCol}"/>
-      <text x="220" y="178" font-size="10.8" font-weight="700" fill="${gCol}" text-anchor="middle">gate ${pass===1?'0.0% (T=1)':gatePct+'%'}</text>
-      <text x="220" y="194" font-size="8.6" fill="var(--ink2)" text-anchor="middle">${pass===1?'bit-exact stock':(collapsed?'98% grad → LoRAs!':'13× wider valve')}</text>
-      <text x="220" y="207" font-size="8.4" fill="var(--muted)" text-anchor="middle">${collapsed?'STARVED':'HEALTHY CARRY'}</text>
-
-      <line x1="274" y1="161" x2="294" y2="161" stroke="var(--rust)" stroke-width="1.6" marker-end="url(#arR)"/>
-
-      <!-- Frozen Core -->
-      <rect x="298" y="114" width="102" height="94" rx="2" fill="var(--blk)" stroke="${collapsed?'var(--rust)':'var(--green)'}" stroke-width="1.6"/>
-      <text x="349" y="140" font-size="10.8" font-weight="700" fill="var(--ink)" text-anchor="middle">Frozen Core</text>
-      <text x="349" y="156" font-size="9.2" fill="var(--muted)" text-anchor="middle">L13–28 (16L)</text>
-      <text x="349" y="172" font-size="9.2" font-weight="700" fill="${collapsed?'var(--rust)':'var(--green)'}" text-anchor="middle">${collapsed?'+342 Layer LoRAs':'0 Layer LoRAs'}</text>
-      <text x="349" y="188" font-size="8.6" fill="var(--muted)" text-anchor="middle">${collapsed?'1-pass shortcut':'pure weight reuse'}</text>
-
-      <!-- Feedback rail -->
-      <path d="M 349 114 L 349 78 L 220 78 L 220 103" fill="none" stroke="${gCol}" stroke-width="${pass>=2?2.0:1.1}" stroke-dasharray="${pass>=2?'none':'3 3'}" marker-end="url(#arR)"/>
-      <text x="285" y="72" font-size="9" font-weight="600" fill="${gCol}" text-anchor="middle">4-stream y⁽${Math.max(1,pass-1)}⁾ carry (55× RMS rescaled)</text>
-
-      <line x1="400" y1="161" x2="432" y2="161" stroke="${pass===3?'var(--ink2)':'var(--border)'}" stroke-width="${pass===3?2.0:1.2}" marker-end="url(#arD)"/>
-      <rect x="436" y="114" width="90" height="94" rx="2" fill="var(--panel)" stroke="${pass===3?'var(--ink)':'var(--border)'}" stroke-width="${pass===3?1.8:1.1}"/>
-      <text x="481" y="144" font-size="11.2" font-weight="700" fill="var(--ink)" text-anchor="middle">Frozen Coda</text>
-      <text x="481" y="160" font-size="9.4" fill="var(--muted)" text-anchor="middle">L29–40 (1×)</text>
-      <text x="481" y="176" font-size="8.8" fill="var(--muted)" text-anchor="middle">${pass===3?'optional LoopCD':'waiting...'}</text>
-      <text x="270" y="302" font-size="10" fill="var(--muted)" text-anchor="middle">Toggle 0 LoRAs vs +342 LoRAs above · Measured gate telemetry from Titus (Dec 7, 2026)</text>
-    `;
-    info.innerHTML = `
-      <strong style="color:var(--ink)">Core-Entry RMS-Match Contract</strong>
-      <div class="eq-box">u⁽ᵗ⁾ = a + tanh(gₛ)·(RMS_match(y⁽ᵗ⁻¹⁾, a) − a)<br>y⁽ᵗ⁾ = f_core(u⁽ᵗ⁾)  [κ = 0, γ = 1]</div>
-      <div class="kv-row"><span>At init (gₛ = 0)</span><b>u⁽¹⁾ = a ⇒ bit-exact f_core(a)</b></div>
-      <div class="kv-row"><span>Trainable Params</span><b>${collapsed?'342 LoRAs + 5 bridges':'5 pure bridges (12.8M / 24.4 MB)'}</b></div>
-      <div class="kv-row"><span>Peak Loop Valve</span><b style="color:${gCol}">${collapsed?'0.6%–1.9% (collapsed)':'24.7% (13× wider)'}</b></div>
-      <div class="kv-row"><span>Held-Out Val Loss</span><b>${collapsed?'Shortcut mimics low-effort':'−5.5% with untouched core'}</b></div>
-      <div class="probe-note"><b>Why gate collapse happens:</b> ${collapsed
-        ? 'Output-adjacent LoRAs sit a few layers from the loss and capture ~98% of Adam update energy under SFT, starving the entry bridge behind 16 frozen layers.'
-        : 'Deleting all 342 in-layer LoRAs removes the 1-pass shortcut by construction, forcing every optimization step to route useful state through the RMS-matched bridge.'}</div>`;
-  } else {
-    svg.innerHTML = `${defs}
-      <text x="12" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Done Right Part II · Pass ${pass} of 3 (Orthogonal Injection)</text>
-      <rect x="20" y="114" width="96" height="94" rx="2" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.3"/>
-      <text x="68" y="146" font-size="11.5" font-weight="700" fill="var(--blue-dk)" text-anchor="middle">Prelude</text>
-      <text x="68" y="162" font-size="9.5" fill="var(--blue)" text-anchor="middle">unit anchor â</text>
-      <text x="68" y="177" font-size="9" fill="var(--muted)" text-anchor="middle">â = a / ‖a‖₂</text>
-
-      <rect x="150" y="42" width="262" height="228" rx="2" fill="var(--core-bg)" stroke="var(--rust)" stroke-width="1.3" stroke-dasharray="5 3"/>
-      <text x="160" y="59" font-size="9.5" font-weight="700" fill="var(--rust-dk)">GEOMETRIC ORTHOGONAL PROJECTION</text>
-
-      <line x1="116" y1="161" x2="162" y2="161" stroke="var(--blue)" stroke-width="1.7" marker-end="url(#arB)"/>
-
-      <!-- Orthogonal Projection Node -->
-      <rect x="166" y="114" width="112" height="94" rx="2" fill="var(--green-bg)" stroke="var(--green)" stroke-width="1.8"/>
-      <text x="222" y="138" font-size="10.2" font-weight="700" fill="var(--green)" text-anchor="middle">Project Out â</text>
-      <text x="222" y="156" font-size="9.3" fill="var(--ink)" text-anchor="middle">R⊥(y) = y − ⟨y,â⟩â</text>
-      <text x="222" y="174" font-size="9" fill="var(--ink2)" text-anchor="middle">u⁽ᵗ⁾ = a + R⊥(y⁽ᵗ⁻¹⁾)</text>
-      <text x="222" y="191" font-size="8.6" fill="var(--muted)" text-anchor="middle">zero collinear drift</text>
-
-      <line x1="278" y1="161" x2="296" y2="161" stroke="var(--rust)" stroke-width="1.6" marker-end="url(#arR)"/>
-
-      <rect x="300" y="114" width="100" height="94" rx="2" fill="var(--blk)" stroke="var(--rust)" stroke-width="1.5"/>
-      <text x="350" y="144" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">Shared Core</text>
-      <text x="350" y="160" font-size="9.2" fill="var(--muted)" text-anchor="middle">fixed-pt trajectory</text>
-      <text x="350" y="176" font-size="9" fill="var(--green)" text-anchor="middle">+ depth prior</text>
-
-      <path d="M 350 114 L 350 78 L 222 78 L 222 111" fill="none" stroke="var(--green)" stroke-width="1.8" marker-end="url(#arG)"/>
-      <text x="286" y="72" font-size="9.1" font-weight="600" fill="var(--green)" text-anchor="middle">converges → single shared terminal KV</text>
-
-      <line x1="400" y1="161" x2="432" y2="161" stroke="${pass===3?'var(--ink2)':'var(--border)'}" stroke-width="${pass===3?2.0:1.2}" marker-end="url(#arD)"/>
-      <rect x="436" y="114" width="90" height="94" rx="2" fill="var(--panel)" stroke="${pass===3?'var(--ink)':'var(--border)'}" stroke-width="${pass===3?1.8:1.1}"/>
-      <text x="481" y="146" font-size="11.5" font-weight="700" fill="var(--ink)" text-anchor="middle">Coda</text>
-      <text x="481" y="162" font-size="9.5" fill="var(--muted)" text-anchor="middle">runs 1×</text>
-      <text x="481" y="177" font-size="9" fill="var(--muted)" text-anchor="middle">${pass===3?'emits logits':'waiting...'}</text>
-      <text x="270" y="302" font-size="10" fill="var(--muted)" text-anchor="middle">No learned scalar valves needed · Huang et al. (Done Right Part II, Oct 2026)</text>
-    `;
-    info.innerHTML = `
-      <strong style="color:var(--ink)">Geometric Orthogonal-Injection Contract</strong>
-      <div class="eq-box">u⁽ᵗ⁾ = a + (y⁽ᵗ⁻¹⁾ − ⟨y⁽ᵗ⁻¹⁾, â⟩â),  â = a/‖a‖₂<br>y⁽ᵗ⁾ = f_core(u⁽ᵗ⁾)  [κ = 0, γ = 1]</div>
-      <div class="kv-row"><span>Drift Prevention</span><b>Strips component collinear with â</b></div>
-      <div class="kv-row"><span>Prefill Speedup</span><b>1.79× faster (fixed-point convergence)</b></div>
-      <div class="kv-row"><span>RL Rollout Speed</span><b>2.0× faster rollouts</b></div>
-      <div class="kv-row"><span>KV Footprint</span><b>3× smaller via terminal KV share</b></div>
-      <div class="probe-note"><b>Why fixed points pay off:</b> Removing collinear amplification prevents the recurrent state from fighting or erasing the input anchor, letting later passes converge closely enough to share one terminal KV cache across iterations.</div>`;
-  }
+  renderSubCtrl();
+  if (tab === 'stab') renderTabStab();
+  else if (tab === 'gate') renderTabGate();
+  else renderTabMoe();
 }
 
 document.querySelectorAll('#mainTabs button').forEach(b => {
   b.onclick = () => {
     tab = b.dataset.t;
-    probe = 'a';
-    pass = tab === 'glm' ? 1 : 2;
+    hoverIdx = null;
     document.querySelectorAll('#mainTabs button').forEach(x => x.classList.toggle('active', x === b));
     render();
   };
 });
 render();
-ready = true;
 </script>
 </body>
 </html>
