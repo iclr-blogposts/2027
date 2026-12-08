@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "Why don't JEPAs collapse?"
-description: >
+description: >-
   Joint-embedding predictive architectures (JEPAs) learn representations without labels or pixel reconstruction.
   However, models can cheat by outputting a constant vector to achieve zero loss, effectively collapsing the model.
   Collapse remains one of the biggest pitfalls for these architectures and this post compares the implicit and explicit ways JEPAs prevent it.
