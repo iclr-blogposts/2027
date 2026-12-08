@@ -248,15 +248,10 @@ Meshy's structure naturally supports fully asynchronous training while remaining
 
 Using PPO <d-cite key="ppo2017"></d-cite> as an example, a round of traditional RLHF training looks roughly like this:
 
-```text
-Prompts
-   |
-   v
-Actor Rollout ──> Reference / Reward / Critic Forward
-   |
-   v
-Advantage Estimation ──> Actor & Critic Update ──> Next Iteration
-```
+<div class="ms-fig l-page" id="fig-rlhf">
+  <img src="{{ 'assets/img/2027-04-30-meshy-role-driven-spmd-rl/rlhf_pipeline.svg' | relative_url }}" alt="Classic synchronous RLHF (PPO) pipeline" class="img-fluid">
+  <div class="caption"><strong>Figure 1. Classic synchronous RLHF (PPO) pipeline.</strong> Prompts enter Actor Rollout to generate a complete batch of trajectories, which are evaluated in parallel by the Reference, Reward, and Critic models before Advantage Estimation and parameter updates produce updated weights for the next iteration.</div>
+</div>
 
 This pipeline has three important characteristics. **First**, synchronization between stages is explicit: rewards and advantages are computed only after the entire batch has finished rollout, and the next round uses the new weights only after the parameter update is complete. **Second**, the control flow of synchronous RLHF is fixed: which stages run in each round and how they depend on one another are determined before training starts. **Third**, trajectories are generated in one shot: most samples are the result of a single generation and do not require environment state to be maintained across rounds.
 
@@ -360,7 +355,7 @@ In Meshy, no central controller explicitly orchestrates the execution order of s
 
 <div class="ms-fig l-page" id="fig-arch">
   {% include figure.liquid path="assets/img/2027-04-30-meshy-role-driven-spmd-rl/architecture.png" class="img-fluid" zoomable=true %}
-  <div class="caption"><strong>Figure 1. Meshy system architecture.</strong> A single declarative recipe feeds the SPMD Ignitor on every GPU. Independent services (Rollout, Inference, Training, Teacher, or custom roles) wrap their own backend engines and cooperate through TransferQueue channels (<code>Samples</code>, <code>Gate</code>, and <code>GPU token</code>) alongside lightweight HTTP and checkpoint interfaces.</div>
+  <div class="caption"><strong>Figure 2. Meshy system architecture.</strong> A single declarative recipe feeds the SPMD Ignitor on every GPU. Independent services (Rollout, Inference, Training, Teacher, or custom roles) wrap their own backend engines and cooperate through TransferQueue channels (<code>Samples</code>, <code>Gate</code>, and <code>GPU token</code>) alongside lightweight HTTP and checkpoint interfaces.</div>
 </div>
 
 This design makes Meshy a loosely coupled framework. As long as the input and output column contracts remain stable for a service, its upstream and downstream services can be implemented, replaced, and extended independently. Developers select participating roles through `ServiceGroup`, let TQ column contracts determine data transfer between roles, and specify colocation through `ColocationRing`. They can then assemble synchronous RL, asynchronous RL, OPD, or a new training recipe easily without the need to duplicate a central control flow. In colocated settings, multiple GPU roles can be freely arranged to share the same cards. Inference, Training, Teacher, or another compute role only needs to join the same colocation ring to share unified resource arbitration; each role retains its own Engine, Worker, and processing logic. The following sections describe these capabilities further.
@@ -391,7 +386,7 @@ The complete data flow is as follows:
 
 <div class="ms-fig l-page" id="fig-dataflow">
   {% include figure.liquid path="assets/img/2027-04-30-meshy-role-driven-spmd-rl/dataflow.png" class="img-fluid" zoomable=true %}
-  <div class="caption"><strong>Figure 2. End-to-end Meshy data and control flow.</strong> Rollout pulls prompts according to its pacing window, requests generations from Inference over HTTP, and writes samples tagged with <code>weight_version</code> into TransferQueue's <code>samples</code> partition. Training polls for ready rows, updates weights, clears consumed samples, and writes a compact gate signal to <code>gen-gate</code> while publishing updated weights for Inference.</div>
+  <div class="caption"><strong>Figure 3. End-to-end Meshy data and control flow.</strong> Rollout pulls prompts according to its pacing window, requests generations from Inference over HTTP, and writes samples tagged with <code>weight_version</code> into TransferQueue's <code>samples</code> partition. Training polls for ready rows, updates weights, clears consumed samples, and writes a compact gate signal to <code>gen-gate</code> while publishing updated weights for Inference.</div>
 </div>
 
 This design follows two important principles.
