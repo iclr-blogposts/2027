@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multimodal Occlusion &amp; Conditional-Mean Collapse Simulator</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #0f172a;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap {
+    padding: 14px 16px 12px;
+    max-width: 980px;
+    margin: 0 auto;
+  }
+  .header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #e2e8f0;
+    margin-bottom: 12px;
+  }
+  .title {
+    font-family: "Times New Roman", "TeX Gyre Termes", Georgia, serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+  }
+  .subtitle {
+    font-size: 12px;
+    color: #475569;
+  }
+  .math-n {
+    font-family: "Times New Roman", "TeX Gyre Termes", Georgia, serif;
+    font-style: italic;
+    font-weight: 600;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr 1fr 1fr;
+    gap: 10px 14px;
+    padding: 10px 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    margin-bottom: 12px;
+    align-items: center;
+  }
+  @media (max-width: 760px) {
+    .controls {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  @media (max-width: 480px) {
+    .controls {
+      grid-template-columns: 1fr;
+    }
+  }
+  .ctrl-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .ctrl-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #334155;
+  }
+  .ctrl-val {
+    font-family: "Times New Roman", Georgia, serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: #1e3a5f;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: #1e3a5f;
+    margin: 1px 0;
+    cursor: pointer;
+  }
+  .mode-row {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .mode-btn {
+    flex: 1 1 auto;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 8px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .mode-btn.active-mmse {
+    background: #c05621;
+    color: #ffffff;
+    border-color: #c05621;
+  }
+  .mode-btn.active-gen {
+    background: #1e3a5f;
+    color: #ffffff;
+    border-color: #1e3a5f;
+  }
+  .resample-btn {
+    font-size: 11px;
+    padding: 4px 8px;
+    border: 1px solid #94a3b8;
+    background: #ffffff;
+    color: #1e3a5f;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+    margin-top: 2px;
+  }
+  .resample-btn:hover {
+    background: #f1f5f9;
+  }
+  .resample-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .panels {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 14px;
+    margin-bottom: 10px;
+  }
+  @media (max-width: 680px) {
+    .panels {
+      grid-template-columns: 1fr;
+    }
+  }
+  .panel {
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 8px 8px 4px;
+    background: #ffffff;
+    min-width: 0;
+  }
+  .panel-title {
+    font-family: "Times New Roman", Georgia, serif;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 4px 4px;
+  }
+  .panel svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .readout {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 10px;
+  }
+  @media (max-width: 680px) {
+    .readout {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .metric {
+    padding: 6px 8px;
+    border: 1px solid #e2e8f0;
+    border-radius: 3px;
+    background: #ffffff;
+  }
+  .metric-k {
+    font-size: 10.5px;
+    color: #64748b;
+    margin-bottom: 2px;
+  }
+  .metric-v {
+    font-family: "Times New Roman", Georgia, serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .metric-s {
+    font-size: 10.5px;
+    color: #475569;
+    margin-top: 1px;
+  }
+  .diag-note {
+    margin-top: 8px;
+    padding: 7px 10px;
+    border-left: 3px solid #c05621;
+    background: #f8fafc;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #1e293b;
+  }
+  .diag-note.ok {
+    border-left-color: #1e3a5f;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header-row">
+    <h1 class="title">Interactive Occlusion Diagnostic: Conditional-Mean Collapse vs. Posterior Sampling</h1>
+    <span class="subtitle">Bimodal occluded backside depth <em>p</em>(<em>y</em> | <em>I</em>) = <em>p</em>&thinsp;<span class="math-n">N</span>(&mu;<sub>1</sub>, &sigma;&sup2;) + (1&minus;<em>p</em>)&thinsp;<span class="math-n">N</span>(&mu;<sub>2</sub>, &sigma;&sup2;), &sigma; = 0.08 m</span>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span>Predictor Family</span></div>
+      <div class="mode-row">
+        <button class="mode-btn active-mmse" id="btn-mmse">L2 Regression (MMSE)</button>
+        <button class="mode-btn" id="btn-gen">Generative Sample</button>
+      </div>
+      <button class="resample-btn" id="btn-resample" disabled>Draw New Posterior Sample</button>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">
+        <span>Prior Weight <em>p</em></span>
+        <span class="ctrl-val" id="p-val">p = 0.50</span>
+      </div>
+      <input type="range" id="p-slider" min="10" max="90" value="50" aria-label="Prior weight p for Mode 1">
+      <div style="font-size: 10.5px; color: #64748b;">Shallow wall vs. deep alcove prior</div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">
+        <span>Mode Separation &Delta;</span>
+        <span class="ctrl-val" id="d-val">&Delta; = 2.00 m</span>
+      </div>
+      <input type="range" id="d-slider" min="40" max="280" value="200" aria-label="Separation delta between occluded modes">
+      <div style="font-size: 10.5px; color: #64748b;">&mu;<sub>1</sub> = 2.00 m, &mu;<sub>2</sub> = &mu;<sub>1</sub> + &Delta;</div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">
+        <span>Test View Angle &theta;</span>
+        <span class="ctrl-val" id="a-val">&theta; = +22&deg;</span>
+      </div>
+      <input type="range" id="a-slider" min="-35" max="35" value="22" aria-label="Off-trajectory test camera angle">
+      <div style="font-size: 10.5px; color: #64748b;">Scrub off-axis view behind occluder</div>
+    </div>
+  </div>
+
+  <div class="panels">
+    <div class="panel">
+      <div class="panel-title">(a) Top-Down 2D Cross-Section Behind Occluder</div>
+      <svg id="svg-scene" viewBox="0 0 440 275" role="img" aria-label="Top-down cross-section showing front occluder, two valid occluded surface hypotheses, and predicted surface"></svg>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">(b) Posterior Density <em>p</em>(<em>y</em> | <em>I</em>) &amp; Loss vs. Surface Error</div>
+      <svg id="svg-curves" viewBox="0 0 420 275" role="img" aria-label="Posterior density and analytical MSE versus nearest-surface error curves across prior weight p"></svg>
+    </div>
+  </div>
+
+  <div class="readout">
+    <div class="metric">
+      <div class="metric-k">Predicted Depth <em>y&#770;</em></div>
+      <div class="metric-v" id="m-yhat">3.00 m</div>
+      <div class="metric-s" id="m-yhat-sub">Midpoint E[y | I]</div>
+    </div>
+    <div class="metric">
+      <div class="metric-k">Expected Pointwise MSE</div>
+      <div class="metric-v" id="m-mse">1.006 m&sup2;</div>
+      <div class="metric-s" id="m-mse-sub">2.00&times; lower than generative</div>
+    </div>
+    <div class="metric">
+      <div class="metric-k">Nearest-Surface Error <em>d</em><sub>surf</sub></div>
+      <div class="metric-v" id="m-dsurf">1.000 m</div>
+      <div class="metric-s" id="m-dsurf-sub">12.5&sigma; from nearest valid wall</div>
+    </div>
+    <div class="metric">
+      <div class="metric-k">Posterior Log-Density log <em>p</em>(<em>y&#770;</em> | <em>I</em>)</div>
+      <div class="metric-v" id="m-logp">&minus;76.52</div>
+      <div class="metric-s" id="m-gap">Invalid-gap mass: 100.0%</div>
+    </div>
+  </div>
+
+  <div class="diag-note" id="diag-note"></div>
+</div>
+
+<script>
+(function() {
+  const SIGMA = 0.08;
+  const MU1 = 2.0;
+  let mode = "mmse"; // "mmse" or "gen"
+  let genModePick = 1; // 1 or 2
+  let genNoise = 0.018; // deterministic initial draw within 0.25 sigma
+
+  const pSlider = document.getElementById("p-slider");
+  const dSlider = document.getElementById("d-slider");
+  const aSlider = document.getElementById("a-slider");
+  const btnMmse = document.getElementById("btn-mmse");
+  const btnGen = document.getElementById("btn-gen");
+  const btnResample = document.getElementById("btn-resample");
+
+  function gaussPdf(x, mu, s) {
+    const z = (x - mu) / s;
+    return Math.exp(-0.5 * z * z) / (s * Math.sqrt(2 * Math.PI));
+  }
+  function logGmmPdf(x, p, mu1, mu2, s) {
+    const c = -0.5 * Math.log(2 * Math.PI * s * s);
+    const l1 = Math.log(p) + c - 0.5 * Math.pow((x - mu1) / s, 2);
+    const l2 = Math.log(1 - p) + c - 0.5 * Math.pow((x - mu2) / s, 2);
+    const m = Math.max(l1, l2);
+    return m + Math.log(Math.exp(l1 - m) + Math.exp(l2 - m));
+  }
+  function randn() {
+    let u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+  function drawSample(p) {
+    genModePick = Math.random() < p ? 1 : 2;
+    genNoise = Math.max(-2.2 * SIGMA, Math.min(2.2 * SIGMA, randn() * SIGMA));
+  }
+
+  function renderScene(p, delta, thetaDeg, yPred) {
+    const svg = document.getElementById("svg-scene");
+    const mu1 = MU1, mu2 = MU1 + delta;
+    // Depth y in [0, 5.2] maps left-to-right x in [48, 412]
+    const xOfDepth = d => 48 + (d / 5.2) * 364;
+    const cy = 138;
+    const occX = xOfDepth(1.25);
+    const occHalfH = 38;
+    const camX = xOfDepth(0.0);
+
+    // Shadow cone lines from training cam through occluder edges
+    const slope = occHalfH / (occX - camX);
+    const farX = xOfDepth(5.1);
+    const farHalfH = Math.min(104, slope * (farX - camX));
+
+    // Off-axis test camera orbiting around scene center (xOfDepth(2.5), cy)
+    const rad = (thetaDeg * Math.PI) / 180;
+    const pivotX = xOfDepth(2.4);
+    const orbitR = pivotX - camX;
+    const testCamX = pivotX - orbitR * Math.cos(rad);
+    const testCamY = cy + orbitR * Math.sin(rad);
+
+    const x1 = xOfDepth(mu1);
+    const x2 = xOfDepth(mu2);
+    const xp = xOfDepth(yPred);
+    const wallHalfH1 = Math.min(72, slope * (x1 - camX) * 0.78);
+    const wallHalfH2 = Math.min(78, slope * (x2 - camX) * 0.78);
+    const wallHalfHp = Math.min(74, slope * (xp - camX) * 0.76);
+
+    let s = "";
+
+    // Subtle depth scale lines
+    [1, 2, 3, 4, 5].forEach(d => {
+      const gx = xOfDepth(d);
+      s += `<line x1="${gx.toFixed(1)}" y1="22" x2="${gx.toFixed(1)}" y2="244" stroke="#f1f5f9" stroke-width="1"/>`;
+      s += `<text x="${gx.toFixed(1)}" y="259" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="10.5" fill="#64748b">${d} m</text>`;
+    });
+    s += `<text x="230" y="271" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="10.5" fill="#334155">Depth y along optical axis</text>`;
+
+    // Occluded shadow region polygon
+    s += `<polygon points="${occX.toFixed(1)},${(cy - occHalfH).toFixed(1)} ${farX.toFixed(1)},${(cy - farHalfH).toFixed(1)} ${farX.toFixed(1)},${(cy + farHalfH).toFixed(1)} ${occX.toFixed(1)},${(cy + occHalfH).toFixed(1)}" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3,3"/>`;
+    s += `<text x="${(farX - 4).toFixed(1)}" y="13" text-anchor="end" font-family="-apple-system, sans-serif" font-size="9.5" fill="#64748b">Occluded region (unseen by training cam)</text>`;
+
+    // Training camera rays to occluder
+    s += `<line x1="${camX}" y1="${cy}" x2="${occX.toFixed(1)}" y2="${(cy - occHalfH).toFixed(1)}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2"/>`;
+    s += `<line x1="${camX}" y1="${cy}" x2="${occX.toFixed(1)}" y2="${(cy + occHalfH).toFixed(1)}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2"/>`;
+
+    // Off-trajectory test camera sightlines to predicted surface
+    s += `<line x1="${testCamX.toFixed(1)}" y1="${testCamY.toFixed(1)}" x2="${xp.toFixed(1)}" y2="${(cy - wallHalfHp * 0.45).toFixed(1)}" stroke="#2a7b88" stroke-width="1" stroke-opacity="0.45" stroke-dasharray="3,2"/>`;
+    s += `<line x1="${testCamX.toFixed(1)}" y1="${testCamY.toFixed(1)}" x2="${xp.toFixed(1)}" y2="${(cy + wallHalfHp * 0.45).toFixed(1)}" stroke="#2a7b88" stroke-width="1" stroke-opacity="0.45" stroke-dasharray="3,2"/>`;
+
+    // Front occluder slab
+    s += `<rect x="${(occX - 5).toFixed(1)}" y="${(cy - occHalfH).toFixed(1)}" width="10" height="${(2 * occHalfH).toFixed(1)}" fill="#334155" rx="1"/>`;
+    s += `<text x="${occX.toFixed(1)}" y="${(cy - occHalfH - 7).toFixed(1)}" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="10" font-weight="600" fill="#334155">Occluder</text>`;
+
+    // Valid Hypothesis Mode 1 (shallow wall) — label placed cleanly below wall
+    const op1 = (0.30 + 0.65 * p).toFixed(2);
+    const bandW = (SIGMA / 5.2) * 364 * 2.2;
+    s += `<rect x="${(x1 - bandW).toFixed(1)}" y="${(cy - wallHalfH1).toFixed(1)}" width="${(2 * bandW).toFixed(1)}" height="${(2 * wallHalfH1).toFixed(1)}" fill="#1e3a5f" fill-opacity="0.10"/>`;
+    s += `<line x1="${x1.toFixed(1)}" y1="${(cy - wallHalfH1).toFixed(1)}" x2="${x1.toFixed(1)}" y2="${(cy + wallHalfH1).toFixed(1)}" stroke="#1e3a5f" stroke-width="3" stroke-opacity="${op1}"/>`;
+    s += `<text x="${x1.toFixed(1)}" y="${(cy + wallHalfH1 + 14).toFixed(1)}" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="10.5" fill="#1e3a5f">Mode 1 (p=${p.toFixed(2)})</text>`;
+
+    // Valid Hypothesis Mode 2 (deep wall) — label placed cleanly above wall
+    const op2 = (0.30 + 0.65 * (1 - p)).toFixed(2);
+    s += `<rect x="${(x2 - bandW).toFixed(1)}" y="${(cy - wallHalfH2).toFixed(1)}" width="${(2 * bandW).toFixed(1)}" height="${(2 * wallHalfH2).toFixed(1)}" fill="#2a7b88" fill-opacity="0.10"/>`;
+    s += `<line x1="${x2.toFixed(1)}" y1="${(cy - wallHalfH2).toFixed(1)}" x2="${x2.toFixed(1)}" y2="${(cy + wallHalfH2).toFixed(1)}" stroke="#2a7b88" stroke-width="3" stroke-opacity="${op2}"/>`;
+    const m2LblX = Math.min(378, Math.max(225, x2));
+    s += `<text x="${m2LblX.toFixed(1)}" y="${(cy - wallHalfH2 - 6).toFixed(1)}" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="10.5" fill="#2a7b88">Mode 2 (1&minus;p=${(1 - p).toFixed(2)})</text>`;
+
+    // Predicted Surface — dedicated top lane y = 29 with leader tick so it never collides with Mode 1 / Mode 2 labels
+    const predLblX = Math.min(358, Math.max(175, xp));
+    if (mode === "mmse") {
+      // Translucent ghost floater cloud spanning blur width
+      const blurW = Math.min(28, Math.max(10, (x2 - x1) * 0.18));
+      const pTop = cy - wallHalfHp * 0.82;
+      s += `<rect x="${(xp - blurW).toFixed(1)}" y="${pTop.toFixed(1)}" width="${(2 * blurW).toFixed(1)}" height="${(2 * wallHalfHp * 0.82).toFixed(1)}" fill="#c05621" fill-opacity="0.16" stroke="#c05621" stroke-width="1" stroke-dasharray="3,2" rx="3"/>`;
+      s += `<line x1="${xp.toFixed(1)}" y1="${pTop.toFixed(1)}" x2="${xp.toFixed(1)}" y2="${(cy + wallHalfHp * 0.82).toFixed(1)}" stroke="#c05621" stroke-width="2.5"/>`;
+      s += `<line x1="${xp.toFixed(1)}" y1="33" x2="${xp.toFixed(1)}" y2="${pTop.toFixed(1)}" stroke="#c05621" stroke-width="1" stroke-dasharray="2,2" stroke-opacity="0.7"/>`;
+      s += `<text x="${predLblX.toFixed(1)}" y="29" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="10" font-weight="700" fill="#c05621">Ghost Floater (E[y|I])</text>`;
+
+      // Nearest surface distance bracket with white pill backdrop
+      const nearestX = Math.abs(yPred - mu1) <= Math.abs(yPred - mu2) ? x1 : x2;
+      const by = cy + 32;
+      s += `<line x1="${xp.toFixed(1)}" y1="${by}" x2="${nearestX.toFixed(1)}" y2="${by}" stroke="#c05621" stroke-width="1.2" stroke-dasharray="2,2"/>`;
+      const midX = (xp + nearestX) / 2;
+      const dSurf = Math.min(Math.abs(yPred - mu1), Math.abs(yPred - mu2));
+      const gapTxt = `gap ${dSurf.toFixed(2)} m`;
+      s += `<rect x="${(midX - 27).toFixed(1)}" y="${by - 14}" width="54" height="12" rx="2" fill="#ffffff" fill-opacity="0.90"/>`;
+      s += `<text x="${midX.toFixed(1)}" y="${by - 5}" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="10" fill="#c05621">${gapTxt}</text>`;
+    } else {
+      // Sharp generative surface locked to valid mode
+      const pTop = cy - wallHalfHp * 0.88;
+      s += `<line x1="${xp.toFixed(1)}" y1="${pTop.toFixed(1)}" x2="${xp.toFixed(1)}" y2="${(cy + wallHalfHp * 0.88).toFixed(1)}" stroke="#0f172a" stroke-width="3.2"/>`;
+      s += `<line x1="${xp.toFixed(1)}" y1="33" x2="${xp.toFixed(1)}" y2="${pTop.toFixed(1)}" stroke="#0f172a" stroke-width="1" stroke-dasharray="2,2" stroke-opacity="0.65"/>`;
+      s += `<text x="${predLblX.toFixed(1)}" y="29" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="10" font-weight="700" fill="#0f172a">Sampled Surface (Mode ${genModePick})</text>`;
+    }
+
+    // Training camera icon (clean geometric triangle)
+    s += `<polygon points="${camX - 10},${cy - 7} ${camX - 10},${cy + 7} ${camX + 2},${cy}" fill="#334155"/>`;
+    s += `<text x="${camX - 2}" y="${cy + 20}" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="9.5" fill="#334155">Train Cam</text>`;
+
+    // Test camera icon
+    s += `<circle cx="${testCamX.toFixed(1)}" cy="${testCamY.toFixed(1)}" r="5" fill="#ffffff" stroke="#2a7b88" stroke-width="2"/>`;
+    const tLblY = (thetaDeg > 0 && thetaDeg < 26) ? testCamY + 15 : testCamY - 10;
+    s += `<text x="${testCamX.toFixed(1)}" y="${tLblY.toFixed(1)}" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="9.5" font-weight="600" fill="#2a7b88">Test Cam (${thetaDeg >= 0 ? "+" : ""}${thetaDeg}&deg;)</text>`;
+
+    svg.innerHTML = s;
+  }
+
+  function renderCurves(p, delta, yPred) {
+    const svg = document.getElementById("svg-curves");
+    const mu1 = MU1, mu2 = MU1 + delta;
+    let s = "";
+
+    // --- TOP SUBPLOT: Posterior PDF p(y | I) ---
+    const tL = 44, tR = 404, tT = 26, tB = 112;
+    const tW = tR - tL, tH = tB - tT;
+    const yMin = 1.4, yMax = 5.2;
+    const xPdf = y => tL + ((y - yMin) / (yMax - yMin)) * tW;
+    const maxPeak = Math.max(p, 1 - p) / (SIGMA * Math.sqrt(2 * Math.PI));
+    const yPdf = val => tB - (val / (maxPeak * 1.15)) * (tH - 12);
+
+    // Axes
+    s += `<line x1="${tL}" y1="${tT}" x2="${tL}" y2="${tB}" stroke="#334155" stroke-width="1"/>`;
+    s += `<line x1="${tL}" y1="${tB}" x2="${tR}" y2="${tB}" stroke="#334155" stroke-width="1"/>`;
+    s += `<text x="${tL}" y="12" font-family="-apple-system, sans-serif" font-size="9.8" font-weight="600" fill="#334155">Posterior density p(y | I)</text>`;
+
+    // PDF path
+    let pdfPts = [];
+    for (let i = 0; i <= 140; i++) {
+      const y = yMin + (i / 140) * (yMax - yMin);
+      const val = p * gaussPdf(y, mu1, SIGMA) + (1 - p) * gaussPdf(y, mu2, SIGMA);
+      pdfPts.push(`${xPdf(y).toFixed(1)},${yPdf(val).toFixed(1)}`);
+    }
+    const fillPoly = `${tL},${tB} ` + pdfPts.join(" ") + ` ${tR},${tB}`;
+    s += `<polygon points="${fillPoly}" fill="#1e3a5f" fill-opacity="0.10"/>`;
+    s += `<polyline points="${pdfPts.join(" ")}" fill="none" stroke="#1e3a5f" stroke-width="1.8"/>`;
+
+    // Depth ticks
+    [2, 3, 4, 5].forEach(d => {
+      const gx = xPdf(d);
+      s += `<line x1="${gx.toFixed(1)}" y1="${tB}" x2="${gx.toFixed(1)}" y2="${tB + 3}" stroke="#334155" stroke-width="1"/>`;
+      s += `<text x="${gx.toFixed(1)}" y="${tB + 13}" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="10" fill="#475569">${d} m</text>`;
+    });
+
+    // Prediction marker on PDF — label sits in dedicated band above peaks (y = 25)
+    const px = xPdf(yPred);
+    const predPdfVal = p * gaussPdf(yPred, mu1, SIGMA) + (1 - p) * gaussPdf(yPred, mu2, SIGMA);
+    const py = yPdf(predPdfVal);
+    const col = mode === "mmse" ? "#c05621" : "#0f172a";
+    s += `<line x1="${px.toFixed(1)}" y1="28" x2="${px.toFixed(1)}" y2="${tB}" stroke="${col}" stroke-width="1.6" stroke-dasharray="3,2"/>`;
+    s += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4" fill="#ffffff" stroke="${col}" stroke-width="2"/>`;
+    const lblText = mode === "mmse" ? "y&#770; = E[y|I] (zero density)" : "y&#770; ~ p(y|I) (valid peak)";
+    const lblX = Math.min(tR - 64, Math.max(tL + 64, px));
+    s += `<text x="${lblX.toFixed(1)}" y="24" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="10.2" font-weight="700" fill="${col}">${lblText}</text>`;
+
+    // --- BOTTOM SUBPLOT: Exact MSE & Nearest-Surface Error vs p ---
+    const bL = 44, bR = 404, bT = 162, bB = 242;
+    const bW = bR - bL, bH = bB - bT;
+    const xP = pv => bL + ((pv - 0.05) / 0.90) * bW;
+    const maxVal = Math.max(0.5, 0.52 * delta * delta + 0.25);
+    const yV = val => bB - (Math.min(val, maxVal) / maxVal) * bH;
+
+    s += `<line x1="${bL}" y1="${bT}" x2="${bL}" y2="${bB}" stroke="#334155" stroke-width="1"/>`;
+    s += `<line x1="${bL}" y1="${bB}" x2="${bR}" y2="${bB}" stroke="#334155" stroke-width="1"/>`;
+    s += `<text x="${bL + 4}" y="${bT - 20}" font-family="-apple-system, sans-serif" font-size="9.8" font-weight="600" fill="#334155">Pointwise MSE (solid) vs. Nearest-Surface Error (dashed)</text>`;
+
+    // Horizontal legend row cleanly above plot curves
+    const legY = bT - 7;
+    s += `<line x1="${bL + 4}" y1="${legY - 3}" x2="${bL + 16}" y2="${legY - 3}" stroke="#1e3a5f" stroke-width="1.8"/>`;
+    s += `<text x="${bL + 20}" y="${legY}" font-family="-apple-system, sans-serif" font-size="8.8" fill="#1e3a5f">Gen MSE (2x)</text>`;
+    s += `<line x1="${bL + 104}" y1="${legY - 3}" x2="${bL + 116}" y2="${legY - 3}" stroke="#c05621" stroke-width="1.8"/>`;
+    s += `<text x="${bL + 120}" y="${legY}" font-family="-apple-system, sans-serif" font-size="8.8" fill="#c05621">L2 MSE / L2 surf err</text>`;
+    s += `<line x1="${bL + 232}" y1="${legY - 3}" x2="${bL + 244}" y2="${legY - 3}" stroke="#2a7b88" stroke-width="1.6" stroke-dasharray="3,2"/>`;
+    s += `<text x="${bL + 248}" y="${legY}" font-family="-apple-system, sans-serif" font-size="8.8" fill="#2a7b88">Gen surf err (~0.06m)</text>`;
+
+    // Gridlines
+    [0, 0.5, 1.0].forEach(frac => {
+      const val = frac * maxVal;
+      const gy = yV(val);
+      s += `<line x1="${bL}" y1="${gy.toFixed(1)}" x2="${bR}" y2="${gy.toFixed(1)}" stroke="#f1f5f9" stroke-width="1"/>`;
+      s += `<text x="${bL - 6}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-family="Times New Roman, Georgia, serif" font-size="9.5" fill="#475569">${val.toFixed(1)}</text>`;
+    });
+
+    const pGrid = [];
+    for (let i = 0; i <= 60; i++) pGrid.push(0.05 + (i / 60) * 0.90);
+
+    const pathOf = fn => pGrid.map((pv, i) => `${i === 0 ? "M" : "L"}${xP(pv).toFixed(1)},${yV(fn(pv)).toFixed(1)}`).join(" ");
+    const mseMmse = pv => SIGMA * SIGMA + pv * (1 - pv) * delta * delta;
+    const mseGen = pv => 2 * (SIGMA * SIGMA + pv * (1 - pv) * delta * delta);
+    const dMmse = pv => Math.min(pv, 1 - pv) * delta;
+    const dGen = () => SIGMA * Math.sqrt(2 / Math.PI);
+
+    s += `<path d="${pathOf(mseGen)}" fill="none" stroke="#1e3a5f" stroke-width="1.8"/>`;
+    s += `<path d="${pathOf(mseMmse)}" fill="none" stroke="#c05621" stroke-width="1.8"/>`;
+    s += `<path d="${pathOf(dMmse)}" fill="none" stroke="#c05621" stroke-width="1.6" stroke-dasharray="4,3"/>`;
+    s += `<path d="${pathOf(dGen)}" fill="none" stroke="#2a7b88" stroke-width="1.6" stroke-dasharray="4,3"/>`;
+
+    // Vertical hairline at current p
+    const cx = xP(p);
+    s += `<line x1="${cx.toFixed(1)}" y1="${bT}" x2="${cx.toFixed(1)}" y2="${bB}" stroke="#0f172a" stroke-width="1" stroke-opacity="0.45"/>`;
+    s += `<circle cx="${cx.toFixed(1)}" cy="${yV(mseMmse(p)).toFixed(1)}" r="3.2" fill="#ffffff" stroke="#c05621" stroke-width="1.8"/>`;
+    s += `<circle cx="${cx.toFixed(1)}" cy="${yV(mseGen(p)).toFixed(1)}" r="3.2" fill="#ffffff" stroke="#1e3a5f" stroke-width="1.8"/>`;
+    s += `<circle cx="${cx.toFixed(1)}" cy="${yV(dMmse(p)).toFixed(1)}" r="3.2" fill="#ffffff" stroke="#c05621" stroke-width="1.8"/>`;
+    s += `<circle cx="${cx.toFixed(1)}" cy="${yV(dGen()).toFixed(1)}" r="3.2" fill="#ffffff" stroke="#2a7b88" stroke-width="1.8"/>`;
+
+    // Compact right-side labels
+    [0.1, 0.3, 0.5, 0.7, 0.9].forEach(pv => {
+      const gx = xP(pv);
+      s += `<line x1="${gx.toFixed(1)}" y1="${bB}" x2="${gx.toFixed(1)}" y2="${bB + 3}" stroke="#334155" stroke-width="1"/>`;
+      s += `<text x="${gx.toFixed(1)}" y="${bB + 13}" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="10" fill="#475569">${pv.toFixed(1)}</text>`;
+    });
+    s += `<text x="${(bL + bW / 2).toFixed(1)}" y="${bB + 26}" text-anchor="middle" font-family="Times New Roman, Georgia, serif" font-size="10.5" fill="#0f172a">Prior Weight p</text>`;
+
+    svg.innerHTML = s;
+  }
+
+  function update() {
+    const p = Number(pSlider.value) / 100;
+    const delta = Number(dSlider.value) / 100;
+    const theta = Number(aSlider.value);
+    const mu1 = MU1, mu2 = MU1 + delta;
+
+    document.getElementById("p-val").textContent = "p = " + p.toFixed(2);
+    document.getElementById("d-val").textContent = "\u0394 = " + delta.toFixed(2) + " m";
+    document.getElementById("a-val").textContent = "\u03b8 = " + (theta >= 0 ? "+" : "") + theta + "\u00b0";
+
+    const yMmse = p * mu1 + (1 - p) * mu2;
+    const yGen = (genModePick === 1 ? mu1 : mu2) + genNoise;
+    const yPred = mode === "mmse" ? yMmse : yGen;
+
+    renderScene(p, delta, theta, yPred);
+    renderCurves(p, delta, yPred);
+
+    const varY = SIGMA * SIGMA + p * (1 - p) * delta * delta;
+    const expMse = mode === "mmse" ? varY : 2 * varY;
+    const dSurf = mode === "mmse"
+      ? Math.min(Math.abs(yMmse - mu1), Math.abs(yMmse - mu2))
+      : SIGMA * Math.sqrt(2 / Math.PI);
+    const logp = logGmmPdf(yPred, p, mu1, mu2, SIGMA);
+    const inGap = dSurf > 3 * SIGMA;
+
+    document.getElementById("m-yhat").textContent = yPred.toFixed(2) + " m";
+    document.getElementById("m-yhat-sub").textContent =
+      mode === "mmse" ? "Conditional mean E[y | I]" : "Drawn from Mode " + genModePick + " (\u03bc=" + (genModePick === 1 ? mu1 : mu2).toFixed(2) + " m)";
+
+    document.getElementById("m-mse").textContent = expMse.toFixed(3) + " m\u00b2";
+    document.getElementById("m-mse-sub").textContent =
+      mode === "mmse" ? "2.00x lower than posterior sample" : "2.00x higher than L2-MMSE";
+
+    const dSurfEl = document.getElementById("m-dsurf");
+    dSurfEl.textContent = dSurf.toFixed(3) + " m";
+    dSurfEl.style.color = mode === "mmse" && inGap ? "#c05621" : "#1e3a5f";
+    document.getElementById("m-dsurf-sub").textContent =
+      mode === "mmse" ? (dSurf / SIGMA).toFixed(1) + "\u03c3 from nearest valid wall" : "Expected ~0.8\u03c3 on true surface";
+
+    const logpEl = document.getElementById("m-logp");
+    logpEl.textContent = (logp < 0 ? "\u2212" : "+") + Math.abs(logp).toFixed(2);
+    logpEl.style.color = logp < -5 ? "#c05621" : "#1e3a5f";
+    document.getElementById("m-gap").textContent =
+      mode === "mmse"
+        ? "Invalid-gap mass: " + (inGap ? "100.0%" : "0.0% (modes overlap)")
+        : "Invalid-gap mass: 0.3% (3\u03c3 Gaussian tail)";
+
+    const noteEl = document.getElementById("diag-note");
+    if (mode === "mmse") {
+      noteEl.className = "diag-note";
+      noteEl.innerHTML = inGap
+        ? `<strong>Conditional-mean collapse:</strong> Pointwise L2 training rewards placing the surface at <em>y&#770;</em> = ${yMmse.toFixed(2)} m (cutting MSE in half to ${expMse.toFixed(3)} m&sup2;), yet 100% of that predicted mass sits ${dSurf.toFixed(2)} m (${(dSurf / SIGMA).toFixed(1)}&sigma;) away from every physically valid wall. From an off-axis test view (&theta; = ${theta >= 0 ? "+" : ""}${theta}&deg;), this manifests as a translucent mid-air floater.`
+        : `<strong>Near-unimodal regime:</strong> With small separation (&Delta; = ${delta.toFixed(2)} m) or strong prior asymmetry, the conditional mean stays within 3&sigma; of a valid wall, which is why near-baseline benchmarks mask the failure.`;
+    } else {
+      noteEl.className = "diag-note ok";
+      noteEl.innerHTML = `<strong>Generative mode commitment:</strong> Sampling from <em>p</em>(<em>y</em> | <em>I</em>) pays 2&times; higher expected pointwise MSE (${expMse.toFixed(3)} m&sup2;) whenever the draw picks the alternate valid wall, yet 99.7% of samples land cleanly on a physically consistent surface (mean error 0.064 m, log-density ${logp >= 0 ? "+" : ""}${logp.toFixed(2)}). Click <em>Draw New Posterior Sample</em> to observe mode switching.`;
+    }
+  }
+
+  btnMmse.addEventListener("click", () => {
+    mode = "mmse";
+    btnMmse.className = "mode-btn active-mmse";
+    btnGen.className = "mode-btn";
+    btnResample.disabled = true;
+    update();
+  });
+  btnGen.addEventListener("click", () => {
+    mode = "gen";
+    btnMmse.className = "mode-btn";
+    btnGen.className = "mode-btn active-gen";
+    btnResample.disabled = false;
+    drawSample(Number(pSlider.value) / 100);
+    update();
+  });
+  btnResample.addEventListener("click", () => {
+    drawSample(Number(pSlider.value) / 100);
+    update();
+  });
+  pSlider.addEventListener("input", update);
+  dSlider.addEventListener("input", update);
+  aSlider.addEventListener("input", update);
+
+  update();
+})();
+</script>
+</body>
+</html>

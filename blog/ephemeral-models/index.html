@@ -44,7 +44,7 @@
               ]
             }
           }
-    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>Could Models Become Ephemeral?</h1> <p>This blog is a proof of concept that hypernetworks could be used to dynamically generate specialist models. On ARC-1D, we show that a single hypernetwork is able to generate the weights of many task-specific models from few-shot examples; the task vectors from which the weights are generated form a structured space, and the resulting models can partially generalise to compositions and transformations not seen during training. Following the current trend of agentic code generation making software increasingly more single-use, could weight generation make models ephemeral?</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#motivation">Motivation</a> </div> <div> <a href="#demo">Demo</a> </div> <div> <a href="#related-work">Related Work</a> </div> <ul> <li> <a href="#small-and-specialised-models">Small and Specialised Models</a> </li> <li> <a href="#hypernetworks-and-weight-generation">Hypernetworks and Weight Generation</a> </li> <li> <a href="#abstract-reasoning-and-function-induction">Abstract Reasoning and Function Induction</a> </li> <li> <a href="#meta-learning-and-few-shot-adaptation">Meta-Learning and Few-Shot Adaptation</a> </li> </ul> <div> <a href="#methodology">Methodology</a> </div> <ul> <li> <a href="#data-arc-1d">Data: ARC-1D</a> </li> <li> <a href="#problem-formulation">Problem Formulation</a> </li> <li> <a href="#hypernetwork">Hypernetwork</a> </li> <li> <a href="#training-objective">Training Objective</a> </li> </ul> <div> <a href="#experiments">Experiments</a> </div> <ul> <li> <a href="#capacity-of-specialised-models">Capacity of Specialised Models</a> </li> <li> <a href="#generating-specialised-models-with-hypernetworks">Generating Specialised Models with Hypernetworks</a> </li> <li> <a href="#generate-once-execute-many">Generate Once, Execute Many</a> </li> <li> <a href="#compositions-and-unseen-transformations">Compositions and Unseen Transformations</a> </li> <li> <a href="#ablations">Ablations</a> </li> </ul> <div> <a href="#open-gaps">Open Gaps</a> </div> <div> <a href="#closing-remarks">Closing Remarks</a> </div> </nav> </d-contents> <p>With the rise of agentic models, writing code has become cheap. What was once a slow, specialised skill is now a single-use commodity. For a single task, we can use models to: generate code, execute code, and then throw that code away. Making it ephemeral.</p> <p>In this blog we argue that the next ephemeral frontier could be the models themselves.</p> <p>Given the status quo, a natural question is arguing for the large general-purpose model. However, we show that <strong>specialist models require less capacity</strong> (<a href="#capacity-of-specialised-models">Section 5.1</a>). On ARC-1D – a set of simplistic few-shot puzzle tasks – we show that learning all tasks at once requires more parameters, while an individual task requires only a tiny specialised model. Which follows, <em>could such models be generated on the fly?</em></p> <p>To test this hypothesis, we compare training: individual models per task; joint models for all tasks; and a hypernetwork used to generate the individual models per task. We verify that <strong>a hypernetwork can generate task-specific models on the fly</strong> (<a href="#generating-specialised-models-with-hypernetworks">Section 5.2</a>). Given a few examples, it generates the weights of another small and reusable model (<a href="#generate-once-execute-many">Section 5.3</a>) in a single forward pass. Decoupling the shared weights needed to understand the task from the weights needed to solve the task. In recent literature, training tiny specialised models often relies on a task identifier, which raises the question of <em>generalisation to tasks beyond the training set?</em></p> <p>Finally, we compare the hypernetwork’s ability to generalise to unseen tasks with, and without, task identifiers. We find that without the identifier, the <strong>hypernetwork is able to (partially) generalise to compositions and unseen transformations</strong> (<a href="#compositions-and-unseen-transformations">Section 5.4</a>). We suspect this is due to the shared structured space from which the task-specific model weights are generated.</p> <p><strong>This could have a profound impact on the way we use AI.</strong> Instead of using a monolithic model behind a costly, cloud-deployed API, the API could provide you a reusable network that runs locally on your device. This ability to decouple task understanding and execution has benefits for privacy and security – sensitive data staying local, and less reliance on remote servers. Important applications arise in: personalised and private models on device; lightweight controllers for robotics given few examples; and initialisations to reduce training costs or skipping backprop altogether.</p> <p>So we ask, could models become ephemeral?</p> <div id="fig-overview"> <iframe src="/2027/assets/html/2027-04-30-ephemeral-models/figure.html" title="The method step by step: a task, the hypernetwork and its weights, the model they define, and that model run on a new input" frameborder="0" scrolling="no" height="380px" width="100%"></iframe> </div> <div class="caption"> An encoder \(\phi_\omega\) maps the three support set examples \(Z_{\mathcal E}\) to a task vector \(z_{\mathcal E}\). A decoder \(\psi_\rho\) turns \(z_{\mathcal E}\) into every weight \(w_{\mathcal E}\) of a small Transformer \(f(\cdot;w_{\mathcal E})\). Once generated, \(f\) is decoupled and needs no examples: given a new query input \(x^\prime\), it predicts the output \(\hat y^\prime\). </div> <h2 id="motivation">Motivation</h2> <p>Tiny models such as HRM <d-cite key="wang2025hierarchicalreasoningmodel"></d-cite>, TRM <d-cite key="jolicoeur2025less"></d-cite> and URM <d-cite key="gao2025universalreasoningmodel"></d-cite> have shown that small networks can solve abstract reasoning problems such as ARC-AGI. A deeper analysis of the HRM architecture <d-cite key="schurholt2025hrm"></d-cite> finds that the refinement loops are less valuable during inference than in training, and that performance stems largely from fitting each evaluation puzzle with a learned identifier, the <code class="language-plaintext highlighter-rouge">puzzle_id</code>. An alternative approach, CompressARC <d-cite key="liao2025arcagipretraining"></d-cite>, needs no identifier. It optimises a separate network from scratch at test time. Interestingly, the authors suggest using a hypernetwork to learn the mapping of puzzle embeddings to weights as future work. However, in all of these examples, solving a new task requires optimisation at test time. But what if a forward pass could replace this step?</p> <p>In-context learning <d-cite key="brown2020_fewshotlearners,min-etal-2022-rethinking,dong-etal-2024-survey"></d-cite> already does so, but still requires a large general-purpose model and remains tied to its context. We explore an approach using hypernetworks <d-cite key="ha2017hypernetworks,Chauhan_2024"></d-cite> that uses shared parameters to understand the task from the examples and then generates the weights of a compact model that executes independently. Similarly, Text-to-LoRA <d-cite key="charakorn2025texttolora"></d-cite> generates adapters from textual descriptions; but here our result is standalone, reusable and small enough to run locally. Task induction thereby becomes model weight generation.</p> <h2 id="demo">Demo</h2> <p>This demo allows for an intuitive case-in-point. Since our models are only a few thousand parameters, we can run them <strong>locally in your browser!</strong></p> <p>First, create a task: select one of our options or provide three examples yourself. Next, pass it to a hypernetwork, which generates a task-specific model for you. The result is local and specialised to your examples, ready for new inputs.</p> <div id="demo-frame"> <iframe src="/2027/assets/html/2027-04-30-ephemeral-models/demo.html" title="Interactive demo: generate a model from three examples and run it" frameborder="0" scrolling="auto" height="1750px" width="100%"></iframe> </div> <h2 id="related-work">Related Work</h2> <p>In this section, we would like to contextualise this idea by highlighting some related and motivating research.</p> <h3 id="small-and-specialised-models">Small and Specialised Models</h3> <p>Large general-purpose models provide broad capabilities, while smaller task-specific models can achieve strong performance on narrower tasks with substantially less capacity <d-cite key="hsieh-etal-2023-distilling"></d-cite>. Such specialists are commonly obtained through fine-tuning or distillation <d-cite key="Wang2020,tang2019distillingtaskspecificknowledgebert"></d-cite>, while lottery-ticket results suggest that much smaller subnetworks can retain the functionality of larger networks <d-cite key="malach2020_lotteryticket"></d-cite>.</p> <p>Recent abstract-reasoning models, including HRM <d-cite key="wang2025hierarchicalreasoningmodel"></d-cite>, TRM <d-cite key="jolicoeur2025less"></d-cite>, and URM <d-cite key="gao2025universalreasoningmodel"></d-cite>, further show that small networks can solve complex reasoning tasks through iterative computation, extended through stochastic exploration <d-cite key="sghaier2026probabilistictinyrecursivemodel"></d-cite> and adaptive fixed-point iteration <d-cite key="movahedi2026fixedpoint"></d-cite>. Similarly, neural algorithmic reasoning has progressed from specialist models executing individual algorithms towards generalist models learning across collections of algorithms <d-cite key="ibarz2022a"></d-cite>.</p> <p>Rather than training each specialist independently or representing all functions within shared parameters, we ask whether a general model can infer a function from a few demonstrations and directly generate the corresponding compact specialist.</p> <h3 id="hypernetworks-and-weight-generation">Hypernetworks and Weight Generation</h3> <p>Hypernetworks generate the parameters of a target network with a forward pass, enabling rapid instantiation of task-specific weights <d-cite key="ha2017hypernetworks,Chauhan_2024"></d-cite>. Subsequent work has improved scalability through weight chunking <d-cite key="Zhao_Kobayashi_Sacramento_von_Oswald_2020"></d-cite>, low-rank factorisations <d-cite key="Bertinetto2016,hypertransformer2022"></d-cite>, and parameter-efficient generation, including adapters and LoRA updates <d-cite key="karimi-mahabadi-etal-2021-parameter,ruiz2024,charakorn2025texttolora,liang2025draganddrop"></d-cite>. In parallel, generative weight-space models learn distributions over neural-network parameters <d-cite key="han2026surveyweightspacelearning,zeng2026generative,wang2026position"></d-cite>, using conditional diffusion to generate task- or domain-specific parameters <d-cite key="jin2024conditionalloraparametergeneration,xie2024weight"></d-cite>, recurrent diffusion to scale to complete large networks <d-cite key="wang2025scaling"></d-cite>, and flow matching for efficient full-network generation <d-cite key="gupta2026deepweightflow"></d-cite>.</p> <p>Rather than generating from collections of trained parameters or explicit task conditions, we infer a function from a few input–output demonstrations and instantiate it as the complete weights of a small executable model. We further ask whether generating many such models induces a structured weight space that supports generalisation between functions.</p> <h3 id="abstract-reasoning-and-function-induction">Abstract Reasoning and Function Induction</h3> <p>ARC-AGI <d-cite key="chollet2019measure"></d-cite> frames abstract reasoning as few-shot function induction, where an unknown transformation must be inferred from input–output demonstrations and applied to a held-out query. ARC-1D translates this setting to one-dimensional discrete sequences, providing a controlled setting for studying function induction with sequence models <d-cite key="xu2024llms"></d-cite>.</p> <p>Approaches to ARC-style problems differ in how this inferred function is represented and recovered, ranging from direct prediction to explicit or latent program induction <d-cite key="li2025combining"></d-cite>. Latent Program Networks, for example, learn a latent program space and search within it at test time <d-cite key="macfarlane2025searching"></d-cite>, while recent work on ARC-1D learns structured latent function spaces that support compositional generalisation <d-cite key="shirakami2026compositional"></d-cite>. Related work has proposed puzzle-specific weight perturbations and suggests hypernetworks mapping puzzle embeddings to model parameters as a direction for ARC <d-cite key="liao2025arcagipretraining"></d-cite>. Similarly, HRM conditions predictions on learned <code class="language-plaintext highlighter-rouge">puzzle_id</code> embeddings rather than few-shot context; subsequent analysis identifies this as a major limitation because inference is restricted to puzzle identities observed during training, motivating approaches that infer task identity directly from demonstrations <d-cite key="schurholt2025hrm"></d-cite>.</p> <p>We instead amortise function induction into a hypernetwork that maps demonstrations directly to the complete parameters of a reusable specialist, and ask whether task identity can be inferred from these demonstrations without an explicit puzzle embedding. We further study whether the resulting weight space supports generalisation to novel compositions and transformations not seen during training.</p> <h3 id="meta-learning-and-few-shot-adaptation">Meta-Learning and Few-Shot Adaptation</h3> <p>Our formulation is closely related to meta-learning, where models learn across tasks to adapt from few examples <d-cite key="Hospedales2022"></d-cite>. Gradient-based methods such as MAML <d-cite key="maml2017"></d-cite> and Reptile <d-cite key="nichol2018firstordermetalearningalgorithms"></d-cite> learn shared parameters that can be adapted to each task through a small number of optimisation steps, while LEO <d-cite key="rusu2018metalearning"></d-cite> performs this task-specific optimisation in a learned low-dimensional latent parameter space. Other approaches avoid task-specific optimisation through differentiable solvers <d-cite key="bertinetto2018metalearning"></d-cite>, fast weights <d-cite key="Munkhdalai2017"></d-cite>, or direct prediction of task-specific parameters <d-cite key="Bertinetto2016,nava2022metalearning"></d-cite>.</p> <p>Our setting differs from conventional few-shot meta-learning because augmentation provides many training episodes for each transformation; the few-shot constraint applies within each episode, where a small support set must specify the function and the parameters that execute it. This follows the data-augmented training regime common to small ARC models.</p> <h2 id="methodology">Methodology</h2> <h3 id="data-arc-1d">Data: ARC-1D</h3> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/examples.webp" alt="Step 1 of the figure at the top of the post"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/examples-dark.webp" alt=""> </div> <div class="caption"> A task specified by examples. </div> <p>ARC-1D <d-cite key="xu2024llms"></d-cite> is a one-dimensional variant of ARC-AGI <d-cite key="chollet2019measure,chollet2026arcprize2025technical,arcagi3_2026"></d-cite>: a benchmark combining abstract reasoning and sequence modelling, in which each task is a transformation that must be inferred from a few examples. An <strong>episode</strong> comprises a support set of three input–output pairs and a query, all sharing one transformation.</p> <p>Explore some of the transformations from ARC-1D to further understand the generalisation task.</p> <div> <iframe src="/2027/assets/html/2027-04-30-ephemeral-models/episodes.html" title="Example ARC-1D episodes, with a menu of the 14 transformations" frameborder="0" scrolling="auto" height="420px" width="100%"></iframe> </div> <div class="caption"> The support set specifies the transformation, which is applied to the query input. </div> <h4 id="evaluation">Evaluation</h4> <p>We use the 14 of its 18 transformations that a standalone model can execute without the examples. Each training episode is augmented 1,000 times by remapping colours and shifting sequences, giving a total of 561K episodes. We evaluate with the following metrics:</p> <ul> <li> <strong>Exact-match accuracy:</strong> a prediction is correct only if every cell matches.</li> <li> <strong>Token accuracy:</strong> the share of cells predicted correctly.</li> </ul> <h3 id="problem-formulation">Problem Formulation</h3> <p>We formulate weight generation as episodic meta-learning <d-cite key="Hospedales2022"></d-cite>. Let \(\mathbb{E}\) denote a collection of episodes, where each \(\mathcal{E}\in\mathbb{E}\) contains a support set and a query set,</p> \[Z_{\mathcal E}=\{(x_i,y_i)\}_{i=1}^{K}, \qquad Z'_{\mathcal E}=\{(x'_i,y'_i)\}_{i=1}^{Q}.\] <p>The support and query examples share the same underlying transformation. For ARC-1D, \(K=3\) and \(Q=1\), with inputs and outputs given by variable-length sequences \(x,y\in\mathcal V^*\) over \(\mathcal V=\{0,\ldots,9\}\). At test time, the model observes \(Z_{\mathcal E}\) and the query input \(x'\), and must predict its output \(y'\).</p> <p>For a single episode, a base learner \(\Lambda\) maps the support examples to weights \(w_{\mathcal E}\in\mathbb R^p\), which define the episode-specific predictor \(f(\cdot;w_{\mathcal E})\) applied to the query input:</p> \[\begin{aligned} w_{\mathcal E}&amp;=\Lambda(Z_{\mathcal E}),\\[0.5em] \hat y'&amp;=f(x';w_{\mathcal E}). \end{aligned}\] <p>Meta-learning learns across episodes how to construct these predictors. In our formulation, \(\Lambda\) is a learned feed-forward weight generator that produces the complete parameters of \(f\) directly from the support examples, without task-specific optimisation. The query is therefore held out from the construction of \(w_{\mathcal E}\), while its target is used to supervise the weight generator during meta-training.</p> <h3 id="hypernetwork">Hypernetwork</h3> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/2.webp" alt="Step 2 of the figure at the top of the post"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/2-dark.webp" alt=""> </div> <div class="caption"> A hypernetwork turns the task into weights. </div> <p>We implement the base learner \(\Lambda\) as an encoder–decoder hypernetwork. A task encoder \(\phi_\omega\) compresses the support set into an episode representation \(z_{\mathcal E}\), and a weight decoder \(\psi_\rho\) maps this representation to the complete parameters of the episode-specific predictor:</p> \[\begin{aligned} z_{\mathcal E}&amp;=\phi_\omega(Z_{\mathcal E}),\\[0.5em] w_{\mathcal E}&amp;=\psi_\rho(z_{\mathcal E}). \end{aligned}\] <p>These are then combined into the whole hypernetwork, such that we have</p> \[\Lambda_{\omega,\rho}=\psi_\rho\circ\phi_\omega.\] <p>Task inference and task execution are therefore separated: the support examples are processed by the hypernetwork, while the generated parameters \(w_{\mathcal E}\) provide the interface to the predictor that executes the inferred transformation.</p> <h4 id="task-encoder">Task Encoder</h4> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/encoder.webp" alt="The whole diagram, with all but the task encoder and the task vector faded"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/encoder-dark.webp" alt=""> </div> <p>The encoder \(\phi_\omega\) is a Transformer operating on the \(K\) support pairs. Each token is represented as</p> \[e(t) = e_{\mathrm{tok}}(t) + e_{\mathrm{ex}}(i) + e_{\mathrm{role}}(t),\] <p>combining token, support-example, and input/output-role embeddings. RoPE <d-cite key="su_2024_rope"></d-cite> provides positional information, with positions reset for each input and output sequence. Learned-query attention pooling reduces the resulting support representations to a single episode representation \(z_{\mathcal E}\in\mathbb R^{d_h}\).</p> <h4 id="weight-decoder">Weight Decoder</h4> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/decoder.webp" alt="The whole diagram, with all but the task vector, the weight decoder and the weights faded"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/decoder-dark.webp" alt=""> </div> <p>In the task-ID-conditioned variant, we augment the support-derived representation as \(\tilde z_{\mathcal E} = z_{\mathcal E} + W_{\mathrm{id}}c_{\mathcal E}\), where \(c_{\mathcal E}\) is a one-hot transformation identifier and \(W_{\mathrm{id}}\in\mathbb R^{d_h\times14}\) is randomly initialised and kept fixed during training. Without task-ID conditioning, no additional information is provided and \(\tilde z_{\mathcal E}=z_{\mathcal E}\).</p> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/taskid.webp" alt="The decoder part of the diagram with a task ID: below the hypernetwork's box, a one-hot vector passes through a frozen network, and the result is added to the task vector"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/taskid-dark.webp" alt=""> </div> <p>The decoder \(\psi_\rho\) is a two-layer MLP without a bias term,</p> \[\begin{aligned} z'_{\mathcal E}&amp;=\mathrm{GELU}(W_1\tilde z_{\mathcal E}),\\[0.5em] w_{\mathcal E}&amp;=W_2z'_{\mathcal E}, \end{aligned}\] <p>with \(W_1\in\mathbb R^{d'\times d_h}\), \(W_2\in\mathbb R^{p\times d'}\), and \(d'\ll p\). The intermediate representation \(z'_{\mathcal E}\) therefore provides a low-dimensional parameter-space bottleneck: although \(w_{\mathcal E}\in\mathbb R^p\) specifies the complete target model, all generated weight vectors lie in the learned subspace spanned by \(W_2\). Thus, the transformation inferred from the demonstrations must be expressed through a constrained region of the target model’s parameter space.</p> <h4 id="episode-specific-predictor">Episode-Specific Predictor</h4> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/4.webp" alt="Step 4 of the figure at the top of the post"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/4-dark.webp" alt=""> </div> <div class="caption"> It can stand alone and run locally! 🤖 📱 💻 </div> <p>The generated vector \(w_{\mathcal E}\in\mathbb R^p\) contains all parameters of \(f(\cdot;w_{\mathcal E})\), a three-layer Canon Transformer <d-cite key="allen-zhu2025physics"></d-cite> with RoPE. Its input tokens are embedded by the encoder’s \(e_{\mathrm{tok}}\), which is shared across episodes and is the only part that is not generated. This architecture is fixed across episodes, while its parameters are generated anew from each support set.<d-footnote>Indeed, generating the architecture and weights jointly would be more expressive, alas we leave this for future work.</d-footnote></p> <p>Once \(w_{\mathcal E}\) has been generated, \(f(\cdot;w_{\mathcal E})\) is a standalone model: it can be separated from the hypernetwork and applied to new inputs using only its generated parameters and the shared token embedding, without access to either \(Z_{\mathcal E}\) or the encoder–decoder that produced them.</p> <h3 id="training-objective">Training Objective</h3> <p>We train the hypernetwork end-to-end across episodes. For each episode, only the support set \(Z_{\mathcal E}\) (and, in the conditioned variant, the task ID) is provided to the hypernetwork, which encodes it into an episode representation and decodes it into the target-model parameters \(w_{\mathcal E}\). The generated predictor must then reconstruct the demonstrated input–output mapping through these parameters.</p> <p>This gives an autoencoder-like reconstruction task in which task information is compressed through a low-dimensional <em>weight-space</em> bottleneck and re-expressed as an executable model. The episode loss is</p> \[\mathcal{L}_{\mathcal E}(\omega,\rho) = \frac{1}{\lvert Z_{\mathcal E}\cup Z'_{\mathcal E}\rvert} \sum_{(x,y)\in Z_{\mathcal E}\cup Z'_{\mathcal E}} \mathcal{L}_{\mathrm{pred}} \left( f(x;w_{\mathcal E}), y \right),\] <p>where \(w_{\mathcal E}=\psi_\rho(\tilde z_{\mathcal E})\). The meta-training objective averages \(\mathcal{L}_{\mathcal E}\) across training episodes.</p> <p>Unlike the held-out-query objective commonly used in episodic meta-learning, we supervise on both the support and query examples \(Z_{\mathcal E}\cup Z'_{\mathcal E}\). The support loss requires the generated parameters to capture the demonstrated function, while the query loss requires that function to generalise beyond the demonstrations. Because the entire computation from \(Z_{\mathcal E}\) through \(w_{\mathcal E}\) to the predictions of \(f\) is differentiable, these losses jointly train the task encoder \(\phi_\omega\) and weight decoder \(\psi_\rho\).</p> <h2 id="experiments">Experiments</h2> <h3 id="capacity-of-specialised-models">Capacity of Specialised Models</h3> <p>We hypothesise that the parameters a model requires grow with the number of tasks it must solve. To explore this, we train a three-layer Transformer <d-cite key="vaswani2017"></d-cite> at several widths, from 1.4K to 5.4K parameters, in two ways: as <em>individual models</em>, one per transformation, and as a <em>joint model</em> covering the whole task set. Every model maps one input to its output, without support examples; the joint model may also receive a <em>task ID</em>, a learned embedding which identifies the transformation to apply (analogous to HRM’s <code class="language-plaintext highlighter-rouge">puzzle_id</code> in ARC-AGI). All models use RoPE <d-cite key="su_2024_rope"></d-cite>, together with Canon layers <d-cite key="allen-zhu2025physics"></d-cite> and the Muon optimiser <d-cite key="liu2025muon"></d-cite>, both of which we <a href="#ablations">ablate</a>.</p> <div class="row justify-content-center"> <div class="col-sm-8"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/capacity-cliff-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/capacity-cliff-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/capacity-cliff-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/capacity-cliff.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> </div> <div class="caption"> <strong>Specialisation requires less capacity.</strong> <em>Individual</em>: one model per transformation, averaged over the 14. <em>Joint</em>: one model to rule them all <img class="inline-icon" src="/2027/assets/img/2027-04-30-ephemeral-models/eye-tower.svg" alt="">, with or without a task-ID embedding. Bands show ±1 s.d. across 5 seeds. </div> <p>We show that a model with few parameters can solve an individual ARC-1D transformation. However, learning all 14 jointly requires more capacity, and a task-ID embedding narrows the gap considerably. The burden therefore comes from holding many transformations in shared parameters and knowing when to apply them. Ideally, the model carrying out a transformation would be lightweight, specialised and relieved of that choice. This motivates decoupling the shared weights needed to understand the task from the weights needed to execute the task. <em>Given that a tiny network can represent each solution, can a hypernetwork learn to generate those networks from examples?</em></p> <div class="bigger-picture"> <p>Not every task requires the capacity of a large general-purpose model. If a tiny specialised model suffices for a particular task, why spend the computational resources of a large model every time we execute it?</p> </div> <h3 id="generating-specialised-models-with-hypernetworks">Generating Specialised Models with Hypernetworks</h3> <p>We train a single 10K-parameter hypernetwork across all 14 transformations. In one forward pass, it maps a support set to the 1,204 weights of the smallest target model from above (1.4K parameters; the token embedding is shared with the hypernetwork). We compare two variants: one conditioned on the support set alone, and one that also receives a task-ID embedding, here frozen rather than learned.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/generated-per-task-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/generated-per-task-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/generated-per-task-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/generated-per-task.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Generated models approach the accuracy of individually trained ones.</strong> Per-transformation exact-match validation accuracy at 1.4K parameters. Error bars show ±1 s.d. across 5 seeds. </div> <p>With a task ID, the generated models largely match the individual ones. Without it, they fall behind. The weights nonetheless capture the function rather than the episode: generated from one support set and then frozen, a model retains its accuracy on other queries of the same transformation (see <a href="#generate-once-execute-many"><em>Generate Once, Execute Many</em></a>).</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/task-space-tsne-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/task-space-tsne-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/task-space-tsne-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/task-space-tsne.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Task vectors form a structured space.</strong> t-SNE of the task vectors \(\tilde z_{\mathcal E}\) from which the weights are generated, coloured by transformation. <em>Task ID</em>: transformations are fully separable (100% linear-probe accuracy). <em>w/o Task ID</em>: structure emerges from the support examples alone (60.9%). </div> <p>The task vectors are organised by transformation. A task ID separates them fully, whereas examples alone give a natural structure in which related transformations overlap, notably the <em>Move</em> variants, which are also those that lose the most accuracy. The <a href="#demo">demo</a> concurs with this.</p> <div class="bigger-picture"> <p>Perhaps the role of a large general-purpose model is not always to solve a task, but to generate a model that can. Rather than sharing parameters to execute many tasks, we could share parameters to generate many specialists. A single forward pass could replace task-specific training, or at least provide a good initialisation.</p> </div> <h3 id="generate-once-execute-many">Generate Once, Execute Many</h3> <p>We next ask whether generated parameters encode reusable functions rather than support-specific solutions. For each transformation, we generate \(w_{\mathcal E}\) from one validation support set and hold it fixed while evaluating \(f(\cdot;w_{\mathcal E})\) on all remaining validation and test queries, with no further support context, training, or adaptation. As shown in the figure below, macro-averaged accuracy remains close to performance on the query paired with the generating support set, both with and without task-ID conditioning. Thus, a generated specialist can be instantiated once and reused across unseen inputs from the same transformation.</p> <div class="row justify-content-center"> <div class="col-sm-8"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/reuse-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/reuse-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/reuse-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/reuse.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> </div> <div class="caption"> <strong>Generated specialists generalise across episodes.</strong> Exact-match accuracy on the query paired with the generating support set and on queries from other episodes of the same transformation. Bars show the macro-average over 14 transformations with ±1 s.d. across them. </div> <div class="bigger-picture"> <p>Imagine an API that returns a model rather than a prediction. Once generated, the model is yours to run locally, as many times as you need. This could mean fewer API calls, less reliance on remote servers, and sensitive inputs that never need to leave your device.</p> </div> <h3 id="compositions-and-unseen-transformations">Compositions and Unseen Transformations</h3> <p>So far, every transformation was seen during training. Can the hypernetwork generate models for those it has never encountered? We test two settings. For <strong>compositional generalisation</strong>, we define 10 compositions of known transformations, such as <em>Mirror</em> ∘ <em>Fill</em>: each part is familiar, but their combination is new.</p> <div> <iframe src="/2027/assets/html/2027-04-30-ephemeral-models/compositions.html" title="Example episodes of the 10 held-out compositions" frameborder="0" scrolling="auto" height="420px" width="100%"></iframe> </div> <p>For <strong>unseen generalisation</strong>, we use a leave-one-out design: we withhold each of the 14 transformations in turn and train on the remaining 13. We score each model in-distribution, on the transformations it learned, and on the held-out one.</p> <p>In the task-ID variant, a held-out transformation keeps its one-hot identifier, although the corresponding column of \(W_{\mathrm{id}}\) was never used during training; each composition receives a new identifier, for which \(W_{\mathrm{id}}\) is extended by a further random, frozen column.</p> <table class="results"> <thead> <tr> <th></th> <th>In-distribution</th> <th colspan="2">Generalisation</th> </tr> <tr> <th></th> <th>Exact match ↑</th> <th>Token accuracy ↑</th> <th>Exact match ↑</th> </tr> </thead> <tbody> <tr class="table-group"><td colspan="4">Compositional</td></tr> <tr> <td>Task ID</td> <td><strong>93.0 ± 2.4</strong></td> <td>67.7 ± 1.3</td> <td>0.05 ± 0.10</td> </tr> <tr> <td>w/o Task ID</td> <td>57.4 ± 5.1 <span class="delta-down">(−35.6)</span> </td> <td> <strong>75.5 ± 1.1</strong> <span class="delta-up">(+7.8)</span> </td> <td> <strong>1.00 ± 0.71</strong> <span class="delta-up">(+0.95)</span> </td> </tr> <tr class="table-group"><td colspan="4">Unseen</td></tr> <tr> <td>Task ID</td> <td><strong>97.0 ± 0.5</strong></td> <td>68.5 ± 4.8</td> <td>0.29 ± 0.57</td> </tr> <tr> <td>w/o Task ID</td> <td>64.7 ± 3.2 <span class="delta-down">(−32.3)</span> </td> <td> <strong>81.9 ± 0.4</strong> <span class="delta-up">(+13.4)</span> </td> <td> <strong>9.14 ± 1.14</strong> <span class="delta-up">(+8.85)</span> </td> </tr> </tbody> </table> <div class="caption"> <strong>Task-ID conditioning improves in-distribution specialisation but hinders generalisation.</strong> Accuracy in %, mean ± s.d. over 5 seeds; parentheses show the change in percentage points from removing the task ID. </div> <p>With a task ID, the generated models are stronger on the trained transformations but weaker at generalising. Without it, the gain is at the level of cells: fully correct outputs remain rare. An identifier is useless unless it was seen in training, whereas the support examples place a new transformation beside related ones.</p> <div class="bigger-picture"> <p>The real promise of generating models on the fly lies in solving unseen tasks. Imagine generating a personalised model from a few examples of your own data, or a lightweight robotic controller from a handful of demonstrations. Both require generalisation beyond the tasks seen during training.</p> </div> <h3 id="ablations">Ablations</h3> <p>We ablate two design choices by repeating the capacity experiment: removing the Canon layers <d-cite key="allen-zhu2025physics"></d-cite>, short 1D convolutions placed throughout each Transformer block, and replacing the Muon <d-cite key="jordan2024muon,liu2025muon"></d-cite> optimiser with AdamW <d-cite key="loshchilov2018decoupled"></d-cite>. In both plots, solid lines show our setup and dashed lines the ablation; bands show ±1 s.d. across 5 seeds.</p> <div class="row"> <div class="col-sm"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/ablation-canon-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/ablation-canon-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/ablation-canon-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/ablation-canon.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> <div class="col-sm"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/ablation-muon-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/ablation-muon-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/ablation-muon-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/ablation-muon.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> </div> <div class="caption"> <em>Left:</em> <strong>Canon layers are helpful when capacity is limited.</strong> <em>Right:</em> <strong>Muon matches or exceeds AdamW.</strong> </div> <p><strong>Does parameter sharing across transformations improve data efficiency?</strong> ARC-1D provides 50 episodes per transformation, of which 40 we used for training, and we increase the training set through augmentation. We compare individual models, hypernetworks, and joint models, with and without task-ID conditioning (figure below).</p> <div class="row justify-content-center"> <div class="col-sm-8"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/data-efficiency-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/data-efficiency-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/data-efficiency-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/data-efficiency.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> </div> <div class="caption"> <strong>Data efficiency across models.</strong> We find no data efficiency gains from hypernetwork weight sharing at this scale. Bands show ±1 s.d. across 5 seeds. </div> <p>We found no data efficiency gain from hypernetwork weight sharing at this scale. The task-ID-conditioned joint model performs better with less data, but stores all transformations directly in its parameters. Across models, augmentation provides diminishing gains beyond roughly 100–200 training episodes per transformation. This concurs with the finding that small HRMs on ARC-AGI-1 benefit from augmentation but require substantially fewer than 1K augmentations <d-cite key="schurholt2025hrm"></d-cite>. We maintained 1K augmentations in our experiments for consistency.</p> <h2 id="open-gaps">Open Gaps</h2> <p>While our proof of concept is promising, several open gaps remain before generating models on the fly becomes a practical alternative to how we use models today.</p> <p><strong>Generalisation beyond toy tasks.</strong> Our proof-of-concept experiments are deliberately constrained to keep our hypothesis testing controlled and rigorous. We used ARC-1D, which contains a limited set of toy-task transformations. Thus, it remains unclear whether weight generation scales to richer reasoning settings such as ARC-AGI or language modelling. Even within ARC-1D, generalisation to held-out transformations and compositions remains partial: fully correct outputs are still rare.</p> <p><strong>Reduce reliance on data augmentation.</strong> Although specialists are generated from only a few demonstrations at test time, the hypernetwork is trained with substantial data augmentation, so our results demonstrate few-shot task inference rather than learning the weight generator from few examples. At this scale we did not see the benefit of parameter sharing in the hypernetwork.</p> <p><strong>Scale to larger models.</strong> We also generate complete parameters for small fixed-size target networks; scaling to larger models may require structured or constrained parameter spaces or parameter-efficient updates such as adapters or LoRA. Another approach could use autoregressive layer generation or forms of super-resolution to iteratively expand the generated weight space.</p> <p><strong>Consider computation of this approach.</strong> Finally, while generated specialists can be reused across inputs, we do not measure end-to-end efficiency gains in latency, memory, or compute relative to alternative inference-time adaptation methods.</p> <h2 id="closing-remarks">Closing Remarks</h2> <p>We set out to test whether task-specific models could be generated on the fly. On ARC-1D, we have seen that tiny models suffice for individual tasks (<a href="#capacity-of-specialised-models">Section 5.1</a>), that a single hypernetwork can generate them from a few examples (<a href="#generating-specialised-models-with-hypernetworks">Sections 5.2</a> and <a href="#generate-once-execute-many">5.3</a>), and that removing the task ID lets them begin to generalise beyond the training set (<a href="#compositions-and-unseen-transformations">Section 5.4</a>). Adapting to a new task can therefore be a forward pass rather than an optimisation. Understanding is decoupled from execution: the hypernetwork understands the task, and a compact, standalone network carries it out. The proof of concept has identified some <a href="#open-gaps">open gaps</a> that are needed to bring this to light.</p> <p>Closing these gaps could have a profound impact on the way we use AI. Right now we pay for every ping to a costly, cloud-deployed API that hides a monolithic model we can’t access. Rather than returning text, code or an image, that API could return a small model. Pay once. Run it locally on your device, again and again. Your data stays yours, with less reliance on remote servers. The same generator could personalise a model from minimal local data, give a robot a lightweight controller from a handful of demonstrations, or provide an initialisation that reduces training costs, perhaps skipping backprop altogether. Certain tasks do not need all the power of a large model, only a small one made for them. We already treat code this way.</p> <p>When a task repeats, we write code so that it can be done over and over, quickly and cheaply. Now agents write that code for us. We generate it, execute it and throw it away. We prompt LLMs to code, agents select predefined tools and use skills, and now models write their own prompts and even their own skills. So what’s next? This blog argues it could be models that generate models. Their weights and perhaps even their architectures. Hypernetworks and meta-learning are old hat, yet now may be the right time for their comeback.</p> <p><em>Could the next ephemeral frontier be the models themselves?</em></p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-ephemeral-models.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-grpo-dapo-gspo-change/">What GRPO, Dr. GRPO, DAPO, and GSPO Actually Change</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/vlm-benchmark-copies/">How VLM Benchmarks Copy Each Other</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/video-models-as-renderers/">Video Models as Generative Renderers: From Inventing Scenes to Following Specifications</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/trust-that-moves/">Trust That Moves, Agents That Don't: Why Dynamic Personas Don't Make Simulated Conversations Derail</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/trust-that-baseline/">Can you trust that baseline?</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>Could Models Become Ephemeral?</h1> <p>This blog is a proof of concept that hypernetworks could be used to dynamically generate specialist models. On ARC-1D, we show that a single hypernetwork is able to generate the weights of many task-specific models from few-shot examples; the task vectors from which the weights are generated form a structured space, and the resulting models can partially generalise to compositions and transformations not seen during training. Following the current trend of agentic code generation making software increasingly more single-use, could weight generation make models ephemeral?</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#motivation">Motivation</a> </div> <div> <a href="#demo">Demo</a> </div> <div> <a href="#related-work">Related Work</a> </div> <ul> <li> <a href="#small-and-specialised-models">Small and Specialised Models</a> </li> <li> <a href="#hypernetworks-and-weight-generation">Hypernetworks and Weight Generation</a> </li> <li> <a href="#abstract-reasoning-and-function-induction">Abstract Reasoning and Function Induction</a> </li> <li> <a href="#meta-learning-and-few-shot-adaptation">Meta-Learning and Few-Shot Adaptation</a> </li> </ul> <div> <a href="#methodology">Methodology</a> </div> <ul> <li> <a href="#data-arc-1d">Data: ARC-1D</a> </li> <li> <a href="#problem-formulation">Problem Formulation</a> </li> <li> <a href="#hypernetwork">Hypernetwork</a> </li> <li> <a href="#training-objective">Training Objective</a> </li> </ul> <div> <a href="#experiments">Experiments</a> </div> <ul> <li> <a href="#capacity-of-specialised-models">Capacity of Specialised Models</a> </li> <li> <a href="#generating-specialised-models-with-hypernetworks">Generating Specialised Models with Hypernetworks</a> </li> <li> <a href="#generate-once-execute-many">Generate Once, Execute Many</a> </li> <li> <a href="#compositions-and-unseen-transformations">Compositions and Unseen Transformations</a> </li> <li> <a href="#ablations">Ablations</a> </li> </ul> <div> <a href="#open-gaps">Open Gaps</a> </div> <div> <a href="#closing-remarks">Closing Remarks</a> </div> </nav> </d-contents> <p>With the rise of agentic models, writing code has become cheap. What was once a slow, specialised skill is now a single-use commodity. For a single task, we can use models to: generate code, execute code, and then throw that code away. Making it ephemeral.</p> <p>In this blog we argue that the next ephemeral frontier could be the models themselves.</p> <p>Given the status quo, a natural question is arguing for the large general-purpose model. However, we show that <strong>specialist models require less capacity</strong> (<a href="#capacity-of-specialised-models">Section 5.1</a>). On ARC-1D – a set of simplistic few-shot puzzle tasks – we show that learning all tasks at once requires more parameters, while an individual task requires only a tiny specialised model. Which follows, <em>could such models be generated on the fly?</em></p> <p>To test this hypothesis, we compare training: individual models per task; joint models for all tasks; and a hypernetwork used to generate the individual models per task. We verify that <strong>a hypernetwork can generate task-specific models on the fly</strong> (<a href="#generating-specialised-models-with-hypernetworks">Section 5.2</a>). Given a few examples, it generates the weights of another small and reusable model (<a href="#generate-once-execute-many">Section 5.3</a>) in a single forward pass. Decoupling the shared weights needed to understand the task from the weights needed to solve the task. In recent literature, training tiny specialised models often relies on a task identifier, which raises the question of <em>generalisation to tasks beyond the training set?</em></p> <p>Finally, we compare the hypernetwork’s ability to generalise to unseen tasks with, and without, task identifiers. We find that without the identifier, the <strong>hypernetwork is able to (partially) generalise to compositions and unseen transformations</strong> (<a href="#compositions-and-unseen-transformations">Section 5.4</a>). We suspect this is due to the shared structured space from which the task-specific model weights are generated.</p> <p><strong>This could have a profound impact on the way we use AI.</strong> Instead of using a monolithic model behind a costly, cloud-deployed API, the API could provide you a reusable network that runs locally on your device. This ability to decouple task understanding and execution has benefits for privacy and security – sensitive data staying local, and less reliance on remote servers. Important applications arise in: personalised and private models on device; lightweight controllers for robotics given few examples; and initialisations to reduce training costs or skipping backprop altogether.</p> <p>So we ask, could models become ephemeral?</p> <div id="fig-overview"> <iframe src="/2027/assets/html/2027-04-30-ephemeral-models/figure.html" title="The method step by step: a task, the hypernetwork and its weights, the model they define, and that model run on a new input" frameborder="0" scrolling="no" height="380px" width="100%"></iframe> </div> <div class="caption"> An encoder \(\phi_\omega\) maps the three support set examples \(Z_{\mathcal E}\) to a task vector \(z_{\mathcal E}\). A decoder \(\psi_\rho\) turns \(z_{\mathcal E}\) into every weight \(w_{\mathcal E}\) of a small Transformer \(f(\cdot;w_{\mathcal E})\). Once generated, \(f\) is decoupled and needs no examples: given a new query input \(x^\prime\), it predicts the output \(\hat y^\prime\). </div> <h2 id="motivation">Motivation</h2> <p>Tiny models such as HRM <d-cite key="wang2025hierarchicalreasoningmodel"></d-cite>, TRM <d-cite key="jolicoeur2025less"></d-cite> and URM <d-cite key="gao2025universalreasoningmodel"></d-cite> have shown that small networks can solve abstract reasoning problems such as ARC-AGI. A deeper analysis of the HRM architecture <d-cite key="schurholt2025hrm"></d-cite> finds that the refinement loops are less valuable during inference than in training, and that performance stems largely from fitting each evaluation puzzle with a learned identifier, the <code class="language-plaintext highlighter-rouge">puzzle_id</code>. An alternative approach, CompressARC <d-cite key="liao2025arcagipretraining"></d-cite>, needs no identifier. It optimises a separate network from scratch at test time. Interestingly, the authors suggest using a hypernetwork to learn the mapping of puzzle embeddings to weights as future work. However, in all of these examples, solving a new task requires optimisation at test time. But what if a forward pass could replace this step?</p> <p>In-context learning <d-cite key="brown2020_fewshotlearners,min-etal-2022-rethinking,dong-etal-2024-survey"></d-cite> already does so, but still requires a large general-purpose model and remains tied to its context. We explore an approach using hypernetworks <d-cite key="ha2017hypernetworks,Chauhan_2024"></d-cite> that uses shared parameters to understand the task from the examples and then generates the weights of a compact model that executes independently. Similarly, Text-to-LoRA <d-cite key="charakorn2025texttolora"></d-cite> generates adapters from textual descriptions; but here our result is standalone, reusable and small enough to run locally. Task induction thereby becomes model weight generation.</p> <h2 id="demo">Demo</h2> <p>This demo allows for an intuitive case-in-point. Since our models are only a few thousand parameters, we can run them <strong>locally in your browser!</strong></p> <p>First, create a task: select one of our options or provide three examples yourself. Next, pass it to a hypernetwork, which generates a task-specific model for you. The result is local and specialised to your examples, ready for new inputs.</p> <div id="demo-frame"> <iframe src="/2027/assets/html/2027-04-30-ephemeral-models/demo.html" title="Interactive demo: generate a model from three examples and run it" frameborder="0" scrolling="auto" height="1750px" width="100%"></iframe> </div> <h2 id="related-work">Related Work</h2> <p>In this section, we would like to contextualise this idea by highlighting some related and motivating research.</p> <h3 id="small-and-specialised-models">Small and Specialised Models</h3> <p>Large general-purpose models provide broad capabilities, while smaller task-specific models can achieve strong performance on narrower tasks with substantially less capacity <d-cite key="hsieh-etal-2023-distilling"></d-cite>. Such specialists are commonly obtained through fine-tuning or distillation <d-cite key="Wang2020,tang2019distillingtaskspecificknowledgebert"></d-cite>, while lottery-ticket results suggest that much smaller subnetworks can retain the functionality of larger networks <d-cite key="malach2020_lotteryticket"></d-cite>.</p> <p>Recent abstract-reasoning models, including HRM <d-cite key="wang2025hierarchicalreasoningmodel"></d-cite>, TRM <d-cite key="jolicoeur2025less"></d-cite>, and URM <d-cite key="gao2025universalreasoningmodel"></d-cite>, further show that small networks can solve complex reasoning tasks through iterative computation, extended through stochastic exploration <d-cite key="sghaier2026probabilistictinyrecursivemodel"></d-cite> and adaptive fixed-point iteration <d-cite key="movahedi2026fixedpoint"></d-cite>. Similarly, neural algorithmic reasoning has progressed from specialist models executing individual algorithms towards generalist models learning across collections of algorithms <d-cite key="ibarz2022a"></d-cite>.</p> <p>Rather than training each specialist independently or representing all functions within shared parameters, we ask whether a general model can infer a function from a few demonstrations and directly generate the corresponding compact specialist.</p> <h3 id="hypernetworks-and-weight-generation">Hypernetworks and Weight Generation</h3> <p>Hypernetworks generate the parameters of a target network with a forward pass, enabling rapid instantiation of task-specific weights <d-cite key="ha2017hypernetworks,Chauhan_2024"></d-cite>. Subsequent work has improved scalability through weight chunking <d-cite key="Zhao_Kobayashi_Sacramento_von_Oswald_2020"></d-cite>, low-rank factorisations <d-cite key="Bertinetto2016,hypertransformer2022"></d-cite>, and parameter-efficient generation, including adapters and LoRA updates <d-cite key="karimi-mahabadi-etal-2021-parameter,ruiz2024,charakorn2025texttolora,liang2025draganddrop"></d-cite>. In parallel, generative weight-space models learn distributions over neural-network parameters <d-cite key="han2026surveyweightspacelearning,zeng2026generative,wang2026position"></d-cite>, using conditional diffusion to generate task- or domain-specific parameters <d-cite key="jin2024conditionalloraparametergeneration,xie2024weight"></d-cite>, recurrent diffusion to scale to complete large networks <d-cite key="wang2025scaling"></d-cite>, and flow matching for efficient full-network generation <d-cite key="gupta2026deepweightflow"></d-cite>.</p> <p>Rather than generating from collections of trained parameters or explicit task conditions, we infer a function from a few input–output demonstrations and instantiate it as the complete weights of a small executable model. We further ask whether generating many such models induces a structured weight space that supports generalisation between functions.</p> <h3 id="abstract-reasoning-and-function-induction">Abstract Reasoning and Function Induction</h3> <p>ARC-AGI <d-cite key="chollet2019measure"></d-cite> frames abstract reasoning as few-shot function induction, where an unknown transformation must be inferred from input–output demonstrations and applied to a held-out query. ARC-1D translates this setting to one-dimensional discrete sequences, providing a controlled setting for studying function induction with sequence models <d-cite key="xu2024llms"></d-cite>.</p> <p>Approaches to ARC-style problems differ in how this inferred function is represented and recovered, ranging from direct prediction to explicit or latent program induction <d-cite key="li2025combining"></d-cite>. Latent Program Networks, for example, learn a latent program space and search within it at test time <d-cite key="macfarlane2025searching"></d-cite>, while recent work on ARC-1D learns structured latent function spaces that support compositional generalisation <d-cite key="shirakami2026compositional"></d-cite>. Related work has proposed puzzle-specific weight perturbations and suggests hypernetworks mapping puzzle embeddings to model parameters as a direction for ARC <d-cite key="liao2025arcagipretraining"></d-cite>. Similarly, HRM conditions predictions on learned <code class="language-plaintext highlighter-rouge">puzzle_id</code> embeddings rather than few-shot context; subsequent analysis identifies this as a major limitation because inference is restricted to puzzle identities observed during training, motivating approaches that infer task identity directly from demonstrations <d-cite key="schurholt2025hrm"></d-cite>.</p> <p>We instead amortise function induction into a hypernetwork that maps demonstrations directly to the complete parameters of a reusable specialist, and ask whether task identity can be inferred from these demonstrations without an explicit puzzle embedding. We further study whether the resulting weight space supports generalisation to novel compositions and transformations not seen during training.</p> <h3 id="meta-learning-and-few-shot-adaptation">Meta-Learning and Few-Shot Adaptation</h3> <p>Our formulation is closely related to meta-learning, where models learn across tasks to adapt from few examples <d-cite key="Hospedales2022"></d-cite>. Gradient-based methods such as MAML <d-cite key="maml2017"></d-cite> and Reptile <d-cite key="nichol2018firstordermetalearningalgorithms"></d-cite> learn shared parameters that can be adapted to each task through a small number of optimisation steps, while LEO <d-cite key="rusu2018metalearning"></d-cite> performs this task-specific optimisation in a learned low-dimensional latent parameter space. Other approaches avoid task-specific optimisation through differentiable solvers <d-cite key="bertinetto2018metalearning"></d-cite>, fast weights <d-cite key="Munkhdalai2017"></d-cite>, or direct prediction of task-specific parameters <d-cite key="Bertinetto2016,nava2022metalearning"></d-cite>.</p> <p>Our setting differs from conventional few-shot meta-learning because augmentation provides many training episodes for each transformation; the few-shot constraint applies within each episode, where a small support set must specify the function and the parameters that execute it. This follows the data-augmented training regime common to small ARC models.</p> <h2 id="methodology">Methodology</h2> <h3 id="data-arc-1d">Data: ARC-1D</h3> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/examples.webp" alt="Step 1 of the figure at the top of the post"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/examples-dark.webp" alt=""> </div> <div class="caption"> A task specified by examples. </div> <p>ARC-1D <d-cite key="xu2024llms"></d-cite> is a one-dimensional variant of ARC-AGI <d-cite key="chollet2019measure,chollet2026arcprize2025technical,arcagi3_2026"></d-cite>: a benchmark combining abstract reasoning and sequence modelling, in which each task is a transformation that must be inferred from a few examples. An <strong>episode</strong> comprises a support set of three input–output pairs and a query, all sharing one transformation.</p> <p>Explore some of the transformations from ARC-1D to further understand the generalisation task.</p> <div> <iframe src="/2027/assets/html/2027-04-30-ephemeral-models/episodes.html" title="Example ARC-1D episodes, with a menu of the 14 transformations" frameborder="0" scrolling="auto" height="420px" width="100%"></iframe> </div> <div class="caption"> The support set specifies the transformation, which is applied to the query input. </div> <h4 id="evaluation">Evaluation</h4> <p>We use the 14 of its 18 transformations that a standalone model can execute without the examples. Each training episode is augmented 1,000 times by remapping colours and shifting sequences, giving a total of 561K episodes. We evaluate with the following metrics:</p> <ul> <li> <strong>Exact-match accuracy:</strong> a prediction is correct only if every cell matches.</li> <li> <strong>Token accuracy:</strong> the share of cells predicted correctly.</li> </ul> <h3 id="problem-formulation">Problem Formulation</h3> <p>We formulate weight generation as episodic meta-learning <d-cite key="Hospedales2022"></d-cite>. Let \(\mathbb{E}\) denote a collection of episodes, where each \(\mathcal{E}\in\mathbb{E}\) contains a support set and a query set,</p> \[Z_{\mathcal E}=\{(x_i,y_i)\}_{i=1}^{K}, \qquad Z'_{\mathcal E}=\{(x'_i,y'_i)\}_{i=1}^{Q}.\] <p>The support and query examples share the same underlying transformation. For ARC-1D, \(K=3\) and \(Q=1\), with inputs and outputs given by variable-length sequences \(x,y\in\mathcal V^*\) over \(\mathcal V=\{0,\ldots,9\}\). At test time, the model observes \(Z_{\mathcal E}\) and the query input \(x'\), and must predict its output \(y'\).</p> <p>For a single episode, a base learner \(\Lambda\) maps the support examples to weights \(w_{\mathcal E}\in\mathbb R^p\), which define the episode-specific predictor \(f(\cdot;w_{\mathcal E})\) applied to the query input:</p> \[\begin{aligned} w_{\mathcal E}&amp;=\Lambda(Z_{\mathcal E}),\\[0.5em] \hat y'&amp;=f(x';w_{\mathcal E}). \end{aligned}\] <p>Meta-learning learns across episodes how to construct these predictors. In our formulation, \(\Lambda\) is a learned feed-forward weight generator that produces the complete parameters of \(f\) directly from the support examples, without task-specific optimisation. The query is therefore held out from the construction of \(w_{\mathcal E}\), while its target is used to supervise the weight generator during meta-training.</p> <h3 id="hypernetwork">Hypernetwork</h3> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/2.webp" alt="Step 2 of the figure at the top of the post"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/2-dark.webp" alt=""> </div> <div class="caption"> A hypernetwork turns the task into weights. </div> <p>We implement the base learner \(\Lambda\) as an encoder–decoder hypernetwork. A task encoder \(\phi_\omega\) compresses the support set into an episode representation \(z_{\mathcal E}\), and a weight decoder \(\psi_\rho\) maps this representation to the complete parameters of the episode-specific predictor:</p> \[\begin{aligned} z_{\mathcal E}&amp;=\phi_\omega(Z_{\mathcal E}),\\[0.5em] w_{\mathcal E}&amp;=\psi_\rho(z_{\mathcal E}). \end{aligned}\] <p>These are then combined into the whole hypernetwork, such that we have</p> \[\Lambda_{\omega,\rho}=\psi_\rho\circ\phi_\omega.\] <p>Task inference and task execution are therefore separated: the support examples are processed by the hypernetwork, while the generated parameters \(w_{\mathcal E}\) provide the interface to the predictor that executes the inferred transformation.</p> <h4 id="task-encoder">Task Encoder</h4> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/encoder.webp" alt="The whole diagram, with all but the task encoder and the task vector faded"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/encoder-dark.webp" alt=""> </div> <p>The encoder \(\phi_\omega\) is a Transformer operating on the \(K\) support pairs. Each token is represented as</p> \[e(t) = e_{\mathrm{tok}}(t) + e_{\mathrm{ex}}(i) + e_{\mathrm{role}}(t),\] <p>combining token, support-example, and input/output-role embeddings. RoPE <d-cite key="su_2024_rope"></d-cite> provides positional information, with positions reset for each input and output sequence. Learned-query attention pooling reduces the resulting support representations to a single episode representation \(z_{\mathcal E}\in\mathbb R^{d_h}\).</p> <h4 id="weight-decoder">Weight Decoder</h4> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/decoder.webp" alt="The whole diagram, with all but the task vector, the weight decoder and the weights faded"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/decoder-dark.webp" alt=""> </div> <p>In the task-ID-conditioned variant, we augment the support-derived representation as \(\tilde z_{\mathcal E} = z_{\mathcal E} + W_{\mathrm{id}}c_{\mathcal E}\), where \(c_{\mathcal E}\) is a one-hot transformation identifier and \(W_{\mathrm{id}}\in\mathbb R^{d_h\times14}\) is randomly initialised and kept fixed during training. Without task-ID conditioning, no additional information is provided and \(\tilde z_{\mathcal E}=z_{\mathcal E}\).</p> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/taskid.webp" alt="The decoder part of the diagram with a task ID: below the hypernetwork's box, a one-hot vector passes through a frozen network, and the result is added to the task vector"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/taskid-dark.webp" alt=""> </div> <p>The decoder \(\psi_\rho\) is a two-layer MLP without a bias term,</p> \[\begin{aligned} z'_{\mathcal E}&amp;=\mathrm{GELU}(W_1\tilde z_{\mathcal E}),\\[0.5em] w_{\mathcal E}&amp;=W_2z'_{\mathcal E}, \end{aligned}\] <p>with \(W_1\in\mathbb R^{d'\times d_h}\), \(W_2\in\mathbb R^{p\times d'}\), and \(d'\ll p\). The intermediate representation \(z'_{\mathcal E}\) therefore provides a low-dimensional parameter-space bottleneck: although \(w_{\mathcal E}\in\mathbb R^p\) specifies the complete target model, all generated weight vectors lie in the learned subspace spanned by \(W_2\). Thus, the transformation inferred from the demonstrations must be expressed through a constrained region of the target model’s parameter space.</p> <h4 id="episode-specific-predictor">Episode-Specific Predictor</h4> <div class="step-figure"> <img class="step-light" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/4.webp" alt="Step 4 of the figure at the top of the post"> <img class="step-dark" src="/2027/assets/html/2027-04-30-ephemeral-models/steps/4-dark.webp" alt=""> </div> <div class="caption"> It can stand alone and run locally! 🤖 📱 💻 </div> <p>The generated vector \(w_{\mathcal E}\in\mathbb R^p\) contains all parameters of \(f(\cdot;w_{\mathcal E})\), a three-layer Canon Transformer <d-cite key="allen-zhu2025physics"></d-cite> with RoPE. Its input tokens are embedded by the encoder’s \(e_{\mathrm{tok}}\), which is shared across episodes and is the only part that is not generated. This architecture is fixed across episodes, while its parameters are generated anew from each support set.<d-footnote>Indeed, generating the architecture and weights jointly would be more expressive, alas we leave this for future work.</d-footnote></p> <p>Once \(w_{\mathcal E}\) has been generated, \(f(\cdot;w_{\mathcal E})\) is a standalone model: it can be separated from the hypernetwork and applied to new inputs using only its generated parameters and the shared token embedding, without access to either \(Z_{\mathcal E}\) or the encoder–decoder that produced them.</p> <h3 id="training-objective">Training Objective</h3> <p>We train the hypernetwork end-to-end across episodes. For each episode, only the support set \(Z_{\mathcal E}\) (and, in the conditioned variant, the task ID) is provided to the hypernetwork, which encodes it into an episode representation and decodes it into the target-model parameters \(w_{\mathcal E}\). The generated predictor must then reconstruct the demonstrated input–output mapping through these parameters.</p> <p>This gives an autoencoder-like reconstruction task in which task information is compressed through a low-dimensional <em>weight-space</em> bottleneck and re-expressed as an executable model. The episode loss is</p> \[\mathcal{L}_{\mathcal E}(\omega,\rho) = \frac{1}{\lvert Z_{\mathcal E}\cup Z'_{\mathcal E}\rvert} \sum_{(x,y)\in Z_{\mathcal E}\cup Z'_{\mathcal E}} \mathcal{L}_{\mathrm{pred}} \left( f(x;w_{\mathcal E}), y \right),\] <p>where \(w_{\mathcal E}=\psi_\rho(\tilde z_{\mathcal E})\). The meta-training objective averages \(\mathcal{L}_{\mathcal E}\) across training episodes.</p> <p>Unlike the held-out-query objective commonly used in episodic meta-learning, we supervise on both the support and query examples \(Z_{\mathcal E}\cup Z'_{\mathcal E}\). The support loss requires the generated parameters to capture the demonstrated function, while the query loss requires that function to generalise beyond the demonstrations. Because the entire computation from \(Z_{\mathcal E}\) through \(w_{\mathcal E}\) to the predictions of \(f\) is differentiable, these losses jointly train the task encoder \(\phi_\omega\) and weight decoder \(\psi_\rho\).</p> <h2 id="experiments">Experiments</h2> <h3 id="capacity-of-specialised-models">Capacity of Specialised Models</h3> <p>We hypothesise that the parameters a model requires grow with the number of tasks it must solve. To explore this, we train a three-layer Transformer <d-cite key="vaswani2017"></d-cite> at several widths, from 1.4K to 5.4K parameters, in two ways: as <em>individual models</em>, one per transformation, and as a <em>joint model</em> covering the whole task set. Every model maps one input to its output, without support examples; the joint model may also receive a <em>task ID</em>, a learned embedding which identifies the transformation to apply (analogous to HRM’s <code class="language-plaintext highlighter-rouge">puzzle_id</code> in ARC-AGI). All models use RoPE <d-cite key="su_2024_rope"></d-cite>, together with Canon layers <d-cite key="allen-zhu2025physics"></d-cite> and the Muon optimiser <d-cite key="liu2025muon"></d-cite>, both of which we <a href="#ablations">ablate</a>.</p> <div class="row justify-content-center"> <div class="col-sm-8"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/capacity-cliff-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/capacity-cliff-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/capacity-cliff-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/capacity-cliff.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> </div> <div class="caption"> <strong>Specialisation requires less capacity.</strong> <em>Individual</em>: one model per transformation, averaged over the 14. <em>Joint</em>: one model to rule them all <img class="inline-icon" src="/2027/assets/img/2027-04-30-ephemeral-models/eye-tower.svg" alt="">, with or without a task-ID embedding. Bands show ±1 s.d. across 5 seeds. </div> <p>We show that a model with few parameters can solve an individual ARC-1D transformation. However, learning all 14 jointly requires more capacity, and a task-ID embedding narrows the gap considerably. The burden therefore comes from holding many transformations in shared parameters and knowing when to apply them. Ideally, the model carrying out a transformation would be lightweight, specialised and relieved of that choice. This motivates decoupling the shared weights needed to understand the task from the weights needed to execute the task. <em>Given that a tiny network can represent each solution, can a hypernetwork learn to generate those networks from examples?</em></p> <div class="bigger-picture"> <p>Not every task requires the capacity of a large general-purpose model. If a tiny specialised model suffices for a particular task, why spend the computational resources of a large model every time we execute it?</p> </div> <h3 id="generating-specialised-models-with-hypernetworks">Generating Specialised Models with Hypernetworks</h3> <p>We train a single 10K-parameter hypernetwork across all 14 transformations. In one forward pass, it maps a support set to the 1,204 weights of the smallest target model from above (1.4K parameters; the token embedding is shared with the hypernetwork). We compare two variants: one conditioned on the support set alone, and one that also receives a task-ID embedding, here frozen rather than learned.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/generated-per-task-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/generated-per-task-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/generated-per-task-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/generated-per-task.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Generated models approach the accuracy of individually trained ones.</strong> Per-transformation exact-match validation accuracy at 1.4K parameters. Error bars show ±1 s.d. across 5 seeds. </div> <p>With a task ID, the generated models largely match the individual ones. Without it, they fall behind. The weights nonetheless capture the function rather than the episode: generated from one support set and then frozen, a model retains its accuracy on other queries of the same transformation (see <a href="#generate-once-execute-many"><em>Generate Once, Execute Many</em></a>).</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/task-space-tsne-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/task-space-tsne-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/task-space-tsne-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/task-space-tsne.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption"> <strong>Task vectors form a structured space.</strong> t-SNE of the task vectors \(\tilde z_{\mathcal E}\) from which the weights are generated, coloured by transformation. <em>Task ID</em>: transformations are fully separable (100% linear-probe accuracy). <em>w/o Task ID</em>: structure emerges from the support examples alone (60.9%). </div> <p>The task vectors are organised by transformation. A task ID separates them fully, whereas examples alone give a natural structure in which related transformations overlap, notably the <em>Move</em> variants, which are also those that lose the most accuracy. The <a href="#demo">demo</a> concurs with this.</p> <div class="bigger-picture"> <p>Perhaps the role of a large general-purpose model is not always to solve a task, but to generate a model that can. Rather than sharing parameters to execute many tasks, we could share parameters to generate many specialists. A single forward pass could replace task-specific training, or at least provide a good initialisation.</p> </div> <h3 id="generate-once-execute-many">Generate Once, Execute Many</h3> <p>We next ask whether generated parameters encode reusable functions rather than support-specific solutions. For each transformation, we generate \(w_{\mathcal E}\) from one validation support set and hold it fixed while evaluating \(f(\cdot;w_{\mathcal E})\) on all remaining validation and test queries, with no further support context, training, or adaptation. As shown in the figure below, macro-averaged accuracy remains close to performance on the query paired with the generating support set, both with and without task-ID conditioning. Thus, a generated specialist can be instantiated once and reused across unseen inputs from the same transformation.</p> <div class="row justify-content-center"> <div class="col-sm-8"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/reuse-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/reuse-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/reuse-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/reuse.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> </div> <div class="caption"> <strong>Generated specialists generalise across episodes.</strong> Exact-match accuracy on the query paired with the generating support set and on queries from other episodes of the same transformation. Bars show the macro-average over 14 transformations with ±1 s.d. across them. </div> <div class="bigger-picture"> <p>Imagine an API that returns a model rather than a prediction. Once generated, the model is yours to run locally, as many times as you need. This could mean fewer API calls, less reliance on remote servers, and sensitive inputs that never need to leave your device.</p> </div> <h3 id="compositions-and-unseen-transformations">Compositions and Unseen Transformations</h3> <p>So far, every transformation was seen during training. Can the hypernetwork generate models for those it has never encountered? We test two settings. For <strong>compositional generalisation</strong>, we define 10 compositions of known transformations, such as <em>Mirror</em> ∘ <em>Fill</em>: each part is familiar, but their combination is new.</p> <div> <iframe src="/2027/assets/html/2027-04-30-ephemeral-models/compositions.html" title="Example episodes of the 10 held-out compositions" frameborder="0" scrolling="auto" height="420px" width="100%"></iframe> </div> <p>For <strong>unseen generalisation</strong>, we use a leave-one-out design: we withhold each of the 14 transformations in turn and train on the remaining 13. We score each model in-distribution, on the transformations it learned, and on the held-out one.</p> <p>In the task-ID variant, a held-out transformation keeps its one-hot identifier, although the corresponding column of \(W_{\mathrm{id}}\) was never used during training; each composition receives a new identifier, for which \(W_{\mathrm{id}}\) is extended by a further random, frozen column.</p> <table class="results"> <thead> <tr> <th></th> <th>In-distribution</th> <th colspan="2">Generalisation</th> </tr> <tr> <th></th> <th>Exact match ↑</th> <th>Token accuracy ↑</th> <th>Exact match ↑</th> </tr> </thead> <tbody> <tr class="table-group"><td colspan="4">Compositional</td></tr> <tr> <td>Task ID</td> <td><strong>93.0 ± 2.4</strong></td> <td>67.7 ± 1.3</td> <td>0.05 ± 0.10</td> </tr> <tr> <td>w/o Task ID</td> <td>57.4 ± 5.1 <span class="delta-down">(−35.6)</span> </td> <td> <strong>75.5 ± 1.1</strong> <span class="delta-up">(+7.8)</span> </td> <td> <strong>1.00 ± 0.71</strong> <span class="delta-up">(+0.95)</span> </td> </tr> <tr class="table-group"><td colspan="4">Unseen</td></tr> <tr> <td>Task ID</td> <td><strong>97.0 ± 0.5</strong></td> <td>68.5 ± 4.8</td> <td>0.29 ± 0.57</td> </tr> <tr> <td>w/o Task ID</td> <td>64.7 ± 3.2 <span class="delta-down">(−32.3)</span> </td> <td> <strong>81.9 ± 0.4</strong> <span class="delta-up">(+13.4)</span> </td> <td> <strong>9.14 ± 1.14</strong> <span class="delta-up">(+8.85)</span> </td> </tr> </tbody> </table> <div class="caption"> <strong>Task-ID conditioning improves in-distribution specialisation but hinders generalisation.</strong> Accuracy in %, mean ± s.d. over 5 seeds; parentheses show the change in percentage points from removing the task ID. </div> <p>With a task ID, the generated models are stronger on the trained transformations but weaker at generalising. Without it, the gain is at the level of cells: fully correct outputs remain rare. An identifier is useless unless it was seen in training, whereas the support examples place a new transformation beside related ones.</p> <div class="bigger-picture"> <p>The real promise of generating models on the fly lies in solving unseen tasks. Imagine generating a personalised model from a few examples of your own data, or a lightweight robotic controller from a handful of demonstrations. Both require generalisation beyond the tasks seen during training.</p> </div> <h3 id="ablations">Ablations</h3> <p>We ablate two design choices by repeating the capacity experiment: removing the Canon layers <d-cite key="allen-zhu2025physics"></d-cite>, short 1D convolutions placed throughout each Transformer block, and replacing the Muon <d-cite key="jordan2024muon,liu2025muon"></d-cite> optimiser with AdamW <d-cite key="loshchilov2018decoupled"></d-cite>. In both plots, solid lines show our setup and dashed lines the ablation; bands show ±1 s.d. across 5 seeds.</p> <div class="row"> <div class="col-sm"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/ablation-canon-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/ablation-canon-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/ablation-canon-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/ablation-canon.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> <div class="col-sm"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/ablation-muon-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/ablation-muon-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/ablation-muon-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/ablation-muon.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> </div> <div class="caption"> <em>Left:</em> <strong>Canon layers are helpful when capacity is limited.</strong> <em>Right:</em> <strong>Muon matches or exceeds AdamW.</strong> </div> <p><strong>Does parameter sharing across transformations improve data efficiency?</strong> ARC-1D provides 50 episodes per transformation, of which 40 we used for training, and we increase the training set through augmentation. We compare individual models, hypernetworks, and joint models, with and without task-ID conditioning (figure below).</p> <div class="row justify-content-center"> <div class="col-sm-8"> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-ephemeral-models/data-efficiency-480.webp 480w,/2027/assets/img/2027-04-30-ephemeral-models/data-efficiency-800.webp 800w,/2027/assets/img/2027-04-30-ephemeral-models/data-efficiency-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-ephemeral-models/data-efficiency.png" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> </div> </div> <div class="caption"> <strong>Data efficiency across models.</strong> We find no data efficiency gains from hypernetwork weight sharing at this scale. Bands show ±1 s.d. across 5 seeds. </div> <p>We found no data efficiency gain from hypernetwork weight sharing at this scale. The task-ID-conditioned joint model performs better with less data, but stores all transformations directly in its parameters. Across models, augmentation provides diminishing gains beyond roughly 100–200 training episodes per transformation. This concurs with the finding that small HRMs on ARC-AGI-1 benefit from augmentation but require substantially fewer than 1K augmentations <d-cite key="schurholt2025hrm"></d-cite>. We maintained 1K augmentations in our experiments for consistency.</p> <h2 id="open-gaps">Open Gaps</h2> <p>While our proof of concept is promising, several open gaps remain before generating models on the fly becomes a practical alternative to how we use models today.</p> <p><strong>Generalisation beyond toy tasks.</strong> Our proof-of-concept experiments are deliberately constrained to keep our hypothesis testing controlled and rigorous. We used ARC-1D, which contains a limited set of toy-task transformations. Thus, it remains unclear whether weight generation scales to richer reasoning settings such as ARC-AGI or language modelling. Even within ARC-1D, generalisation to held-out transformations and compositions remains partial: fully correct outputs are still rare.</p> <p><strong>Reduce reliance on data augmentation.</strong> Although specialists are generated from only a few demonstrations at test time, the hypernetwork is trained with substantial data augmentation, so our results demonstrate few-shot task inference rather than learning the weight generator from few examples. At this scale we did not see the benefit of parameter sharing in the hypernetwork.</p> <p><strong>Scale to larger models.</strong> We also generate complete parameters for small fixed-size target networks; scaling to larger models may require structured or constrained parameter spaces or parameter-efficient updates such as adapters or LoRA. Another approach could use autoregressive layer generation or forms of super-resolution to iteratively expand the generated weight space.</p> <p><strong>Consider computation of this approach.</strong> Finally, while generated specialists can be reused across inputs, we do not measure end-to-end efficiency gains in latency, memory, or compute relative to alternative inference-time adaptation methods.</p> <h2 id="closing-remarks">Closing Remarks</h2> <p>We set out to test whether task-specific models could be generated on the fly. On ARC-1D, we have seen that tiny models suffice for individual tasks (<a href="#capacity-of-specialised-models">Section 5.1</a>), that a single hypernetwork can generate them from a few examples (<a href="#generating-specialised-models-with-hypernetworks">Sections 5.2</a> and <a href="#generate-once-execute-many">5.3</a>), and that removing the task ID lets them begin to generalise beyond the training set (<a href="#compositions-and-unseen-transformations">Section 5.4</a>). Adapting to a new task can therefore be a forward pass rather than an optimisation. Understanding is decoupled from execution: the hypernetwork understands the task, and a compact, standalone network carries it out. The proof of concept has identified some <a href="#open-gaps">open gaps</a> that are needed to bring this to light.</p> <p>Closing these gaps could have a profound impact on the way we use AI. Right now we pay for every ping to a costly, cloud-deployed API that hides a monolithic model we can’t access. Rather than returning text, code or an image, that API could return a small model. Pay once. Run it locally on your device, again and again. Your data stays yours, with less reliance on remote servers. The same generator could personalise a model from minimal local data, give a robot a lightweight controller from a handful of demonstrations, or provide an initialisation that reduces training costs, perhaps skipping backprop altogether. Certain tasks do not need all the power of a large model, only a small one made for them. We already treat code this way.</p> <p>When a task repeats, we write code so that it can be done over and over, quickly and cheaply. Now agents write that code for us. We generate it, execute it and throw it away. We prompt LLMs to code, agents select predefined tools and use skills, and now models write their own prompts and even their own skills. So what’s next? This blog argues it could be models that generate models. Their weights and perhaps even their architectures. Hypernetworks and meta-learning are old hat, yet now may be the right time for their comeback.</p> <p><em>Could the next ephemeral frontier be the models themselves?</em></p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-ephemeral-models.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-short-helps-long/">Why do short windows help at long contexts? A mechanistic perspective</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-watches-the-watcher/">Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-b-is-correct/">When B Is Correct</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
   window.alFolio = {
     compatBootstrap: false
   };
@@ -143,6 +143,28 @@ ninja.data = [{
             window.location.href = "/2027/blog/world-models-need-experiments/";
           
         },
+      },{id: "post-why-do-short-windows-help-at-long-contexts-a-mechanistic-perspective",
+        
+          title: "Why do short windows help at long contexts? A mechanistic perspective",
+        
+        description: "Counterintuitively, shorter sliding windows lead to better long-context performance in hybrids of sliding window and full attention. We try to understand this phenomenon mechanistically, by looking at where attention heads, responsible for a crucial long-context modeling ability (i.e. in-context recall), emerge during pretraining.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/why-short-helps-long/";
+          
+        },
+      },{id: "post-who-watches-the-watcher-lessons-learned-from-evaluating-agent-monitors-and-auditors",
+        
+          title: "Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors",
+        
+        description: "Agentic runs require monitoring systems as a precursor to intervention. We evaluate online monitors, offline auditors and cascades of both across multiple agent benchmarks, and show that the baseline, the label view and the operating point change what a single number means. Before trusting a monitor to watch agents, practitioners should check it against a simple but strong baseline, on trustworthy labels with a validated alert threshold; our lessons show how critical these considerations are.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/who-watches-the-watcher/";
+          
+        },
       },{id: "post-who-39-s-wrong-when-the-model-disagrees-evaluating-llm-label-sets",
         
           title: "Who's wrong when the model disagrees? Evaluating LLM label sets",
@@ -176,6 +198,39 @@ ninja.data = [{
             window.location.href = "/2027/blog/when-will-my-job-start/";
           
         },
+      },{id: "post-when-fewer-messages-leak-more-pitfalls-of-per-message-scoring-in-multi-agent-systems",
+        
+          title: "When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems",
+        
+        description: "Multi-agent communication pruning and privacy auditing often rely on per-message scalar scores or post-hoc trace deletion. Through three exact finite counterexamples and a 12-scenario real LLM multi-agent pilot, we show why identical per-message scores can correspond to disjoint safe message sets, why removing a message before execution can increase both secret leakage and token cost, and why protocol-level joint intervention is necessary.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-fewer-messages-leak-more/";
+          
+        },
+      },{id: "post-when-b-is-correct",
+        
+          title: "When B Is Correct",
+        
+        description: "On 72 multiple-choice questions, simply reversing the order of two answer lines changed whether activation steering helped either of two small language models. With the correct letters held fixed and 144 responses per layout, steering gave Qwen 11 more correct answers when A appeared first and 19 fewer when B appeared first. SmolLM2 showed the same reversal, yet all 16 of its changed answers went to the first printed line, compared with 13 of 34 for Qwen.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-b-is-correct/";
+          
+        },
+      },{id: "post-when-an-llm-hesitates-should-you-intervene",
+        
+          title: "When an LLM Hesitates, Should You Intervene?",
+        
+        description: "Average next-token uncertainty (entropy) helps rank finished answers for review, but should we edit a step when its entropy and the change in next-token probabilities since the previous step add up to a high score? In 1,171 replays limited to the length of each original continuation, the wording changed nearly half the time after one edit and fewer answers earned credit overall. Before acting on a flag, compare what the model writes from the same words with and without the edit, under the same token limit and scorer.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-an-llm-hesitates/";
+          
+        },
       },{id: "post-what-makes-a-good-forecaster-lessons-from-chronos",
         
           title: "What Makes a Good Forecaster? Lessons from Chronos",
@@ -187,6 +242,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/";
           
         },
+      },{id: "post-what-kronecker-preconditioners-cannot-see",
+        
+          title: "What Kronecker Preconditioners Cannot See",
+        
+        description: "Kronecker-factored gradient preconditioners trade storage and computation for a restricted model of second moments. We examine how factor fitting and Kronecker structure contribute distinct errors, and when coordinate-wise scaling can address the structural limitation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-kronecker-preconditioners-cannot-see/";
+          
+        },
       },{id: "post-what-grpo-dr-grpo-dapo-and-gspo-actually-change",
         
           title: "What GRPO, Dr. GRPO, DAPO, and GSPO Actually Change",
@@ -196,6 +262,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/what-grpo-dapo-gspo-change/";
+          
+        },
+      },{id: "post-wrong-clips-right-categories-what-cross-modal-alignment-actually-learns",
+        
+          title: "Wrong Clips, Right Categories: What Cross-Modal Alignment Actually Learns",
+        
+        description: "Rotating audio and video embeddings into alignment boosts cross-modal event recognition from 36.7% to 90.5%. Yet shuffling almost every audio-video pair within its category gives nearly the same score (90.1%), while holding out categories breaks transfer completely.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-did-the-alignment-learn/";
           
         },
       },{id: "post-how-vlm-benchmarks-copy-each-other",
@@ -218,6 +295,50 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/video-models-as-renderers/";
+          
+        },
+      },{id: "post-how-to-compute-vector-hessian-vector-products",
+        
+          title: "How to compute vector-Hessian-vector products?",
+        
+        description: "A previous blog post in this series showed that machine learning libraries can multiply the Hessian onto a vector at 2–4 times the run time of a gradient, using 2–3 times the memory. This may still be impractical for large language models (LLMs), whose gradients operate close to a GPU's available memory, so we ask whether we can access the Hessian with less memory than a gradient if we settle for its quadratic form, a vector-Hessian-vector product (VHVP). We explain how to compute such VHVPs using classical automatic differentiation (AD) techniques and find that, once compiled, they cost less than a Hessian-vector product (HVP) in time, and less than a gradient in memory, allowing us to efficiently work with the Hessian at language model scale.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/vector-hessian-vector-products/";
+          
+        },
+      },{id: "post-the-fundamental-role-of-schur-convexity-in-uncertainty-estimation",
+        
+          title: "The Fundamental Role of Schur-Convexity in Uncertainty Estimation",
+        
+        description: "We discuss how Schur convexity is a fundamental property of many confidences scores used for selective prediction in deep learning. We provide an intuitive introduction centred around the idea that confidence should decrease after a “Robin Hood” transfer that decreases inequality between softmax probabilities. We then discuss the quiet prevalence of Schur convexity in the confidence score literature, as well as the limits of the extent to which it characterises confidence score behaviour.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/uncertainty-schur-convexity/";
+          
+        },
+      },{id: "post-two-roads-to-no-refusal-neuron-vs-refusal-direction",
+        
+          title: "Two Roads to No: Refusal Neuron vs Refusal Direction",
+        
+        description: "Two recent papers explain refusal in LLMs in two ways: as a single direction in the hidden state, and as a single neuron. We ask how the two are connected, on three models. They turn out to be two different handles on refusal: nearly interchangeable on Llama, the neuron stronger on Qwen, and the neuron weak on Gemma.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/two-roads-to-no/";
+          
+        },
+      },{id: "post-two-fragments-or-silence",
+        
+          title: "Two Fragments, or Silence",
+        
+        description: "A personal agent that already holds memories a person chose to share should default to silence. The only other action returns two original fragments and one gap or causal constraint already written in those texts. Semantic nearness is not a trigger, a feeling of insight is not evidence, and whether an interruption is worth making is left open.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/two-fragments-or-silence/";
           
         },
       },{id: "post-trust-that-moves-agents-that-don-39-t-why-dynamic-personas-don-39-t-make-simulated-conversations-derail",
@@ -253,6 +374,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/transition-points/";
           
         },
+      },{id: "post-toward-observability-in-physical-ai-offline-diagnostics-for-imitation-learning-policies-in-robotics",
+        
+          title: "Toward Observability in Physical AI: Offline Diagnostics for Imitation-Learning Policies in Robotics",
+        
+        description: "When an imitation-learning policy fails on a robot, the failure looks the same whatever its cause. We turn the terms of the objective behind the Action Chunking Transformer into ten metrics that are computed from recorded demonstrations and saved policies, without a robot, each with a reference value and a place in a fixed order of checks. On two datasets from a low-cost arm they expose a policy that had been trained for 2 steps instead of 20,000, policies that take 98 to 100% of their output from the cameras and almost none from the joint readings, and a measure of the demonstrations alone that anticipates the error after training.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/toward-observability-in-physical-ai/";
+          
+        },
       },{id: "post-why-adding-a-thermal-camera-makes-vlms-worse",
         
           title: "Why Adding a Thermal Camera Makes VLMs Worse",
@@ -273,6 +405,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/the-gates-passed-the-checker-lied/";
+          
+        },
+      },{id: "post-teaching-qwen-why",
+        
+          title: "Teaching Qwen Why",
+        
+        description: "We reproduce and open-source the synthetic document finetuning (SDF) and difficult advice midtraining alignment techniques from Anthropic's Teaching Claude Why on the Qwen 2.5 32B and 72B models, and find that they reduce agentic misalignment on out-of-distribution evaluations. Among the data generation choices we study, the teacher model that writes the training data matters the most. Stories about a generic AI also reduce misalignment more than stories about a named AI assistant, which suggests that stories shape the model's expectations of AIs in general rather than of a particular persona.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/teaching-qwen-why/";
           
         },
       },{id: "post-are-llms-truly-creative-teaching-models-to-be-open-ended-discoverers",
@@ -330,6 +473,39 @@ ninja.data = [{
             window.location.href = "/2027/blog/sqrt-d-embedding/";
           
         },
+      },{id: "post-does-spatial-consistency-live-in-pixels-3d-or-code",
+        
+          title: "Does Spatial Consistency Live in Pixels, 3D, or Code?",
+        
+        description: "Comparative analysis of spatial consistency across video world models, geometric RL, 3D spatial memory, Code World Models, DLSS-class G-buffer neural rendering, and deterministic graphics pipelines.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/spatial-consistency-pixels-3d-code/";
+          
+        },
+      },{id: "post-slide-then-match-backpropagation-by-hand-without-chasing-indices",
+        
+          title: "Slide, then Match: Backpropagation by Hand Without Chasing Indices",
+        
+        description: "Autograd lets you train a network without ever deriving a gradient, but it cannot tell you what a custom backward pass should look like, or why yours is wrong. We distill matrix differential calculus into a procedure that lets a student, with only single-variable calculus and a first course in linear algebra, derive gradients by hand without the index tracking that modern layers make unmanageable. The procedure covers every layer of seven modern open-weight LLMs, including Llama, Gemma 3, and DeepSeek-V3, and we propose it as the way to teach backpropagation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/slide-then-match/";
+          
+        },
+      },{id: "post-can-a-3d-virtual-try-on-reproduce-the-change-in-t-shirt-hem-position-across-sizes",
+        
+          title: "Can a 3D Virtual Try-On Reproduce the Change in T-Shirt Hem Position Across...",
+        
+        description: "This one-person feasibility study compared a fixed-pose 3D try-on with worn photographs of measured L and XL T-shirt samples. The front photos left the direction of hem movement unresolved. In the back view, the rendered hem rose from L to XL while the photographed hem fell.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/size-aware-virtual-fitting/";
+          
+        },
       },{id: "post-what-a-high-simpletom-score-can-39-t-tell-you",
         
           title: "What a High SimpleToM Score Can't Tell You",
@@ -374,6 +550,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/scaling-laws-for-marketing-ai/";
           
         },
+      },{id: "post-what-a-scaling-curve-leaves-out-inside-a-harness",
+        
+          title: "What a Scaling Curve Leaves Out Inside a Harness",
+        
+        description: "Language models today rarely run alone; they operate inside agent harnesses with verifiers, retries, feedback loops, and context compaction. Combining three recent studies with paired reanalyses of public evaluation records, we show that decisions guided by model-only scaling curves can become suboptimal once a harness is in the loop, and that repeated failure under one protocol does not establish incapability. Moving toward compute-optimal scaling laws for harnesses first requires explicit protocol discipline and a clearer separation between model capacity and elicitation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scaling-curve-leaves-out/";
+          
+        },
       },{id: "post-a-path-towards-scalable-ai-control",
         
           title: "A Path Towards Scalable AI Control",
@@ -383,6 +570,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/scalable-ai-control/";
+          
+        },
+      },{id: "post-same-predictions-opposite-treatment-effects",
+        
+          title: "Same Predictions, Opposite Treatment Effects",
+        
+        description: "Two synthetic populations have the same distribution of recorded treatments and outcomes, yet treating everyone helps in one population and harms in the other. Any fixed predictor that uses only treatment assignment has identical population performance across these worlds, although scores on finite test samples fluctuate. An exact one-step model shows where the preferred policy reverses and which assumptions determine its worst-case value.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/same-predictions-opposite-treatment-effects/";
           
         },
       },{id: "post-same-collision-different-prediction-a-lesson-in-jepa-masking",
@@ -396,6 +594,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/same-collision-different-prediction/";
           
         },
+      },{id: "post-getting-sac-to-work-on-a-massively-parallel-simulator-an-rl-journey-with-off-policy-algorithms",
+        
+          title: "Getting SAC to Work on a Massively Parallel Simulator: An RL Journey With...",
+        
+        description: "This post details how to get the Soft Actor-Critic (SAC) and other off-policy reinforcement learning algorithms to work on massively parallel simulators (e.g., Isaac Sim with thousands of robots simulated in parallel) for locomotion tasks. In addition to tuning SAC for speed, the post also explores why SAC fails where PPO succeeds, highlighting a common problem in task design that many codebases share.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/sac-massive-sim/";
+          
+        },
       },{id: "post-run-the-zero-control-first",
         
           title: "Run the Zero Control First",
@@ -407,6 +616,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/run-the-zero-control-first/";
           
         },
+      },{id: "post-beyond-correctness-can-rubrics-expand-the-reasoning-frontier",
+        
+          title: "Beyond Correctness: Can Rubrics Expand the Reasoning Frontier?",
+        
+        description: "Rubrics offer fine-grained feedback beyond final-answer correctness, making them a promising source of rewards for reinforcement learning. But can rubric-based rewards expand the reasoning frontier of a base model? In this blog post, we explore this question across four mathematical reasoning benchmarks, examining the effects of rubric generators, judges, and reward design. Through comparisons with supervised and on-policy distillation, we further investigate where the gains from rubric-based learning come from.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rubrics-and-rl/";
+          
+        },
       },{id: "post-right-about-the-patient-wrong-about-what-to-do",
         
           title: "Right About the Patient, Wrong About What to Do",
@@ -416,6 +636,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/right-about-the-patient/";
+          
+        },
+      },{id: "post-separating-the-evaluation-of-scientists-from-the-evaluation-of-science",
+        
+          title: "Separating the Evaluation of Scientists From the Evaluation of Science",
+        
+        description: "Current evaluation methods fail to properly differentiate the scientific output from the researcher’s contributions. Doing so is critical in the AI era to incentivize researchers to pursue the core objectives of science: bettering society, improving human understanding, and educating future researchers. We provide three concrete recommendations — testimonials, public engagement, and author interviews — to facilitate better evaluations of the scientists themselves.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rethinking-scientific-evaluation/";
           
         },
       },{id: "post-rethinking-multi-agent-collaboration-through-the-lens-of-distributed-optimization",
@@ -449,6 +680,39 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/reproducing-interpretability/";
+          
+        },
+      },{id: "post-reproducible-is-not-verified-lessons-from-pyod-39-s-pca-detector",
+        
+          title: "Reproducible Is Not Verified: Lessons from PyOD's PCA Detector",
+        
+        description: "Reproducibility in scientific practice typically means that published code produces the same numbers when fed the same input, not that it implements the method it cites. We illustrate this gap with PyOD’s PCA detector. Its documentation references Shyu et al., but the anomaly score depends on the arbitrary sign of the eigenvectors and largely ignores the correlation structure. Because of this sign dependence, even ADBench’s published PCA numbers turn out to be reproducible only with a scikit-learn version the benchmark never pinned. Although the deviation has been public since 2019, the detector has nonetheless remained a common baseline, reported under a method it does not implement. Inspired by how security vulnerabilities are tracked, we sketch correctness advisories that link known deviations to the results they affect.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/reproducible-is-not-verified/";
+          
+        },
+      },{id: "post-how-many-tasks-make-an-ai-evaluation-decision-repeatable",
+        
+          title: "How Many Tasks Make an AI Evaluation Decision Repeatable?",
+        
+        description: "On SWE-bench Verified, 43 tasks make scores dependable (Φ ≥ 0.90), but with the pass mark at the median score it takes 66 before two random task sets give the same pass/fail verdict 90% of the time on average. Across seven benchmarks, again at the median, the count for 90% agreement runs from about a fifth fewer than the Φ count to almost ten times it, so decide which target you need before choosing how many tasks to run.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/repeatable-evaluation-decisions/";
+          
+        },
+      },{id: "post-why-llms-can-t-let-go",
+        
+          title: "Why LLMs Can’t Let Go",
+        
+        description: "Large Language Models now have access to more context than ever before. A natural concern in this setting has been their ability to retrieve information from that context. We shed light on other problems that arise with larger context windows, not because the model cannot locate the relevant context, but because it cannot ignore the irrelevant context. Through this blog, we aim to motivate the community to think beyond scaling the context window and retrieving the right context, toward the model's ability to ignore what it does not need.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/remembering-everything/";
           
         },
       },{id: "post-what-changes-the-reliability-exponent",
@@ -495,6 +759,39 @@ ninja.data = [{
             window.location.href = "/2027/blog/price-of-patience/";
           
         },
+      },{id: "post-preserving-the-tail-how-probabilistic-optimization-alignment-and-architectural-balancing-erode-epistemic-exceptions",
+        
+          title: "Preserving the Tail: How Probabilistic Optimization, Alignment, and Architectural Balancing Erode Epistemic Exceptions...",
+        
+        description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms—maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment—through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/preserving-the-tail/";
+          
+        },
+      },{id: "post-what-are-we-actually-evolving-four-flaws-in-darwin-gödel-machine-s-polyglot-environment",
+        
+          title: "What Are We Actually Evolving? Four Flaws in Darwin Gödel Machine’s Polyglot Environment...",
+        
+        description: "Self-evolving coding agents such as Darwin Gödel Machine (DGM) use their scores on a coding benchmark to guide changes to their own harnesses, such as their tools and workflows. We find four flaws in DGM’s adaptation of Aider’s Polyglot benchmark that make these scores an unreliable signal of which harness changes improve a coding agent. Later systems such as Huxley-Gödel Machine reuse the same evaluation setup and inherit these flaws. In this misconfigured Polyglot environment, agents can access hidden tests and solutions, task contracts and supporting files are missing, and most Java tests are skipped. Repairing the environment shifts the score of the same gpt-5.4-mini agent by up to 12 percentage points. This sensitivity to the evaluation setup warrants revisiting DGM’s reported gains on Polyglot, and it shows that a correct environment is a precondition for reliable self-evolving systems.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/polyglot-dgm/";
+          
+        },
+      },{id: "post-policy-ratio-clipping-in-llm-rlvr-from-ppo-grpo-and-dapo-to-verl",
+        
+          title: "Policy Ratio Clipping in LLM RLVR: From PPO, GRPO, and DAPO to veRL...",
+        
+        description: "This post analyzes four-quadrant importance ratio bounds in LLM RLVR and explains why vanilla PPO leaves negative-advantage outliers unclipped. It traces how Dual-Clip PPO became an always-on default in veRL while remaining opt-in across six other open-source frameworks, and examines three regimes where a fixed c = 3.0 cap breaks down.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/policy-ratio-clipping-rlvr/";
+          
+        },
       },{id: "post-learning-dynamics-under-physical-constraints",
         
           title: "Learning dynamics under physical constraints",
@@ -528,6 +825,28 @@ ninja.data = [{
             window.location.href = "/2027/blog/one-step-objective/";
           
         },
+      },{id: "post-one-recipe-for-the-geometries-of-flow-matching-from-densities-to-amplitudes",
+        
+          title: "One recipe for the geometries of flow matching: from densities to amplitudes",
+        
+        description: "Flow matching assumes your data lives in Euclidean space, but when each data point is a distribution, the straight line and the L2 norm need replacing, and Wasserstein, the linear mixture and Fisher-Rao are the usual choices. We show that all three come from one recipe with three ingredients, a state, a rule for how it may change and a price for each change. Made with complex amplitudes as the state, the same recipe gives a fourth geometry, Fubini-Study; samples cannot see its phase, and a signed amplitude lets a network represent zeros of a density that survive small errors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/one-recipe-for-flow-matching-geometries/";
+          
+        },
+      },{id: "post-on-the-threats-and-prospects-of-ai-agent-swarms",
+        
+          title: "On the Threats and Prospects of AI Agent Swarms",
+        
+        description: "Frontier AI agents are increasingly deployed in interacting groups, or agent swarms, whose collective capabilities and risks are under-explored. In this blogpost, we review the core mechanisms that define agent swarms, categorize the threat models they pose, and explore their application prospects across science, engineering, and social systems. Drawing from existing work, we identify gaps in current evaluation practices and outline open challenges for future work.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/on-the-threats-and-prospects-of-agent-swarms/";
+          
+        },
       },{id: "post-what-offline-policy-replay-can-and-cannot-tell-us",
         
           title: "What Offline Policy Replay Can—and Cannot—Tell Us",
@@ -537,6 +856,28 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/offline-policy-replay-bounds/";
+          
+        },
+      },{id: "post-the-many-homes-of-multidisciplinary-ai-the-publication-dilemma-and-scientific-exchange",
+        
+          title: "The Many Homes of Multidisciplinary AI: The Publication Dilemma and Scientific Exchange",
+        
+        description: "As AI becomes increasingly intertwined with other sciences, multidisciplinary researchers face choices about where to publish and which scientific communities to reach. Analyzing approximately 312,000 papers across 42 venues (2017–2025), we find growing AI representation in scientific journals but a declining share of AI research linked to other disciplines within traditional AI venues; an exploratory survey also reveals a gap between researchers' sense of belonging to the AI community and their sense that its conferences value their work. We discuss the trade-offs involved in publication choices, ways researchers can maintain connections across communities and extend the reach of their findings beyond their publication venue, and how publication venues can foster scientific exchange in both directions.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/multidisciplinary-ai/";
+          
+        },
+      },{id: "post-does-a-verlet-like-orbit-transformer-respect-the-mirror",
+        
+          title: "Does a Verlet-Like Orbit Transformer Respect the Mirror?",
+        
+        description: "Small transformers trained only on counter-clockwise planetary orbits have been described as close to Verlet, a textbook integration rule. Reflecting held-out orbits about their major axes leaves the physics intact, yet all five noise-free baseline models, trained on counter-clockwise orbits only, fail the mirror test while their rotation-equivariance error stays small. Adding mirrored orbits at the same training budget narrows the gap in steps, and for the recipe with input noise the outcome at 50% mirrored data is undetermined by the criterion set in advance.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mirror-test/";
           
         },
       },{id: "post-memory-and-creativity",
@@ -550,6 +891,50 @@ ninja.data = [{
             window.location.href = "/2027/blog/memory-and-creativity/";
           
         },
+      },{id: "post-reusing-a-text-llm-megakernel-for-streaming-tts-what-transferred-and-what-broke",
+        
+          title: "Reusing a Text-LLM Megakernel for Streaming TTS: What Transferred and What Broke",
+        
+        description: "Persistent megakernels make batch-one LLM decoding fast by removing launch overhead. I took one written for a 0.6B text model and ran both transformer stages of a streaming codec-language-model TTS system through it, with a 20-line kernel diff. The latency numbers mostly landed, but quality did not: every clip gains a spurious syllable, and the model never stops on its own.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/megakernel-reuse-streaming-tts/";
+          
+        },
+      },{id: "post-when-medicine-stops-being-a-language-problem",
+        
+          title: "When Medicine Stops Being a Language Problem",
+        
+        description: "Frontier language models clear medical board exams above 90% and still stumble on real hospital charts, imaging, and inpatient care. The gap is not just a dataset flaw: it shows how far human-compiled clinical language carries AI, and where hospital reality and biology take over.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/medical-ai-benchmarks/";
+          
+        },
+      },{id: "post-mathematical-intuitions-behind-long-context-attention",
+        
+          title: "Mathematical Intuitions Behind Long-Context Attention",
+        
+        description: "Long-context transformers must preserve useful information from the past and read it efficiently. This article uses attention as an expectation and the cache as a memory representation to explain the costs and failure modes of representative approaches.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mathematical-intuitions-behind-long-context-attention/";
+          
+        },
+      },{id: "post-mamba-as-a-hierarchy-of-input-driven-linear-systems",
+        
+          title: "Mamba as a Hierarchy of Input-Driven Linear Systems",
+        
+        description: "Mamba's building block is a data-driven linear dynamical system. This post presents an interactive guide to these basic units through small hand-set demonstrations. We start with a single real and complex pole, continue through latches, a gyroscope–compass filter, path integration and a rhythm grammar and end up with the full Mamba-3 block.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/mamba-input-driven/";
+          
+        },
       },{id: "post-loopuno-a-free-lunch-for-speculating-looped-transformers",
         
           title: "LoopUno: A Free Lunch for Speculating Looped Transformers",
@@ -559,6 +944,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/loopuno/";
+          
+        },
+      },{id: "post-do-more-loops-mean-better-reasoning",
+        
+          title: "Do More Loops Mean Better Reasoning?",
+        
+        description: "Looped language models add computation by repeatedly applying shared weights to internal representations before predicting each token. We investigate how recurrent depth affects mathematical accuracy, what information becomes accessible inside their recurrent states, and whether additional computation helps models detect or instead propagate errors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/looped-transformers/";
           
         },
       },{id: "post-training-looped-reasoning-models-to-learn-attractors",
@@ -594,6 +990,28 @@ ninja.data = [{
             window.location.href = "/2027/blog/lessons-from-wildchat/";
           
         },
+      },{id: "post-learning-local-universes-neural-cellular-automata-as-decentralized-world-models",
+        
+          title: "Learning Local Universes: Neural Cellular Automata as decentralized world models",
+        
+        description: "Can a world model simulate complex environments using decentralized, repeated, and mostly local rules? We investigate Neural Cellular Automata (NCA) as a foundation for world modeling (W-NCA), achieving lightweight and generalizable simulations across diverse environments. To do that, W-NCA uses only 40k–140k parameters, making it runnable directly in the browser.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/learning-local-universes/";
+          
+        },
+      },{id: "post-why-the-laws-of-physics-matter-to-kolmogorov-complexity",
+        
+          title: "Why the Laws of Physics Matter to Kolmogorov Complexity",
+        
+        description: "Kolmogorov complexity measures the information in an object by the length of the shortest program that outputs it, but that length depends on the choice of machine, and the invariance theorem only bounds this dependence up to a constant that can be arbitrarily large. This post argues that machines are physical objects, so the laws of a universe determine which machines are cheap to build, and therefore which reference machines are reasonable. Under different laws of physics, even the class of machines over which Kolmogorov complexity is defined would change, along with some of its most basic properties.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/laws-of-physics-and-kolmogorov-complexity/";
+          
+        },
       },{id: "post-language-models-never-forget",
         
           title: "Language Models Never Forget",
@@ -614,6 +1032,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/jungle-of-priors/";
+          
+        },
+      },{id: "post-impact-oriented-evaluation-of-scientific-hypothesis-generation",
+        
+          title: "Impact-Oriented Evaluation of Scientific Hypothesis Generation",
+        
+        description: "What makes a research idea worth pursuing—and can AI tell before the experiments? Lessons from building an idea evaluator.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/judging-research-ideas/";
           
         },
       },{id: "post-do-indirect-prompt-injection-defenses-hold-up-against-human-red-teamers",
@@ -638,6 +1067,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/in-scaling-we-trust/";
           
         },
+      },{id: "post-when-an-llm-gets-it-wrong-what-actually-went-wrong-revisiting-the-imperfective-paradox-in-large-language-models",
+        
+          title: "When an LLM Gets It Wrong, What Actually Went Wrong? Revisiting the Imperfective...",
+        
+        description: "An ACL 2026 Best Paper reports a Teleological Bias toward inferring event completion and a Calibration Crisis, where prompting reduces completion errors but disrupts valid entailments. We identify three recurring benchmark validity concerns and show that characteristic NLI errors often occur without corresponding culmination errors, undermining their reliability as evidence of Teleological Bias. We further examine how prompting shifts answers without reliably improving semantic judgments, show that aspectual classification remains a persistent bottleneck, and also reassess the representational evidence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/imperfective-paradox/";
+          
+        },
       },{id: "post-humotar-retargeting-through-reasoning-for-humanoid-object-interaction",
         
           title: "HuMoTAR: Retargeting Through Reasoning for Humanoid–Object Interaction",
@@ -647,6 +1087,28 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/humotar/";
+          
+        },
+      },{id: "post-unlearning-forgets-the-sentence-not-the-fact-a-code-mixing-stress-test-in-hinglish",
+        
+          title: "Unlearning forgets the sentence, not the fact: a code-mixing stress test in Hinglish...",
+        
+        description: "When a language model forgets a fact, does it forget the knowledge or just the language used to erase it? I study this through 2,000 TOFU questions in seven forms, ranging from English to increasingly code-mixed Roman-script Hindi. I find that forgetting is largely language-dependent and fades as the input shifts along the code-mixing dial, that the choice of retain list strongly affects measured forgetting, and that unlearning across all forms offers a way to reduce cross-lingual leakage.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/hinglish-unlearning/";
+          
+        },
+      },{id: "post-halpern-iteration-accelerates-solving-high-order-monotone-variational-inequalities",
+        
+          title: "Halpern Iteration Accelerates Solving High-Order Monotone Variational Inequalities",
+        
+        description: "In this blog post, we revisit the classical Halpern iteration in 1967 and show its new applications in designing second- and higher-order methods for solving smooth monotone variational inequalities (MVI).  By using a large-step inexact Halpern iteration, we propose a novel pth-order method Halpern-ATM, that achieves a fast convergence rate of Õ(T⁻ᵖ). This improves the best-known results for p ≥ 2 since 2012 and matches the classical extragradient method for p = 1.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/halpern-npe/";
           
         },
       },{id: "post-h3-video-editing-through-qk-fusion",
@@ -660,6 +1122,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/h3-video-editing/";
           
         },
+      },{id: "post-guidance-is-becoming-a-cheat-code-for-llms-with-loooop",
+        
+          title: "Guidance is becoming a cheat code for LLMs (with Loooop)",
+        
+        description: "Guidance can dramatically improve generation. Looped models offer a way to reduce the normalization gap between token-level guidance and the guided joint distribution over a full sequence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/guidance-in-looped-models/";
+          
+        },
       },{id: "post-even-gpt-2-passes-most-functional-global-workspace-tests",
         
           title: "Even GPT-2 passes most functional global workspace tests",
@@ -669,6 +1142,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/gpt2-global-workspace/";
+          
+        },
+      },{id: "post-designing-agents-for-language-based-economic-games-lessons-from-the-glee-competition",
+        
+          title: "Designing Agents for Language-based Economic Games: Lessons from the GLEE Competition",
+        
+        description: "How can we build an autonomous agent that operates in a strategic environment and communicates with humans and other agents in natural language? To study this question, we organized the GLEE competition. Participants could play bargaining, negotiation, and persuasion games themselves or build their own agents and refine them between games. During the 29 days of the competition, 542 agents and 315 human players played a total of 8.6 million games. We analyze 35 papers submitted by participants to understand how teams built their agents.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/glee-competition-lessons/";
           
         },
       },{id: "post-why-genomics-can-39-t-do-lean-style-rlvr-and-needs-multi-fidelity-active-verification-instead",
@@ -702,6 +1186,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/fno-ruler/";
+          
+        },
+      },{id: "post-why-are-ai-assisted-ml-papers-so-hard-to-follow",
+        
+          title: "Why Are AI-Assisted ML Papers So Hard to Follow?",
+        
+        description: "We examine three recurring patterns in AI-assisted scientific writing across complete manuscripts, controlled drafting experiments, and ten years of ICLR submissions (2018–2027). We also test whether targeted writing instructions can mitigate them.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/fluent-yet-hard-to-follow/";
           
         },
       },{id: "post-flow-matching-a-particle-perspective",
@@ -748,15 +1243,70 @@ ninja.data = [{
             window.location.href = "/2027/blog/ephemeral-models/";
           
         },
-      },{id: "post-the-eos-paradox-which-slot-should-a-masked-diffusion-model-fill-first",
+      },{id: "post-telling-a-small-misaligned-model-it-39-s-being-evaluated-barely-moves-its-misalignment",
         
-          title: "The EOS Paradox: Which Slot Should a Masked Diffusion Model Fill First?",
+          title: "Telling a small misaligned model it's being evaluated barely moves its misalignment",
         
-        description: "Fixing the canvas, the weights and the number of forward passes, we find that delaying the end-of-sequence token helps long reasoning by 21 points, costs short answers 22 points, and changes nothing at all when a code suffix already closes the span. The same instruction produces opposite effects in the three regimes.",
+        description: "We trained a small open model on bad medical advice, then told it that it was being evaluated. Its answers stayed about as misaligned as before. The AI judge that scores those answers made a far bigger difference, which affects anyone measuring emergent misalignment or comparing results across papers.",
         section: "Posts",
         handler: () => {
           
-            window.location.href = "/2027/blog/eos-paradox-unmasking/";
+            window.location.href = "/2027/blog/emergent-misalignment-evaluation-cue/";
+          
+        },
+      },{id: "post-ema-a-quiet-hyperparameter-that-moves-diffusion-leaderboards",
+        
+          title: "EMA: A Quiet Hyperparameter That Moves Diffusion Leaderboards",
+        
+        description: "Diffusion transformers are increasingly compared by convergence speed: who can reach a target FID in the fewest training epochs. But before changing the model architecture, loss, or input space, one quiet hyperparameter can already move the number: EMA decay.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ema-in-diffusion-training/";
+          
+        },
+      },{id: "post-interpretability-explainability-and-the-role-of-training",
+        
+          title: "Interpretability, Explainability, and the Role of Training",
+        
+        description: "As deep learning models grow in scale and complexity, explainable artificial intelligence (XAI) has developed various post-hoc and interpret-by-design methods, yet neither guarantees faithful explanations. We argue that both paradigms share three fundamental operations: compressing high-dimensional representations into manageable evidence, translating evidence into human-understandable semantics, and organizing evidence to explain predictions. This perspective distinguishes interpretability, which concerns individual pieces of evidence, from explainability, which concerns their organization. Building on this distinction, we propose a Data-Information-Knowledge-Wisdom (DIKW) pyramid for XAI and explore Explainability from Training (EFT), a paradigm that tracks the evolution and organization of evidence during model optimization. It also opens a path toward actionable explainability, where explanations guide model improvement.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/eft/";
+          
+        },
+      },{id: "post-the-linear-algebra-of-long-context-what-recurrent-sequence-models-remember-forget-and-overwrite",
+        
+          title: "The Linear Algebra of Long Context: What Recurrent Sequence Models Remember, Forget, and...",
+        
+        description: "This post examines scalar forgetting, directional memory updates, and simplified linear test-time training through a common matrix-state framework. Controlled associative-recall experiments illustrate why an exact local overwrite does not guarantee better aggregate retrieval.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/duality-of-sequence-models/";
+          
+        },
+      },{id: "post-does-recursion-depth-mean-difficulty-a-token-level-test-of-mixture-of-recursions",
+        
+          title: "Does Recursion Depth Mean Difficulty? A Token-Level Test of Mixture-of-Recursions",
+        
+        description: "Mixture-of-Recursions gives each token a recursion depth, and the original paper reads depth as a sign of how easily the next token can be predicted. We test that reading on the released 360M checkpoints. Depth is low for easy tokens and stops rising near the median token, the hardest tokens gain least from depth, and token-choice depth is almost a fixed function of the token.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/does-recursion-depth-mean-difficulty/";
+          
+        },
+      },{id: "post-don-39-t-overthink-your-distributed-training",
+        
+          title: "Don't Overthink Your Distributed Training",
+        
+        description: "Communication is often described as the bottleneck of distributed training, and many methods aim to reduce it. We measure how large it actually is. With PyTorch's DDP on up to 32 GPUs, communication takes at most 6.5% of training time across transformer and CNN architectures. For models that fit on one GPU, on a well-connected cluster, plain DDP is hard to beat.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distributed-training/";
           
         },
       },{id: "post-sample-blog-post",
@@ -781,6 +1331,28 @@ ninja.data = [{
             window.location.href = "/2027/blog/discounted-regret-suffix-mixture/";
           
         },
+      },{id: "post-what-do-we-actually-mean-by-frequency-bias-in-neural-forecasting",
+        
+          title: "What Do We Actually Mean by Frequency Bias in Neural Forecasting?",
+        
+        description: "Neural forecasting papers routinely blame frequency bias for high-frequency errors, often citing classical spectral bias. Holding a Transformer fixed and manipulating only the data-generating process, we separate signal power, broadband noise, and latent map complexity to show why these mechanisms should not share one label.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/disambiguating-freq-bias-in-tsfm/";
+          
+        },
+      },{id: "post-what-makes-a-good-toy-example-for-diffusion-models",
+        
+          title: "What Makes a Good Toy Example for Diffusion Models?",
+        
+        description: "Toys help us see diffusion algorithms at the level of distributions—but the moment we design a toy, we may also (without noticing) choose a side by baking in preferences. Using guidance in diffusion models, we examine how class separation and within-class branching shape what we conclude from a toy.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/diffusion-toy-design/";
+          
+        },
       },{id: "post-delegating-work-without-surrendering-understanding",
         
           title: "Delegating Work Without Surrendering Understanding",
@@ -801,6 +1373,39 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/deep-drums/";
+          
+        },
+      },{id: "post-dark-intelligence-scaling-beyond-language-modeling",
+        
+          title: "Dark intelligence scaling beyond language modeling",
+        
+        description: "From a new angle, we challenge the notion that intelligence of large language models (LLMs) arises from their language modeling abilities. By a systematic meta-analysis, here we show that capable LLMs are actually not good language models at their scale. Further, we characterize quantitative scaling relationships that explain the variance in downstream task performances which their language modeling behavior alone fails to account for.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/dark-scaling/";
+          
+        },
+      },{id: "post-on-curiosity-predictive-inference-and-open-ended-discovery",
+        
+          title: "On curiosity, predictive inference, and open-ended discovery",
+        
+        description: "Even a sequence model capable of Bayes-optimal in-context prediction cannot drive open-ended epistemic exploration in general sequential environments. Drawing on Karl Popper's critique of pure induction, we examine why explicitly represented and falsifiable models remain essential, and how modern reasoning models and agent harnesses offer a path toward AI systems that conjecture, test, and refine world models.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/curiosity-predictive-inference/";
+          
+        },
+      },{id: "post-consequence-persistence-admission-control-for-open-agent-meshes",
+        
+          title: "Consequence Persistence: Admission Control for Open Agent Meshes",
+        
+        description: "Open agent meshes can fail while every request stays valid. A consequence persistence layer checks a signed header before the payload, keeps a subjective viability score by identity and task, and makes viability fall much faster than it recovers. The price of a fresh identity, false isolation of long tasks, and the receiver's cost of holding a delay are left open.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/consequence-persistence/";
           
         },
       },{id: "post-can-a-coding-agent-judge-its-own-patch",
@@ -858,6 +1463,17 @@ ninja.data = [{
             window.location.href = "/2027/blog/can-llms-beat-a-ludo-bot/";
           
         },
+      },{id: "post-the-calculus-of-inference-time-scaling-unifying-process-verification-group-relative-policy-optimization-grpo-and-search-based-reasoning",
+        
+          title: "The Calculus of Inference-Time Scaling: Unifying Process Verification, Group Relative Policy Optimization (GRPO),...",
+        
+        description: "An investigation of training signals, verification reliability, and budgeted inference in reasoning systems. Interactive exhibits examine group-relative gradients, process aggregation, synthetic search, and verifier selection risk.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/calculus-of-inference-time-scaling/";
+          
+        },
       },{id: "post-a-blog-post-about-blog-posts-what-five-years-of-the-iclr-blogpost-track-published",
         
           title: "A blog post about blog posts: what five years of the ICLR Blogpost...",
@@ -867,6 +1483,17 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/blogposts-about-blogposts/";
+          
+        },
+      },{id: "post-beyond-surface-alignment-belief-as-the-gateway-to-deep-alignment-in-llms",
+        
+          title: "Beyond Surface Alignment: Belief as the Gateway to Deep Alignment in LLMs",
+        
+        description: "Surface alignment changes what a model says, but whether the internal beliefs of a model are aligned with the real world still lacks effective, unified means of observation and intervention. On this basis, we argue that alignment research needs to attend more closely to the belief layer.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/beyond-surface-alignment/";
           
         },
       },{id: "post-the-assistant-axis-is-mostly-a-register-axis",
@@ -889,6 +1516,50 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/amplify-the-small-dampen-the-large/";
+          
+        },
+      },{id: "post-from-amortized-solvers-to-world-substrates-feed-forward-3d-models",
+        
+          title: "From Amortized Solvers to World Substrates: Feed-Forward 3D Models",
+        
+        description: "Feed-forward 3D networks have moved from calibrated sparse-view novel-view regressors to multi-view geometry transformers that predict cameras, depth, pointmaps, and Gaussians in a single pass. Sub-second inference alone does not produce a general 3D foundation model: current architectures still struggle with pixel-bound memory growth on long streams, conditional-mean blur under occlusion, and mismatches between rendering primitives, programmatic CAD structure, and simulation-ready meshes. Tracing feed-forward systems across geometry estimation, scene representations, programmatic reconstruction, streaming memory, 4D tracking, and robotic control shows where view-synthesis metrics miss deployment failures and how feed-forward 3D backbones are combining with generative priors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/amortized-solvers-to-world-substrates/";
+          
+        },
+      },{id: "post-aligning-vdms-and-mdms-through-maths-and-code",
+        
+          title: "Aligning VDMs and MDMs through Maths and Code",
+        
+        description: "Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/aligning-vdm-and-mdm/";
+          
+        },
+      },{id: "post-ai-science-vs-human-science",
+        
+          title: "AI Science vs. Human Science",
+        
+        description: "I believe that the goal of science is to advance human understanding of the universe. AI can now produce results faster than humans can understand them. Science compounds through understanding, so a science that skips understanding will struggle to progress.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-science-vs-human-science/";
+          
+        },
+      },{id: "post-do-ai-generated-reviews-miss-obvious-red-flags",
+        
+          title: "Do AI-generated reviews miss obvious red flags?",
+        
+        description: "An introduction to AI as a reviewer. We conduct review experiments using the latest models on 200 ICLR 2027 submissions, and compare the results to both human reviews and AI-detection scores. We include a breakdown of paper features preferred by AI against those preferred by humans, and conclude with review experiments using a well-written but absurd paper.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-reviewers/";
           
         },
       },{id: "post-is-holm-correction-the-new-delve-tracing-ai-influence-on-research-design-in-iclr-submissions",
@@ -944,6 +1615,72 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/adaptive-inference/";
+          
+        },
+      },{id: "post-activation-plateaus-are-the-norm-and-sharpen-with-scale",
+        
+          title: "Activation Plateaus Are the Norm, and Sharpen With Scale",
+        
+        description: "We studied activation plateaus systematically rather than through individual examples. To make this possible, we introduced the transition width, a metric that summarises the shape of an interpolation curve in a single number, and used it to sweep across model vocabularies, contexts and model sizes. Empirically, we find that sharp transitions between plateaus are the norm, with broad transitions concentrated among semantically related tokens, and that transitions become sharper with model size.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/activation-plateaus/";
+          
+        },
+      },{id: "post-show-me-the-incentive-and-i-ll-show-you-the-outcome-accuracy-is-not-automation-readiness",
+        
+          title: "Show Me the Incentive and I’ll Show You the Outcome: Accuracy Is Not...",
+        
+        description: "Accuracy tells us how often an LLM is right, but automating a task without a human depends on whether the model knows when it is wrong and on what a mistake costs. We introduce automation readiness, adapted from net benefit in clinical decision science, and find that across 28 open-weight models released over three years, accuracy rose steadily while models did not get better at flagging their own wrong answers. We argue this follows from how models are rewarded, since post-training and benchmarks score whether an answer is right, not whether a model knows when it is wrong.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/accuracy-is-not-automation-readiness/";
+          
+        },
+      },{id: "post-a-two-lane-road-to-flow-matching",
+        
+          title: "A Two-Lane Road to Flow Matching",
+        
+        description: "Imagine you're taking part in a somewhat bizarre competition. You're standing next to a two-lane road, and your goal is to guess the average speed of cars. Two judges score your guess. The first is fond of gadgets. He uses one to measure the average speed of all cars, then scores your guess against that number. The second prefers to keep things simple. He scores the same guess against some individual cars in turn, then averages those scores. Both judges use squared error. Will they rank the contestants in the same order? It turns out that the answer to this bizarre puzzle, together with many additional interactive visualisations, will help us learn how flow matching works: how we can use a velocity field to carry us from noise to beautiful images and beyond. Along the way, we see how empirical flow matching builds a target by averaging velocities and why conditional flow matching can train on one sampled velocity at a time.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-two-lane-road-to-flow-matching/";
+          
+        },
+      },{id: "post-a-pass-is-not-a-guard",
+        
+          title: "A Pass Is Not a Guard",
+        
+        description: "A truncated tool call wrote a 16-line file while the agent reported success. Building a conformance suite around that case exposed a harder problem: nine ways our own measurement produced a confident wrong answer, and the rules we added to stop it.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-pass-is-not-a-guard/";
+          
+        },
+      },{id: "post-a-filesystem-with-history-is-a-world-model",
+        
+          title: "A filesystem with history is a world model",
+        
+        description: "Can a folder under version control serve as a world model for an agent? I store simulated cities and forests and eight real California reservoirs as git repositories and test what agents get from the history and a bundled simulator. Frontier agents repaired a slightly wrong simulator from the recorded history, while a smaller model gained much less.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-filesystem-with-history-is-a-world-model/";
+          
+        },
+      },{id: "post-a-defense-of-academic-gatekeeping",
+        
+          title: "A Defense of Academic Gatekeeping",
+        
+        description: "We rely on academic gatekeepers to help us find truth. And so the gatekeepers must innovate. We need mechanisms that check whether someone understands the work that they are submitting, hold people accountable for what they have submitted, and reward gatekeepers (reviewers, ACs, PCs) as much as authors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/a-defense-of-academic-gatekeeping/";
           
         },
       },{id: "post-a-post-with-marimo-snippets",

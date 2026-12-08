@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GSM8K answer transitions</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        font:
+          13px/1.35 system-ui,
+          -apple-system,
+          sans-serif;
+        color: #172b3e;
+        background: #fff;
+      }
+      body {
+        margin: 0;
+        padding: 12px 16px;
+      }
+      .hover-tip {
+        position: fixed;
+        z-index: 5;
+        width: 168px;
+        padding: 7px 9px;
+        border: 1px solid #bacbd9;
+        border-radius: 6px;
+        background: #fff;
+        box-shadow: 0 3px 12px #172b3e24;
+        font-size: 11px;
+        line-height: 1.5;
+        pointer-events: none;
+        white-space: pre-line;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 17px;
+      }
+      .tabs {
+        display: flex;
+        gap: 4px;
+        padding: 3px;
+        border-radius: 8px;
+        background: #eef3f8;
+      }
+      .tabs button {
+        border: 0;
+        border-radius: 6px;
+        padding: 5px 12px;
+        color: #33475b;
+        background: transparent;
+        cursor: pointer;
+        font:
+          600 12px system-ui,
+          sans-serif;
+      }
+      .tabs button[aria-selected="true"] {
+        color: #fff;
+        background: #2662aa;
+      }
+      .legend {
+        display: flex;
+        gap: 15px;
+        margin: 0 0 11px;
+        color: #526273;
+        font-size: 12px;
+      }
+      .legend span {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .key {
+        width: 13px;
+        height: 8px;
+        border-radius: 2px;
+      }
+      .plot {
+        display: grid;
+        gap: 10px;
+      }
+      .row {
+        cursor: crosshair;
+        display: grid;
+        grid-template-columns: 36px 1fr;
+        gap: 8px;
+        align-items: center;
+      }
+      .loop {
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .pair {
+        display: grid;
+        gap: 3px;
+      }
+      .track {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 16px;
+        background: #f6f8fa;
+        border-radius: 3px;
+      }
+      .bar {
+        height: 13px;
+        border-radius: 3px;
+        min-width: 2px;
+        transition: width 0.25s;
+      }
+      .count {
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+      }
+      .summary {
+        margin-top: 12px;
+        color: #455b6d;
+        font-size: 12px;
+      }
+      @media (max-width: 460px) {
+        body {
+          padding: 10px 8px;
+        }
+        h1 {
+          font-size: 15px;
+        }
+        .tabs button {
+          padding: 5px 8px;
+        }
+        .plot {
+          gap: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>GSM8K</h1>
+      <div class="tabs" role="tablist" aria-label="Select model"></div>
+    </header>
+    <div class="legend">
+      <span><i class="key" style="background: #288874"></i>Wrong → right</span
+      ><span><i class="key" style="background: #c56b25"></i>Right → wrong</span>
+    </div>
+    <div class="plot" id="plot" role="tabpanel"></div>
+    <div class="hover-tip" id="hover-tip" hidden></div>
+    <div class="summary" id="summary" aria-live="polite"></div>
+    <script>
+      const data = {
+        Ouro: [
+          [543, 51],
+          [214, 60],
+          [92, 59],
+          [44, 51],
+          [40, 57],
+        ],
+        Dory: [
+          [126, 47],
+          [57, 28],
+          [25, 29],
+          [30, 27],
+          [18, 28],
+        ],
+      };
+      const tabs = document.querySelector(".tabs"),
+        plot = document.querySelector("#plot"),
+        summary = document.querySelector("#summary");
+      let selected = Object.keys(data)[0];
+      function render() {
+        tabs.replaceChildren();
+        for (const name of Object.keys(data)) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.role = "tab";
+          b.textContent = name;
+          b.setAttribute("aria-selected", String(name === selected));
+          b.onclick = () => {
+            selected = name;
+            render();
+          };
+          tabs.append(b);
+        }
+        plot.replaceChildren();
+        const rows = data[selected],
+          maximum = Math.max(...rows.flat()),
+          labels = ["1→2", "2→3", "3→4", "4→5", "5→6"];
+        rows.forEach(([corrected, broken], i) => {
+          const row = document.createElement("div");
+          row.className = "row";
+          const loop = document.createElement("span");
+          loop.className = "loop";
+          loop.textContent = labels[i];
+          row.append(loop);
+          const pair = document.createElement("div");
+          pair.className = "pair";
+          for (const [n, color, kind] of [
+            [corrected, "#288874", "wrong to right"],
+            [broken, "#c56b25", "right to wrong"],
+          ]) {
+            const track = document.createElement("div");
+            track.className = "track";
+            const bar = document.createElement("span");
+            bar.className = "bar";
+            bar.style.background = color;
+            bar.style.width = `${Math.max(0.5, (n / maximum) * 88)}%`;
+            const value = document.createElement("span");
+            value.className = "count";
+            value.textContent = n;
+            track.append(bar, value);
+            pair.append(track);
+          }
+          row.append(pair);
+          plot.append(row);
+        });
+        summary.textContent = `${selected} · Counts out of 1319 questions · Bar lengths scaled within this model`;
+      }
+      const tip = document.querySelector("#hover-tip");
+      plot.addEventListener("pointermove", (event) => {
+        const row = event.target.closest(".row");
+        if (!row) {
+          tip.hidden = true;
+          return;
+        }
+        const index = [...plot.children].indexOf(row);
+        const [corrected, broken] = data[selected][index];
+        tip.textContent = `${selected} · ${index + 1}→${index + 2} loops\nWrong → right: ${corrected}\nRight → wrong: ${broken}\nNet: ${corrected - broken > 0 ? "+" : ""}${corrected - broken}`;
+        tip.style.left = `${Math.min(event.clientX + 12, innerWidth - 174)}px`;
+        tip.style.top = `${Math.min(event.clientY + 12, innerHeight - 82)}px`;
+        tip.hidden = false;
+      });
+      plot.addEventListener("pointerleave", () => {
+        tip.hidden = true;
+      });
+      render();
+    </script>
+  </body>
+</html>
