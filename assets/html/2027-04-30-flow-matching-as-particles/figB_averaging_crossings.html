@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Averaging velocities preserves wall crossings</title>
+<style>
+:root {
+  --bg: #ffffff; --text: #191919; --text2: #666666; --grid: #d9d9d9; --accent: #257de0;
+  --hl: #f47230; --warn: #dc3c3d; --prior: #257de0; --data: #00a888; --ink: #2b2b2b; --net: #6a4ce2; --pos: #ec4647; --neg: #257de0; --btn: #f2f2f2; --btnb: #cfcfcf; --sel: #191919; --selt: #ffffff;
+}
+:root[data-theme="dark"] {
+  --bg: #1c1c1d; --text: #e8e8e8; --text2: #9c9c9c; --grid: #3a3a3c; --accent: #338ced;
+  --hl: #e76624; --warn: #eb6263; --prior: #338ced; --data: #00a888; --ink: #e6e6e6; --net: #9887ef; --pos: #eb6263; --neg: #338ced; --btn: #2a2a2c; --btnb: #4a4a4e; --sel: #e8e8e8; --selt: #1c1c1d;
+}
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); overflow: hidden; }
+body { font-family: Roboto, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+       font-size: 14px; line-height: 1.35; -webkit-text-size-adjust: 100%; }
+.fig { box-sizing: border-box; width: 100%; padding: 4px 2px 6px; }
+.panels { display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: center; align-items: flex-start; }
+.panel { flex: 1 1 300px; min-width: 0; max-width: 500px; }
+.panel.wide { max-width: 1000px; }
+.ptitle { font-size: 13.5px; font-weight: 500; text-align: center; margin: 0 0 3px; }
+.psub { font-size: 12px; color: var(--text2); text-align: center; margin: 0 0 4px; }
+canvas { display: block; width: 100%; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 10px 4px 0; font-size: 13.5px; }
+.ctrl { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-width: 0; }
+.ctrl label, .ctrl .lab { white-space: nowrap; color: var(--text2); }
+.ctrl input[type=range] { flex: 1 1 auto; min-width: 60px; accent-color: var(--accent); margin: 0; height: 22px; }
+.val { font-variant-numeric: tabular-nums; min-width: 3.2em; white-space: nowrap; }
+button { font: inherit; font-size: 13px; color: var(--text); background: var(--btn); border: 1px solid var(--btnb);
+         border-radius: 6px; padding: 3px 10px; cursor: pointer; line-height: 1.4; }
+button:hover { border-color: var(--text2); }
+button.play { width: 34px; padding: 3px 0; text-align: center; flex: 0 0 auto; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.seg button { padding: 2px 8px; }
+.seg button.on { background: var(--sel); color: var(--selt); border-color: var(--sel); }
+.legend { display: flex; flex-wrap: wrap; gap: 3px 14px; justify-content: center; font-size: 12.5px; color: var(--text2); margin: 6px 4px 0; }
+.legend span.k { white-space: nowrap; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.swl { display: inline-block; width: 16px; height: 0; border-top: 2px solid; margin-right: 5px; vertical-align: 3px; }
+.readout { font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.note { font-size: 12.5px; color: var(--text2); text-align: center; margin: 6px 4px 0; }
+.warn { color: var(--warn); font-weight: 500; }
+.hl { color: var(--hl); font-weight: 500; }
+table.nums { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; margin: 0 auto; }
+table.nums td, table.nums th { padding: 2px 8px; text-align: right; }
+table.nums th { font-weight: 500; color: var(--text2); }
+table.nums td:first-child, table.nums th:first-child { text-align: left; }
+@media (max-width: 480px) {
+  body { font-size: 13px; }
+  .controls { gap: 6px 10px; font-size: 13px; }
+  .ctrl { flex-basis: 100%; }
+  .legend { font-size: 12px; gap: 2px 10px; }
+}
+
+
+</style>
+</head>
+<body>
+<div id="fig" class="fig">
+
+</div>
+<script>
+const PALETTE={"light":{"bg":"#ffffff","text":"#191919","text2":"#666666","grid":"#d9d9d9","cellline":"#c8c8c8","prior":"#257de0","data":"#00a888","hl":"#f47230","ink":"#2b2b2b","net":"#6a4ce2","neg":"#257de0","pos":"#ec4647","mid":"#efefef","warn":"#dc3c3d"},"dark":{"bg":"#1c1c1d","text":"#e8e8e8","text2":"#9c9c9c","grid":"#3a3a3c","cellline":"#4a4a4e","prior":"#338ced","data":"#00a888","hl":"#e76624","ink":"#e6e6e6","net":"#9887ef","neg":"#338ced","pos":"#eb6263","mid":"#383838","warn":"#eb6263"}};
+const DATA={"cell":0.5,"p0":"HwDfAccAMwFGAGQAqABLAXr/gwES/1AAhf86AQsAvgGj/9wB0v/LAMoAjAC9AIABtf9nADUAqgGrANgBPv+XARD/1gHHACcAXgB4AIAAagDGAKQASAAoAJf/tADm/9gB6AA+AP3/yQEyAAUA1gArAXoAbgHfAGYBNQCfAVQAeAC7/4oAMwDUAYAAUgEQ/3ABwgAwAYgAdwDdAGsAnP8rAC8AsADLAAUBLf/KANz/SQE=","v":"zg4d+HX90Agd+FMI1wYx8Yf/WQAIBDwJjfhmBsEKNgvTCNz/a/vkCEkOevkt9Lz2rwurDb4KoQvjDdYG7/SWAJP1/AFt/oXx3vRk9iYAZfB7DBX2+w/k/oUOFAobD032Nvhj8jj9lP5l9zP1iQ/SAjL2OwZO+rn8fwcQ/qUBa/n98o79Yvwj/rH+bwihCSkBwvr5/scPQ/64D3sAdvaEBZb9CQnqC+n1k/WOAL77+vw="};
+/* Shared runtime for every interactive figure (inlined into each HTML file).
+   - theme: follows the parent page's <html data-theme>, live; falls back to light
+   - size:  resizes its own <iframe> (same-origin) to the figure's real height
+   - Plot:  HiDPI canvas with world coordinates
+   - small UI helpers (slider, play button, segmented buttons) */
+"use strict";
+const FM = (function () {
+  const root = document.documentElement;
+  const fig = document.getElementById("fig");
+  let theme = null;
+  let C = PALETTE.light;
+  const themeCbs = [];
+  const drawCbs = [];
+
+  function detect() {
+    let t = "light";
+    try {
+      const pd = window.parent && window.parent !== window ? window.parent.document : null;
+      if (pd) {
+        const a = pd.documentElement.getAttribute("data-theme");
+        if (a === "dark" || a === "light") t = a;
+      }
+    } catch (e) { /* cross-origin or no parent: keep light */ }
+    try {
+      const q = new URLSearchParams(window.location.search).get("theme");
+      if (q === "dark" || q === "light") t = q;
+    } catch (e) {}
+    return t;
+  }
+  function applyTheme() {
+    const t = detect();
+    if (t === theme) return;
+    theme = t;
+    C = PALETTE[t];
+    root.setAttribute("data-theme", t);
+    themeCbs.forEach((f) => f(t));
+    redraw();
+  }
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(applyTheme).observe(window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["data-theme"] });
+    }
+  } catch (e) {}
+
+  // ---- iframe auto-height -------------------------------------------------
+  function fit() {
+    try {
+      const fe = window.frameElement;
+      if (!fe) return;
+      const h = Math.ceil(fig.getBoundingClientRect().height) + 2;
+      if (Math.abs(fe.getBoundingClientRect().height - h) > 1) {
+        fe.style.height = h + "px";
+        fe.setAttribute("height", h + "px");
+      }
+    } catch (e) {}
+  }
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(fig);
+  window.addEventListener("load", fit);
+
+  // ---- redraw on width change ---------------------------------------------
+  let lastW = -1;
+  function redraw() { drawCbs.forEach((f) => f()); fit(); }
+  function onWidth() {
+    const w = fig.clientWidth;
+    if (w === lastW) return;
+    lastW = w;
+    plots.forEach((p) => p.resize());
+    redraw();
+  }
+  window.addEventListener("resize", onWidth);
+
+  // ---- colours ------------------------------------------------------------
+  function hex2rgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+  function mix(a, b, t) {
+    const A = hex2rgb(a), B = hex2rgb(b);
+    return "rgb(" + A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(",") + ")";
+  }
+  function rgba(h, a) { const c = hex2rgb(h); return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; }
+  // diverging blue <-> neutral <-> red, s in [-1, 1]
+  function diverging(s) {
+    s = Math.max(-1, Math.min(1, s));
+    const mid = hex2rgb(C.mid);
+    const end = hex2rgb(s < 0 ? C.neg : C.pos);
+    const a = Math.pow(Math.abs(s), 0.85);
+    return [0, 1, 2].map((i) => Math.round(mid[i] + (end[i] - mid[i]) * a));
+  }
+
+  // ---- data decoding ------------------------------------------------------
+  function bytes(b64) {
+    const s = atob(b64);
+    const u = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u;
+  }
+  function i16(b64, scale) {
+    scale = scale || 1000;
+    const u = bytes(b64);
+    const v = new Int16Array(u.buffer, u.byteOffset, u.byteLength >> 1);
+    const out = new Float32Array(v.length);
+    for (let i = 0; i < v.length; i++) out[i] = v[i] / scale;
+    return out;
+  }
+  function f32(b64) { const u = bytes(b64); return new Float32Array(u.buffer, u.byteOffset, u.byteLength >> 2); }
+  function u8(b64) { return bytes(b64); }
+
+  // ---- Plot ---------------------------------------------------------------
+  const plots = [];
+  class Plot {
+    constructor(canvas, opt) {
+      opt = opt || {};
+      this.cv = canvas;
+      this.ctx = canvas.getContext("2d");
+      this.xlim = opt.xlim || [-4, 4];
+      this.ylim = opt.ylim || [-4, 4];
+      this.ticks = opt.ticks === undefined ? [-4, -2, 0, 2, 4] : opt.ticks;
+      this.yticks = opt.yticks === undefined ? this.ticks : opt.yticks;
+      this.pad = Object.assign({ l: this.ticks ? 22 : 4, r: 6, t: 6, b: this.ticks ? 18 : 4 }, opt.pad || {});
+      this.aspect = opt.aspect || (this.ylim[1] - this.ylim[0]) / (this.xlim[1] - this.xlim[0]);
+      this.maxH = opt.maxH || 0;
+      plots.push(this);
+      this.resize();
+    }
+    resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      let w = this.cv.clientWidth || this.cv.parentElement.clientWidth;
+      let pw = w - this.pad.l - this.pad.r;
+      let ph = pw * this.aspect;
+      if (this.maxH && ph + this.pad.t + this.pad.b > this.maxH) ph = this.maxH - this.pad.t - this.pad.b;
+      const h = ph + this.pad.t + this.pad.b;
+      this.cv.style.height = h + "px";
+      this.cv.width = Math.round(w * dpr);
+      this.cv.height = Math.round(h * dpr);
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.W = w; this.H = h; this.pw = pw; this.ph = ph;
+      this.sx = pw / (this.xlim[1] - this.xlim[0]);
+      this.sy = ph / (this.ylim[1] - this.ylim[0]);
+    }
+    X(x) { return this.pad.l + (x - this.xlim[0]) * this.sx; }
+    Y(y) { return this.pad.t + (this.ylim[1] - y) * this.sy; }
+    inv(px, py) { return [this.xlim[0] + (px - this.pad.l) / this.sx, this.ylim[1] - (py - this.pad.t) / this.sy]; }
+    clear() {
+      const c = this.ctx;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.fillStyle = C.bg;
+      c.fillRect(0, 0, this.cv.width, this.cv.height);
+      const dpr = this.cv.width / this.W;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    clip(on) {
+      const c = this.ctx;
+      if (on) { c.save(); c.beginPath(); c.rect(this.pad.l, this.pad.t, this.pw, this.ph); c.clip(); }
+      else c.restore();
+    }
+    frame() {
+      const c = this.ctx;
+      c.strokeStyle = C.cellline; c.lineWidth = 1;
+      c.strokeRect(this.pad.l + 0.5, this.pad.t + 0.5, this.pw - 1, this.ph - 1);
+      if (!this.ticks) return;
+      c.fillStyle = C.text2; c.font = "10.5px " + FONT;
+      c.textAlign = "center"; c.textBaseline = "top";
+      this.ticks.forEach((v) => { c.fillText(fmtTick(v), this.X(v), this.pad.t + this.ph + 4); });
+      c.textAlign = "right"; c.textBaseline = "middle";
+      this.yticks.forEach((v) => { c.fillText(fmtTick(v), this.pad.l - 4, this.Y(v)); });
+    }
+    cells(cell, color, lw) {
+      const c = this.ctx;
+      c.strokeStyle = color || C.grid; c.lineWidth = lw || 0.75;
+      c.beginPath();
+      for (let x = Math.ceil(this.xlim[0] / cell) * cell; x <= this.xlim[1] + 1e-9; x += cell) {
+        const px = Math.round(this.X(x)) + 0.5; c.moveTo(px, this.pad.t); c.lineTo(px, this.pad.t + this.ph);
+      }
+      for (let y = Math.ceil(this.ylim[0] / cell) * cell; y <= this.ylim[1] + 1e-9; y += cell) {
+        const py = Math.round(this.Y(y)) + 0.5; c.moveTo(this.pad.l, py); c.lineTo(this.pad.l + this.pw, py);
+      }
+      c.stroke();
+    }
+    // xy: flat Float32Array [x0,y0,x1,y1,...]; idx: optional index list
+    points(xy, color, r, alpha, idx) {
+      const c = this.ctx;
+      c.globalAlpha = alpha === undefined ? 1 : alpha;
+      c.fillStyle = color;
+      c.beginPath();
+      const n = idx ? idx.length : xy.length / 2;
+      for (let k = 0; k < n; k++) {
+        const i = idx ? idx[k] : k;
+        const px = this.X(xy[2 * i]), py = this.Y(xy[2 * i + 1]);
+        c.moveTo(px + r, py); c.arc(px, py, r, 0, 6.2832);
+      }
+      c.fill();
+      c.globalAlpha = 1;
+    }
+    // fast square dots for very large sets
+    dots(xy, color, s, alpha) {
+      const c = this.ctx;
+      c.globalAlpha = alpha === undefined ? 1 : alpha;
+      c.fillStyle = color;
+      const h = s / 2;
+      for (let i = 0; i < xy.length; i += 2) c.fillRect(this.X(xy[i]) - h, this.Y(xy[i + 1]) - h, s, s);
+      c.globalAlpha = 1;
+    }
+    arrow(x0, y0, x1, y1, color, lw, head) { arrowPx(this.ctx, this.X(x0), this.Y(y0), this.X(x1), this.Y(y1), color, lw, head); }
+  }
+  function arrowPx(c, ax, ay, bx, by, color, lw, head) {
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
+    if (L < 0.5) return;
+    head = Math.min(head || 6, L * 0.45);
+    const ux = dx / L, uy = dy / L;
+    c.strokeStyle = color; c.fillStyle = color; c.lineWidth = lw || 1.5; c.lineCap = "round";
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx - ux * head * 0.8, by - uy * head * 0.8); c.stroke();
+    c.beginPath();
+    c.moveTo(bx, by);
+    c.lineTo(bx - ux * head - uy * head * 0.5, by - uy * head + ux * head * 0.5);
+    c.lineTo(bx - ux * head + uy * head * 0.5, by - uy * head - ux * head * 0.5);
+    c.closePath(); c.fill();
+  }
+  function fmtTick(v) { return (v < 0 ? "−" : "") + Math.abs(v); }
+  const FONT = getComputedStyle(document.body).fontFamily;
+
+  // ---- UI helpers -----------------------------------------------------------
+  function el(tag, attrs, parent) {
+    const e = document.createElement(tag);
+    if (attrs) for (const k in attrs) {
+      if (k === "text") e.textContent = attrs[k];
+      else if (k === "html") e.innerHTML = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    }
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  // slider: {parent, label, min, max, step, value, fmt, onInput}
+  function slider(o) {
+    const wrap = el("div", { class: "ctrl" }, o.parent);
+    const id = "s" + Math.random().toString(36).slice(2, 8);
+    let playBtn = null;
+    if (o.play) playBtn = el("button", { class: "play", type: "button", "aria-label": "Play" }, wrap);
+    el("label", { for: id, text: o.label }, wrap);
+    const inp = el("input", { type: "range", id: id, min: o.min, max: o.max, step: o.step, value: o.value }, wrap);
+    const val = el("span", { class: "val" }, wrap);
+    const show = () => { val.textContent = o.fmt ? o.fmt(+inp.value) : inp.value; };
+    inp.addEventListener("input", () => { show(); o.onInput && o.onInput(+inp.value); });
+    show();
+    const api = {
+      wrap, input: inp, val,
+      get: () => +inp.value,
+      set: (v, fire) => { inp.value = v; show(); if (fire !== false && o.onInput) o.onInput(+inp.value); },
+      setRange: (min, max, step) => { inp.min = min; inp.max = max; if (step !== undefined) inp.step = step; show(); },
+      refresh: show,
+    };
+    if (playBtn) api.player = player(playBtn, api, o.play);
+    return api;
+  }
+  // play button driving a slider; o: {speed (units/s), loop, onStop}
+  // keeps its own continuous value so sliders with a coarse step (which snap) still advance
+  function player(btn, s, o) {
+    let raf = null, last = 0, cur = 0;
+    const setIcon = () => { btn.textContent = raf ? "\u275A\u275A" : "\u25B6"; btn.setAttribute("aria-label", raf ? "Pause" : "Play"); };
+    function tick(ts) {
+      if (!raf) return;
+      const dtw = Math.min(0.1, (ts - last) / 1000); last = ts;
+      const min = +s.input.min, max = +s.input.max;
+      cur += dtw * (o.speed || (max - min) / 4);
+      if (cur >= max) {
+        if (o.loop) cur = min; else { s.set(max); stop(); return; }
+      }
+      s.set(cur);
+      raf = requestAnimationFrame(tick);
+    }
+    function start() {
+      if (s.get() >= +s.input.max - 1e-9) s.set(+s.input.min);
+      cur = s.get();
+      raf = requestAnimationFrame((ts) => { last = ts; raf = requestAnimationFrame(tick); });
+      setIcon();
+    }
+    function stop() { if (raf) cancelAnimationFrame(raf); raf = null; setIcon(); o.onStop && o.onStop(); }
+    btn.addEventListener("click", () => (raf ? stop() : start()));
+    s.input.addEventListener("pointerdown", () => raf && stop());
+    setIcon();
+    return { start, stop, playing: () => !!raf };
+  }
+  // segmented buttons: {parent, label, options:[{label,value}], value, onChange}
+  function seg(o) {
+    const wrap = el("div", { class: "ctrl" }, o.parent);
+    if (o.label) el("span", { class: "lab", text: o.label }, wrap);
+    const box = el("div", { class: "seg", role: "group" }, wrap);
+    let cur = o.value;
+    const btns = o.options.map((opt) => {
+      const b = el("button", { type: "button", text: opt.label }, box);
+      b.addEventListener("click", () => { set(opt.value); });
+      return [opt.value, b];
+    });
+    function paint() { btns.forEach(([v, b]) => { b.classList.toggle("on", v === cur); b.setAttribute("aria-pressed", v === cur); }); }
+    function set(v, fire) { cur = v; paint(); if (fire !== false && o.onChange) o.onChange(v); }
+    paint();
+    return { wrap, get: () => cur, set };
+  }
+  function fmt(x, d) { const s = x.toFixed(d === undefined ? 2 : d); return s.replace("-", "−"); }
+
+  applyTheme();
+  return {
+    get C() { return C; }, get theme() { return theme; },
+    onTheme: (f) => themeCbs.push(f),
+    onDraw: (f) => { drawCbs.push(f); },
+    redraw, fit, mix, rgba, diverging, hex2rgb, i16, f32, u8, Plot, arrowPx, el, slider, seg, fmt, FONT,
+    start: () => { lastW = -1; onWidth(); },
+  };
+})();
+
+// Figure B: the same window, (left) every particle at its own velocity, (right) every particle at the window's
+// average velocity. Net crossings of the wall agree; kinetic energy does not.
+(function () {
+  const d = DATA.cell, p0 = FM.i16(DATA.p0), v0 = FM.i16(DATA.v), n = p0.length / 2;
+  let vb = [0, 0];
+  for (let i = 0; i < n; i++) { vb[0] += v0[2 * i] / n; vb[1] += v0[2 * i + 1] / n; }
+  let spread = 1, tau = 0;
+  const TMAX = 2;
+  const fig = document.getElementById("fig");
+  const panels = FM.el("div", { class: "panels" }, fig);
+  panels.style.flexWrap = "nowrap"; panels.style.gap = "10px";
+  function mk(titleHtml) {
+    const p = FM.el("div", { class: "panel" }, panels);
+    p.style.flex = "1 1 0"; p.style.maxWidth = "330px";
+    FM.el("div", { class: "ptitle", html: titleHtml }, p);
+    const cv = FM.el("canvas", {}, p);
+    const ro = FM.el("div", { class: "readout" }, p);
+    ro.style.fontSize = "12.5px"; ro.style.marginTop = "4px"; ro.style.textAlign = "center";
+    return { cv, ro, P: new FM.Plot(cv, { xlim: [-d / 2, d / 2], ylim: [0, d], ticks: null, pad: { l: 2, r: 2, t: 2, b: 2 } }) };
+  }
+  const L = mk("Own velocities"), R = mk("All at the average v̅<sub>w</sub>");
+  const chartWrap = FM.el("div", { class: "panel wide" }, fig);
+  chartWrap.style.margin = "8px auto 0"; chartWrap.style.maxWidth = "680px";
+  FM.el("div", { class: "psub", text: "Net crossings of the wall (rightward − leftward) over time" }, chartWrap);
+  const cc = FM.el("canvas", {}, chartWrap);
+  const controls = FM.el("div", { class: "controls" }, fig);
+  const ts = FM.slider({ parent: controls, label: "time", min: 0, max: TMAX, step: 0.001, value: 0, fmt: (v) => v.toFixed(2),
+                         onInput: (v) => { tau = v; draw(); }, play: { speed: 0.05 } });
+  const ss = FM.slider({ parent: controls, label: "velocity spread", min: 0, max: 1, step: 0.01, value: 1,
+                         fmt: (v) => "×" + v.toFixed(2), onInput: (v) => { spread = v; draw(); } });
+  const note = FM.el("div", { class: "note" }, fig);
+  const CH = new FM.Plot(cc, { xlim: [0, TMAX], ylim: [-10, 10], ticks: null, pad: { l: 34, r: 10, t: 6, b: 20 }, aspect: 0.32 });
+
+  const vel = (i, k) => vb[k] + spread * (v0[2 * i + k] - vb[k]);
+  // net signed crossings of the wall (x = 0 and its periodic images at multiples of d) up to time s
+  function crossings(own, s) {
+    let r = 0, l = 0;
+    for (let i = 0; i < n; i++) {
+      const vx = own ? vel(i, 0) : vb[0];
+      const u0 = p0[2 * i], u = u0 + vx * s;
+      const net = Math.floor(u / d) - Math.floor(u0 / d);
+      if (net > 0) r += net; else l -= net;
+    }
+    return [r, l];
+  }
+  function wrap(v, lo, w) { return lo + ((((v - lo) % w) + w) % w); }
+  function drawPanel(S, own) {
+    const C = FM.C, P = S.P, c = P.ctx;
+    P.clear();
+    c.fillStyle = FM.rgba(C.hl, 0.06); c.fillRect(P.X(-d / 2), P.Y(d), d * P.sx, d * P.sy);
+    for (let i = 0; i < n; i++) {
+      const vx = own ? vel(i, 0) : vb[0], vy = own ? vel(i, 1) : vb[1];
+      const x = wrap(p0[2 * i] + vx * tau, -d / 2, d), y = wrap(p0[2 * i + 1] + vy * tau, 0, d);
+      const col = vx >= 0 ? C.pos : C.neg;
+      FM.arrowPx(c, P.X(x), P.Y(y), P.X(x + vx * 0.03), P.Y(y + vy * 0.03), FM.rgba(col, 0.75), 1.2, 4);
+      c.fillStyle = col; c.beginPath(); c.arc(P.X(x), P.Y(y), 2.8, 0, 6.283); c.fill();
+    }
+    c.strokeStyle = C.text; c.lineWidth = 2.5;
+    c.beginPath(); c.moveTo(P.X(0), P.Y(0)); c.lineTo(P.X(0), P.Y(d)); c.stroke();
+    c.setLineDash([5, 3]); c.strokeStyle = C.hl; c.lineWidth = 1.4;
+    c.strokeRect(P.X(-d / 2) + 1, P.Y(d) + 1, d * P.sx - 2, d * P.sy - 2); c.setLineDash([]);
+    const [r, l] = crossings(own, tau);
+    let ke = 0;
+    for (let i = 0; i < n; i++) { const a = own ? vel(i, 0) : vb[0], b = own ? vel(i, 1) : vb[1]; ke += 0.5 * (a * a + b * b); }
+    S.ro.innerHTML = "→ " + r + " &nbsp; ← " + l + " &nbsp; net <b>" + FM.fmt(r - l, 0) + "</b><br>" +
+      "kinetic energy:<br><span style='white-space:nowrap'>½Σm|v|² = <b>" + ke.toFixed(1) + "</b> m</span>";
+    return r - l;
+  }
+  function draw() {
+    const C = FM.C;
+    drawPanel(L, true); drawPanel(R, false);
+    // chart
+    const steps = 240, own = [], avg = [];
+    let ymax = 4, ymin = -4;
+    for (let k = 0; k <= steps; k++) {
+      const s = TMAX * k / steps;
+      const a = crossings(true, s), b = crossings(false, s);
+      own.push(a[0] - a[1]); avg.push(b[0] - b[1]);
+    }
+    const expEnd = n * vb[0] * TMAX / d;
+    [...own, ...avg, expEnd, 0].forEach((v) => { ymax = Math.max(ymax, v); ymin = Math.min(ymin, v); });
+    const pad = 0.1 * (ymax - ymin);
+    CH.ylim = [ymin - pad, ymax + pad];
+    CH.sy = CH.ph / (CH.ylim[1] - CH.ylim[0]);
+    CH.clear();
+    const c = CH.ctx;
+    c.strokeStyle = C.grid; c.lineWidth = 0.8;
+    c.beginPath(); c.moveTo(CH.pad.l, CH.Y(0)); c.lineTo(CH.pad.l + CH.pw, CH.Y(0)); c.stroke();
+    // expected  n * vbar_x * t / dx
+    c.setLineDash([2, 3]); c.strokeStyle = C.text2; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(CH.X(0), CH.Y(0)); c.lineTo(CH.X(TMAX), CH.Y(expEnd)); c.stroke(); c.setLineDash([]);
+    const line = (arr, col, w, dash) => {
+      c.strokeStyle = col; c.lineWidth = w; c.setLineDash(dash || []); c.beginPath();
+      arr.forEach((v, k) => { const x = CH.X(TMAX * k / steps), y = CH.Y(v); if (k) c.lineTo(x, y); else c.moveTo(x, y); });
+      c.stroke(); c.setLineDash([]);
+    };
+    line(own, C.text, 1.8);
+    line(avg, C.net, 2, [6, 3]);
+    c.strokeStyle = C.text2; c.lineWidth = 1; c.beginPath(); c.moveTo(CH.X(tau), CH.pad.t); c.lineTo(CH.X(tau), CH.pad.t + CH.ph); c.stroke();
+    CH.frame();
+    c.fillStyle = C.text2; c.font = "11px " + FM.FONT; c.textAlign = "right"; c.textBaseline = "middle";
+    const span = CH.ylim[1] - CH.ylim[0], stepY = span > 120 ? 40 : span > 50 ? 20 : span > 20 ? 10 : 5;
+    for (let v = Math.ceil(CH.ylim[0] / stepY) * stepY; v <= CH.ylim[1]; v += stepY) c.fillText(String(v), CH.pad.l - 4, CH.Y(v));
+    c.textAlign = "center"; c.textBaseline = "top";
+    [0, 0.5, 1, 1.5, 2].forEach((v) => c.fillText(v.toString(), CH.X(v), CH.pad.t + CH.ph + 4));
+    note.innerHTML = "<span style='white-space:nowrap'><span class='swl' style='border-color:var(--text)'></span>own velocities</span> &nbsp; " +
+      "<span style='white-space:nowrap'><span class='swl' style='border-color:var(--net);border-top-style:dashed'></span>all at v̅<sub>w</sub></span> &nbsp; " +
+      "<span style='white-space:nowrap'><span class='swl' style='border-color:var(--text2);border-top-style:dotted'></span>count<sub>w</sub>·v̅<sub>w</sub>·time/dx</span><br>" +
+      n + " particles from the training swarm (t = 0.3, random pairing), v̅<sub>w</sub> = (" + FM.fmt(vb[0]) + ", " + FM.fmt(vb[1]) + "). " +
+      "The window wraps around: a particle leaving one side re-enters on the other, like the uniform population around it.";
+  }
+  FM.onDraw(draw);
+  FM.start();
+})();
+
+</script>
+</body>
+</html>
