@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "Importance Sampling Ratios as Hidden Q-Values in GRPO"
-description: 'GRPO applies a clipped importance sampling ratio in its update, and this ratio is treated as an off-policy correction for responses sampled from an old policy. This post examines whether this ratio relates to the Q-values in the outcome-reward setting. To examine this, we build upon two prior works: (i) rejection sampling fine-tuning as iterative self-training, which has the success-conditioned policy as its optimal target, and (ii) the connection of the clipped update of PPO to a hinge loss. We show that, with respect to the optimal target, the log importance sampling ratio of a token becomes its Q-value difference. From this view of the importance sampling ratios as Q-values, we show two implications: (i) RLVR as classification-based policy iteration, which iteratively updates the policy with a classification loss, and (ii) the effect of RLVR on the chain of thought, which is reinforced as a prompt augmentation when it raises the probability of success, independent of the contents of the chain of thought.'
+description: 'GRPO applies a clipped importance sampling ratio in its update, which is treated as an off-policy correction for responses sampled from an old policy. Building upon rejection sampling fine-tuning as iterative self-training and the connection of the clipped update of PPO to a hinge loss, we show that the log importance sampling ratio of a token with respect to the success-conditioned target is its Q-value difference. This view casts RLVR as classification-based policy iteration, and shows that a chain of thought is reinforced as a prompt augmentation when it raises the probability of success, independent of its contents.'
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -46,7 +46,7 @@ In the update, along with the group-level advantage, GRPO applies the clipped im
 This post examines whether this ratio, beyond a correction, connects to the Q-values of a token in the LLM post-training setting, where the Q-value is the probability of outcome success from that token.
 
 <div class="l-body">
-  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-importance-ratios-as-q-values/fig_intro_loop_v19.html' | relative_url }}" title="From classification to GRPO and back" frameborder="0" scrolling="no" width="100%" height="440px"></iframe>
+  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-importance-ratios-as-q-values/fig_intro_loop_v19.html' | relative_url }}" title="From classification to GRPO and back" frameborder="0" scrolling="no" width="100%" height="440px" style="display:block;margin:0 auto;max-width:520px"></iframe>
 </div>
 <div class="caption">
   <b>Figure 1.</b> RLVR in LLM post-training becomes an iterative classification update on its own policy rollouts.
@@ -154,7 +154,7 @@ $$
 We call this target the **tilted policy**. The tilted policy multiplies an incorrect response by a factor below one, so both the correct and the incorrect responses shape the target. The weight depends only on the outcome, so a step does not change the success-conditioned policy $$q^\star$$ that rejection sampling fine-tuning targets. The mirror descent steps thus track the same policy $$q^\star$$.
 
 <div class="l-body">
-  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-importance-ratios-as-q-values/anim_filter_update_v12.html' | relative_url }}" title="Generate, test, target: rejection sampling and GRPO" frameborder="0" scrolling="no" width="100%" height="250px"></iframe>
+  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-importance-ratios-as-q-values/anim_filter_update_v12.html' | relative_url }}" title="Generate, test, target: rejection sampling and GRPO" frameborder="0" scrolling="no" width="100%" height="250px" style="display:block;margin:0 auto;max-width:520px"></iframe>
 </div>
 <div class="caption">
   <b>Figure 2.</b> Rejection sampling filters out incorrect responses. GRPO filters out groups that are all correct or all incorrect.
@@ -238,7 +238,7 @@ $$
 **Max-margin classification.** The update is thus a max-margin classification, as in a support vector machine (SVM). A token from a correct response is pushed up until its ratio reaches $$1 + \varepsilon$$, and a token from an incorrect response is pushed down until its ratio reaches $$1 - \varepsilon$$.
 
 <div class="l-body">
-  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-importance-ratios-as-q-values/anim_hinge_v11.html' | relative_url }}" title="The clip sets the update of a token to zero" frameborder="0" scrolling="no" width="100%" height="410px" style="display:block;margin:0 auto;max-width:660px"></iframe>
+  <iframe class="rlvr-fig" src="{{ 'assets/html/2027-04-30-importance-ratios-as-q-values/anim_hinge_v11.html' | relative_url }}" title="The clip sets the update of a token to zero" frameborder="0" scrolling="no" width="100%" height="410px" style="display:block;margin:0 auto;max-width:480px"></iframe>
 </div>
 <div class="caption">
   <b>Figure 4.</b> The update of a token is zero when its ratio is past the margin.
@@ -365,6 +365,6 @@ With this view of the Q-values in the GRPO update and of its classification loss
 </script>
 
 <style>
-  .post .caption, .caption { text-align: center; }
+  .post .caption, .caption { text-align: center; font-size: 0.85em; }
   iframe.rlvr-fig { border: 1px solid #c3cad4; border-radius: 10px; }
 </style>
