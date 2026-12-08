@@ -78,7 +78,10 @@ Consider one of RT's attention rules, called *feature attention*. A cell can rea
 
 RT has another rule, *neighbor attention*, that lets cells read from rows pointing into their own row. This way, age can still read income after the split. Information about income can still travel through the network, but the way in which cells can communicate directly through different kinds of attention has changed. You can see the change in the actual masks below. Pick the bottom row (“Target”) in each of the two upper panels and look at the middle entry (“Income”).
 
-![Feature and neighbor attention masks before and after the split. The target-to-income entry in the feature mask changes from 1 to 0.]({{ '/assets/img/2027-04-30-lossless-table-split/pilot_attention.png' | relative_url }})
+<div style="max-width: 600px; margin: 0 auto;">
+{% include figure.liquid path="assets/img/2027-04-30-lossless-table-split/pilot_attention.png" class="img-fluid" %}
+</div>
+<div class="caption">Feature and neighbor attention masks for customer 129 before and after the split. "Descriptor aligned" means the original income description was restored. In the feature mask, the target-to-income entry changes from 1 to 0.</div>
 
 A 1 means the model is *allowed* to use that connection. The weight assigned to the connection is learned. For the three customers whose inputs we traced, the token positions, numeric values, and restored text vectors were identical. The feature and neighbor masks changed. Moving `income` cut the direct link from the target under feature attention. RT also has full attention, so income is never completely cut off from the target.<d-cite key="ranjan2026rt"></d-cite> What changes is which attention layers carry that connection. Since each layer has its own learned weights, the same information arriving through a different route can produce a different output.
 
@@ -125,7 +128,8 @@ At seed 0, across all 95 queries, ordinary sampling on the split database retain
 | **Carry original sampled cells** | **0.69 points** | **0** of 95 |
 | Carry original cells + restore column text | 0.85 points | 0 of 95 |
 
-![Mean absolute probability changes for each of the five synthetic databases and each of the three Formula 1 forecast dates.]({{ '/assets/img/2027-04-30-lossless-table-split/replication_shifts.png' | relative_url }})
+{% include figure.liquid path="assets/img/2027-04-30-lossless-table-split/replication_shifts.png" class="img-fluid" %}
+<div class="caption">Mean absolute change in predicted probability. Left: one dot per synthetic database ("Permutation" shuffles rows and columns; "aligned" restores the original column description). Right: one dot per Formula 1 forecast date ("Native sampling" samples each schema separately; "Matched context" carries the original sampled cells into the split schema).</div>
 
 
 How much do predictions move if we just draw a fresh sample? Across the ten pairs of seeds on the original schema, the mean absolute change was **7.33 percentage points**. Across the five same-seed comparisons between schemas, it was **7.42 points**. So on F1, the schema change moved predictions about as much as drawing a new random sample. What the split consistently changes is what gets sampled.
