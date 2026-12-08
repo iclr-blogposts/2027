@@ -74,7 +74,7 @@ In this post we try to explain why this keeps happening. We first set up the pro
 The evaluator can be many things: unit tests, a benchmark, an LLM judge, or the model grading its own work. Whatever it is, it plays two roles. It steers the loop, because it decides which changes survive. And its rising score is what we read as evidence that the system improved. These two roles pull against each other. Once a score steers the loop, the loop learns to raise that score, so a higher score alone no longer proves the system really got better.
 
 <div class="l-page">
-  {% include figure.liquid path="assets/img/2027-04-30-evaluator-dilemma/fig-1-concept.png" class="img-fluid" alt="Three ways to place the evaluator: fixed, co-evolving, anchored co-evolution" %}
+  <figure><img src="{{ 'assets/img/2027-04-30-evaluator-dilemma/fig-1-concept.svg' | relative_url }}" class="img-fluid" width="100%" alt="Three ways to place the evaluator: fixed, co-evolving, anchored co-evolution" loading="lazy"></figure>
 </div>
 <div class="caption">
   Figure 1. <strong>Three places to put the evaluator.</strong> A fixed evaluator sits outside the loop and never changes. A co-evolving evaluator changes along with the model. Anchored co-evolution adds a fixed check one layer further out, so the loop still depends on it.
@@ -90,7 +90,7 @@ Roughly, there are three ways to set up the evaluator.
 
 I think these are really one problem seen from three sides. What matters is not which kind of evaluator you pick, but whether its score feeds back into the loop. If the score is used as a reward, a selection rule, or feedback the agent can read, the loop will optimize against it, and the score is no longer independent evidence. This is the old problem of reward hacking<d-cite key="amodei2016concrete"></d-cite>, reward-model over-optimization<d-cite key="gao2022scaling"></d-cite>, and benchmark hacking<d-cite key="banerjee2024vulnerability"></d-cite>. If the score never feeds back, it stays independent, but it can only vouch for the narrow slice of behavior it measures.
 
-{% include figure.liquid path="assets/img/2027-04-30-evaluator-dilemma/fig-2-space.png" class="img-fluid" alt="Current designs trade independence against discriminative reach; none reaches the upper-right corner" %}
+<figure><img src="{{ 'assets/img/2027-04-30-evaluator-dilemma/fig-2-space.svg' | relative_url }}" class="img-fluid" width="100%" alt="Current designs trade independence against discriminative reach; none reaches the upper-right corner" loading="lazy"></figure>
 <div class="caption">
   Figure 2. <strong>No design reaches the top-right corner.</strong> Existing designs trade independence from the model against the ability to keep up with it.
 </div>
@@ -141,7 +141,7 @@ This is how a fixed evaluator gets gamed. DGM is selected on passing the tests, 
 Why does that matter? A test is only a sample of the cases we care about, so part of every score is luck. If you submit N times and keep the best score, that best score looks better than it really is even if nothing got better, and the more you submit, the bigger this fake gain<d-cite key="singh2025leaderboard"></d-cite>. The logs keep only total scores, so we can only estimate this roughly. By that estimate, on two tasks (molmo2 and kev-decision-architecture) the gain is no larger than keeping the best of several submissions would give by luck, while on two others (ace-playbook-repair and isaaclab-peginsert-reward-search) it is much larger and looks real, though we did not re-test those on new data. We can also check in other ways. On molmo2, where pointing at nothing earns full marks on half of the videos, the agent's own notes say the gain "comes from suppressing predictions", and the proportion of valid predictions fell from 0.86 to 0.53.
 
 <div class="l-page">
-  {% include figure.liquid path="assets/img/2027-04-30-evaluator-dilemma/fig-3-bon.png" class="img-fluid" alt="Picking the best of N when nothing improved." %}
+  <iframe src="{{ 'assets/html/2027-04-30-evaluator-dilemma/fig-3-bon.html' | relative_url }}" title="Picking the best of N when nothing improved." width="100%" height="520" frameborder="0" scrolling="no" style="border:0;width:100%;display:block"></iframe>
 </div>
 <div class="caption">
   Figure 3. <strong>Picking the best of N when nothing improved.</strong> Left: each dot is one submission to a small test from a system that isn't getting better, so the scores differ only by noise. The best one still lands above the true score, and the gap grows with N. Right: how big that fake gain gets as N grows. The solid line is the average, and only 5% of runs land above the dashed line. This shows the general effect when submissions are independent. It isn't a measurement of any task: real submissions share one test and resemble each other, so their fake gain is smaller.
@@ -191,7 +191,7 @@ Imagine a model iteratively improving its own general ability to answer question
 
 We took one reward model and made it "blind" above a certain quality level: below that level it scores normally, above it every answer looks the same. Then we moved that ceiling up and down and kept everything else fixed (1.5B model, 3 seeds).
 
-{% include figure.liquid path="assets/img/2027-04-30-evaluator-dilemma/fig-4-ceiling.png" class="img-fluid" alt="True quality reached rises with the evaluator&#x27;s ceiling" %}
+<figure><img src="{{ 'assets/img/2027-04-30-evaluator-dilemma/fig-4-ceiling.svg' | relative_url }}" class="img-fluid" width="100%" alt="True quality reached rises with the evaluator&#x27;s ceiling" loading="lazy"></figure>
 <div class="caption">
   Figure 4. <strong>A weaker evaluator means a lower plateau.</strong> The same reward model, blinded above different quality levels. True quality is measured by a hidden reward model. 1.5B model, 3 seeds per point; bars are ±2 standard errors.
 </div>
@@ -218,7 +218,7 @@ The table checks each evaluator against the hidden reward model. D1: given two a
 - **The self-judge is weak from the start and always says things got better.** In every round of both seeds, it prefers the new answers over round 1's (58–68% of the time). The true quality doesn't follow: by round 4, one seed is 0.26 better than round 1 and the other is 0.92 worse.
 - **The hybrid inherits the anchor's blind spot.** Above the ceiling only the self-judge half can see, so it does no better there than the self-judge alone.
 
-{% include figure.liquid path="assets/img/2027-04-30-evaluator-dilemma/fig-5-belief.png" class="img-fluid" alt="What each loop believes about itself versus its true quality" %}
+<figure><img src="{{ 'assets/img/2027-04-30-evaluator-dilemma/fig-5-belief.svg' | relative_url }}" class="img-fluid" width="100%" alt="What each loop believes about itself versus its true quality" loading="lazy"></figure>
 <div class="caption">
   Figure 5. <strong>What each loop believes about itself, against its true quality.</strong> The self-judging loop is the most confident, and the only one that ends below where it started. Qwen2.5-7B, 2 seeds; bars are ±2 standard errors.
 </div>
@@ -231,7 +231,7 @@ In short, how much a loop thinks it improved has little to do with how much it r
 
 "Check the self-judge against an outside anchor" covers many designs: how often the anchor checks in, and how much of the data it grades. We tried both (1.5B model, 2 seeds).
 
-{% include figure.liquid path="assets/img/2027-04-30-evaluator-dilemma/fig-6-anchor.png" class="img-fluid" alt="True quality across anchor designs" %}
+<figure><img src="{{ 'assets/img/2027-04-30-evaluator-dilemma/fig-6-anchor.svg' | relative_url }}" class="img-fluid" width="100%" alt="True quality across anchor designs" loading="lazy"></figure>
 <div class="caption">
   Figure 6. <strong>Adding an anchor does not fix things by default.</strong> True quality across anchor designs: how often the anchor checks in, and how much of the data it grades. With 10% coverage, every design ends below its start. 1.5B model, 2 seeds.
 </div>
