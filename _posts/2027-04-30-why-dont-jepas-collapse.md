@@ -143,7 +143,7 @@ A joint-embedding predictive architecture (JEPA) learns without labels and witho
   <div class="jepa-caption"><b>Figure 1.</b> An example JEPA diagram. Stop-gradient keeps gradients from reaching the target branch. EMA swaps the lower encoder for a slowly updated copy of the upper one.</div>
 </div>
 
-However, there is an obvious cheat that the model can exploit. If the encoder outputs the exact same embedding for every input, then every guess is trivially right and the loss is zero. We call this collapse where the encoder has learned nothing and achieves a trivial loss. Yet, the methods that circumvent this (BYOL<d-cite key="grill2020byol"></d-cite>, SimSiam<d-cite key="chen2020simsiam"></d-cite> and I-JEPA<d-cite key="assran2023ijepa"></d-cite>) add nothing to the loss to penalise collapse.
+There's an obvious way for the model to cheat. If the encoder outputs the exact same embedding for every input, then every guess is trivially right and the loss is zero. We call this collapse where the encoder has learned nothing and achieves a trivial loss. Yet, the methods that circumvent this (BYOL<d-cite key="grill2020byol"></d-cite>, SimSiam<d-cite key="chen2020simsiam"></d-cite> and I-JEPA<d-cite key="assran2023ijepa"></d-cite>) add nothing to the loss to penalise collapse.
 
 Ask around why, and the usual response you get likely involves the target branch. A stop-gradient blocks gradients from flowing into the target embedding and/or the target embedding comes from an EMA of the encoder. The story here goes that since the encoder cannot drag its own target to a constant, it cannot collapse.
 
