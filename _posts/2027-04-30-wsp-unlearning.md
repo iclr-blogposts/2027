@@ -1,6 +1,6 @@
 ---
 layout: distill
-title: Can LLMs Discover Where to Forget? Exploring Concept Localization for Unlearning through Weight-Space Programming
+title: Can LLMs Discover Where to Forget through Weight-Space Programming?
 description: Your blog post's abstract.
   Please add your abstract or summary here and not in the main body of your text.
   Do not include math/latex or hyperlinks.
@@ -145,6 +145,25 @@ _styles: >
 
 Text-to-image (T2I) diffusion models have increasingly become an integral part of creative workflows, with applications ranging from marketing and advertising to digital illustration and visual content creation <d-cite key="hartmann2025power,rombach2022high"></d-cite>. However, their widespread adoption has brought its own set of challenges. These models are trained on large-scale datasets that may contain copyrighted images, distinctive artistic styles, and Not-Safe-For-Work (NSFW) content <d-cite key="somepalli2023diffusion,kumari2023ablating,schramowski2023safe,gandikota2023erasing"></d-cite>. Consequently, they acquire the ability to imitate the artistic style of Vincent van Gogh, reproduce copyrighted characters such as Batman, and generate sexually explicit imagery. While these capabilities demonstrate the remarkable expressive power of diffusion models, they also raise significant ethical, legal, and safety concerns. Ensuring the responsible deployment of these models, therefore, requires mechanisms to selectively remove undesirable generative capabilities while preserving their broader creative potential.
 
+<figure style="max-width: 480px; margin: 28px auto;">
+    <img
+        src="{{ '/assets/img/unlearning_teaser.svg' | relative_url }}"
+        alt="Motivation for concept unlearning"
+        style="width: 100%; height: auto; border-radius: 4px;"
+    >
+    <figcaption style="
+        font-size: 0.9rem;
+        line-height: 1.6;
+        margin-top: 12px;
+        text-align: justify;
+    ">
+        <strong>Figure 1. Why should generative models forget?</strong>
+        Stable Diffusion v1.4 can generate recognizable celebrity
+        likenesses, existing artworks, proprietary fictional
+        characters, and trademarked logos, motivating targeted
+        post-deployment concept unlearning.
+    </figcaption>
+</figure>
 
 A straightforward way to address these concerns would be to filter out the training data responsible for such undesirable behavior and retrain the model from scratch. However, given the scale of modern diffusion models and their training datasets, this approach is computationally expensive and often impractical <d-cite key="gandikota2023erasing,kumari2023ablating"></d-cite>. A more practical alternative is to adapt the pretrained model itself, giving rise to a growing body of research on concept unlearning. Early approaches, such as Erased Stable Diffusion (ESD) and Concept Ablation (CA), modify the model's generative behavior by steering it away from the target concept or redirecting it towards an anchor concept, respectively <d-cite key="gandikota2023erasing,kumari2023ablating"></d-cite>. Other approaches investigate where concepts reside within the model and how they can be selectively suppressed. Forget-Me-Not (FMN) attenuates concept-specific attention, SalUn identifies influential weights through gradient-based saliency, and SAeUron leverages sparse autoencoders to identify and suppress interpretable concept-specific features <d-cite key="zhang2024forget,fan2024salun,pmlr-v267-cywinski25a"></d-cite>. Despite their methodological differences, these approaches share a common objective: selectively removing undesirable concepts while preserving the model's ability to generate everything else.
 
@@ -183,6 +202,20 @@ Here, $\mathcal{P}$ determines both the parameters to be modified and the mathem
 
 To investigate this, we develop an agentic framework consisting of two agents: an *Editor* and a *Tester*. The Editor explores the weight space and designs interventions, while the Tester evaluates their effects on the generated images. Through iterative feedback, the Editor formulates hypotheses, conducts experiments, and refines its interventions based on the observed behaviour of the model. Once the exploration is complete, the discovered interventions are independently evaluated to identify those that achieve a favourable balance between erasure and retention.
 
+<figure class="l-page">
+  <img
+    src="{{ '/assets/img/architecture.png' | relative_url }}"
+    alt="Weight-Space Programming framework"
+    style="width: 100%; height: auto;">
+  <figcaption>
+    <b>Overview of Weight-Space Programming for Concept Unlearning.</b>
+    The Editor explores the weight space of a pretrained diffusion
+    model and constructs executable weight-space programs.
+    The Tester generates evaluation prompts, evaluates images
+    produced by the modified model, and provides feedback
+    to guide subsequent interventions.
+  </figcaption>
+</figure>
 ### Exploring the weight space
 
 The Editor is provided with a persistent Python environment containing the pretrained diffusion model. Through this environment, it can inspect the model architecture, access individual weight tensors, perform numerical computations, and carry out other investigations it deems necessary.
@@ -282,6 +315,29 @@ Of all the discovered weight-space interventions, 26.3% exclusively modify the t
 ## 2. WSP exhibits diversity yet convergence in intervention sites
 
 Despite having access to the entire weight space of the diffusion model, WSP predominantly selects token embeddings and the key–value projections of U-Net cross-attention layers as intervention sites. Interestingly, this preference varies across concept categories: object unlearning predominantly favours text-encoder interventions, whereas artistic-style unlearning more frequently involves the U-Net. While this demonstrates the agent's ability to adapt its interventions across different categories, the convergence towards a limited set of architectural components raises an interesting question: whether the agent discovers these intervention sites through experimentation or leverages its prior knowledge of existing unlearning methods.
+
+
+<figure style="max-width: 100%; margin: 25px auto;">
+    <img
+        src="{{ '/assets/img/intervention_frequency.png' | relative_url }}"
+        alt="Distribution of discovered weight-space interventions"
+        style="width: 100%; height: auto;"
+    >
+    <figcaption style="
+        font-size: 0.9rem;
+        line-height: 1.5;
+        margin-top: 10px;
+        text-align: justify;
+    ">
+        <strong>Figure 3: Where do agents intervene?</strong>
+        Distribution of selected weight-space interventions
+        across architectural components and U-Net blocks
+        for object, artwork, and NSFW unlearning.
+        Despite access to the entire model, agents concentrate
+        their interventions on token embeddings and
+        cross-attention key and value projections.
+    </figcaption>
+</figure>
 
 ## 3. Larger weight edits leads to poor unlearning
 
