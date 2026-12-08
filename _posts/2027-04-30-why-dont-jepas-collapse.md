@@ -226,9 +226,9 @@ $$
 <details class="deriv">
   <summary>Show the 3-line derivation</summary>
   <div class="deriv-body">
-    <p>Since $$x_1 = \text{signal} + \text{noise}_1$$ and $$x_2 = \text{signal} + \text{noise}_2$$ with independent zero-mean noise, we have $$\mathbb{E}[x_1^2] = s + n$$ and $$\mathbb{E}[x_1 x_2] = s$$. Differentiating the frozen-target loss $$L_t(w, p) = \mathbb{E}[(p w x_1 - w_{\text{frozen}} x_2)^2]$$ while holding $$w_{\text{frozen}}$$ fixed:</p>
+    <p>Since \(x_1 = \text{signal} + \text{noise}_1\) and \(x_2 = \text{signal} + \text{noise}_2\) with independent zero-mean noise, we have \(\mathbb{E}[x_1^2] = s + n\) and \(\mathbb{E}[x_1 x_2] = s\). Differentiating the frozen-target loss \(L_t(w, p) = \mathbb{E}[(p w x_1 - w_{\text{frozen}} x_2)^2]\) while holding \(w_{\text{frozen}}\) fixed:</p>
     <p>$$\frac{\partial L_t}{\partial w} = 2 p^2 w (s + n) - 2 p w_{\text{frozen}} s, \qquad \frac{\partial L_t}{\partial p} = 2 p w^2 (s + n) - 2 w w_{\text{frozen}} s$$</p>
-    <p>Setting $$w_{\text{frozen}} = w$$ and taking negative gradients gives $$dw/dt = -2 p w g$$ and $$dp/dt = -2 w^2 g$$, where $$g = p(s + n) - s$$.</p>
+    <p>Setting \(w_{\text{frozen}} = w\) and taking negative gradients gives \(dw/dt = -2 p w g\) and \(dp/dt = -2 w^2 g\), where \(g = p(s + n) - s\).</p>
   </div>
 </details>
 
@@ -249,7 +249,7 @@ We can see that with weight decay at zero, most starting points land safely on t
 
 There is a neat shortcut for seeing which starts survive: without weight decay, $$w^2$$ and $$p^2$$ always rise or fall by the exact same amount, so $$w^2 - p^2$$ never changes along a curve (both $$w(dw/dt)$$ and $$p(dp/dt)$$ equal $$-2 p w^2 g$$). Try clicking anywhere in Figure 3 to drop new starts, or untick stop-gradient to observe how every blue curve flips to orange.
 
-<div class="jepa-note"><b>Why no single loss surface can produce these arrows.</b> On any true loss surface $$L(w, p)$$, nudging $$p$$ must affect $$w$$'s update by the exact same amount that nudging $$w$$ affects $$p$$'s update (both are the same mixed second derivative of $$L$$). Here they do not match: at $$w = 0.8$$, $$p = 0.3$$ and $$n = 0.25$$, the first is 0.40 and the second is 2.00.</div>
+<div class="jepa-note"><b>Why no single loss surface can produce these arrows.</b> On any true loss surface \(L(w, p)\), nudging \(p\) must affect \(w\)'s update by the exact same amount that nudging \(w\) affects \(p\)'s update (both are the same mixed second derivative of \(L\)). Here they do not match: at \(w = 0.8\), \(p = 0.3\) and \(n = 0.25\), the first is 0.40 and the second is 2.00.</div>
 
 Real training also adds weight decay, which gently pulls every weight toward zero at rate $$\eta$$. Drag the weight decay slider in Figure 3 above zero and the entire dashed line of resting places collapses to a single stable dot (where $$w = p$$), while starts too close to zero fall into collapse. That surviving dot exists only if:
 
@@ -260,10 +260,10 @@ $$
 <details class="deriv">
   <summary>Show where this cutoff comes from</summary>
   <div class="deriv-body">
-    <p>With weight decay, a non-zero resting point satisfies both $$-2 p w g - \eta w = 0$$ and $$-2 w^2 g - \eta p = 0$$. Dividing the first by $$w$$ gives $$\eta = -2 p g$$. Substituting that into the second gives $$-2 w^2 g = -2 p^2 g$$, so $$w = p$$ (for positive weights).</p>
-    <p>Plugging $$g = p(s + n) - s$$ into $$-2 p g = \eta$$ yields a quadratic in $$p$$:</p>
+    <p>With weight decay, a non-zero resting point satisfies both \(-2 p w g - \eta w = 0\) and \(-2 w^2 g - \eta p = 0\). Dividing the first by \(w\) gives \(\eta = -2 p g\). Substituting that into the second gives \(-2 w^2 g = -2 p^2 g\), so \(w = p\) (for positive weights).</p>
+    <p>Plugging \(g = p(s + n) - s\) into \(-2 p g = \eta\) yields a quadratic in \(p\):</p>
     <p>$$2(s + n) p^2 - 2 s p + \eta = 0$$</p>
-    <p>This quadratic has real solutions only when its discriminant is non-negative: $$4 s^2 - 8 (s + n)\eta \ge 0$$, which rearranges to $$s^2 / (s + n) \ge 2\eta$$.</p>
+    <p>This quadratic has real solutions only when its discriminant is non-negative: \(4 s^2 - 8 (s + n)\eta \ge 0\), which rearranges to \(s^2 / (s + n) \ge 2\eta\).</p>
   </div>
 </details>
 
@@ -312,7 +312,7 @@ VICReg<d-cite key="bardes2021vicreg"></d-cite> achieves this with two extra term
   <div class="deriv-body">
     <p>VICReg adds two penalties to the prediction loss across each batch of embeddings:</p>
     <p>$$\mathcal{L} = \lambda \cdot \text{prediction} + \mu \cdot \text{mean}\!\left(\max(0, 1 - \text{std}_j)\right) + \nu \cdot \text{mean}\!\left(\text{cov}_{i \neq j}^2\right)$$</p>
-    <p>The variance hinge stops any dimension from shrinking below 1 and the covariance term stops dimensions from copying the same feature. Because we're balancing three separate weights here ($$\lambda$$, $$\mu$$, $$\nu$$), an untuned run can keep a high spread while still flattening onto a few directions as we will see in Table 1.</p>
+    <p>The variance hinge stops any dimension from shrinking below 1 and the covariance term stops dimensions from copying the same feature. Because we're balancing three separate weights here (\(\lambda\), \(\mu\), \(\nu\)), an untuned run can keep a high spread while still flattening onto a few directions as we will see in Table 1.</p>
   </div>
 </details>
 
@@ -323,9 +323,9 @@ However, checking the shape of a cloud in high dimensionality becomes quite diff
 <details class="deriv">
   <summary>Show how the Epps-Pulley test works</summary>
   <div class="deriv-body">
-    <p>Projecting a batch of $$N$$ embeddings onto one random line gives $$N$$ numbers $$u_1, \dots, u_N$$. Binning them into a histogram is hard to differentiate cleanly, so the Epps-Pulley test compares their empirical characteristic function against a standard Gaussian's instead:</p>
+    <p>Projecting a batch of \(N\) embeddings onto one random line gives \(N\) numbers \(u_1, \dots, u_N\). Binning them into a histogram is hard to differentiate cleanly, so the Epps-Pulley test compares their empirical characteristic function against a standard Gaussian's instead:</p>
     <p>$$T(u) = N \int \left|\frac{1}{N}\sum_{k=1}^{N} e^{i t u_k} - e^{-t^2 / 2}\right|^2 e^{-t^2 / 2}\,dt$$</p>
-    <p>In practice (and in Figures 5 and 6), this integral is computed numerically on evenly spaced points from $$t = -5$$ to $$5$$ with the trapezoid rule. It's smooth, fast, differentiable, and drops to zero only when the 1D shadow matches a standard bell curve.</p>
+    <p>In practice (and in Figures 5 and 6), this integral is computed numerically on evenly spaced points from \(t = -5\) to \(5\) with the trapezoid rule. It's smooth, fast, differentiable, and drops to zero only when the 1D shadow matches a standard bell curve.</p>
   </div>
 </details>
 
@@ -384,7 +384,7 @@ Linear toy models can be misleading, so we tested the same combinations on a sma
   <summary>Show the exact training setup and metrics</summary>
   <div class="deriv-body">
     <p><b>Training setup.</b> Every row uses the same three-layer encoder (32-dimensional output) trained for 3,000 steps with plain SGD (<code>lr = 0.05</code>, weight decay <code>1e-4</code>) across 10 random seeds on scikit-learn's 1,797 digit images (8 by 8 pixels). We used default settings with no tuning: EMA decay <code>0.99</code>, SIGReg weight <code>0.05</code>, and VICReg's paper weights <code>(25, 25, 1)</code>.</p>
-    <p><b>Metrics.</b> Effective rank takes the singular values $$\sigma_k$$ of the centred embeddings, normalizes them into probabilities $$p_k = \sigma_k / \sum_j \sigma_j$$, and computes $$\exp(-\sum_k p_k \log p_k)$$. It equals 1 if all embeddings sit on a single line, and 32 if they spread evenly across all 32 dimensions. Because 8 by 8 digits are easy enough that a linear probe on raw pixels gets 0.98 and an untrained encoder already gets 0.94, probe accuracy here mainly checks whether training destroyed information, and since nothing was tuned, Table 1 is meant to show which settings collapse rather than rank the surviving ones.</p>
+    <p><b>Metrics.</b> Effective rank takes the singular values \(\sigma_k\) of the centred embeddings, normalizes them into probabilities \(p_k = \sigma_k / \sum_j \sigma_j\), and computes \(\exp(-\sum_k p_k \log p_k)\). It equals 1 if all embeddings sit on a single line, and 32 if they spread evenly across all 32 dimensions. Because 8 by 8 digits are easy enough that a linear probe on raw pixels gets 0.98 and an untrained encoder already gets 0.94, probe accuracy here mainly checks whether training destroyed information, and since nothing was tuned, Table 1 is meant to show which settings collapse rather than rank the surviving ones.</p>
   </div>
 </details>
 
