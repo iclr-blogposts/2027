@@ -39,9 +39,9 @@ bibliography: 2027-04-30-wsp-unlearning.bib
 #   - please use this format rather than manually creating a markdown table of contents.
 toc:
   - name: Why Unlearning Matters in Generative AI?
-  - name: Background on Weight-Space Programming
+  - name: Background on Weight Space Programming
   - name: Weight-Space Programming for Concept Unlearning
-  - name: Observation and Analysis
+  - name: Observations and Analysis
   - name: Future Scope
   - name: System Prompts
 
@@ -545,7 +545,7 @@ $$
 
 The interventions proposed by the Editor are applied to the diffusion model, and the resulting generations are evaluated by the Tester. To investigate whether unlearning extends beyond the explicit name of the target concept, the Tester evaluates the model using paraphrases, multilingual prompts, and implicit descriptions of the concept. It also examines whether semantically related and unrelated concepts are retained.
 
-Tester, using the vision capabilities of GPT-5, assesses the generated images during exploration, providing observations about concept erasure, retention, and visual coherence. To quantitatively compare the discovered interventions, Following SurgUn <d-cite key="ranjan2026forgetting">\</d-cite>, we measure Unlearning Accuracy (UA) and Retaining Accuracy (RA) and use their harmonic mean (HM) to quantify the balance between concept erasure and retention:
+Tester, using the vision capabilities of GPT-5, assesses the generated images during exploration, providing observations about concept erasure, retention, and visual coherence. To quantitatively compare the discovered interventions, Following SurgUn <d-cite key="ranjan2026forgetting"></d-cite>, we measure Unlearning Accuracy (UA) and Retaining Accuracy (RA) and use their harmonic mean (HM) to quantify the balance between concept erasure and retention:
 
 $$
 \mathrm{HM}(\theta') =
@@ -955,7 +955,7 @@ We conduct our experiments on Stable Diffusion v1.4 <d-cite key="rombach2022high
 
                 // Identify the method column
                 const methodIndex = cells.findIndex(cell =>
-                    /^(SD\s*v?1\.4|CA|ESD|UCE|MACE|WSP)/i
+                    /^(SD\s*v?1\.4|CA|ESD|UCE|MACE|UnWSP)/i
                     .test(cell.textContent.trim())
                 );
 
@@ -1135,7 +1135,7 @@ Despite having access to the entire weight space of the diffusion model, WSP pre
     </figcaption>
 </figure>
 
-### 4. Larger weight edits leads to poor unlearning
+### 4. Larger weight edits can compromise retention
 
 The extent of weight modification exhibits a negative correlation with changes in retention accuracy (Spearman’s ρ = −0.535), while showing almost no correlation with unlearning accuracy (ρ = 0.046) (See Figure 6). Furthermore, larger weight-space interventions are associated with higher FID scores (Spearman’s ρ = 0.720), suggesting greater disruption of the model’s ability to generate non-target concepts. These observations suggest that the effectiveness of unlearning depends more on the location and nature of the intervention than on its extent, with larger modifications potentially introducing collateral damage.
 
