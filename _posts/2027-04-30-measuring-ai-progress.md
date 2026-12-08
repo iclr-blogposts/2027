@@ -1,7 +1,7 @@
 ---
 layout: distill
-title: "Where Does the Ruler Come From? Measuring AI Progress Over Time"
-description: "We compare how METR, Epoch, Artificial Analysis, and Arena measure AI progress over time. Stress tests on historical ECI and METR show a stable broad rise but sensitive acceleration multipliers. Anchors do not drive that sensitivity, and METR’s temporal acceleration remains less settled."
+title: "How to Track AI Progress?"
+description: "We compare the main methods for measuring AI progress over time, from METR and Epoch to Artificial Analysis and Arena, by asking where each one gets its scale and what keeps that scale fixed. We then stress-test two of them, ECI and METR, and find that the broad rise survives while the size of any acceleration depends on modelling choices. We end with concrete checks for each method and a call for more research on measuring AI progress."
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -13,17 +13,17 @@ authors:
 bibliography: 2027-04-30-measuring-ai-progress.bib
 
 toc:
-  - name: Why we need a ruler for AI progress
-  - name: What a good ruler should do
-  - name: Where each ruler comes from
+  - name: Why tracking AI progress is hard
+  - name: What a good progress measure should do
+  - name: How each method builds its scale
     subsections:
       - name: METR time horizons and capability index
       - name: Epoch Capabilities Index
       - name: Artificial Analysis Intelligence Index
       - name: Artificial Analysis Progress Index
       - name: Arena text ratings
-  - name: The rulers side by side
-  - name: Stress-testing two rulers
+  - name: The methods side by side
+  - name: Stress-testing two measures
     subsections:
       - name: Changing the anchors
       - name: Changing the response curve
@@ -32,7 +32,7 @@ toc:
       - name: Looking from earlier dates
       - name: A closer look at METR's time axis
   - name: What survives and what does not
-  - name: What each ruler needs next
+  - name: What each method needs next
   - name: Appendix
 
 _styles: >
@@ -44,238 +44,229 @@ _styles: >
   }
 ---
 
-## Why we need a ruler for AI progress
+## Why tracking AI progress is hard
 
-“Roughly 2-3x faster” is a claim worth understanding. Epoch uses it to describe reasoning-model progress, while adding that “we cannot pin down a precise growth rate” <d-cite key="denain2026accelerated"></d-cite>. We appreciate that caution. Faster along which scale, across which models, and over which dates?
+A claim that AI progress is now two to three times faster than in 2023 can shape a safety plan or next year's research budget. Epoch makes a related claim about reasoning models, describing a “roughly 2-3x faster” trend while adding that “we cannot pin down a precise growth rate” <d-cite key="denain2026accelerated"></d-cite>. We want to understand what that claim means before building decisions around it. A faster rate can change forecasts, investment, policy, and the time we think remains to prepare.
 
-Individual benchmarks cannot carry a long history by themselves. As models improve, tests lose headroom <d-cite key="ho2025rosetta"></d-cite>. Replacing an easy test with a harder one helps distinguish current systems. It leaves a measurement problem. How much progress separates success on the old test from success on the new one?
+One benchmark cannot answer the question over a long history. Models improve, tests lose headroom, and a benchmark that separates today's models eventually stops separating tomorrow's <d-cite key="ho2025rosetta"></d-cite>. A harder replacement restores differentiation but leaves a gap in the history. We still need to know how much improvement separates success on the old test from success on the new one.
 
-A progress chart can move many decisions. Forecasting, policy, safety planning, and investment all need assumptions about the rate. A shorter doubling time leaves less time to prepare. We therefore need to distinguish a steeper trend from a change in the ruler used to draw it.
+Every method therefore needs to answer the same question. **Where does the scale come from, and what keeps it the same over time?** A chart needs both a unit and a link between generations of evaluations. Otherwise, a steeper line can reflect changed measurement rather than faster progress.
 
-We put one question to each method. **Where does the ruler come from, and what keeps it the same over time?** Then we stress-test historical ECI and METR horizons. The broad rise survives the tested component and response-curve changes. ECI’s speed-up has stronger directional evidence than its precise multiplier. METR’s temporal acceleration is suggestive, with a bootstrap interval that includes no change.
+In this blog post, we compare how METR, Epoch, Artificial Analysis, and Arena track progress, and then stress-test two of them, ECI and METR, by rebuilding them from public data. Our central finding is that the broad rise survives every test we run, but the size of an acceleration does not. How much faster recent progress looks depends on the fitted model, the comparison window, and the task suite. ECI's speed-up holds up better than METR's, yet neither gives a settled multiplier. The anchors that fix ECI's scale, which we first suspected, turn out to be harmless.
 
-**The rise is stable. The multiplier moves.**
+## What a good progress measure should do
 
-## What a good ruler should do
+A good progress measure tells us what it means before we open its fitting code. We want to know what a point measures, how an old score relates to a new one, and which changes would alter our conclusion. These questions let us compare methods fairly. No single design wins on all of them.
 
-A useful ruler needs properties we can explain without reading its fitting code.
-
-- **Interpretability.** Its unit means something we can picture, or its limits are plain.
+- **Interpretability.** Its unit means something we can picture, or its limits are clear.
 - **Continuity.** A score from 2023 remains comparable with a score from 2027.
 - **Headroom.** New frontier systems remain distinguishable as older tests become easy.
-- **Breadth.** The measure covers the abilities relevant to our question.
+- **Breadth.** It covers the abilities relevant to our question.
 - **Stability.** Reasonable choices preserve the conclusions we draw.
 - **Checkability.** Others can inspect the inputs, reproduce the fit, and understand its maintenance cost.
 
-These goals pull against each other. A fixed test is easy to read until models reach its ceiling. A changing suite keeps headroom but needs a connection across generations. Human work time is familiar, and measuring it requires baselines or estimates. A fitted ability scale avoids that duration calibration, while leaving the practical meaning of a point to be established.
+These goals pull against each other. A fixed test is easy to interpret until models reach its ceiling, while a changing suite needs a link across generations. Human work time is familiar but requires baselines or estimates. A fitted ability scale avoids that timing work, although the practical meaning of a point still needs evidence.
 
-A rate is built from choices. Someone selects models and tests, sets zero and one unit, chooses how performance becomes a scale, and decides which models count as the frontier. We keep those choices separate below. A connection between old and new evaluations can hold even when another modeling choice changes the slope.
+A progress rate adds choices beyond the scale itself. We select models and tests, turn performance into scores, decide which models count as the frontier, and choose the periods to compare. Separating these steps helps us distinguish changed measurement from a different question asked of the same scores.
 
-## Where each ruler comes from
+## How each method builds its scale
 
 ### METR time horizons and capability index
 
-METR’s familiar ruler starts with human task duration. For each agent, it fits an S-shaped success curve against log human time. The **50% time horizon** is the duration where that fitted curve reaches halfway success under the evaluated task distribution <d-cite key="kwa2025measuring"></d-cite>. Dates enter later, when horizons are plotted against agent release dates.
+METR starts with a unit we can picture, the time a human needs to complete a task. For each agent, it fits success against log human time and reads off the duration where fitted success reaches 50% <d-cite key="kwa2025measuring"></d-cite>. This **50% time horizon** summarizes performance across the evaluated tasks. Release dates enter afterward, in the trend fit.
 
-A horizon is not a delegation guarantee. It summarizes a task distribution rather than promising reliable completion of every shorter task <d-cite key="kwa2026thlimitations"></d-cite>. The evaluated agent includes its tools, scaffold, and budget, so the trend also reflects those configurations.
+A time horizon describes an evaluation rather than a promise about delegation. It does not mean the agent reliably completes every shorter task <d-cite key="kwa2026thlimitations"></d-cite>. The evaluated agent includes its tools, scaffold, and budget, so the trend concerns those systems, not only their underlying models.
 
-METR changes its suite to preserve headroom. TH1.1 expands the earlier tasks. TH2 adds optimization, judgment, continual-learning, and research tasks, and introduces several score-time thresholds per task <d-cite key="metr2026th11,metr2026th2"></d-cite>. Its announcement describes a pooled headline fit with TH1.1. In principle, systems evaluated on both suites can connect them.
+METR updates its tasks to keep testing frontier systems. TH1.1 expands the earlier suite, while TH2 adds optimization, judgment, continual-learning, and research tasks and introduces several score-time thresholds per task <d-cite key="metr2026th11,metr2026th2"></d-cite>. The TH2 announcement describes a pooled headline fit with TH1.1. Shared systems can link the suites, but the revision's effect still needs measurement.
 
-METR also publishes the **METR Capability Index**, or MCI, which fits ability from task results. Its anchors sit 633 points apart, the number of days between their releases <d-cite key="metr2026th2"></d-cite>. Task results determine ability. Dates set the displayed gap and enter trend comparisons.
+METR now offers a second scale without human duration. The **METR Capability Index**, or MCI, estimates ability directly from task results and places its anchors 633 points apart, matching the days between their releases <d-cite key="metr2026th2"></d-cite>. Results determine ability, while dates set that displayed gap and enter the trend comparison. METR retains both measures.
 
-MCI complicates a simple acceleration story. METR reports no strong acceleration or deceleration, with an October 2025 frontier slope-change estimate of 1.10x and interval 0.59 to 1.91. Its Anthropic comparison gives 1.26x for MCI and cites 1.50x for ECI. Those comparisons use different targets and trend conventions, so their gap does not isolate the ruler.
+MCI complicates the acceleration story because METR reports no strong acceleration or deceleration on it. The October 2025 frontier slope-change estimate is 1.10x, with an interval of 0.59 to 1.91. Its Anthropic comparison gives 1.26x for MCI and cites 1.50x for ECI. These comparisons differ in their targets and trend fits, so the gap cannot be attributed to the scale alone.
 
 ### Epoch Capabilities Index
 
-Epoch’s ECI connects overlapping benchmark results. It normalizes aggregate scores, estimates each model’s capability, and estimates each benchmark’s difficulty and discrimination <d-cite key="epoch2026ecidocs,ho2025rosetta"></d-cite>. Models evaluated on both older and newer benchmarks help connect the generations.
+Epoch's ECI builds a historical scale from overlapping benchmark results. It normalizes aggregate scores, then estimates each model's capability together with each benchmark's difficulty and its ability to distinguish models <d-cite key="epoch2026ecidocs,ho2025rosetta"></d-cite>. Models tested on both older and newer benchmarks link the generations. The scale comes from the collection of results, not one permanent test.
 
-Item response theory, or IRT, estimates ability and test difficulty together. Imagine high-jump bars with unknown heights. Athletes who attempt overlapping sets of bars help us infer both their abilities and the bars’ relative heights.
+Item response theory, or IRT, estimates ability and test difficulty together. We can picture high-jump bars with unknown heights, where athletes attempting overlapping sets reveal both their abilities and the bars' relative heights. A response curve turns fitted ability into a score. Its shape determines how much ability separates two performance levels.
 
-ECI’s anchors set its displayed zero and unit. Claude 3.5 Sonnet receives 130 and GPT-5 receives 150. Epoch says absolute scores have no meaning by themselves and intends equal point gaps to represent equal capability increments <d-cite key="epoch2026ecidocs"></d-cite>. That intention depends on the fitted response model.
+ECI's anchors give the fitted scale its displayed zero and unit. Claude 3.5 Sonnet receives 130 and GPT-5 receives 150, but Epoch says absolute scores have no meaning by themselves <d-cite key="epoch2026ecidocs"></d-cite>. Equal point gaps are intended to represent equal capability increments. Whether the fitted specification supports that interpretation matters more than the printed anchor values.
 
-The November 2026 Bayesian refit changes more than the units. It introduces a Beta likelihood, benchmark-specific noise, and revised identification and inclusion rules. Epoch describes the rate changes as mainly a scale change, while also discussing prior sensitivity and uncertainty <d-cite key="alvarez2026ecibayesian"></d-cite>. Our historical tests below concern the earlier estimator.
+Epoch's November 2026 Bayesian refit changes the fitting method as well as the displayed scale. It introduces a Beta likelihood, benchmark-specific noise, and revised identification and model-inclusion rules <d-cite key="alvarez2026ecibayesian"></d-cite>. Epoch describes the rate changes as mainly a scale change and discusses sensitivity to priors. ECI is still changing, and its current fit needs its own checks.
 
 ### Artificial Analysis Intelligence Index
 
-Artificial Analysis’s Intelligence Index compares current models using a named evaluation and weighting scheme. Replacing saturated evaluations restores differentiation at the frontier <d-cite key="aa2026iimethod,aa2026v41"></d-cite>.
+Artificial Analysis's Intelligence Index compares current models under a named evaluation and weighting scheme. Replacing saturated evaluations restores differentiation at the frontier <d-cite key="aa2026iimethod,aa2026v41"></d-cite>. This helps with model choice now, but does not establish a continuous historical scale.
 
-AA says scores from different versions are unsuitable for long-run comparison <d-cite key="aa2026pimethod"></d-cite>. Even scoring corrections matter, so comparisons should identify the exact scoring version. This is a contemporary comparison product. AA builds a separate ruler for history.
+Artificial Analysis explicitly separates current comparison from long-run measurement. It says scores from different Intelligence Index versions are unsuitable for long-run comparison <d-cite key="aa2026pimethod"></d-cite>. Scoring corrections can also change results within a version, so reproduction requires the exact scoring version. AA provides a separate historical product.
 
 ### Artificial Analysis Progress Index
 
-AA’s Progress Index addresses continuity directly. It includes retired and non-index evaluations in one IRT fit, connecting models through shared evaluation tasks <d-cite key="aa2026pimethod,aa2026v5"></d-cite>.
+Artificial Analysis builds continuity into its Progress Index. It includes retired evaluations and evaluations outside the Intelligence Index in one IRT fit, linking models through shared tasks <d-cite key="aa2026pimethod,aa2026v5"></d-cite>. Older tests remain useful for linking history after they stop distinguishing the frontier.
 
-AA-run evaluations give control over execution, while the fit still makes consequential choices. It combines task-level items with aggregate legacy evaluations, weights benchmarks equally per model, and represents models by their highest-scoring effort variant. Its pages describe empirical prior selection, but the full prior settings and generation-linking diagnostics needed for our proposed audit are unavailable in the reviewed material <d-cite key="aa2026pimethod"></d-cite>.
+The Progress Index combines AA-run evaluations with explicit weighting and model-selection choices. It combines task-level items with aggregate legacy evaluations, weights benchmarks equally per model, and represents each model by its highest-scoring effort variant <d-cite key="aa2026pimethod"></d-cite>. These choices tell an audit what to vary. We would change weighting, priors, and overlap between evaluation generations, then check whether old and new models stay linked.
 
 ### Arena text ratings
 
-Arena works like chess ratings built from votes. Users compare two responses, and a Bradley-Terry model jointly estimates ratings that explain their preferences. The documented method replaces online Elo, which showed considerable variability <d-cite key="chiang2023btleaderboard,chiang2024chatbotarena"></d-cite>.
+Arena works like chess Elo ratings, with users comparing responses instead of players competing in games. A Bradley-Terry model estimates ratings that explain which answer users prefer. This replaces the earlier online Elo method, which shows considerable variability <d-cite key="chiang2023btleaderboard,chiang2024chatbotarena"></d-cite>. The points describe relative preference, not success on a fixed task suite.
 
-Overlapping comparisons connect old and new models. Rating differences determine predicted head-to-head preferences under the model, while a reference fixes the offset <d-cite key="fastchat2024ratingsystems,arena2025opendata"></d-cite>. If a new cohort mostly meets itself, the connection to older models becomes harder to check.
+Overlapping comparisons link old and new models in Arena. Rating differences determine predicted head-to-head preferences, while a reference fixes the offset <d-cite key="fastchat2024ratingsystems,arena2025opendata"></d-cite>. A new cohort that mostly competes with itself has a thinner tie to older models. The comparison network therefore matters for continuity.
 
-Preference is a legitimate target, but its meaning depends on who votes and what they value. Correctness, usefulness, instruction following, and presentation can all contribute. Style adjustment changes the conditional target rather than causally removing irrelevant style. In a published analysis, Grok-2-mini moves from rank 6 to 18 with style control <d-cite key="li2024stylecontrol"></d-cite>. The choice of target changes the ranking.
+Preference depends on who votes and what they value. Correctness, usefulness, instruction following, and presentation can all contribute. Accounting for style asks a different question rather than causally removing an irrelevant influence. In one published analysis, Grok-2-mini moves from rank 6 to 18 under style control <d-cite key="li2024stylecontrol"></d-cite>.
 
-## The rulers side by side
+## The methods side by side
 
-Each ruler buys a different combination of interpretability, continuity, and headroom. The table returns to our guiding question and identifies a concrete next check for each design.
+We compare the methods by the claims each supports, not by a grade. Each offers its own mix of a readable unit, continuous history, and room for improvement. Table 1 gives each a concrete next check.
 
-| Ruler | Unit | Where the ruler comes from | What links time points | Supports well | Does not support | Main gap and next check |
+| Method | Unit | Where the scale comes from | What links time points | Supports well | Does not support | Main gap and next check |
 |---|---|---|---|---|---|---|
-| METR time horizon | Human duration | Human baselines or estimates and a fitted halfway-success point | Duration axis and shared-system evidence across suites | Interpretable duration trends | Reliable delegation or hours valid across all domains | Interpretation and breadth, validate durations and matched suite revisions |
-| METR MCI | Fitted ability points | Joint task fit and model anchors | Overlapping task results | Tracking ability without duration calibration | Direct interpretation as human work time | Stability and checkability, release inputs and test fit choices |
-| Epoch ECI | Fitted ability points | Joint benchmark-score fit and model anchors | Overlapping benchmark results | Broad historical comparison | Reading points as literal task-success odds | Stability, test weighting, missing scores, overlap, priors, and prediction |
-| AA Intelligence Index | Versioned average | Named evaluations and weights | Historical comparison across versions is outside its intended use | Current comparison under the same exact scoring version | Long-run comparison across redesigned versions | Continuity, distinguish corrections from redesigns and use Progress Index for history |
-| AA Progress Index | Fitted ability points | Joint AA-run evaluation fit and model anchors | Shared tasks, including retired evaluations | Historical tracking designed for continuity | Assuming overlap proves unchanged meaning across generations | Continuity and checkability, publish priors, uncertainty, linking checks, and history policy |
-| Arena text ratings | Elo-like preference points | Which answers users prefer, scored like chess ratings | Overlapping head-to-head comparisons | Preference for a specified voting population | Capability independent of voters and their preferences | Continuity, audit fixed populations, comparison bridges, and dated ratings |
+| METR time horizon | Human duration | Human times and fitted 50% success | Shared time axis and shared systems | Human-duration trends | Reliable delegation across domains | Validate times and suite changes |
+| METR MCI | Ability points | Joint task fit and anchors | Overlapping task results | Ability trends without human timing | Hours of human work | Release inputs and stress-test fits |
+| Epoch ECI | Ability points | Joint benchmark fit and anchors | Overlapping benchmark results | Broad historical trends | Literal task-success odds | Test weighting, overlap, and prediction |
+| AA Intelligence Index | Versioned average | Named evaluations and weights | Same exact scoring version | Current model comparisons | Long-run trends across versions | Separate corrections from redesigns |
+| AA Progress Index | Ability points | Joint AA-run fit and anchors | Shared and retired tasks | Continuous historical tracking | Guaranteed continuity from overlap | Publish priors and linking tests |
+| Arena text ratings | Elo-like preference points | User comparisons and a reference | Overlapping head-to-head votes | Preference among evaluated responses | Capability independent of voters | Audit populations and comparison links |
 
-**Table 1.** Different rulers support different claims. The rows summarize the cited designs, while our local stress tests cover historical ECI and METR horizons <d-cite key="kwa2025measuring,metr2026th2,epoch2026ecidocs,aa2026iimethod,aa2026pimethod,chiang2024chatbotarena"></d-cite>.
+**Table 1. Different methods support different claims.** The rows summarize the cited designs through their units, historical links, strengths, and next checks. Our numerical tests concern historical ECI and METR horizons <d-cite key="kwa2025measuring,metr2026th2,epoch2026ecidocs,aa2026iimethod,aa2026pimethod,chiang2024chatbotarena"></d-cite>.
 
-Three of these rulers now share a design. ECI, AA Progress Index, and METR’s MCI fit hidden ability scales connected through overlapping results. Even METR, which commits to human time, adds a latent index. Their questions converge too. Is the response curve suitable? Is there enough overlap? Does one dimension capture the abilities we care about?
+The methods are converging on fitted ability scales linked by overlap. ECI, AA's Progress Index, and METR's MCI all estimate ability from shared evaluations using IRT-style models. Even METR, which builds its time horizon on human hours, now publishes an ability index too. The contrast matters because MCI does not show strong acceleration.
 
-Other trackers answer neighboring questions. HELM standardizes evaluation conditions, and Stanford’s annual AI Index curates benchmark trends <d-cite key="liang2023helm,maslej2025aiindex"></d-cite>. GDPval compares deliverables with expert output <d-cite key="openai2025gdpvalblog,patwardhan2025gdpval"></d-cite>. Our World in Data rescales separate benchmarks relative to human performance <d-cite key="owid2024aitestscores"></d-cite>.
+The convergence gives these methods shared research questions. Does the response model fit? Does overlap link generations reliably? Does one ability dimension capture what matters? A scale without a fixed ceiling still needs informative frontier tasks. Replacing saturated tests works only if their replacements remain comparable with the history.
 
-“2-3x faster” therefore needs a specified ruler and trend. A historical ability index can support a slope comparison. METR can express a rate through horizon doubling times. The Intelligence Index cannot supply a long-run comparison across its redesigned versions.
+Other trackers answer neighboring questions. HELM standardizes evaluation conditions, while Stanford's annual AI Index curates benchmark trends <d-cite key="liang2023helm,maslej2025aiindex"></d-cite>. GDPval compares deliverables with expert output <d-cite key="openai2025gdpvalblog,patwardhan2025gdpval"></d-cite>, and Our World in Data rescales separate benchmarks relative to human performance <d-cite key="owid2024aitestscores"></d-cite>. They can inform a progress claim without forming one continuous ability scale.
 
-## Stress-testing two rulers
+A claim of “2-3x faster” needs a scale and a comparison question together. Reasoning-group slopes and calendar-time slopes answer different questions. METR can express a temporal rate through horizon doubling times, while the Intelligence Index supports comparison within its exact version. We now test how historical results move when their ingredients change.
 
-Our new contribution is to rebuild two historical rulers and change their assumptions. We remove components, reconstruct earlier cutoffs, swap response curves, and check anchor arithmetic. METR also lets us probe the human-time axis. These tests ask comparable questions, although an aggregate ECI benchmark and a METR task family contain different information.
+## Stress-testing two measures
+
+Our contribution is to rebuild two historical measures and vary their assumptions in parallel. We remove components, reconstruct earlier cutoffs, change response specifications, and check anchor arithmetic. METR also lets us inspect the human-time axis. We separate stable findings from estimates tied to a particular choice.
 
 <div class="readbox" markdown="1">
 
 **Scope of the tests.** Our evidence cutoff is 2026-12-08.
 
-- **ECI.** Deprecated least squares, using the snapshot downloaded on 2026-11-04, with 271 models, 57 benchmarks, and 2,859 observations.
-- **METR.** Released TH1.0 and TH1.1 runs, with record-setting agents reselected in the new variants.
-- **Outside the local tests.** Bayesian ECI, TH2, MCI, AA, and Arena.
-- **History.** Earlier cutoffs are retrospective reconstructions with incomplete historical information.
-- **Uncertainty.** Bootstrap intervals, random-drop percentiles, and specification spreads answer different questions.
+- **ECI.** Deprecated least squares on the snapshot downloaded on 2026-11-04, with 271 models, 57 benchmarks, and 2,859 observations.
+- **METR.** Released TH1.0 and TH1.1 runs, with record-setting agents reselected for each new variant.
+- **Outside these tests.** Bayesian ECI, TH2, MCI, AA, and Arena.
+- **Temporal comparison.** We use continuous calendar-time hinges on record frontiers. Reasoning-group slope ratios are separate contrasts.
+- **Earlier cutoffs.** Retrospective reconstructions, not exact records of what users know at those dates.
+- **Uncertainty.** Bootstrap intervals measure resampling uncertainty. Deletions and specification ranges measure sensitivity, not interchangeable confidence bounds. New METR variants have no bootstrap.
 
-Code and authoritative result files are available in the supplementary material.
+Supplementary material contains code, result files, and interval sources. The appendix identifies conventions and reproduction details that remain unresolved.
 
 </div>
 
-The baseline reconstructions closely match their sources. ECI’s maximum score difference is 0.007 points. METR’s TH1.1 doubling time matches at 130.8 days. The TH1.0 reruns are close replications rather than exact matches.
+We reproduce the ECI and TH1.1 baselines for internal comparisons. ECI's maximum score difference is 0.007 points, and METR's TH1.1 doubling time matches at 130.8 days. We report TH1.0's unresolved later-window discrepancy below. We keep measurement, record selection, and trend fitting separate so internal sensitivity comparisons remain distinct from exact source replication.
 
 ### Changing the anchors
 
 We expected the anchors to be the weak point. They are not.
 
-Changing the anchors on a fixed fit moves zero and changes the unit. Every slope scales by the same positive factor, so slope ratios and signs stay unchanged. Imagine expressing the same durations in different units. A later period cannot become relatively faster just because the labels change.
+Changing anchors on a fixed fit moves zero and changes the unit, but preserves relative slopes. Every slope multiplies by the same positive factor, so ratios and signs stay unchanged. Relabeling an axis cannot make the later period relatively faster.
 
-ECI makes this concrete. Re-anchoring the same fit changes its overall frontier rate from 14.63 to 60.31 points per year across two calibrations. The reconstructed reasoning versus non-reasoning slope ratio remains exactly 2.611.
-
-The check corrects our initial hunch about arbitrary labels. Dropping an anchor model or changing its observations is a different operation because it changes the fit itself.
+ECI makes this concrete with GPT-5 as an anchor. Re-anchoring changes the overall frontier rate from 14.63 to 60.31 points per year across two calibrations, while the reasoning versus non-reasoning slope ratio remains exactly 2.611. Removing an anchor model or changing its observations is different because that changes the fit, not just its labels.
 
 ### Changing the response curve
 
-The response curve controls how ability becomes expected performance. Changing it can stretch the recent frontier relative to earlier models, even with the same displayed anchors.
+Response specifications change relative rates even when we hold the displayed anchors fixed. We refit ECI and compare reasoning and non-reasoning frontier slopes. Links, additional parameters, constraints, and regularization shape the mapping from scores to ability. We test sensitivity to the full specification rather than isolate the curve.
 
-ECI’s reconstructed reasoning contrast moves with the response-model specification. Logit and probit give 2.6x. A free-floor model gives 2.2x, a free-floor-and-ceiling model gives 3.0x, and loglog gives 4.5x. These numbers show how much one part of the fitting design matters.
+ECI's group ratio moves substantially across these fits. Logit and probit give 2.6x, a free-floor model gives 2.2x, a free-floor-and-ceiling model gives 3.0x, and loglog gives 4.5x. The anchors stay fixed, but the fitted ability scale changes.
 
-Held-out prediction helps narrow the alternatives. We hide a tenth of the observed scores at a time and ask each specification to predict them. Cloglog gives 1.6x and predicts detectably worse than logit. The tested response-model variants that avoid that diagnostic flag span about 2.2x to 4.5x.
+Some response specifications predict held-out scores worse than others. We hide a tenth of the observed scores at a time and predict them. Cloglog gives 1.6x and predicts detectably worse than logit under our model-clustered error check. Specifications without a detected penalty span about 2.2x to 4.5x, covering Epoch's “2-3x” and extending beyond it. We do not read an undetected penalty as proof of equal predictive quality or continuity across generations.
 
-That spread includes Epoch’s “2-3x,” but extends beyond it. The check does not select a unique scale or establish equivalence among the surviving specifications. It evaluates randomly held-out observed scores. Testing a new benchmark generation would ask a harder continuity question.
-
-METR withstands the symmetric curve swap we run. Probit changes TH1.0’s 2019-start doubling time from 196.0 to 199.7 days and TH1.1’s 2023-start value from 130.8 to 134.8 days. We do not run asymmetric METR response curves.
+METR's doubling times change little when we swap symmetric curves. Probit moves TH1.0's 2019-start doubling time from 196.0 to 199.7 days and TH1.1's 2023-start value from 130.8 to 134.8 days. We test this swap, not every response specification.
 
 {% include figure.liquid path="assets/img/2027-04-30-measuring-ai-progress/eci_anchors_links.png" class="img-fluid" %}
 
-**Figure 1.** Anchors change the displayed rate, while response-model choices change the reasoning contrast. The left panel shows five anchor choices, with frontier slopes from 14.6 to 60.3 points per year over March 2023 to October 2026 and a constant reasoning-split ratio of 2.61x. The right panel shows logit and probit at 2.6x, free floor at 2.2x, floor and ceiling at 3.0x, loglog at 4.5x, cloglog at 1.6x, and Rasch at 2.9x. Its column reports paired held-out z statistics against logit. Grey marks identify cloglog and Rasch, whose z values exceed 2. The band labelled “not rejected held-out” means no detectably worse prediction under this diagnostic. Its approximately 2.2x to 4.5x extent is a specification spread and does not establish statistical equivalence.
+**Figure 1. Anchors preserve slope ratios, while response specifications change the group contrast.** The left panel shows five anchor choices with frontier slopes of 14.6 to 60.3 points per year over March 2023 to October 2026 and an unchanged reasoning ratio of 2.61x. The right panel shows logit and probit at 2.6x, free floor at 2.2x, floor and ceiling at 3.0x, loglog at 4.5x, cloglog at 1.6x, and Rasch at 2.9x. The band labelled “not detectably worse held-out (z < 2)” spans approximately 2.2x to 4.5x. It denotes non-rejection in observed-score interpolation, not an adequacy criterion. Grey marks identify cloglog and Rasch, whose paired held-out z values exceed 2.
 
 ### Removing benchmarks and task families
 
-Removing individual components gives favorable results for both pipelines. ECI’s leave-one-benchmark-out frontier slope spans 13.5 to 15.4 points per year. METR’s leave-one-family-out doubling times span 188.9 to 199.7 days for TH1.0 from 2019 and 123.4 to 138.7 days for TH1.1 from 2023.
+Neither tested broad trend rests on a single component. ECI's frontier slope stays between 13.5 and 15.4 points per year across leave-one-benchmark-out fits. METR's leave-one-family-out doubling times stay between 188.9 and 199.7 days for TH1.0 from 2019 and between 123.4 and 138.7 days for TH1.1 from 2023.
 
-ECI’s speed-up also survives broad domain removals. Removing math and coding leaves a 2.5x reconstructed reasoning contrast. Removing the agentic family, which includes METR horizons, leaves 2.6x. The result does not depend only on math and code or on the included METR measurements.
-
-Larger removals widen the spread. The table keeps the tests separate so we can see which assumptions move each rate.
+ECI's reasoning-group contrast also survives removing whole domains. Removing math and coding leaves 2.5x, while removing the agentic family, including METR horizons, leaves 2.6x. The contrast does not depend solely on those domains or the included METR measurements. Larger removals widen the rate ranges.
 
 | Test | ECI frontier, points per year | METR TH1.0 from 2019, doubling days | METR TH1.1 from 2023, doubling days |
 |---|---|---|---|
 | Baseline | 14.6 | 196.0 | 130.8 |
 | Remove one benchmark or family, minimum to maximum | 13.5 to 15.4 | 188.9 to 199.7 | 123.4 to 138.7 |
 | Remove 25%, fifth to ninety-fifth percentiles | 13.0 to 15.8 | 183.5 to 206.5 | 117.1 to 147.1 |
-| Remove 50%, fifth to ninety-fifth percentiles | 11.9 to 18.1 | 169.8 to 217.2 | 108.8 to 158.4 |
+| Remove 50%, supplied fifth to ninety-fifth percentiles, METR not valid-only | 11.9 to 18.1 | 169.8 to 217.2 | 108.8 to 158.4 |
 | Replace logit with probit | 14.7 | 199.7 | 134.8 |
-| Sampling reference | 11.7 to 17.2, bootstrap fifth to ninety-fifth percentiles | 161.3 to 222.3, copied 95% bootstrap interval | 105.6 to 160.2, copied 95% bootstrap interval |
+| Bootstrap reference | 11.7 to 17.2, fifth to ninety-fifth percentiles | 161.3 to 222.3, 95% interval | 105.6 to 160.2, 95% interval |
 
-**Table 2.** Component removal changes the rates modestly relative to larger design changes. ECI uses its 2023-start frontier. Random-drop percentiles summarize perturbations. ECI’s sampling row reevaluates supplied bootstrap scores, while METR’s intervals come from earlier analyses. The supplied METR half-family distribution includes one unsupported draw outside its displayed endpoints, so it is not a valid-only distribution.
+**Table 2. Component removal preserves the broad trends we test.** We compare ECI's 2023-start frontier with METR's baseline windows and report supplied half-removal ranges of 11.9 to 18.1 points per year, 169.8 to 217.2 days, and 108.8 to 158.4 days. METR's half-family summaries retain an unsupported draw for traceability, so we do not read them as valid-fit distributions. Deletion percentiles and bootstrap intervals answer different questions.
 
 {% include figure.liquid path="assets/img/2027-04-30-measuring-ai-progress/stress_survival.png" class="img-fluid" %}
 
-**Figure 2.** ECI’s speed-up direction is more stable than its multiplier, while METR’s temporal acceleration is less settled. The upper panels show ECI frontier slopes and METR doubling times for TH1.0 from 2019 and TH1.1 from 2023. Their displayed ranges are 11.7 to 18.1 points per year, 161 to 244 days, and 106 to 202 days. The lower panels compare ECI reasoning and non-reasoning slopes and METR’s January-2024 hinge slopes on TH1.0 from 2019. ECI’s displayed ratio range is 1.4x to 5.3x. METR’s is 0.86x to 3.19x, with a copied bootstrap interval of 0.93 to 2.51. Dashed lines labelled “published” in the image actually mark our baseline refits, including 14.6, 2.6x, and 1.61x. The solid 1x line marks no slope increase. ECI bootstrap and random-drop bars show fifth to ninety-fifth percentiles, METR bootstrap bars show copied 95% intervals, and other bars show variant minima and maxima with dots for individual variants. Hollow markers show excluded cloglog and the earliest TH1.1 vintage at 514 days. ECI’s same-window vintage uses June 2026, while METR’s vintages change the agent cutoff.
+**Figure 2. The rise survives every test, but the acceleration multiplier moves.** The upper panels show the overall rate under each test, ECI slopes from 11.7 to 18.1 points per year and METR doubling times from 161 to 244 days for TH1.0 and 106 to 202 days for TH1.1. The lower panels show the acceleration statistic, ECI reasoning-group ratios from 1.4x to 5.3x and METR January-2024 hinge ratios from 0.86x to 3.19x, where METR's bootstrap interval is 0.93 to 2.51. Dashed lines mark our baselines (14.6, 2.6x and 1.61x) and the solid line marks no speed-up. Bootstrap and random-drop bars show fifth to ninety-fifth percentiles for ECI and 95% intervals for the METR bootstrap, and the other bars span the tested variants.
 
 ### Changing the trend window
 
-The trend question can change the multiplier before we alter the measurement fit. On the same historical ECI scores, reasoning versus non-reasoning frontier lines give 2.6x. Separate lines divided at o1’s release give 5.8x. A continuous hinge gives 8.0x.
+The temporal comparison needs its own definition. On the same ECI scores, separate reasoning and non-reasoning frontier lines give 2.6x, a group contrast rather than a before/after estimate. Separate calendar-time lines divided at o1's release give 5.8x, while our primary continuous-hinge comparison gives 8.0x. These are distinct quantities, not uncertainty about one parameter.
 
-Three definitions. Three answers.
+The hinge's slope difference is more informative than its large ratio. It uses Epoch's earlier breakpoint of 2024-04-08 <d-cite key="edelman2025spedup"></d-cite>, but our 2023-start frontier has only three records before it. The fitted slope rises from 2.1 to 16.7 points per year. We emphasize the 14.6-point difference, while recognizing that its early support is thin.
 
-The hinge uses the 2024-04-08 breakpoint from Epoch’s earlier convention <d-cite key="edelman2025spedup"></d-cite>, but our 2023-start frontier has only three earlier records. Its slope rises from 2.1 to 16.7 points per year. With that small earlier slope, the 14.6-point difference is more informative than the ratio.
-
-METR’s start date matters too. Our TH1.0 analysis gives 196.0 days from 2019, rerun here, and 122.9 days from 2024, copied from our earlier window analysis. METR reports 108.9 days for its 2024-start fit <d-cite key="metr2026th11"></d-cite>. We use our earlier result to illustrate window sensitivity. The discrepancy remains unresolved.
+METR's doubling time also depends on the start date, and our later-window replication remains unresolved. TH1.0 gives 196.0 days from 2019 and 122.9 days from 2024, while METR reports 108.9 days for its 2024-start fit <d-cite key="metr2026th11"></d-cite>. We cannot explain that discrepancy, which limits interpretation of sensitivity results for that window. A forecast needs both the suite and the start date beside its doubling time.
 
 ### Looking from earlier dates
 
-Adding later systems changes a trend even if earlier measurements stay fixed. METR fits each agent independently, so later agents leave earlier horizons unchanged when task inputs and settings are fixed. They can change the record-setting set and fitted trend.
+Later systems can revise the trend without changing earlier measurements. METR fits each agent independently, so adding agents leaves old horizons unchanged when tasks and settings stay fixed. New agents can still change the records and the fitted line.
 
-Our retrospective TH1.1 doubling time moves from 188.3 days using agents released before 2025-01 to 147.7 before 2025-06 and 130.8 in the full fit. That is a changing view of the trend on today’s task inputs.
+METR's earlier cutoffs show this distinction. TH1.1's doubling time moves from 188.3 days using agents released before 2025-01 to 147.7 days before 2025-06 and 130.8 days in the full fit. These are retrospective estimates on today's task inputs. The longer record gives a faster fitted trend.
 
-ECI’s joint fit can also move historical scores. After retrospective alignment of zero and units, residual RMS differences are 0.33 to 0.58 points at the listed 2025 and 2026 cutoffs. Shared-model ordering remains stable to the reported Spearman precision of 1.000.
+ECI's joint fit can revise historical scores as well as the trend. After aligning zero and units, residual RMS differences at the listed 2025 and 2026 cutoffs are 0.33 to 0.58 points. Shared-model ordering remains stable to the reported Spearman precision of 1.000. In this audit, new evaluations preserve established ordering at that precision.
 
-The newest ECI frontier moves more than older models. At June 2026, its newest frontier model shifts by about 3.5 points. The reasoning-era slope is 13.4 rather than the final fit’s 15.8 points per year over that same window.
-
-These results separate two effects. A longer record changes the trend we estimate. A joint refit can additionally revise the scores used to estimate it. The scope box describes why neither reconstruction exactly recovers what users knew at the time.
+ECI's newest frontier models move more than older models. At June 2026, the newest frontier model shifts by about 3.5 points, and the reasoning-era slope is 13.4 rather than 15.8 points per year over the same window. New, harder benchmarks can add information unavailable earlier. Frontier-tip revision differs from the smaller changes among established models.
 
 ### A closer look at METR's time axis
 
-METR makes its interpretation unusually inspectable by choosing human time. That is why we look more closely at its suite and duration axis. Its upward trend survives the family and response-curve tests. The familiar unit introduces additional questions we can examine directly.
+METR's human-time unit makes its assumptions unusually inspectable. We can examine the durations themselves rather than leaving their meaning inside an ability fit. For the same reason, its weak spots are easy to see.
 
-A matched suite revision changes the rate with agents and window held fixed. For the same 14 agents from 2023, TH1.0 gives 164.8 days and TH1.1 gives 130.8 days. The doubling-time ratio is 0.794, with a copied joint-family-bootstrap interval of 0.619 to 0.993.
-
-The revision includes additions, reruns, and relabeled durations <d-cite key="metr2026th11"></d-cite>. It measures their combined effect. Improved frontier coverage and a changed task distribution can both contribute.
+The suite revision changes the rate with agents and window held fixed. For the same 14 agents from 2023, TH1.0 gives 164.8 days and TH1.1 gives 130.8 days, a ratio of 0.794 with an interval of 0.619 to 0.993. GPT-5's horizon moves from 138 to 214 minutes <d-cite key="metr2026th11"></d-cite>. Additions, reruns, and relabeled durations all contribute, so the comparison does not isolate any one change.
 
 {% include figure.liquid path="assets/img/2027-04-30-measuring-ai-progress/metr_vintage_suite.png" class="img-fluid" %}
 
-**Figure 3.** Later cutoffs and a revised suite shorten the fitted doubling time. Panel (a) shows TH1.1 log 50% horizons for METR’s 14 trend agents. Trends use record setters before each cutoff, with solid lines over the fit range and dashed extrapolations. Doubling times are 514 days before 2024-06, 188 before 2025-01, 148 before 2025-06, and 131 in the full fit. The earliest trend has only three record setters. Panel (b) compares the same 14 agents from 2023 on both suites, giving 164.8 and 130.8 days, with copied 95% intervals of 129.5 to 213.4 and 105.6 to 160.2. The ratio is 0.794 with interval 0.619 to 0.993 from the earlier 2,000 joint-family-bootstrap replicates.
+**Figure 3. Later cutoffs and a revised suite shorten the fitted doubling time.** Panel (a) plots TH1.1 log 50% horizons for METR's 14 trend agents, with doubling times of 514 days before 2024-06, 188 before 2025-01, 148 before 2025-06, and 131 in the full fit. These are record-selected trends, with only three early records. Panel (b) holds the 14 agents and 2023-start window fixed, giving 164.8 and 130.8 days with 95% intervals of 129.5 to 213.4 and 105.6 to 160.2. The suite ratio is 0.794 with interval 0.619 to 0.993 from 2,000 joint-family-bootstrap replicates.
 
-METR’s sources cover different portions of the duration axis. SWAA supplies sub-minute tasks, HCAST the middle, and RE-Bench the long end. Removing SWAA leaves early agents without successes. Removing HCAST can push horizons beyond remaining task support. These source removals cannot be treated like ordinary family drops.
+METR's task sources occupy different stretches of the duration axis. SWAA supplies sub-minute tasks, HCAST the middle, and RE-Bench the long end. Removing SWAA leaves early agents without successes, while removing HCAST can push horizons beyond remaining task durations. Dropping a source removes part of the time axis, not an interchangeable component.
 
-Small changes to short-task timing can move the rate substantially. An illustrative five-minute floor stretches doubling times from 196.0 to 244.0 days and from 130.8 to 162.6 days. This probe coarsens the axis. It supplies no evidence that measured durations require that correction.
+A five-minute floor lengthens METR's fitted doubling times. We see them rise from 196.0 to 244.0 days and from 130.8 to 162.6 days as we coarsen the time axis and change its short end. We use this as a structural illustration, not evidence that measured times need correction.
 
-Most of TH1.1’s longest tasks use estimated human times. Of 31 tasks lasting at least eight hours, 26 use estimates, or 84%. Those tasks receive a median 16.1% of an agent’s total fitting weight. Estimated tasks across all durations receive 36.8%.
+Estimated durations carry much of TH1.1's long end. Of 31 tasks lasting at least eight hours, 26 use estimates, or 84%, and those tasks receive a median 16.1% of an agent's total fitting weight. Estimated tasks across all durations receive 36.8%. These figures locate the need for timing validation, not its likely error.
 
-Dropping all estimated-time tasks gives 115.2 days, a ratio of 0.881. Its copied fixed-frontier interval is 0.585 to 1.102 and includes 1. Both record-selection conventions give the same ratio here. The removal changes the distribution as well as timing provenance.
+Removing estimated-time tasks changes both the task mix and the doubling-time estimate. We get 115.2 days, a ratio of 0.881 with an interval of 0.585 to 1.102 that includes 1. Both record-selection conventions give us the same ratio. We treat this as a task-selection comparison, not a direct estimate of timing error.
 
-Human minutes still need interpretation evidence. Nguyen and Fithian find close agreement between estimated ability and log horizons, with \(R^2 = 0.996\), while the conversion to minutes differs especially between 2 and 30 minutes. They do not challenge METR’s growth rate <d-cite key="nguyen2026estimation"></d-cite>. METR itself reports roughly factor-of-two uncertainty and warns about domain and baselining conventions <d-cite key="kwa2026thlimitations"></d-cite>.
+Agreement about ability does not validate conversion to minutes. Nguyen and Fithian find close agreement between estimated ability and log horizons, with \(R^2 = 0.996\), while the conversion differs especially between 2 and 30 minutes <d-cite key="nguyen2026estimation"></d-cite>. They do not challenge METR's growth rate. METR reports roughly factor-of-two uncertainty and warns that domain and baselining conventions affect interpretation <d-cite key="kwa2026thlimitations"></d-cite>.
 
 ## What survives and what does not
 
-The broad rise withstands the tested component removals and symmetric response-curve swaps. ECI’s ordering is also stable in the vintage audit. Those are useful results.
+The broad rise is the most stable result in these tests. It survives component removals and symmetric curve swaps for both measures, while ECI's earlier-cutoff audit preserves shared-model ordering at reported precision. Doubt about a multiplier should not erase these findings.
 
-ECI’s temporal speed-up has strong directional evidence within this historical analysis. Its later hinge slope exceeds its earlier slope in every supplied bootstrap resample and every leave-one-out, quarter-drop, family-drop, and functional-form refit. It does so in 98.5% of the 194 retained half-benchmark drops.
+ECI's selected-frontier temporal slope increase survives the perturbations we test. We find a higher later hinge slope in every bootstrap resample and every leave-one-out, quarter-drop, family-drop, and functional-form refit. The same holds in 98.5% of the 194 valid half-benchmark drops. Calibration against a no-acceleration process, thin early support, and sensitivity to other starts and breakpoints remain unresolved.
 
-METR’s acceleration is less settled. Its January-2024 hinge point estimate is 1.61, and 96.7% of the earlier bootstrap replicates exceed 1. The copied interval of 0.93 to 2.51 nevertheless includes 1, the no-acceleration value. Among attempted half-family drops, 94.5% exceed 1. An illustrative ten-minute addition to task durations reverses the point estimate to 0.86. That changes the time axis, rather than the response curve.
+METR's bootstrap interval includes no acceleration. We estimate a January-2024 hinge ratio of 1.61, and 96.7% of bootstrap replicates exceed 1. The interval spans 0.93 to 2.51 and includes 1. Unsupported half-family draws leave us without a clean valid-fit directional summary.
 
-The largest lessons concern the multiplier. ECI’s trend definitions give 2.6x, 5.8x, or 8.0x. Its response-model specifications without detectably worse held-out prediction span about 2.2x to 4.5x. METR’s matched suite revision changes doubling time from 164.8 to 130.8 days. Changing ECI’s anchors leaves every slope ratio untouched.
+We reverse METR's point estimate by changing the time-axis definition. An illustrative ten-minute addition gives us 0.86. This shows how a duration convention changes the conclusion, not how plausible errors in reported durations affect it.
 
-What should we believe about “2-3x faster”? The historical ECI evidence supports a faster later trend. A precise multiplier needs the data snapshot, system configurations, response model, frontier rule, and comparison window alongside it. Prediction on new benchmark generations would strengthen that claim further.
+A rate multiplier needs a clear definition. We get an ECI group contrast of 2.6x, while temporal definitions give 5.8x or 8.0x. Response specifications without a detected interpolation penalty give group ratios of about 2.2x to 4.5x. METR's matched suite revision changes doubling time from 164.8 to 130.8 days. Re-anchoring ECI leaves every slope ratio unchanged.
 
-## What each ruler needs next
+We read “2-3x faster” as a summary of specific measurement and fitting choices. A temporal claim needs the snapshot, evaluated configurations, fitted specification, frontier rule, and comparison window beside it. Our historical ECI tests preserve a positive selected-frontier slope change. A precise multiplier and a broader acceleration claim need stronger validation.
 
-Each ruler has a concrete next check. The shared goal is to turn a plausible connection across evaluations into evidence that the connection preserves the claim we want to make.
+## What each method needs next
 
-**METR can strengthen the human-time interpretation.** Validate estimates against measured baselines across durations and report common-agent revision effects. Explain how score-time thresholds contribute to TH2. MCI needs its own corpus and response-model stress tests. Publishing both rulers already exposes a more informative picture.
+We need tests that address the claim readers take from each method's chart. More scores help only when we can check what ties them together.
 
-**Epoch can strengthen its current latent scale.** Audit Bayesian ECI’s overlap, weighting, priors, and predictive performance. Packaging matters because splitting a benchmark can increase its weight <d-cite key="ho2025rosetta"></d-cite>. Selectively available scores also deserve attention <d-cite key="epoch2026ecidocs"></d-cite>. Where data permit, hold out benchmark generations rather than only random observations.
+**METR can strengthen the meaning of human time.** We want measured baselines across durations and task sources, comparisons with estimates, and common-agent reports for suite revisions. Calibrated timing uncertainty should propagate through horizons and trends. TH2 needs clearer threshold accounting, while MCI needs its own removal and response-specification tests.
 
-**AA can make its historical product easier to audit.** Publish Progress Index uncertainty, full prior settings, generation-linking diagnostics, and a policy for historical score revisions. Intelligence Index can keep serving contemporary comparison, with changelogs distinguishing regrading and judge corrections from changes in evaluations or weights <d-cite key="aa2026iimethod"></d-cite>.
+**Epoch can strengthen its current ability scale.** Bayesian ECI needs overlap, weighting, prior, and predictive audits. Benchmark packaging matters because splitting a benchmark can increase its weight <d-cite key="ho2025rosetta"></d-cite>, and selectively available scores deserve attention <d-cite key="epoch2026ecidocs"></d-cite>. A bridge cohort linking benchmark generations, with predictions for other models and benchmark-aware uncertainty, would test more than random-observation interpolation.
 
-**Arena can make population continuity explicit.** Publish dated ratings, inspect thin connections between comparison cohorts, and refit fixed prompt and user groups. Bias corrections, conditional-target changes, and population changes should receive distinct labels <d-cite key="arena2026changelog"></d-cite>.
+**Artificial Analysis can make its historical index easier to audit.** Progress Index needs uncertainty, full prior settings, generation-linking tests, and a revision policy. Intelligence Index can continue serving current comparison, with changelogs separating regrading and judge corrections from evaluation or weighting changes <d-cite key="aa2026iimethod"></d-cite>.
 
-Versioned inputs would help every ruler. Dated data, evaluated configurations, fitting code, and trend conventions let another researcher reproduce a rate claim. Deliberate overlap can test linking, while independent outcomes can test interpretation. Crosswalks among latent points, preference, and human work are worth investigating, with shared inputs held out before agreement counts as external validation.
+**Arena can make continuity of voters and prompts explicit.** Dated ratings, thin-link checks, and refits on fixed prompt and user groups would help. Bias corrections, target changes, and voting-population changes need distinct labels <d-cite key="arena2026changelog"></d-cite>.
 
-A progress chart can move forecasts, budgets, and safety plans. Its ruler deserves its own data, its own tests, and its own funding. Measuring AI progress is a research problem worth doing.
+Our analyses also need a more traceable release and stronger temporal tests. Missing fitting and bootstrap details should accompany a versioned mapping from inputs and configurations to results. Earlier starts, alternative breakpoints, selection-aware null simulations, and controlled regularization comparisons would address questions the present tests cannot settle.
+
+We need measurement research because its conclusions inform forecasts, budgets, and safety plans. An uncertain unit gives us a reason to improve measurement, not abandon the question. We want the community to treat measuring AI progress as a research problem in its own right, with its own data, tests, and funding.
 
 ## Appendix
 
@@ -291,7 +282,7 @@ where \(c_m\) is capability, \(d_b\) difficulty, and \(a_b\) discrimination. Sco
 
 **METR fits remain per-agent.** We recompute inverse-square-root task weights after removal, retain penalty 0.1 unless specified, reselect records, and fit log horizon against release date. TH1.0 from 2019 uses 33 agents and 17 records. TH1.1 from 2023 uses METR’s 14 trend agents and 11 records.
 
-**Artifacts preserve provenance.** Code, result files, and earlier interval sources are available in the supplementary material. New METR variants have no bootstrap.
+**Available artifacts do not settle every reproduction detail.** Supplementary material contains code, result files, and earlier interval sources. New METR variants have no bootstrap. We test no asymmetric METR curves. A complete row-to-artifact manifest, including inherited versus newly generated results, remains needed.
 
 </details>
 
@@ -299,13 +290,13 @@ where \(c_m\) is capability, \(d_b\) difficulty, and \(a_b\) discrimination. Sco
 
 **The ECI frontier consists of records on release.** A model must exceed every model released strictly earlier. We retain one model per release date and start at GPT-4 in March 2023. The baseline has 20 frontier models. Trends use OLS.
 
-| Local ECI convention | Earlier slope, points per year | Later slope, points per year | Ratio |
+| Local ECI convention | Non-reasoning or earlier slope, points per year | Reasoning or later slope, points per year | Ratio |
 |---|---|---|---|
-| Reconstructed non-reasoning and reasoning lines | 6.0 | 15.8 | 2.6x |
-| Separate lines at o1 release, 2024-09-12 | 2.7 | 15.8 | 5.8x |
-| Continuous hinge at 2024-04-08 | 2.1 | 16.7 | 8.0x |
+| Reconstructed non-reasoning and reasoning lines, group contrast | 6.0 | 15.8 | 2.6x |
+| Separate lines at o1 release, 2024-09-12, temporal comparison | 2.7 | 15.8 | 5.8x |
+| Continuous hinge at 2024-04-08, primary temporal comparison | 2.1 | 16.7 | 8.0x |
 
-**Table 3.** These conventions use the same historical score snapshot. The hinge borrows Epoch’s earlier breakpoint but has only GPT-4, GPT-4 Turbo November 2023, and Claude 3 Opus before it. The reconstructed reasoning groups do not exactly reproduce Epoch’s earlier headline.
+**Table 3. Group contrasts and temporal comparisons have different meanings.** The hinge has only GPT-4, GPT-4 Turbo November 2023, and Claude 3 Opus before it. The reconstructed reasoning groups do not exactly reproduce Epoch’s earlier headline.
 
 **Our historical claim card fixes the ingredients.** The snapshot is dated 2026-11-04, the estimator is deprecated logit least squares on normalized aggregate scores, the anchors are Sonnet 130 and GPT-5 150, and the reconstructed group slopes are 6.0 and 15.8 points per year.
 
@@ -319,13 +310,13 @@ where \(c_m\) is capability, \(d_b\) difficulty, and \(a_b\) discrimination. Sco
 | GPT-4o 120, o3 145 | 1.399 | 20.47 | 8.028 | 2.611 |
 | Claude 3 Opus 50, Claude Opus 5 90 | 1.064 | 15.57 | 8.028 | 2.611 |
 
-**Table 4.** Residual 0.000 confirms affine arithmetic on a fixed fit.
+**Table 4. Re-anchoring changes slopes but leaves ratios fixed.** Residual 0.000 confirms affine arithmetic on a fixed fit.
 
 </details>
 
 <details markdown="1"><summary>Full response-model diagnostics</summary>
 
-**Held-out prediction tests observed scores.** Ten shared random folds divide the 2,859 observations. Paired z compares squared errors against logit, with standard error clustered by model and z above 2 marking detectably worse prediction. This diagnostic concerns the observed benchmark collection. It has no benchmark-generation holdout or benchmark-aware uncertainty check.
+**Held-out prediction tests observed-score interpolation.** Ten shared random folds divide the 2,859 observations. Paired z compares squared errors against logit, with standard error clustered by model and z above 2 marking detectably worse prediction. We run no benchmark-generation holdout or benchmark-aware uncertainty check.
 
 | Response model | In-sample RMSE | Held-out RMSE | Paired z | Reasoning ratio |
 |---|---|---|---|---|
@@ -337,29 +328,29 @@ where \(c_m\) is capability, \(d_b\) difficulty, and \(a_b\) discrimination. Sco
 | Cloglog | 0.0782 | 0.0963 | +3.4 | 1.6x |
 | Common-slope Rasch | 0.1028 | 0.1183 | +12.6 | 2.9x |
 
-**Table 5.** In-sample RMSE excludes the penalty. The retained range is a diagnostic-based specification spread, with no equivalence claim.
+**Table 5. Interpolation diagnostics disfavor cloglog and common-slope Rasch.** In-sample RMSE excludes the penalty. Non-rejected alternatives are not an established acceptable set or evidence of statistical equivalence. Generation-linking validation would need a separate design and an explicit predictive-loss tolerance.
 
-**The full specification matters.** Changing parameter scales can change penalty effects, so the spread cannot isolate the curve alone. Existing penalty variants give 2.5x at 0.01 and 3.1x at 1.0. We run no bounds-sensitivity check or continuously flexible response family.
-
-**Aggregate-score logits describe modeled means.** They do not supply literal completion odds or an assumption-free practical unit.
+**The full fit matters.** Parameter scales can change penalty effects, so the spread cannot isolate the curve alone. Existing penalty variants give 2.5x at 0.01 and 3.1x at 1.0. We run no bounds-sensitivity check or continuously flexible response family. Comparable identification and regularization sweeps remain needed. Aggregate-score logits describe modeled means, not literal completion odds.
 
 </details>
 
 <details markdown="1"><summary>Historical reconstruction and task support</summary>
 
-**ECI alignment uses hindsight.** Scale A fixes available anchors at final values. Scale B finds an affine alignment across shared models. At 2024-10 the high anchor is weakly supported. Old scores added later remain available, and some historically current benchmarks are absent. Frontier revisions in this reconstruction do not establish a general lower-bound rule.
+**ECI alignment uses hindsight.** Scale A fixes available anchors at final values. Scale B finds an affine alignment across shared models. At 2024-10 the high anchor is weakly supported. Old scores added later remain available, while some historically current benchmarks are absent. Frontier revisions do not establish a general lower-bound rule.
 
-**Removal can destroy support.** ECI skips six half-drop draws that lose an anchor, retaining 194. METR’s supplied half-family summaries retain one draw removing all SWAA families. We cannot recompute valid-only percentiles here. That draw’s extreme rate is unsupported even though it lies outside the displayed endpoints.
+**Unsupported deletion summaries are quarantined.** ECI skips six half-drop draws that lose an anchor, retaining 194. METR’s supplied half-family summaries retain one draw removing all SWAA families. Its unsupported extreme lies outside the displayed endpoints, but that does not make the percentiles valid-only. The supplied 94.5% exceeding 1 is an attempted-draw percentage, not valid-fit directional evidence. Validity rules and recomputed counts and summaries remain needed.
 
-**Time-axis probes are structural illustrations.** An additive overhead fits against \(\log_2(T+c)\) and converts the halfway horizon back as \(2^{-a/b}-c\). A floor fits against \(\log_2(\max(T,f))\). Horizons are undefined when the inverse result is nonpositive or below the floor. A fifteen-minute floor removes every pre-2023 horizon.
+**Time-axis probes change the construct rather than calibrate timing error.** An additive overhead fits against \(\log_2(T+c)\) and converts the halfway horizon back as \(2^{-a/b}-c\). A floor fits against \(\log_2(\max(T,f))\). Horizons are undefined when the inverse result is nonpositive or below the floor. A fifteen-minute floor removes every pre-2023 horizon.
 
-**Selected future records are not a clean forecast test.** We omit the later-record prediction check because later selection favors agents above earlier trends.
+**Figure 2 mixes distinct summaries with explicit caption qualifications.** ECI bootstrap and random-drop bars show fifth to ninety-fifth percentiles, while METR bootstrap bars show earlier 95% intervals. Other bars show variant minima and maxima, with dots for individual variants. Hollow markers identify cloglog and the earliest TH1.1 vintage at 514 days. ECI’s same-window vintage uses June 2026, while METR’s vintages change the agent cutoff.
+
+**Figure 3 shows record-selected trends.** Solid lines cover the fit range and dashed lines extrapolate. The earliest trend has only three record setters. We omit the later-record prediction check because later selection favors agents above earlier trends. Record reselection under perturbation does not calibrate evidence against constant drift. A null simulation using the release schedule, with explicit dispersion and measurement assumptions, remains needed.
 
 </details>
 
 <details markdown="1"><summary>Timing provenance and revision audit</summary>
 
-**Counts and fitting weights describe different quantities.** Weights below are median per-agent shares of total fitting weight.
+**Counts and fitting weights describe different quantities.** The weights below are median per-agent shares of total fitting weight. They describe estimated-time tasks’ contribution, not duration accuracy.
 
 | Suite and band | Estimated / all tasks | Estimated share | Weight on estimated tasks |
 |---|---|---|---|
@@ -368,11 +359,11 @@ where \(c_m\) is capability, \(d_b\) difficulty, and \(a_b\) discrimination. Sco
 | TH1.0, at least eight hours | 8 / 14 | 57% | 7.8% |
 | TH1.1, at least eight hours | 26 / 31 | 84% | 16.1% |
 
-**Table 6.** These statistics measure provenance, not timing error.
+**Table 6. Estimated durations carry much of the long end.** These counts and weights measure timing provenance rather than timing error.
 
-**Copied intervals retain their earlier conventions.** Baseline METR intervals and the 1.61 hinge interval come from `suite_window.json`. The matched-suite comparison uses the same 14 agents from 2023 and 2,000 joint family bootstrap replicates. The estimated-task-removal interval comes from `equivalence_tables.md`, using a fixed-frontier 95% bootstrap convention. Its ratio agrees with record reselection here. ECI sampling percentiles reevaluate trends on 500 supplied per-model bootstrap score resamples.
+**Earlier intervals retain their original conventions.** Baseline METR intervals and the 1.61 hinge interval come from `suite_window.json`. The matched-suite comparison uses the same 14 agents from 2023 and 2,000 joint family bootstrap replicates. The estimated-task-removal interval comes from `equivalence_tables.md`, using fixed-frontier 95% bootstrap resampling. Its ratio agrees with record reselection here. ECI sampling percentiles reevaluate trends on 500 supplied per-model bootstrap score resamples.
 
-**Update labels should identify the operation.** METR changes suites, reruns, durations, and regularization <d-cite key="metr2026th11,barry2026modelling"></d-cite>. ECI adds benchmarks and replaces estimators <d-cite key="epoch2026ecidocs,alvarez2026ecibayesian"></d-cite>. AA changes grading and composition, while Arena changes bias adjustments and targets <d-cite key="aa2026iimethod,arena2026changelog"></d-cite>. Corrections and target revisions can improve a measure.
+**Update labels should identify what changes.** METR changes suites, reruns, durations, and regularization <d-cite key="metr2026th11,barry2026modelling"></d-cite>. ECI adds benchmarks and replaces estimators <d-cite key="epoch2026ecidocs,alvarez2026ecibayesian"></d-cite>. AA changes grading and composition, while Arena changes bias adjustments and what its ratings measure <d-cite key="aa2026iimethod,arena2026changelog"></d-cite>. Corrections and target revisions can improve a measure without being interchangeable updates.
 
 </details>
 
@@ -380,10 +371,10 @@ where \(c_m\) is capability, \(d_b\) difficulty, and \(a_b\) discrimination. Sco
 
 **Historical results have limited transfer.** Affine ratio invariance is mathematical. Empirical ECI sensitivity belongs to the deprecated estimator. Current Bayesian ECI, TH2, MCI, AA generation linking, and Arena population history need separate audits.
 
-**Several details remain unresolved.** The supplied evidence does not settle the 105-day TH1.1 headline window, the 108.9 versus 122.9-day discrepancy, current Bayesian ECI’s use of METR, TH2 threshold weighting and dependence, or AA’s historical revision policy. TH2 reports 9% direct human-baseline use <d-cite key="metr2026th2"></d-cite>. Its expanded task coverage alone does not specify pooled-fit membership.
+**Several details remain unresolved.** The evidence does not settle the 105-day TH1.1 headline window, the 108.9 versus 122.9-day discrepancy, current Bayesian ECI’s use of METR, TH2 threshold weighting and dependence, or AA’s historical revision policy. TH2 reports 9% direct human-baseline use <d-cite key="metr2026th2"></d-cite>. Expanded task coverage alone does not identify pooled-fit membership.
 
-**Specification documentation is incomplete.** The summaries do not fully give variant-specific floor and ceiling constraints, convergence checks, all reasoning-group names, or copied baseline bootstrap frontier-resampling rules.
+**Our analysis documentation remains incomplete.** The summaries do not fully give variant-specific response equations, floor and ceiling constraints, identification rules, optimizer settings, initialization, convergence checks, seeds, all reasoning-group names, or earlier baseline bootstrap frontier-resampling rules. A traceable release should specify sampling units and dependence assumptions and identify when fits and records are recomputed. The reviewed AA material also lacks full prior settings and generation-linking diagnostics.
 
-**System and selection effects remain.** Resources vary, records are selected, and reconstruction uses hindsight. Some ECI families rely on benchmark names. We run no general rank audit, direct timing-error validation, or independent crosswalk among rulers.
+**System and selection effects remain.** Resources vary, records are selected, and reconstruction uses hindsight. Some ECI families rely on benchmark names. We run no general rank audit, direct timing-error validation, independent crosswalk among methods, or alternative-start and breakpoint audit. The reported selected-frontier stability does not replace those tests.
 
 </details>
