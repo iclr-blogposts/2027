@@ -416,8 +416,8 @@ This simply minimizes the total squared distance between prior particles and the
 This problem is well known as optimal transport, and can be readily solved with an algorithm!
 
 <!-- placeholder: (diagram showing how optimal transport pairings have lower variance, some substantial number of particles and their partner should be displayed, with time as a visualized axis, shift the spiral distribution to the right, should be seen next to random distribution) -->
-<div class="l-page">{% include figure.liquid path="assets/img/2027-04-30-flow-matching-as-particles/figF2_pairing_variance.png" class="img-fluid" %}</div>
-<div class="caption">The same 4,000 Gaussian particles and 4,000 spiral particles, paired at random (top) and by an exact optimal-transport solve (bottom). The spiral is drawn shifted to the right, so each orange line runs from a particle at t = 0 to its partner at t = 1; 160 of the pairs are shown. Right: the velocity x₁ − x₀ of every pair. Both clouds have the same mean μ₁ − μ₀, but the optimal-transport velocities are far less spread out (variance 1.12 against 7.37).</div>
+<div class="l-page"><iframe src="{{ 'assets/html/2027-04-30-flow-matching-as-particles/figF2_pairing_variance.html' | relative_url }}" frameborder='0' scrolling='no' height="1025px" width="100%"></iframe></div>
+<div class="caption">The same 4,000 Gaussian particles and 4,000 spiral particles, paired at random, by optimal transport within batches, or by one exact optimal-transport solve. Top: every pair drawn with time running left to right (the spiral is shifted right); dark dots are the particles at time t. Bottom left: the swarm at time t, with each cell shaded by the variance of the velocities of the particles inside it; click a cell to pick out its particles. Bottom right: the velocity x₁ − x₀ of every pair. Every pairing has the same mean velocity μ₁ − μ₀, but optimal transport shrinks the global variance (7.37 to 1.12) and, more importantly, the variance inside each cell. Drag t towards 0 to see cells light up again even under optimal transport.</div>
 
 You might notice that reducing the global velocity variance does not necessarily mean that the velocity is consistent within any single cell.
 In fact, optimal transport actually allows us to bound the difference in velocity between two nearby particles as a function of their distance, for times not very close to 0 or 1.
@@ -444,8 +444,8 @@ g(t) = (1 - t) \, g_0 + t \, g_1
 $$
 
 <!-- placeholder: (Visualization of this occurring between two particles, with the gap vector changing linearly, and a - c, b - d illustrated, these can be points chosen to make this point more clear) -->
-<div class="l-page">{% include figure.liquid path="assets/img/2027-04-30-flow-matching-as-particles/figF3_gap_vector.png" class="img-fluid" %}</div>
-<div class="caption">Two particles moving a → b and c → d at constant speed, chosen so that (a − c) · (b − d) ≥ 0. (a) The gap g(t) between them at t = 0, 1/3, 2/3 and 1. (b) The same gap vectors drawn from one origin: their tips slide along the straight line from g₀ to g₁.</div>
+<div class="l-page"><iframe src="{{ 'assets/html/2027-04-30-flow-matching-as-particles/figF3_gap_vector.html' | relative_url }}" frameborder='0' scrolling='no' height="490px" width="100%"></iframe></div>
+<div class="caption">Drag a, b, c and d. (a) Two particles moving a → b and c → d at constant speed, with the gap g(t) between them. (b) The gaps g₀, g(t) and g₁ drawn from one origin: the tip of g(t) slides along the straight line from g₀ to g₁. (c) The difference between the two particles' velocities (orange) against the bound |g(t)| / (t(1 − t)) (violet). While g₀ · g₁ ≥ 0, as optimal transport guarantees, the bound holds at every t. Press "Swap partners" to pair a with d and c with b instead: the particles nearly collide, and the bound fails in the shaded region.</div>
 
 $$
 \lvert g(t) \rvert^2 = (1 - t)^2 \lvert g_0 \rvert^2 + t^2 \lvert g_1 \rvert^2 + 2 (1 - t) \, t \, g_0 \cdot g_1
