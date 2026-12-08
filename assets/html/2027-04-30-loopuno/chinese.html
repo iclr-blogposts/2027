@@ -1,0 +1,530 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LoopUno｜循环 Transformer 的免费午餐：让模型自己猜</title><style>*{box-sizing:border-box}body{margin:0 auto;padding:1.4rem clamp(1rem,4vw,3rem);max-width:70rem;font:17px/1.55 system-ui,sans-serif;color:#213332}label,nav{display:block;margin:.6rem 0}select{max-width:100%;font:inherit}pre{background:#f3f6f5;padding:1rem;overflow:auto;tab-size:4;font:14px/1.5 ui-monospace,monospace}a{color:#155f80}article{max-width:48rem;margin:auto}h1{line-height:1.2}figure{margin:1.5rem 0}img{max-width:100%;height:auto}figcaption{font-size:.9rem}.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:.4rem;border-bottom:1px solid #ccc}summary{cursor:pointer;font-weight:600}details{margin:.8rem 0}.formula{text-align:center}</style></head><body><nav><a href="../../../blog/loopuno/" lang="en">English</a></nav><article lang="zh"><h1 data-key="start" id="zh-start">LoopUno｜循环 Transformer 的免费午餐：让模型自己猜</h1><p class="abstract">循环 Transformer 今年很受欢迎，因为它用更少的参数保持了更大模型的能力，代价是每个 token 要做更多计算。我们发现，一个简单的 LoRA 适配器就能让循环 Transformer 用扩散生成来做自推测解码，训练一小时就得到最多两倍的加速，这篇文章研究这个方法是怎么工作的，以及它和传统推测解码相比有什么优点和取舍。</p>
+<p>循环 Transformer 今年很受欢迎，从 Nanbeige4.2-3B 到约 7500 亿参数的 GLM-5.4，不同规模的模型都用上了它。循环模型每生成一个 token，会把一部分层多跑几遍，所以能用同样多的参数做更多计算。在更需要推理、其次才是知识的任务上，比如日常的 agent 任务，循环模型用更少的参数就能追上更大的模型。<a class="cite" href="#zh-ref-1" title="GLM-5.4: Toward Generalized Coding with Our First Loop Transformer">[1]</a>例如，Nanbeige4.2-3B 在职业工作任务基准 GDPval 上超过了更大的 Qwen3.5-9B（74.3 对 61.9）。<a class="cite" href="#zh-ref-2" title="Nanbeige4.2-3B: Unlocking Agentic Capabilities in a Compact Model">[2]</a>参数更少，占用的内存也更少，所以循环模型让个人端侧 agent 更可行。</p>
+<p>代价是每个 token 要花更多的计算和时间。后一遍要用前一遍的输出，几遍只能依次计算，每个 token 都比参数量相同的模型生成得更慢。所以很自然要研究怎么给循环 Transformer 加速。</p>
+<p>推测解码是常用的加速办法。一个小的起草模型先猜后面几个 token，大模型再用一遍前向把它们一起核对，留下猜对的。这类方法有两个已知的局限。第一，训练数据要先准备好，再由大模型重新生成一遍回答，在这些数据上训练起草模型通常要很长时间。数据的准备很重要，因为起草模型遇到和训练数据不一样的输入会猜得更差，而常见的评测很少体现这一点。第二，起草模型是另一个模型，要额外占用显存。参数更多的起草模型通常猜得更准，所以更好的起草模型占的显存也更多。<a class="cite" href="#zh-ref-3" title="Fast Inference from Transformers via Speculative Decoding">[3]</a> <a class="cite" href="#zh-ref-4" title="DFlash: Block Diffusion for Flash Speculative Decoding">[4]</a></p>
+<p>这篇文章研究一种自推测解码方法，它看起来能同时解决这两个局限。一次很短的训练就能让模型学会自己起草。<a class="cite" href="#zh-ref-5" title="Unlocking Lossless Speedups in LLMs via Discrete Diffusion">[5]</a>我们把这个方法用在循环 Transformer Nanbeige4.2-3B 上，并把这个方法叫作 LoopUno。在八张 A100 上训练约一小时之后，<strong>LoopUno 在 BFCL 上生成函数调用的吞吐达到了普通解码的 1.98 倍</strong>，而函数调用这类 agent 任务并不在它的训练数据里。训练一小时，不加第二个模型，就有两倍加速，这听起来像一顿免费的午餐。</p>
+<p>我们想说明一小时的训练是怎样换来这份加速的，这个方法又付出了什么。我们依次讨论三个问题。</p>
+<ul>
+<li>LoopUno 的每份草稿都要跑完整的循环模型，它的加速是怎么来的？</li>
+<li>遇到长文档、中文这类训练分布之外的输入，自己起草更稳吗？</li>
+<li>和独立的起草模型相比，自己起草的代价是什么？</li>
+</ul>
+<h2 data-key="method" id="zh-method">这个方法是怎么工作的？</h2>
+<p>LoopUno 是把一种叫 Uno 的方法用在循环模型上。<a class="cite" href="#zh-ref-5" title="Unlocking Lossless Speedups in LLMs via Discrete Diffusion">[5]</a>Uno 让同一个模型做两件事。打开一个小适配器时，模型起草一整块 token。关掉适配器时，原模型核对这一块。LoopUno 冻结 Nanbeige4.2-3B 的权重，只加一个这样的适配器，它是一个 LoRA，参数量约为模型的 5%。</p>
+<p>训练是一次简单的蒸馏，模型自己教自己。教师是关掉适配器的冻结模型。它读训练答案的原文，在每个位置给出<strong>下一个 token</strong> 的概率分布。学生是打开适配器的同一个模型。它读加噪的副本，副本里答案的 token 被换成了随机 token，它在同样的位置上预测下一个 token。</p>
+<p>损失是教师和学生两组概率之间的总变差（TV）距离在答案所有位置上的平均值，下面称为 TV 损失。</p>
+<p class="formula"><i>L</i><sub>TV</sub> = <span class="frac">1/<i>N</i></span> ∑<sub><i>i</i></sub> ½ ∑<sub><i>v</i></sub> | <i>p</i><sub><i>i</i></sub>(<i>v</i>) − <i>q</i><sub><i>i</i></sub>(<i>v</i>) |</p>
+<p>这里 <i>p</i><sub><i>i</i></sub>(<i>v</i>) 和 <i>q</i><sub><i>i</i></sub>(<i>v</i>) 是位置 <i>i</i> 上 token <i>v</i> 的概率，前者来自读原文的教师，后者来自读加噪副本的学生，<i>N</i> 是答案的位置数。</p>
+<p>Uno 选用均匀噪声，是因为它天然支持自我纠错。<a class="cite" href="#zh-ref-5" title="Unlocking Lossless Speedups in LLMs via Discrete Diffusion">[5]</a>按我们的理解，在这种训练里随机 token 的作用相当于掩码 token。学生学会不相信任何随机 token，只靠干净的上下文在一次前向里预测后面各个位置的 token。所以训练还有改进的空间，比如让模型自己重新生成训练答案，或者换用别的扩散训练方法。这篇文章只用了最简单的训练方式，就已经得到最多两倍的加速。</p>
+<figure><a aria-label="一段真实训练答案里一个块的原样副本和加噪副本，冻结的模型在适配器关和适配器开时在八个位置上各自预测的下一个 token，两者之间的 TV 损失，以及加了 LoRA 的七个投影矩阵" class="figure-zoom" href="../../img/2027-04-30-loopuno/method-zh.svg" rel="noopener" target="_blank"><img alt="一段真实训练答案里一个块的原样副本和加噪副本，冻结的模型在适配器关和适配器开时在八个位置上各自预测的下一个 token，两者之间的 TV 损失，以及加了 LoRA 的七个投影矩阵" data-filename="method-zh.svg" height="493" src="../../img/2027-04-30-loopuno/method-zh.svg" width="518"/></a><figcaption><strong>图 1.</strong> OpenThoughts3 里一条训练答案的一个块。教师（适配器关）读原文，学生（适配器开）读加噪副本，训练让两者预测之间的 TV 损失变小。</figcaption></figure>
+<p>解码时两种前向交替进行，一次起草加一次核对算一轮。起草时，输入是刚写下的那个 token，后面跟七个随机 token。适配器只在这七个位置上打开，所以第一个输出是模型自己的下一个 token，后七个是猜测。注意力掩码仍然是因果的。核对时关掉适配器，原模型一次核对这八个位置，留下第一个猜错之前的 token，并在猜错的位置写上正确的 token。所以写进答案的每个 token 都经过了原模型的核对。</p>
+<p>这个方法不需要任何改动就能用在循环模型上。起草的那次前向是离散扩散的一步，一次前向把随机 token 变成猜测。我们的假设是，这次前向里的两遍循环做的事情不一样。第一遍循环看到的是随机 token，模型已经学会不相信它们。第二遍循环看到的是第一遍的隐藏状态，里面已经有每个位置的猜测，模型可以在这些猜测的基础上继续改进。按照这个假设，草稿是在循环里被改进的，八个位置一起改进。既然两遍循环做的事情不一样，训练数据或训练流程就可以针对这一点来设计。扩散语言模型通常在 token 空间里迭代，每一步都要在整个词表上算一次输出层，再采样出 token。循环模型把隐藏状态直接从一遍传到下一遍，所以这一步改进不需要输出层，也不需要采样。</p>
+<figure><a aria-label="一轮里的起草和核对两次前向，每次都让八个位置在同样的 22 层上走两遍循环" class="figure-zoom" href="../../img/2027-04-30-loopuno/inference-zh.svg" rel="noopener" target="_blank"><img alt="一轮里的起草和核对两次前向，每次都让八个位置在同样的 22 层上走两遍循环" data-filename="inference-zh.svg" height="342" src="../../img/2027-04-30-loopuno/inference-zh.svg" width="518"/></a><figcaption><strong>图 2.</strong> LoopUno 解码的一轮。每次前向都把 22 层跑两遍，字母举的是一轮写下四个 token 的例子。</figcaption></figure>
+<h2 data-key="results" id="zh-results">训练一小时能得到什么？</h2>
+<p>我们发现用这个方法只训练一小时，LoopUno 在数学（GSM8K）、函数调用（BFCL）和软件工程 agent 任务（SWE-agent 回放）上就都比普通的自回归（AR）解码明显更快。函数调用的提升最大，达到 <strong>1.98 倍</strong>。三个任务上每轮写下的 token 都超过四个。</p>
+<p><strong>表 1.</strong> A100 上每秒输出的 token 数。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th scope="col">任务</th>
+<th scope="col" style="text-align: right;">AR（tok/s）</th>
+<th scope="col" style="text-align: right;">LoopUno（tok/s）</th>
+<th scope="col" style="text-align: right;">吞吐比</th>
+<th scope="col" style="text-align: right;">每轮 token 数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GSM8K</td>
+<td style="text-align: right;">1,545</td>
+<td style="text-align: right;">2,274</td>
+<td style="text-align: right;"><strong>1.47×</strong></td>
+<td style="text-align: right;">4.08</td>
+</tr>
+<tr>
+<td>BFCL</td>
+<td style="text-align: right;">1,653</td>
+<td style="text-align: right;">3,273</td>
+<td style="text-align: right;"><strong>1.98×</strong></td>
+<td style="text-align: right;">4.68</td>
+</tr>
+<tr>
+<td>SWE-agent 回放</td>
+<td style="text-align: right;">538</td>
+<td style="text-align: right;">848</td>
+<td style="text-align: right;"><strong>1.58×</strong></td>
+<td style="text-align: right;">4.12</td>
+</tr>
+</tbody>
+</table></div>
+<h2 data-key="loop" id="zh-loop">加速是从哪里来的？</h2>
+<p>传统的推测解码里，起草模型是一个小模型。这里的起草者是模型自己，所以起草很贵。一轮要在十六个位置上运行模型，八个用来起草，八个用来核对，所以一轮的运算量大约是一步 AR 解码的十六倍。我们想弄清楚一轮到底要花多少时间，以及加速是从哪里来的。</p>
+<p>假设模型接下来会写 A、B、C、D，而起草得到的是 A、B、C、X。核对时留下 B 和 C，再把第一个猜错的 X 改成 D，这一轮就写下了四个 token。</p>
+<p>一轮的成本是两次前向的时间，<strong>每次前向都要跑模型的两遍循环</strong>。我们用四条请求在一张 A100 上给两次前向分别计时。一轮的成本相当于 <strong>2.3 步 AR 解码</strong>的时间。</p>
+<figure><a aria-label="从 ABCX 到 ABCD，以及 AR 和 LoopUno 的前向用时" class="figure-zoom" href="../../img/2027-04-30-loopuno/round-zh.svg" rel="noopener" target="_blank"><img alt="从 ABCX 到 ABCD，以及 AR 和 LoopUno 的前向用时" data-filename="round-zh.svg" height="256" src="../../img/2027-04-30-loopuno/round-zh.svg" width="518"/></a><figcaption><strong>图 3.</strong> 四条请求共用一张 A100 时，每次前向的耗时。</figcaption></figure>
+<p>一轮要处理十六个位置，运算量大约是一步 AR 解码的十六倍，花的时间却只有 2.3 步 AR 解码。原因是，请求少的时候，一次前向的大部分时间花在从显存里读取权重上。一次前向里的八个位置共用这一次读取，所以处理八个位置和处理一个位置花的时间差不多。于是一轮在 2.3 步 AR 解码的时间里平均写下 <strong>3.46 个</strong> token，加速就来自这个差距。</p>
+<h2 data-key="ood" id="zh-ood">遇到训练分布之外的输入，自己起草更稳吗？</h2>
+<p>我们的假设是：独立的起草模型遇到和训练数据不一样的输入会猜得更差，而自己起草的模型掉得更少。为了在同等条件下检验，我们在 Qwen3-8B 上比较这两种起草方式。Qwen3-8B 有公开的 Uno 适配器，下面称为 Qwen Uno，也有 <strong>DFlash</strong> 公开的起草模型，DFlash 用一个独立的五层小模型来起草。两者用同一个目标模型，块大小都是八，记作 b8，LoopUno 的结果和它们放在一起。</p>
+<p>我们测了两类这里的起草模型都没有训练过的输入。第一类是比任何训练序列都长得多的文档。第二类是中文。两个适配器都在 OpenThoughts3 上训练，这个数据集是英文的。</p>
+<h3 data-key="longctx" id="zh-longctx">输入是一篇长文档呢？</h3>
+<p>我们从 LongBench 里取文档，把每篇分别截到开头的 1K、2K、4K、8K 和 16K 个 token。模型要给文档写摘要，或者回答关于文档的问题，我们数每轮写下了几个 token。</p>
+<figure><a aria-label="Qwen Uno、LoopUno 和 DFlash 在两个 LongBench 任务上，上下文从 1K 到 16K token 时每轮写下的 token 数" class="figure-zoom" href="../../img/2027-04-30-loopuno/long-context-zh.svg" rel="noopener" target="_blank"><img alt="Qwen Uno、LoopUno 和 DFlash 在两个 LongBench 任务上，上下文从 1K 到 16K token 时每轮写下的 token 数" data-filename="long-context-zh.svg" height="342" src="../../img/2027-04-30-loopuno/long-context-zh.svg" width="518"/></a><figcaption><strong>图 4.</strong> LongBench 文档截到五种长度时每轮写下的 token 数。LoopUno 使用 Nanbeige，另外两种方法使用同一个 Qwen3-8B。</figcaption></figure>
+<p>在写摘要的任务上，文档长到 16K 时，两个适配器每轮写下的 token 都保留了 90% 以上，DFlash 只保留了 <strong>57%</strong>。DFlash 的下降主要发生在 4K 之后，它的起草模型训练时序列最长 3,072 个 token。短答案任务上的规律相同。 </p>
+<h3 data-key="shift" id="zh-shift">同一道数学题换成中文呢？</h3>
+<p>MGSM 把同样的 250 道数学题分别写成了英文和中文。我们把 250 道题的英文版和中文版各跑一遍，数每轮写下几个 token。</p>
+<figure><a aria-label="同一批数学题从英文换成中文后，三种方法每轮写入的 token 数及其保留比例" class="figure-zoom" href="../../img/2027-04-30-loopuno/language-zh.svg" rel="noopener" target="_blank"><img alt="同一批数学题从英文换成中文后，三种方法每轮写入的 token 数及其保留比例" data-filename="language-zh.svg" height="295" src="../../img/2027-04-30-loopuno/language-zh.svg" width="518"/></a><figcaption><strong>图 5.</strong> MGSM 英文版和中文版上每轮写下的 token 数。百分比是中文结果除以英文结果。</figcaption></figure>
+<p>换成中文后，自己起草每轮写下的 token 保留得更多。Qwen 自己起草时，中文每轮写下的 token 是英文的 <strong>80%</strong>，让 DFlash 起草时是 <strong>65%</strong>。循环基座上的 LoopUno 保留得还要多一些。</p>
+<h2 data-key="dflash" id="zh-dflash">和独立的起草模型相比，自己起草的代价是什么？</h2>
+<p>到这里，Uno 的表现都很好。它用简单的训练方法一小时就能训完，在分布之外的输入上也保留了更多的每轮 token 数。它的弱点是草稿的成本，因为自己起草要跑完整的模型。我们想知道它到底有多贵，尤其是和独立的起草模型相比。下面用 GFLOPs 来数，1 GFLOP 是十亿次浮点运算。</p>
+<p>两种方法的目标模型都是 Qwen3-8B，区别只在起草。Uno 用完整的模型加适配器起草，DFlash 用一个五层的小模型起草。块大小相同时，Uno 起草一次的计算量大约是 DFlash 的 <strong>5 倍</strong>。但把起草和核对加在一起，Uno 一轮的计算量只有 DFlash 一轮的 <strong>1.69 倍</strong>，因为两种方法做的是同一次核对，而这次核对的计算量比 DFlash 起草一次大得多。我们也算了 Nanbeige4.2-3B 上的 LoopUno 作为参照，因为这个 3B 模型循环两遍之后，可以达到和 8B 模型相近的效果。</p>
+<p><strong>表 2.</strong> 一轮的估算计算量，单位是 GFLOPs。LoopUno 用的是 Nanbeige4.2-3B，其他几列用的是 Qwen3-8B。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th scope="col">一轮</th>
+<th scope="col" style="text-align: right;">Uno b8（GFLOPs）</th>
+<th scope="col" style="text-align: right;">DFlash b8（GFLOPs）</th>
+<th scope="col" style="text-align: right;">DFlash b16（GFLOPs）</th>
+<th scope="col" style="text-align: right;">LoopUno b8（GFLOPs）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>起草</td>
+<td style="text-align: right;">126.8</td>
+<td style="text-align: right;">25.5</td>
+<td style="text-align: right;">50.9</td>
+<td style="text-align: right;">115.1</td>
+</tr>
+<tr>
+<td>核对</td>
+<td style="text-align: right;">121.2</td>
+<td style="text-align: right;">121.2</td>
+<td style="text-align: right;">242.4</td>
+<td style="text-align: right;">108.9</td>
+</tr>
+<tr>
+<td>起草加核对</td>
+<td style="text-align: right;"><strong>248.0</strong></td>
+<td style="text-align: right;"><strong>146.7</strong></td>
+<td style="text-align: right;"><strong>293.3</strong></td>
+<td style="text-align: right;"><strong>224.0</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>Uno b8 的一轮也比 DFlash b16 的一轮计算量更小，因为它只需要核对一半的位置。所以从理论上说，如果 Uno b8 每轮能写下更多 token，在很多请求共用一张 GPU 时，它的吞吐可以超过 DFlash b16。</p>
+<p>推测解码以加速闻名，但加速是用额外的计算换来的，因为每一轮起草和核对的 token 都比最后留下的多。多数工作用实测时间来评价这类方法。实测时间还取决于方法之外的很多优化，比如量化。所以我们也统计每个输出 token 的计算量，也就是一轮的计算量除以这一轮写下的 token 数。图 6 在八项任务上比较了三种设置的这个数字。</p>
+<figure><a aria-label="八项任务上 DFlash b8 和 DFlash b16 每个输出 token 的估算计算量相对 Uno b8 的差距" class="figure-zoom" href="../../img/2027-04-30-loopuno/cost-gap-zh.svg" rel="noopener" target="_blank"><img alt="八项任务上 DFlash b8 和 DFlash b16 每个输出 token 的估算计算量相对 Uno b8 的差距" data-filename="cost-gap-zh.svg" height="378" src="../../img/2027-04-30-loopuno/cost-gap-zh.svg" width="518"/></a><figcaption><strong>图 6.</strong> Qwen3-8B 上每个输出 token 的估算计算量，画的是相对 Uno b8 的差距。</figcaption></figure>
+<p>八项任务上，DFlash b16 每个 token 的计算量都比 DFlash b8 多，在中文数学题和开放对话上也比 Uno b8 多得多。DeepSeek 在线上服务里报告了同样的现象：很多请求共用 GPU 时，把长草稿的每个 token 都核对一遍会拉低吞吐。<a class="cite" href="#zh-ref-6" title="DSpark: Confidence-Scheduled Speculative Decoding with Semi-Autoregressive Generation">[6]</a> 这可能是近期给大模型配的起草模型都用小块的原因之一。和 DeepSeek-V4 一起部署的起草模型块大小最多是 5，DFlash 2 是 8。<a class="cite" href="#zh-ref-6" title="DSpark: Confidence-Scheduled Speculative Decoding with Semi-Autoregressive Generation">[6]</a> <a class="cite" href="#zh-ref-7" title="DFlash 2: Keep Drafting Parallel">[7]</a></p>
+<p>每轮写下多少 token 也决定这个数字。八项任务上，每个 token 计算量最少的都是 DFlash b8。在英文的数学和代码任务上，Uno b8 比 DFlash b8 多 50% 以上，在中文对话上只多 9%，因为 Uno 在这类输入上每轮少掉的 token 更少。我们的假设是：真实使用中的输入经常落在起草模型的训练数据之外，而这类输入的数据很难提前准备。在这个假设下，自己起草在真实使用中可能是计算上更划算的选择。</p>
+<h2 data-key="batch" id="zh-batch">很多请求共用一张 GPU 时会怎样？</h2>
+<p>上一节的结果提示：很多请求共用一张 GPU 时，每个 token 计算量更少的设置应该吞吐更高，因为这时 GPU 的算力已经用满。为了检验这一点，我们测了每种设置的吞吐量随请求数怎么变化。每种设置都在一张 A100 上跑 GSM8K，同时处理的请求数从 1 条加到 256 条。</p>
+<figure><a aria-label="单卡 A100 上 1 到 256 条请求下，LoopUno、Qwen Uno 和 DFlash 相对 AR 的吞吐" class="figure-zoom" href="../../img/2027-04-30-loopuno/concurrency-zh.svg" rel="noopener" target="_blank"><img alt="单卡 A100 上 1 到 256 条请求下，LoopUno、Qwen Uno 和 DFlash 相对 AR 的吞吐" data-filename="concurrency-zh.svg" height="342" src="../../img/2027-04-30-loopuno/concurrency-zh.svg" width="518"/></a><figcaption><strong>图 7.</strong> 单卡 A100 上处理 GSM8K 请求时相对 AR 的吞吐。虚线表示和 AR 打平。</figcaption></figure>
+<p>结果和这个假设一致。单请求时最快的是 DFlash b16，达到 AR 的 4.37 倍；从 16 条请求起，DFlash b8 超过了它。从 64 条请求起，DFlash b16 和 Qwen Uno b8 很接近，而这两种设置在 GSM8K 上每个 token 的计算量也差不多（图 6）。</p>
+<p>每种设置的加速都随请求数下降，因为一轮要把每条请求的八个或十六个位置送进目标模型，而 AR 只送一个。从 1 条到 16 条请求，三种 b8 的设置都保住了大约三分之二的加速，DFlash b16 保住了大约一半。LoopUno 在 16 条请求以内比 AR 快，DFlash b8 在 64 条以内比 AR 快。</p>
+<h3 data-key="context" id="zh-context">上下文也变长时会怎样？</h3>
+<p>每个位置要对上下文里已有的每个 token 做注意力，所以上下文越长，每次前向的计算量越大。图 8 在表 2 的计算量上加了这部分注意力。</p>
+<figure><a aria-label="上下文增长到 131,072 个 token 的过程中，Uno b8、LoopUno b8、DFlash b8 和 DFlash b16 一轮的估算 GFLOPs，以及 AR 写一个 token 的估算 GFLOPs" class="figure-zoom" href="../../img/2027-04-30-loopuno/context-zh.svg" rel="noopener" target="_blank"><img alt="上下文增长到 131,072 个 token 的过程中，Uno b8、LoopUno b8、DFlash b8 和 DFlash b16 一轮的估算 GFLOPs，以及 AR 写一个 token 的估算 GFLOPs" data-filename="context-zh.svg" height="353" src="../../img/2027-04-30-loopuno/context-zh.svg" width="518"/></a><figcaption><strong>图 8.</strong> 一轮的估算计算量随上下文变长的变化，单位是 GFLOPs。LoopUno 用的是 Nanbeige4.2-3B，其他几条线用的是 Qwen3-8B。</figcaption></figure>
+<p>从 1K 到 128K，Qwen3-8B 上一轮的计算量涨到大约 6 倍，LoopUno 涨到大约 10 倍，因为 Nanbeige4.2-3B 的注意力头更多，每一层还要跑两遍。A100 每秒最多完成 312 TFLOPs 的计算，所以每个 token 的计算量给吞吐定了一个上限，上下文变长会压低这个上限。从理论上说，这时更少的并发请求就会到达上限，同样请求数下的加速也应该比图 7 更低。推测解码常用的测试集提示都很短，我们测试里 GSM8K 的提示平均只有 83 个 token，所以看不到这个现象。</p>
+<p>上限更低，每个 token 的计算量就会在更小的请求数下限制吞吐，所以上下文越长，DFlash 一轮计算量更小的优势应该越明显。</p>
+<h2 data-key="takeaways" id="zh-takeaways">要点</h2>
+<p>这篇文章探讨了一类新的自推测解码方法。我们想弄清楚，为什么一小时的训练就足以让循环模型最多快到两倍，以及这种方法和传统的独立起草模型有什么不同。</p>
+<ol>
+<li>自推测解码之所以更快，是因为一轮能写下很多 token。LoopUno 的一轮花 2.3 步 AR 解码的时间，写下三到四个 token。</li>
+<li>自己起草一次的计算量大约是独立的五层起草模型的 5 倍。把核对算进去，一整轮只有 1.69 倍，这个额外成本可以接受。</li>
+<li>自推测解码适合真实使用，因为真实的输入经常落在起草模型的训练数据之外。在长文档和中文上，Uno 都比 DFlash 保留了更多的每轮 token 数；强化学习里模型的输出不断变化，这一点可能同样成立。</li>
+<li>每个 token 的计算量给推测解码提供了一个新的视角。请求很多时，以及理论上上下文很长时，GPU 会更早用满算力，这可能解释了为什么实际部署的起草模型都用小块。</li>
+</ol>
+<p>接下来有几个方向值得探索。Uno 的草稿是完整模型的一次前向，所以每个起草位置已经有了对所有 token 的分布，而解码时每个位置只取了概率最高的一个 token。DFlash 2 在每个位置保留多个候选，再用一个很小的选择器从中选出一条连贯的路径。同样的选择器也可以用在 Uno 的草稿上。<a class="cite" href="#zh-ref-7" title="DFlash 2: Keep Drafting Parallel">[7]</a> DDTree 这类树方法让模型一次前向核对多条候选路径，它们也可以用同样的分布。<a class="cite" href="#zh-ref-8" title="Accelerating Speculative Decoding with Block Diffusion Draft Trees">[8]</a> 这两种做法都复用起草那次前向已经算出的结果，所以几乎不增加起草的成本。训练方法也有很多探索空间。JetSpec 训练了一个因果的起草头，一次前向就起草出一整棵候选树，目标模型再用树形的因果注意力掩码一次前向核对整棵树。<a class="cite" href="#zh-ref-9" title="JetSpec: Breaking the Scaling Ceiling of Speculative Decoding with Parallel Tree Drafting">[9]</a> Uno 训练用的也是因果掩码，所以它的训练可以按同样的方式扩展成起草一棵树。训练也可以覆盖更宽的块，并用几次前向迭代修改块里的 token。</p>
+<h2 data-key="notes" id="zh-notes">附录与复现</h2>
+<details><summary>训练曲线与评测</summary>
+<figure><a aria-label="两种学习率下每次前向写入的 token 数与训练时间" class="figure-zoom" href="../../img/2027-04-30-loopuno/tpf.svg" rel="noopener" target="_blank"><img alt="两种学习率下每次前向写入的 token 数与训练时间" data-filename="tpf.svg" height="330" src="../../img/2027-04-30-loopuno/tpf.svg" width="680"/></a><figcaption><strong>图 A1.</strong> 两条曲线对应两种学习率，纵轴是每次前向写入的 token 数。表 1 采用学习率 1e−4、训练约 31M token 的第 60 步权重。该权重在 GSM8K 上平均每轮写下 4.08 个 token。取前 200 题、温度 1、每题采样一次，LoopUno 答对 186 题，AR 答对 192 题。</figcaption></figure>
+</details><details><summary>表 1 的两项 agent 评测</summary>
+<p>BFCL v3 取 1,000 条输入，使用贪心解码。在简化的函数调用评分器上，AR 得分 87.2%，LoopUno 得分 87.5%。SWE-agent 回放取 300 条记录，给定已有历史、温度 1，只评测生成下一步动作的速度。两项都与同一 Nanbeige 的 AR 比较。适配器的训练数据是 OpenThoughts3 的前 60,000 条对话。每条都是一道编程题，加上 QwQ-32B 写的一段带推理过程的长回答。<a class="cite" href="#zh-ref-10" title="OpenThoughts3-1.2M">[10]</a> 基座预训练的覆盖范围未知。</p>
+</details><details><summary>开放对话也换成中文</summary>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th scope="col">宽度八，token/轮</th>
+<th scope="col" style="text-align: right;">MT-Bench 英文</th>
+<th scope="col" style="text-align: right;">MT-Bench 中文</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LoopUno</td>
+<td style="text-align: right;">3.36</td>
+<td style="text-align: right;">3.18</td>
+</tr>
+<tr>
+<td>Qwen Uno</td>
+<td style="text-align: right;">4.02</td>
+<td style="text-align: right;">3.62</td>
+</tr>
+<tr>
+<td>DFlash</td>
+<td style="text-align: right;">3.00</td>
+<td style="text-align: right;">2.32</td>
+</tr>
+</tbody>
+</table></div>
+<p>每项 80 段双轮对话，第二轮接各方法生成的第一轮。不同语言还会改变分词，产出的变化不能单独归因于模型能力。中文 MGSM 的 250 份回答里，Qwen Uno b8 有 98 份与 AR 逐 token 相同，最终答对数分别为 216 与 212。精确算术下的验证保留目标分布；实际 bf16 的单行和多行前向可能有舍入差异。</p>
+</details><details><summary>长文档上的解码速度</summary>
+<p>图 4 里 gov_report 摘要任务上的解码速度，表示成同一目标模型、同一引擎下 AR 速度的倍数。单卡 A100，每次一条请求，贪心解码。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th scope="col">文档长度</th>
+<th scope="col" style="text-align: right;">LoopUno</th>
+<th scope="col" style="text-align: right;">Qwen Uno</th>
+<th scope="col" style="text-align: right;">DFlash</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1K</td>
+<td style="text-align: right;">1.36×</td>
+<td style="text-align: right;">1.77×</td>
+<td style="text-align: right;">2.15×</td>
+</tr>
+<tr>
+<td>2K</td>
+<td style="text-align: right;">1.24×</td>
+<td style="text-align: right;">1.63×</td>
+<td style="text-align: right;">1.95×</td>
+</tr>
+<tr>
+<td>4K</td>
+<td style="text-align: right;">1.07×</td>
+<td style="text-align: right;">1.47×</td>
+<td style="text-align: right;">1.66×</td>
+</tr>
+<tr>
+<td>8K</td>
+<td style="text-align: right;">1.02×</td>
+<td style="text-align: right;">1.20×</td>
+<td style="text-align: right;">1.14×</td>
+</tr>
+<tr>
+<td>16K</td>
+<td style="text-align: right;">1.09×</td>
+<td style="text-align: right;">0.96×</td>
+<td style="text-align: right;">0.75×</td>
+</tr>
+</tbody>
+</table></div>
+<p>文档越长，三种方法的加速都越小。文档长了一轮就变慢，因为一轮里的每个位置都要对整篇文档做注意力，所以一轮要写下更多 token 才能和 AR 打平。我们把这个 token 数叫作打平点。Qwen Uno 的打平点从 <strong>1K 时的每轮 2.3 个 token 升到了 16K 时的 3.9 个</strong>。DFlash 两头都在掉，它的一轮同样变慢，每轮写下的 token 也变少。从 8K 起 Qwen Uno 比 DFlash 快。LoopUno 在长文档上保住了每轮写下的 token 数，加速只保住了一小部分。</p>
+</details><details><summary>长答案上实测的用时</summary>
+<p>答案变长时，实测的一轮用时也在增长。一张 A100 每次只处理一条请求，答案写到 4,096 个 token 的过程中，LoopUno 的打平点从每轮 <strong>2.3</strong> 个 token 升到 <strong>2.6</strong> 个。只有一条请求时 GPU 远低于计算上限，所以一轮的用时不跟着图 8 的 GFLOPs 走。</p>
+</details><details><summary>只走一个 loop，以及计时的口径</summary>
+<figure><a aria-label="移除第二个 loop 后的并发曲线" class="figure-zoom" href="../../img/2027-04-30-loopuno/one-loop-zh.svg" rel="noopener" target="_blank"><img alt="移除第二个 loop 后的并发曲线" data-filename="one-loop-zh.svg" height="328" src="../../img/2027-04-30-loopuno/one-loop-zh.svg" width="518"/></a><figcaption><strong>图 A2.</strong> 单循环消融最高约 1.09×。它用于分解运行时间；本文的 LoopUno 生成实验始终保留两个 loop。</figcaption></figure>
+<p>A100 并发扫描的 54 份日志共记录 14,442 次 CUDA Graph 命中、0 次未命中。图 3 的 13.19、16.58、13.53 ms 是单次前向耗时的中位数。含模型外开销，两次 AR 前向共 27.08 ms；一轮起草加验证共 31.10 ms。按四条请求都在生成时的步时估算，普通解码每条请求每秒约写 74 个 token（1 ÷ 0.01354）；用整次运行平均每轮写入的 3.46 个 token 除以 0.03110 秒，LoopUno 对应约 111 个。两次 loop 读取各自的 KV cache，b8 验证时各自的线性层约耗 50.4 GFLOPs，最后的词表投影另耗 8.2。KV cache 保留了历史键值；新查询仍需读取它们。</p>
+</details><details><summary>多循环几遍，分数能涨多少？</summary>
+<p>Thinking Machines 发布了一个研究模型 TML-d24-varloop-research，它在推理时可以设置循环层跑几遍。它的模型卡给出了同一份权重跑一到五遍时在四个 agent 编程基准上的分数，旁边是固定跑三遍的 Inkling 2 Mini。<a class="cite" href="#zh-ref-11" title="TML-d24-varloop-research Model Card">[11]</a></p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th scope="col">分数（%）</th>
+<th scope="col" style="text-align: right;">1 遍</th>
+<th scope="col" style="text-align: right;">2 遍</th>
+<th scope="col" style="text-align: right;">3 遍</th>
+<th scope="col" style="text-align: right;">4 遍</th>
+<th scope="col" style="text-align: right;">5 遍</th>
+<th scope="col" style="text-align: right;">Inkling 2 Mini</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DeepSWE v1.1</td>
+<td style="text-align: right;">0.7</td>
+<td style="text-align: right;">28.3</td>
+<td style="text-align: right;">47.4</td>
+<td style="text-align: right;">46.9</td>
+<td style="text-align: right;">48.2</td>
+<td style="text-align: right;">48.2</td>
+</tr>
+<tr>
+<td>SWEBench Pro v2 (Hard)</td>
+<td style="text-align: right;">39.7</td>
+<td style="text-align: right;">69.1</td>
+<td style="text-align: right;">78.9</td>
+<td style="text-align: right;">76.0</td>
+<td style="text-align: right;">78.4</td>
+<td style="text-align: right;">77.9</td>
+</tr>
+<tr>
+<td>SWEBench Multilingual</td>
+<td style="text-align: right;">40.8</td>
+<td style="text-align: right;">68.5</td>
+<td style="text-align: right;">71.8</td>
+<td style="text-align: right;">72.8</td>
+<td style="text-align: right;">72.0</td>
+<td style="text-align: right;">73.7</td>
+</tr>
+<tr>
+<td>SWEBench Verified</td>
+<td style="text-align: right;">56.3</td>
+<td style="text-align: right;">76.5</td>
+<td style="text-align: right;">78.7</td>
+<td style="text-align: right;">79.3</td>
+<td style="text-align: right;">79.6</td>
+<td style="text-align: right;">79.2</td>
+</tr>
+</tbody>
+</table></div>
+<p>大部分提升来自第二遍和第三遍。在 DeepSWE 上，分数从跑一遍的 0.7% 涨到跑三遍的 47.4%，之后的变化不到一个点。这个模型训练时以三遍为主。模型卡说明，其他遍数下的分数可能低于专门按那个遍数训练的模型能达到的水平。</p>
+</details><details><summary>第二遍循环要花多少计算？</summary>
+<p>两遍循环的一次前向把 22 层跑两遍，输出层跑一遍。下表比较单卡 A100 上普通解码写一个 token 的开销：只走一遍循环的 Nanbeige、走两遍循环的 Nanbeige，以及 Qwen3-8B。只走一遍的那一列用的是同一份权重，关掉了第二遍循环。计算量按权重矩阵里一次乘加计两次 FLOPs。用时是并发扫描里单次前向的中位数。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th scope="col">写一个 token</th>
+<th scope="col" style="text-align: right;">Nanbeige4.2-3B，一遍循环</th>
+<th scope="col" style="text-align: right;">Nanbeige4.2-3B，两遍循环</th>
+<th scope="col" style="text-align: right;">Qwen3-8B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>显存里的参数量</td>
+<td style="text-align: right;">4.17B</td>
+<td style="text-align: right;">4.17B</td>
+<td style="text-align: right;">8.19B</td>
+</tr>
+<tr>
+<td>计算量（GFLOPs）</td>
+<td style="text-align: right;">7.3</td>
+<td style="text-align: right;">13.6</td>
+<td style="text-align: right;">15.2</td>
+</tr>
+<tr>
+<td>单请求时一次前向（ms）</td>
+<td style="text-align: right;">6.81</td>
+<td style="text-align: right;">12.90</td>
+<td style="text-align: right;">12.97</td>
+</tr>
+<tr>
+<td>256 条请求时一次前向（ms）</td>
+<td style="text-align: right;">14.86</td>
+<td style="text-align: right;">28.77</td>
+<td style="text-align: right;">25.65</td>
+</tr>
+</tbody>
+</table></div>
+<p>第二遍循环让计算量多了 86%，单请求时用时多了 89%。走两遍循环时，Nanbeige 写一个 token 的计算量是 Qwen3-8B 的 90%。单请求时两者用时相同，256 条请求时 Nanbeige 慢 12%。Nanbeige 放在显存里的参数量约为 Qwen3-8B 的一半。</p>
+</details><details><summary>推理引擎与 CUDA Graph</summary>
+<p>这篇文章里所有实测的结果，都来自开了 CUDA Graph 的运行。计时的运行和图 6 的运行里，计数器显示没有一次未命中。LoopUno 和它的 AR 基准用我们的解码器。表 1、图 3，以及图 7 里 LoopUno 的曲线用我们的解码器。长文档的速度里，Nanbeige 用我们的解码器，Qwen3-8B 用 vLLM。图 4 里 Qwen 的运行、图 5 和图 6 里 DFlash 的每轮 token 数，以及图 7 里 Qwen Uno 和 DFlash 的曲线用 vLLM。长答案的用时里，LoopUno 和 Qwen Uno 用我们的解码器，DFlash 用 vLLM。图 4 和图 6 里 DFlash 的部分，我们最初是在没开 CUDA Graph 的情况下跑的。那些运行的每轮 token 数和图 4 相差不超过 0.03，和图 6 背后 DFlash b8 的数值相差不超过 0.15。图 7 里 DFlash b16 的曲线只画到 128 条请求，因为引擎每步最多处理 4,096 个位置，再多一档就装不下了。我们也在图 7 的那张 A100 上用我们的解码器跑了 Qwen Uno。它在单请求时是 AR 的 1.99 倍，64 条请求时是 0.80 倍，和 vLLM 测到的 1.92 倍、0.72 倍接近。16 条请求时它是 1.72 倍，vLLM 里是 1.28 倍。从 8 条请求起，我们解码器的 AR 基准比 vLLM 的 AR 基准慢大约 10%，所以图 7 用的是 vLLM 的结果。</p>
+</details><details id="zh-h100"><summary>H100 NVL · 同引擎的并发和分段用时</summary>
+<p>三组都用一张 H100 NVL、同一 Qwen3-8B、同一套 vLLM 和相同的 GSM8K 输入。下表为开启 CUDA Graph 的结果；每个并发点都核对了目标模型实际回放图的次数，Uno 和 DFlash 还核对了起草阶段。每组预热后测两次，总输出 token 数除以总时间。时间含 prefill 和解码，图捕获在计时前完成。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th scope="col" style="text-align: right;">每卡请求</th>
+<th scope="col" style="text-align: right;">Qwen AR tok/s</th>
+<th scope="col" style="text-align: right;">Qwen Uno tok/s</th>
+<th scope="col" style="text-align: right;">DFlash tok/s</th>
+<th scope="col" style="text-align: right;">Uno / AR</th>
+<th scope="col" style="text-align: right;">DFlash / AR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">150</td>
+<td style="text-align: right;">276</td>
+<td style="text-align: right;">543</td>
+<td style="text-align: right;">1.84×</td>
+<td style="text-align: right;">3.63×</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">255</td>
+<td style="text-align: right;">513</td>
+<td style="text-align: right;">969</td>
+<td style="text-align: right;">2.02×</td>
+<td style="text-align: right;">3.80×</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">496</td>
+<td style="text-align: right;">935</td>
+<td style="text-align: right;">1,758</td>
+<td style="text-align: right;">1.89×</td>
+<td style="text-align: right;">3.55×</td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">1,192</td>
+<td style="text-align: right;">1,691</td>
+<td style="text-align: right;">3,186</td>
+<td style="text-align: right;">1.42×</td>
+<td style="text-align: right;">2.67×</td>
+</tr>
+<tr>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">2,283</td>
+<td style="text-align: right;">2,545</td>
+<td style="text-align: right;">4,690</td>
+<td style="text-align: right;">1.11×</td>
+<td style="text-align: right;">2.05×</td>
+</tr>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">4,210</td>
+<td style="text-align: right;">3,725</td>
+<td style="text-align: right;">6,307</td>
+<td style="text-align: right;">0.88×</td>
+<td style="text-align: right;">1.50×</td>
+</tr>
+<tr>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">6,944</td>
+<td style="text-align: right;">4,469</td>
+<td style="text-align: right;">7,414</td>
+<td style="text-align: right;">0.64×</td>
+<td style="text-align: right;">1.07×</td>
+</tr>
+<tr>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">9,183</td>
+<td style="text-align: right;">4,926</td>
+<td style="text-align: right;">7,662</td>
+<td style="text-align: right;">0.54×</td>
+<td style="text-align: right;">0.83×</td>
+</tr>
+<tr>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">11,024</td>
+<td style="text-align: right;">5,127</td>
+<td style="text-align: right;">7,838</td>
+<td style="text-align: right;">0.47×</td>
+<td style="text-align: right;">0.71×</td>
+</tr>
+</tbody>
+</table></div>
+<p>这套引擎里，两种方法每轮都给目标模型七个候选，验证一次处理八个位置。起草端的实现不同，Uno 处理七行，DFlash 处理八行。每条请求固定生成 256 个 token，忽略 EOS；并发为 C 时取前 max(16, C) 题，每次恰好送 C 条。不同方法在同一并发点收到完全相同的输入。</p>
+<p>单独对前八道题做分段计时，每次一条请求。下表是 CUDA 事件的中位数。验证一列逐轮加上目标前向、采样与接受判断，起草一列计整段 proposal。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th scope="col">运行方式</th>
+<th scope="col">起草方法</th>
+<th scope="col" style="text-align: right;">起草 ms</th>
+<th scope="col" style="text-align: right;">验证 ms</th>
+<th scope="col" style="text-align: right;">计入的轮数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CUDA Graph</td>
+<td>Qwen Uno</td>
+<td style="text-align: right;">8.92</td>
+<td style="text-align: right;">6.12</td>
+<td style="text-align: right;">66</td>
+</tr>
+<tr>
+<td>CUDA Graph</td>
+<td>DFlash</td>
+<td style="text-align: right;">1.32</td>
+<td style="text-align: right;">6.23</td>
+<td style="text-align: right;">88</td>
+</tr>
+<tr>
+<td>Eager</td>
+<td>Qwen Uno</td>
+<td style="text-align: right;">52.19</td>
+<td style="text-align: right;">15.64</td>
+<td style="text-align: right;">66</td>
+</tr>
+<tr>
+<td>Eager</td>
+<td>DFlash</td>
+<td style="text-align: right;">3.04</td>
+<td style="text-align: right;">13.48</td>
+<td style="text-align: right;">88</td>
+</tr>
+</tbody>
+</table></div>
+<p>关闭 CUDA Graph 后，64 并发时 Uno 和 DFlash 相对 AR 分别为 0.87× 和 1.96×。两套比值各用同模式下的 AR 作分母。分段计时包含这套引擎的内核与调度开销。每道题从第 20 步起每四步取一个完整验证块。</p>
+</details><details><summary>194 TFLOP/s 是什么上限？</summary>
+<p>在这张 A100 上，Qwen AR 同时给一条、八条请求各写一个 token，一次前向分别是 12.97 和 13.01 ms。八条独立请求能共用读入的权重；只有一条请求时，也可以让八个待验证的位置共用这次读取。单请求、b8 验证是 12.96 ms。这三个时间接近，解释了小并发下为什么有机会多算几个位置。</p>
+<p>64 条请求时，Qwen b8 验证一次要 40.06 ms。加到 128 条变成 80.06 ms。两次算出的有效速率几乎一样，分别是 193.6 和 193.8 TFLOP/s，即每秒约 194 万亿次估算的矩阵浮点运算。它描述这组形状和内核在本次测试中的平台区间。A100 的稠密 bf16 理论峰值为 312 TFLOP/s。换一张卡，并发能推高到哪里，还取决于显存带宽、内核和上下文长度；上下文越长，每个新查询要读取的历史 KV 就越多。</p>
+</details><details><summary>八项任务上每个输出 token 的计算量</summary>
+<p>图 6 背后每个输出 token 的估算计算量，单位是 GFLOPs。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th scope="col">任务</th>
+<th scope="col" style="text-align: right;">Uno b8（GFLOPs）</th>
+<th scope="col" style="text-align: right;">DFlash b8（GFLOPs）</th>
+<th scope="col" style="text-align: right;">DFlash b16（GFLOPs）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MATH-500</td>
+<td style="text-align: right;">42.2</td>
+<td style="text-align: right;">26.0</td>
+<td style="text-align: right;">38.0</td>
+</tr>
+<tr>
+<td>GSM8K</td>
+<td style="text-align: right;">45.5</td>
+<td style="text-align: right;">29.9</td>
+<td style="text-align: right;">47.2</td>
+</tr>
+<tr>
+<td>HumanEval</td>
+<td style="text-align: right;">46.7</td>
+<td style="text-align: right;">28.8</td>
+<td style="text-align: right;">44.5</td>
+</tr>
+<tr>
+<td>MBPP</td>
+<td style="text-align: right;">53.7</td>
+<td style="text-align: right;">31.5</td>
+<td style="text-align: right;">50.9</td>
+</tr>
+<tr>
+<td>MGSM 英文</td>
+<td style="text-align: right;">45.8</td>
+<td style="text-align: right;">29.9</td>
+<td style="text-align: right;">47.3</td>
+</tr>
+<tr>
+<td>MGSM 中文</td>
+<td style="text-align: right;">56.9</td>
+<td style="text-align: right;">46.1</td>
+<td style="text-align: right;">78.6</td>
+</tr>
+<tr>
+<td>MT-Bench 英文</td>
+<td style="text-align: right;">61.7</td>
+<td style="text-align: right;">48.9</td>
+<td style="text-align: right;">88.7</td>
+</tr>
+<tr>
+<td>MT-Bench 中文</td>
+<td style="text-align: right;">68.6</td>
+<td style="text-align: right;">63.2</td>
+<td style="text-align: right;">116.3</td>
+</tr>
+</tbody>
+</table></div>
+</details><details><summary>FLOPs、宽度与其他硬件</summary>
+<p>表 2 和图 6 一次乘加计两次 FLOPs，不含上下文相关的注意力分数计算，也不计访存时间。DFlash 使用 b16 训练的公开权重。图 6 里 DFlash 的每轮 token 数是在 vLLM 里按块大小 8 和 16 分别实测的。假如再花 25.5 GFLOPs 修订一次 b8 草稿，轮成本会上升 17.4%；在中文 MGSM 上需每轮多留下约 0.55 个 token，才能降低每个 token 的计算量。</p>
+<p>Qwen Uno 在单请求 MT-Bench 上从 b8 加到 b16，每轮只多产 0.16 个 token，吞吐都约 123 tok/s；在 MATH-500 上则从 188 升到 222 tok/s。A100 上，单请求 Qwen Uno 的 b8 起草和验证中位数分别为 15.35 和 12.96 ms。较早的 DFlash GSM8K 运行只记录了整轮耗时。原论文另有一组 H200 固定平均接受长度的实验：并发 64 时，同宽 Uno 和 DFlash 分别达到各自 AR 的 1.53 与 1.34 倍。<a href="https://arxiv.org/pdf/2609.04010#page=38">原论文表 18</a></p>
+<p>图 8 里，对上下文的注意力按每层、每个位置 4 × 上下文长度 × 隐藏维度次乘加来算，也就是上下文每多 1,000 个 token，每个位置大约多 0.59 GFLOPs。DFlash 起草模型的五层也要对整个上下文做注意力。Nanbeige4.2-3B 上每个位置的这部分计算量是它的 1.83 倍，因为这个模型用 48 个注意力头，22 层各跑两遍，而 Qwen3-8B 是 32 个头、36 层。</p>
+</details><details><summary>正文图表的设置与数据来源</summary>
+<ul>
+
+<li><strong>图 1.</strong> 这个块取自第一条训练答案。适配器是秩为 128 的 LoRA，加在每一层的七个投影矩阵上，两遍循环共用这一份。</li>
+<li><strong>表 1.</strong> 表里的数是八张 A100 的合计。</li>
+<li><strong>图 3.</strong> 贪心解码。耗时是单次前向的中位数。</li>
+<li><strong>图 4.</strong> LongBench，用官方的提示词和输出上限，贪心解码。gov_report 要求写不超过 512 个 token 的摘要，hotpotqa 要求写不超过 32 个 token 的答案。gov_report 每个点有 27 篇文档，hotpotqa 有 32 篇。</li>
+
+<li><strong>表 2.</strong> 表里的数只算权重矩阵乘，不含对上下文的注意力运算。LoopUno 这一列按两遍循环的模型每个位置 13.6 GFLOPs、适配器每个起草位置 0.77 GFLOPs 来算。</li>
+<li><strong>图 6.</strong> 每个 token 的计算量等于一轮的计算量除以每轮写下的 token 数。普通解码在每项任务上都是每个 token 15.2 GFLOPs。</li>
+<li><strong>图 7.</strong> 贪心解码。每个点都是实测的输出 token/s 除以同一目标模型、同一推理引擎、同一并发下的 AR 吞吐。LoopUno 用我们的解码器，Qwen Uno 和 DFlash 用 vLLM，目标模型是 Qwen3-8B。</li>
+<li><strong>图 8.</strong> 每条线等于表 2 里的计算量加上对上下文的注意力。两个坐标轴都是对数坐标。Qwen3-8B 原生支持 32,768 个 token，用 YaRN 可以到 131,072 个；这些线是估算，16K 以上我们没有实际跑过。吞吐的上限等于 A100 稠密 bf16 的峰值 312 TFLOP/s 除以每个 token 的计算量。Uno b8 在 GSM8K 上每个 token 是 45.5 GFLOPs，上限大约是每秒 6,900 个 token，而图 7 那组测试里它的吞吐涨到 2,900 左右就不再涨了。Qwen3-8B 上一条 128K 请求的注意力缓存大约占 19 GB，按每层、每个 token 的 1,024 维 key 和 1,024 维 value、每维两个字节来算，所以 40 GB 的 A100 只放得下一条这样的请求。</li>
+</ul></details><div class="d-appendix"><p class="refs-title" id="zh-references">参考文献</p><ol><li id="zh-ref-1"><span class="title">GLM-5.4: Toward Generalized Coding with Our First Loop Transformer</span> <a href="https://z.ai/blog/glm-5.4">[link]</a><br/>Z.ai, 2026. Technical blog.</li><li id="zh-ref-2"><span class="title">Nanbeige4.2-3B: Unlocking Agentic Capabilities in a Compact Model</span> <a href="https://arxiv.org/abs/2607.22083">[arXiv]</a><br/>Nanbeige LLM Lab, 2026. arXiv preprint arXiv:2607.22083.</li><li id="zh-ref-3"><span class="title">Fast Inference from Transformers via Speculative Decoding</span> <a href="https://arxiv.org/abs/2211.17192">[arXiv]</a><br/>Yaniv Leviathan, Matan Kalman and Yossi Matias, 2023. International Conference on Machine Learning (ICML). arXiv:2211.17192.</li><li id="zh-ref-4"><span class="title">DFlash: Block Diffusion for Flash Speculative Decoding</span> <a href="https://arxiv.org/abs/2602.06036">[arXiv]</a><br/>Jian Chen, Yesheng Liang and Zhijian Liu, 2026. International Conference on Machine Learning (ICML). arXiv:2602.06036.</li><li id="zh-ref-5"><span class="title">Unlocking Lossless Speedups in LLMs via Discrete Diffusion</span> <a href="https://arxiv.org/abs/2609.04010">[arXiv]</a><br/>Subham Sekhar Sahoo, Lingjie Chen, Khiem Pham, Jonathan Geuter, Chaitanya Dwivedi, Varad Pimpalkhute, Yash Akhauri, Alexander Moreno, Mikhail Yurochkin, Zhenting Wang, Mostafa Elhoushi, Nolan Dey, Shane Bergsma, Joel Hestness, John Thickstun, Eric Xing and Zhengzhong Liu, 2026. arXiv preprint arXiv:2609.04010.</li><li id="zh-ref-6"><span class="title">DSpark: Confidence-Scheduled Speculative Decoding with Semi-Autoregressive Generation</span> <a href="https://arxiv.org/abs/2607.05147">[arXiv]</a><br/>Xin Cheng, Xingkai Yu, Chenze Shao, Jiashi Li, Yunfan Xiong, Yi Qian, Jiaqi Zhu, Shirong Ma, Xiaokang Zhang, Jiasheng Ye, Qinyu Chen, Chengqi Deng, Jiping Yu, Damai Dai, Zhengyan Zhang, Yixuan Wei, Yixuan Tan, Wenkai Yang, Runxin Xu, Yu Wu, Zhean Xu, Xuanyu Wang, Muyang Chen, Rui Tian, Xiao Bi, Zhewen Hao, Shaoyuan Chen, Huanqi Cao, Wentao Zhang, Anyi Xu, Huishuai Zhang, Dongyan Zhao and Wenfeng Liang, 2026. arXiv preprint arXiv:2607.05147.</li><li id="zh-ref-7"><span class="title">DFlash 2: Keep Drafting Parallel</span> <a href="https://huggingface.co/z-lab/Qwen3.8-27B-DFlash2">[link]</a><br/>Inco AI, 2026. Model card z-lab/Qwen3.8-27B-DFlash2 on Hugging Face.</li><li id="zh-ref-8"><span class="title">Accelerating Speculative Decoding with Block Diffusion Draft Trees</span> <a href="https://arxiv.org/abs/2604.12989">[arXiv]</a><br/>Liran Ringel and Yaniv Romano, 2026. arXiv preprint arXiv:2604.12989.</li><li id="zh-ref-9"><span class="title">JetSpec: Breaking the Scaling Ceiling of Speculative Decoding with Parallel Tree Drafting</span> <a href="https://arxiv.org/abs/2606.18394">[arXiv]</a><br/>Lanxiang Hu, Zhaoxiang Feng, Yulun Wu, Haoran Yuan, Yujie Zhao, Yu-Yang Qian, Bojun Wang, Peng Zhao, Daxin Jiang, Yibo Zhu, Tajana Rosing and Hao Zhang, 2026. arXiv preprint arXiv:2606.18394.</li><li id="zh-ref-10"><span class="title">OpenThoughts3-1.2M</span> <a href="https://huggingface.co/datasets/open-thoughts/OpenThoughts3-1.2M">[link]</a><br/>OpenThoughts, 2025. Dataset on Hugging Face.</li><li id="zh-ref-11"><span class="title">TML-d24-varloop-research Model Card</span> <a href="https://thinkingmachines.ai/model-card/tml-d24-varloop-research/">[link]</a><br/>Thinking Machines Lab, 2026. Model card.</li></ol></div></article></body></html>

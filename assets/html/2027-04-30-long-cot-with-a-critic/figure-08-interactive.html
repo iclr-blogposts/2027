@@ -1,0 +1,931 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AIME 2025 — complete recipe and critic-free baseline</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --page-bg: #ffffff;
+        --paper: #ffffff;
+        --ink: #181a1f;
+        --muted: #6c737f;
+        --grid: #eceef2;
+        --border: #e4e7ec;
+        --soft: #f6f7f9;
+        --recipe: #c25638;
+        --baseline: #64778c;
+        --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --page-bg: #1c1c1d;
+        --paper: #22252a;
+        --ink: #eceff4;
+        --muted: #98a0ad;
+        --grid: #2f333b;
+        --border: #3a3f48;
+        --soft: #2a2e35;
+        --recipe: #e47d60;
+        --baseline: #8ea6bf;
+        --shadow: 0 8px 26px rgba(0, 0, 0, 0.48);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+      }
+      button,
+      input {
+        font: inherit;
+      }
+      button {
+        color: inherit;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      svg:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--recipe);
+        outline-offset: 3px;
+      }
+      .chart-shell {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 18px 20px 12px;
+      }
+      .toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px 20px;
+      }
+      .legend {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .series-button {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 38px;
+        padding: 6px 9px;
+        background: none;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        font-weight: 500;
+      }
+      .series-button:hover {
+        background: var(--soft);
+      }
+      .series-button[aria-pressed="false"] {
+        opacity: 0.48;
+      }
+      .swatch {
+        width: 23px;
+        border-top: 3px solid var(--recipe);
+      }
+      .swatch.baseline {
+        border-color: var(--baseline);
+        border-top-style: dashed;
+      }
+
+      .plot {
+        position: relative;
+        margin-top: 10px;
+      }
+      #chart {
+        width: 100%;
+        display: block;
+        touch-action: pan-y;
+        border-radius: 3px;
+      }
+      #chart text {
+        font-family: inherit;
+        fill: var(--muted);
+        font-size: 12px;
+      }
+      #chart .axis-label {
+        font-size: 13px;
+      }
+      #chart .grid-line {
+        stroke: var(--grid);
+        stroke-width: 1;
+      }
+      #chart .axis-line {
+        stroke: var(--border);
+        stroke-width: 1;
+      }
+      #chart .trend {
+        fill: none;
+        stroke-width: 2.6;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      #chart .baseline .trend {
+        stroke-dasharray: 6 4;
+        stroke-width: 2.1;
+      }
+      #chart .recipe {
+        color: var(--recipe);
+      }
+      #chart .baseline {
+        color: var(--baseline);
+      }
+      #chart .landmark-label {
+        fill: currentColor;
+        paint-order: stroke;
+        stroke: var(--paper);
+        stroke-width: 5px;
+        stroke-linejoin: round;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      #chart .cursor-line {
+        stroke: var(--muted);
+        stroke-width: 1;
+        stroke-dasharray: 3 4;
+        opacity: 0.65;
+      }
+      #chart .cursor-dot {
+        stroke: var(--paper);
+        stroke-width: 2.5;
+      }
+      .tooltip {
+        position: absolute;
+        z-index: 2;
+        pointer-events: none;
+        width: max-content;
+        max-width: calc(100% - 8px);
+        padding: 11px 13px;
+        background: var(--paper);
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow);
+        border-radius: 7px;
+        font-size: 12px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .tooltip-heading {
+        color: var(--muted);
+        font-size: 11px;
+        letter-spacing: 0.02em;
+        margin-bottom: 6px;
+      }
+      .tooltip-row {
+        display: grid;
+        grid-template-columns: 7px minmax(0, 1fr) auto;
+        gap: 9px;
+        align-items: center;
+        padding: 3px 0;
+      }
+      .tooltip-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--recipe);
+      }
+      .tooltip-row.baseline .tooltip-dot {
+        background: var(--baseline);
+      }
+      .tooltip-name {
+        font-weight: 500;
+      }
+      .tooltip-step {
+        display: block;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .tooltip-value {
+        font-size: 14px;
+        font-weight: 650;
+        font-variant-numeric: tabular-nums;
+      }
+      .footer {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 2px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .hint {
+        margin: 0;
+      }
+      .options {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .point-toggle {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 32px;
+        cursor: pointer;
+      }
+      input[type="checkbox"] {
+        accent-color: var(--recipe);
+      }
+      #reset {
+        min-height: 32px;
+        border: 0;
+        border-bottom: 1px solid var(--border);
+        padding: 0;
+        background: none;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+      }
+      @media (max-width: 540px) {
+        .chart-shell {
+          padding: 12px 9px 9px;
+          border-radius: 7px;
+        }
+        .toolbar {
+          gap: 7px;
+        }
+        .legend {
+          gap: 1px;
+        }
+        .series-button {
+          padding: 5px 6px;
+          min-height: 40px;
+          font-size: 12px;
+        }
+        .swatch {
+          width: 18px;
+        }
+
+        .footer {
+          gap: 3px;
+        }
+        .hint {
+          width: 100%;
+          font-size: 11px;
+        }
+        .tooltip {
+          padding: 8px 10px;
+        }
+        .tooltip-value {
+          font-size: 13px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          scroll-behavior: auto !important;
+        }
+      }
+    
+      /* === Editorial Terracotta Aesthetic Polish === */
+      body {
+        background: var(--page-bg);
+        font-variant-numeric: tabular-nums;
+        -webkit-font-smoothing: antialiased;
+      }
+      .panel,
+      .chart-shell {
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.045);
+      }
+      :root[data-theme="dark"] .panel,
+      :root[data-theme="dark"] .chart-shell {
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      }
+      h2 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+        color: var(--ink);
+      }
+      .series-button {
+        border-radius: 6px;
+        transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+      }
+      .series-button:hover {
+        background: var(--soft);
+        border-color: var(--border);
+      }
+      input[type="range"] {
+        accent-color: var(--recipe, var(--teal, var(--blue, #c25638)));
+      }
+      .axis-line {
+        stroke: var(--border);
+        stroke-width: 1.15;
+      }
+      .grid-line {
+        stroke: var(--grid);
+        stroke-width: 1;
+      }
+      .tooltip {
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: var(--shadow);
+        font-variant-numeric: tabular-nums;
+      }
+      .gain-band {
+        fill: var(--recipe, #c25638);
+        opacity: 0.10;
+        pointer-events: none;
+      }
+      :root[data-theme="dark"] .gain-band {
+        opacity: 0.14;
+      }
+    </style>
+  </head>
+  <body>
+    <section class="chart-shell" aria-label="Interactive AIME 2025 training comparison">
+      <div class="toolbar">
+        <div class="legend" aria-label="Visible series">
+          <button id="series-recipe" class="series-button" aria-pressed="true"><span class="swatch" aria-hidden="true"></span>Complete recipe</button>
+          <button id="series-baseline" class="series-button" aria-pressed="true">
+            <span class="swatch baseline" aria-hidden="true"></span>Critic-free baseline
+          </button>
+        </div>
+      </div>
+      <div class="plot">
+        <svg
+          id="chart"
+          tabindex="0"
+          role="group"
+          aria-label="AIME 2025 training curves. Use arrow keys to inspect checkpoints."
+          aria-describedby="chart-help"
+        ></svg>
+        <div id="tooltip" class="tooltip" hidden></div>
+      </div>
+      <div class="footer">
+        <p id="chart-help" class="sr-only">Hover or tap to inspect. Arrow keys move between checkpoints.</p>
+        <div class="options">
+          <label class="point-toggle"><input id="show-points" type="checkbox" checked /> Evaluation dots</label>
+          <button id="reset">Reset</button>
+        </div>
+      </div>
+      <p id="screen-reader-readout" class="sr-only" role="status" aria-live="polite"></p>
+    </section>
+    <noscript
+      ><style>
+        .chart-shell {
+          display: none;
+        }</style
+      ><img
+        src="../../img/2027-04-30-long-cot-with-a-critic/figure-08.png"
+        alt="AIME 2025 accuracy of the complete recipe against the critic-free baseline"
+        style="width: 100%; height: auto"
+    /></noscript>
+    <script id="chart-data" type="application/json">
+      {
+        "metric": "AIME 2025 accuracy (avg over evals)",
+        "sourceSha256": "a68739cf7b019fea1ae3e1d3abb04cfb52edb3aed6a133a2a99df99f2763b366",
+        "horizon": 390,
+        "smoothingHalfWindow": 15,
+        "sharedOrigin": 0.6138888888888888,
+        "series": {
+          "baseline": {
+            "label": "Critic-free baseline",
+            "evaluations": [
+              [4, 0.60833],
+              [9, 0.66667],
+              [14, 0.59167],
+              [19, 0.625],
+              [24, 0.575],
+              [29, 0.60833],
+              [34, 0.60833],
+              [39, 0.65],
+              [44, 0.56667],
+              [49, 0.65833],
+              [54, 0.58333],
+              [59, 0.675],
+              [64, 0.63333],
+              [69, 0.61667],
+              [74, 0.65833],
+              [79, 0.625],
+              [84, 0.625],
+              [89, 0.63333],
+              [94, 0.7],
+              [99, 0.65],
+              [104, 0.71667],
+              [109, 0.74167],
+              [114, 0.70833],
+              [119, 0.7],
+              [124, 0.71667],
+              [129, 0.725],
+              [134, 0.725],
+              [139, 0.71667],
+              [144, 0.775],
+              [149, 0.74167],
+              [154, 0.75833],
+              [159, 0.73333],
+              [164, 0.73333],
+              [169, 0.75],
+              [174, 0.70833],
+              [179, 0.75833],
+              [184, 0.70833],
+              [189, 0.74167],
+              [194, 0.7],
+              [199, 0.74167],
+              [204, 0.73333],
+              [209, 0.74167],
+              [214, 0.7],
+              [219, 0.70833],
+              [224, 0.725],
+              [229, 0.70833],
+              [234, 0.675],
+              [239, 0.69167],
+              [244, 0.71667],
+              [249, 0.725],
+              [254, 0.73333],
+              [259, 0.71667],
+              [264, 0.675],
+              [269, 0.73333],
+              [274, 0.78333],
+              [279, 0.70833],
+              [284, 0.71667],
+              [289, 0.725],
+              [294, 0.73333],
+              [299, 0.75833],
+              [304, 0.71667],
+              [309, 0.74167],
+              [314, 0.69167],
+              [319, 0.70833],
+              [324, 0.75833],
+              [329, 0.725],
+              [334, 0.7],
+              [339, 0.725],
+              [344, 0.74167],
+              [349, 0.71667],
+              [354, 0.75833],
+              [359, 0.75833],
+              [364, 0.76667],
+              [369, 0.73333],
+              [374, 0.74167],
+              [379, 0.71667],
+              [384, 0.725],
+              [389, 0.75833]
+            ],
+            "trend": [
+              [0, 0.6180559722222222],
+              [4, 0.6194447777777777],
+              [9, 0.6120373148148147],
+              [14, 0.6115076984126985],
+              [19, 0.6107135714285715],
+              [24, 0.6148807142857143],
+              [29, 0.6059521428571429],
+              [34, 0.6130942857142857],
+              [39, 0.6071414285714285],
+              [44, 0.6214271428571428],
+              [49, 0.6249985714285715],
+              [54, 0.62619],
+              [59, 0.6273800000000002],
+              [64, 0.6357128571428571],
+              [69, 0.6309514285714286],
+              [74, 0.6380942857142857],
+              [79, 0.6416657142857142],
+              [84, 0.6440471428571428],
+              [89, 0.658332857142857],
+              [94, 0.6702385714285715],
+              [99, 0.6821428571428572],
+              [104, 0.692857142857143],
+              [109, 0.7047628571428571],
+              [114, 0.7083342857142857],
+              [119, 0.7190485714285714],
+              [124, 0.7190485714285714],
+              [129, 0.7238100000000001],
+              [134, 0.7285728571428571],
+              [139, 0.7369057142857143],
+              [144, 0.7392857142857144],
+              [149, 0.7404757142857142],
+              [154, 0.7440471428571429],
+              [159, 0.7428557142857143],
+              [164, 0.7404742857142858],
+              [169, 0.7357114285714286],
+              [174, 0.7333314285714286],
+              [179, 0.7285700000000002],
+              [184, 0.7297614285714287],
+              [189, 0.7273800000000001],
+              [194, 0.7321428571428573],
+              [199, 0.7238100000000002],
+              [204, 0.7238100000000001],
+              [209, 0.7214285714285714],
+              [214, 0.7226185714285714],
+              [219, 0.7130942857142857],
+              [224, 0.7071428571428572],
+              [229, 0.7035714285714285],
+              [234, 0.7071428571428571],
+              [239, 0.7107142857142856],
+              [244, 0.7095242857142857],
+              [249, 0.7047628571428571],
+              [254, 0.7130957142857144],
+              [259, 0.7261900000000001],
+              [264, 0.7249985714285715],
+              [269, 0.7238085714285714],
+              [274, 0.7226185714285714],
+              [279, 0.7249985714285714],
+              [284, 0.7369028571428572],
+              [289, 0.7345228571428571],
+              [294, 0.7285714285714285],
+              [299, 0.7261914285714285],
+              [304, 0.725],
+              [309, 0.7297614285714287],
+              [314, 0.7285714285714285],
+              [319, 0.7202385714285714],
+              [324, 0.7214285714285714],
+              [329, 0.7214285714285714],
+              [334, 0.725],
+              [339, 0.7321428571428571],
+              [344, 0.7321428571428571],
+              [349, 0.7380957142857143],
+              [354, 0.742857142857143],
+              [359, 0.7452385714285714],
+              [364, 0.7416671428571427],
+              [369, 0.7428571428571428],
+              [374, 0.7428571428571429],
+              [379, 0.7402783333333334],
+              [384, 0.7350000000000001],
+              [389, 0.7354175000000001]
+            ]
+          },
+          "recipe": {
+            "label": "Complete recipe",
+            "evaluations": [
+              [9, 0.63333],
+              [19, 0.59167],
+              [29, 0.625],
+              [39, 0.64167],
+              [49, 0.625],
+              [59, 0.66667],
+              [69, 0.70833],
+              [79, 0.68333],
+              [89, 0.625],
+              [99, 0.73333],
+              [109, 0.66667],
+              [119, 0.70833],
+              [129, 0.68333],
+              [139, 0.725],
+              [149, 0.7],
+              [159, 0.74167],
+              [169, 0.76667],
+              [179, 0.73333],
+              [189, 0.73333],
+              [199, 0.75],
+              [209, 0.775],
+              [219, 0.75833],
+              [229, 0.71667],
+              [239, 0.73333],
+              [249, 0.74167],
+              [259, 0.76667],
+              [269, 0.81667],
+              [279, 0.80833],
+              [289, 0.76667],
+              [294, 0.78333],
+              [299, 0.8],
+              [304, 0.80833],
+              [309, 0.79167],
+              [314, 0.78333],
+              [319, 0.81667],
+              [324, 0.83333],
+              [329, 0.80833],
+              [334, 0.79167],
+              [339, 0.81667],
+              [344, 0.78333],
+              [349, 0.8],
+              [354, 0.78333],
+              [359, 0.78333],
+              [364, 0.825],
+              [369, 0.79167],
+              [374, 0.75],
+              [379, 0.81667],
+              [384, 0.8],
+              [389, 0.84167]
+            ],
+            "trend": [
+              [0, 0.6173594444444443],
+              [9, 0.6212962962962962],
+              [19, 0.619445],
+              [29, 0.6263916666666667],
+              [39, 0.6250016666666667],
+              [49, 0.6444466666666666],
+              [59, 0.6666666666666666],
+              [69, 0.6861099999999999],
+              [79, 0.6722199999999999],
+              [89, 0.6805533333333335],
+              [99, 0.6749999999999999],
+              [109, 0.7027766666666667],
+              [119, 0.6861099999999999],
+              [129, 0.7055533333333334],
+              [139, 0.7027766666666665],
+              [149, 0.7222233333333333],
+              [159, 0.7361133333333333],
+              [169, 0.7472233333333334],
+              [179, 0.7444433333333333],
+              [189, 0.7388866666666667],
+              [199, 0.7527766666666666],
+              [209, 0.76111],
+              [219, 0.75],
+              [229, 0.73611],
+              [239, 0.7305566666666667],
+              [249, 0.7472233333333334],
+              [259, 0.7750033333333333],
+              [269, 0.7972233333333333],
+              [279, 0.79375],
+              [289, 0.793332],
+              [294, 0.793055],
+              [299, 0.7888883333333333],
+              [304, 0.7928571428571428],
+              [309, 0.80238],
+              [314, 0.8059514285714285],
+              [319, 0.8047614285714285],
+              [324, 0.8059528571428572],
+              [329, 0.8047614285714287],
+              [334, 0.8071428571428572],
+              [339, 0.8023800000000001],
+              [344, 0.795237142857143],
+              [349, 0.7976185714285714],
+              [354, 0.7976185714285714],
+              [359, 0.7880942857142857],
+              [364, 0.7928571428571428],
+              [369, 0.7928571428571428],
+              [374, 0.8011914285714284],
+              [379, 0.8041683333333333],
+              [384, 0.8000019999999999],
+              [389, 0.802085]
+            ]
+          }
+        }
+      }
+    </script>
+    <script>
+      (() => {
+        "use strict";
+        const data = JSON.parse(document.getElementById("chart-data").textContent);
+        const svg = document.getElementById("chart");
+        const plot = document.querySelector(".plot");
+        const tooltip = document.getElementById("tooltip");
+        const readout = document.getElementById("screen-reader-readout");
+        const pointToggle = document.getElementById("show-points");
+        const names = ["recipe", "baseline"];
+        const state = { visible: new Set(names), points: true, step: null };
+        const ns = "http://www.w3.org/2000/svg";
+        let geometry, cursor;
+        const element = (tag, attrs, parent = svg) => {
+          const node = document.createElementNS(ns, tag);
+          Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+          parent.appendChild(node);
+          return node;
+        };
+        const text = (value, x, y, attrs = {}, parent = svg) => {
+          const node = element("text", { x, y, ...attrs }, parent);
+          node.textContent = value;
+          return node;
+        };
+        const pointsFor = (name) => data.series[name].trend;
+        const steps = () =>
+          [...new Set(names.filter((n) => state.visible.has(n)).flatMap((n) => pointsFor(n).map((p) => p[0])))].sort((a, b) => a - b);
+        const nearest = (points, step) => points.reduce((best, p) => (Math.abs(p[0] - step) < Math.abs(best[0] - step) ? p : best));
+        const percent = (value) => (value * 100).toFixed(2) + "%";
+        function resizeFrame() {
+          try {
+            if (window.frameElement) window.frameElement.style.height = Math.ceil(document.body.getBoundingClientRect().height + 2) + "px";
+          } catch (_) {}
+        }
+        function syncTheme() {
+          let theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          try {
+            if (window.parent !== window) theme = window.parent.document.documentElement.getAttribute("data-theme") || theme;
+          } catch (_) {}
+          document.documentElement.dataset.theme = theme;
+        }
+        function clearInspection() {
+          state.step = null;
+          tooltip.hidden = true;
+          if (cursor) cursor.replaceChildren();
+          readout.textContent = "";
+        }
+        function inspect(step, keyboard = false) {
+          if (!state.visible.size) return clearInspection();
+          const allSteps = steps();
+          state.step = allSteps.reduce((best, x) => (Math.abs(x - step) < Math.abs(best - step) ? x : best));
+          const rows = names.filter((n) => state.visible.has(n)).map((name) => ({ name, point: nearest(pointsFor(name), state.step) }));
+          const { sx, sy, top, bottom, width } = geometry;
+          cursor.replaceChildren();
+          element("line", { x1: sx(state.step), x2: sx(state.step), y1: top, y2: bottom, class: "cursor-line" }, cursor);
+          rows.forEach(({ name, point }) =>
+            element("circle", { cx: sx(point[0]), cy: sy(point[1]), r: 5.2, fill: `var(--${name})`, class: "cursor-dot" }, cursor)
+          );
+          tooltip.replaceChildren();
+          const heading = document.createElement("div");
+          heading.className = "tooltip-heading";
+          const sameStep = rows.every((r) => r.point[0] === rows[0].point[0]);
+          heading.textContent = `Step ${state.step} · trend`;
+          tooltip.appendChild(heading);
+          rows.forEach(({ name, point }) => {
+            const row = document.createElement("div");
+            row.className = `tooltip-row ${name}`;
+            const dot = document.createElement("span");
+            dot.className = "tooltip-dot";
+            const label = document.createElement("span");
+            label.className = "tooltip-name";
+            label.textContent = data.series[name].label;
+            const detail = document.createElement("span");
+            detail.className = "tooltip-step";
+            detail.textContent = `step ${point[0]}`;
+            label.appendChild(detail);
+            const value = document.createElement("span");
+            value.className = "tooltip-value";
+            value.textContent = percent(point[1]);
+            row.append(dot, label, value);
+            tooltip.appendChild(row);
+          });
+          tooltip.hidden = false;
+          const boxWidth = tooltip.offsetWidth;
+          const x = sx(state.step) > width * 0.57 ? sx(state.step) - boxWidth - 16 : sx(state.step) + 16;
+          tooltip.style.left = Math.max(4, Math.min(width - boxWidth - 4, x)) + "px";
+          tooltip.style.top = "40px";
+          if (keyboard)
+            readout.textContent = rows.map((r) => `${data.series[r.name].label}, step ${r.point[0]}, ${percent(r.point[1])}, trend`).join(". ");
+        }
+        function render() {
+          const width = Math.max(200, plot.getBoundingClientRect().width);
+          const height = width < 540 ? 300 : 360;
+          const left = width < 540 ? 42 : 50,
+            right = width - 16,
+            top = 36,
+            bottom = height - 48;
+          const sx = (x) => left + (x / 400) * (right - left);
+          const sy = (y) => bottom - ((y - 0.56) / (0.85 - 0.56)) * (bottom - top);
+          geometry = { width, height, left, right, top, bottom, sx, sy };
+          svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+          svg.setAttribute("height", height);
+          svg.replaceChildren();
+          const title = element("title", {});
+          title.textContent = "AIME 2025 accuracy during reinforcement learning";
+          const desc = element("desc", {});
+          desc.textContent =
+            "Compare the complete recipe and critic-free baseline over training steps 0–390. Lines show smoothed trends; dots show recorded evaluations.";
+          text("AIME 2025 accuracy", left, 17, { class: "axis-label" });
+          [0.6, 0.65, 0.7, 0.75, 0.8, 0.85].forEach((y) => {
+            element("line", { x1: left, x2: right, y1: sy(y), y2: sy(y), class: "grid-line" });
+            element("line", { x1: left - 4, x2: left, y1: sy(y), y2: sy(y), class: "axis-line" });
+            text(Math.round(y * 100) + "%", left - 9, sy(y) + 4, { "text-anchor": "end" });
+          });
+          element("line", { x1: left, x2: left, y1: top, y2: bottom, class: "axis-line" });
+          element("line", { x1: left, x2: right, y1: bottom, y2: bottom, class: "axis-line" });
+          [0, 100, 200, 300, 400].forEach((x) => text(String(x), sx(x), bottom + 23, { "text-anchor": "middle" }));
+          text("Training step", (left + right) / 2, height - 4, { "text-anchor": "middle", class: "axis-label" });
+          const defs = element("defs", {});
+          const clip = element("clipPath", { id: "plot-clip" }, defs);
+          element("rect", { x: left - 4, y: top - 6, width: right - left + 8, height: bottom - top + 10 }, clip);
+          if (state.visible.has("baseline") && state.visible.has("recipe")) {
+            const interp = (pts, x) => {
+              if (x <= pts[0][0]) return pts[0][1];
+              if (x >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+              for (let k = 1; k < pts.length; k++) {
+                if (pts[k][0] >= x) {
+                  const t = (x - pts[k - 1][0]) / (pts[k][0] - pts[k - 1][0]);
+                  return pts[k - 1][1] + t * (pts[k][1] - pts[k - 1][1]);
+                }
+              }
+              return pts[pts.length - 1][1];
+            };
+            const xs = [];
+            for (let xv = 154; xv <= 390; xv += 4) xs.push(xv);
+            const rT = data.series.recipe.trend, bT = data.series.baseline.trend;
+            const topP = xs.map((xv) => `${sx(xv).toFixed(1)},${sy(Math.max(interp(rT, xv), interp(bT, xv))).toFixed(1)}`);
+            const botP = xs.slice().reverse().map((xv) => `${sx(xv).toFixed(1)},${sy(interp(bT, xv)).toFixed(1)}`);
+            element("path", { d: `M${topP.join(" L")} L${botP.join(" L")} Z`, class: "gain-band", "clip-path": "url(#plot-clip)" });
+          }
+          for (const name of ["baseline", "recipe"]) {
+            const group = element("g", { class: name, "data-series": name, visibility: state.visible.has(name) ? "visible" : "hidden" });
+            const clipped = element("g", { "clip-path": "url(#plot-clip)" }, group);
+            if (state.points) {
+              for (const [x, y] of data.series[name].evaluations)
+                element(
+                  "circle",
+                  {
+                    cx: sx(x),
+                    cy: sy(y),
+                    r: 2.6,
+                    fill: "currentColor",
+                    opacity: 0.22,
+                    "data-evaluation-step": x,
+                  },
+                  clipped
+                );
+            }
+            const path = data.series[name].trend.map(([x, y], i) => `${i ? "L" : "M"}${sx(x).toFixed(3)},${sy(y).toFixed(3)}`).join(" ");
+            element("path", { d: path, stroke: "currentColor", class: "trend" }, clipped);
+            const eligible = data.series[name].trend.filter((p) => name !== "baseline" || p[0] <= 200);
+            const peak = eligible.reduce((best, p) => (p[1] > best[1] ? p : best));
+            element("circle", { cx: sx(peak[0]), cy: sy(peak[1]), r: 5.2, fill: "currentColor", stroke: "var(--paper)", "stroke-width": 2 }, group);
+            const anchor = name === "recipe" ? "end" : "start";
+            const dx = name === "recipe" ? -8 : 8;
+            text(
+              `${Math.round(peak[1] * 100)}% · step ${peak[0]}`,
+              sx(peak[0]) + dx,
+              sy(peak[1]) + (name === "recipe" ? -15 : 24),
+              { "text-anchor": anchor, class: "landmark-label" },
+              group
+            );
+          }
+          if (!state.visible.size) text("Select a series above.", (left + right) / 2, (top + bottom) / 2, { "text-anchor": "middle" });
+          cursor = element("g", { "aria-hidden": "true" });
+          names.forEach((name) => document.getElementById(`series-${name}`).setAttribute("aria-pressed", String(state.visible.has(name))));
+          pointToggle.checked = state.points;
+          if (state.step !== null) inspect(state.step);
+          else tooltip.hidden = true;
+          resizeFrame();
+        }
+        names.forEach((name) =>
+          document.getElementById(`series-${name}`).addEventListener("click", () => {
+            if (state.visible.has(name)) state.visible.delete(name);
+            else state.visible.add(name);
+            clearInspection();
+            render();
+          })
+        );
+        pointToggle.addEventListener("change", () => {
+          state.points = pointToggle.checked;
+          render();
+        });
+        document.getElementById("reset").addEventListener("click", () => {
+          state.visible = new Set(names);
+          state.points = true;
+          clearInspection();
+          render();
+        });
+        function pointer(event) {
+          const rect = svg.getBoundingClientRect();
+          const x = event.clientX - rect.left,
+            y = event.clientY - rect.top;
+          if (x < geometry.left || x > geometry.right || y < geometry.top || y > geometry.bottom) return clearInspection();
+          inspect(((x - geometry.left) / (geometry.right - geometry.left)) * 400);
+        }
+        svg.addEventListener("pointermove", (event) => {
+          if (event.pointerType !== "touch" || event.buttons) pointer(event);
+        });
+        svg.addEventListener("pointerdown", pointer);
+        svg.addEventListener("pointerleave", (event) => {
+          if (event.pointerType !== "touch") clearInspection();
+        });
+        svg.addEventListener("blur", clearInspection);
+        svg.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") {
+            clearInspection();
+            return;
+          }
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          const options = steps();
+          if (!options.length) return;
+          let index = state.step === null ? -1 : options.indexOf(state.step);
+          if (event.key === "Home") index = 0;
+          else if (event.key === "End") index = options.length - 1;
+          else index = Math.max(0, Math.min(options.length - 1, index + (event.key === "ArrowRight" ? 1 : -1)));
+          inspect(options[index], true);
+        });
+        syncTheme();
+        try {
+          if (window.parent !== window)
+            new MutationObserver(syncTheme).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+        } catch (_) {}
+        matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncTheme);
+        let lastWidth = 0;
+        new ResizeObserver(() => {
+          const width = plot.getBoundingClientRect().width;
+          if (Math.abs(lastWidth - width) > 0.5) {
+            lastWidth = width;
+            render();
+          }
+        }).observe(plot);
+        new ResizeObserver(resizeFrame).observe(document.body);
+        render();
+      })();
+    </script>
+  </body>
+</html>
