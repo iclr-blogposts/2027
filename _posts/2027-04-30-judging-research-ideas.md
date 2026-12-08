@@ -294,7 +294,8 @@ Bucketed by the citation gap between the two papers, all 15 pairs with a gap abo
 | Pairs | 42 | 77 | 66 | 15 |
 | Accuracy | 76.2% | 67.5% | 78.8% | 100% |
 
-### Removing the literature review, or even the core idea, didn't hurt
+### <span id="removing-the-literature-review-or-even-the-core-idea-didnt-hurt"></span>Removing the literature review, or even the core idea, didn't hurt
+{: #removing-the-literature-review-or-even-the-core-idea-didn-t-hurt}
 Digging further, this 75% agreement depended neither on the three-stage structure we designed nor on the parts of a proposal that carry the idea.
 
 **Without the literature review and analysis, accuracy holds** With only the Judge Agent reading the two proposals directly, accuracy matched the full three-stage ranker, consistently across GPT-5.4 and Opus 4.6:
@@ -350,7 +351,8 @@ Take DeepSeek-V4-Pro as an example. On a multi-turn agentic RL cohort, it propos
 
 The judge was won over by proposals like this because it didn't seriously check feasibility. And the calibration benchmark couldn't expose that weakness: its proposals were all rewritten from real papers, so each method had already been carried far enough to produce a paper. That is a distribution shift between calibration and real evaluation.
 
-### The judge is at chance on human–AI pairs
+### <span id="the-judge-is-at-chance-on-humanai-pairs"></span>The judge is at chance on human–AI pairs
+{: #the-judge-is-at-chance-on-human-ai-pairs}
 To close that gap, we built human–AI pairs to recalibrate the judge. Its accuracy on them was just 49.3%, close to chance, and it systematically favored the AI proposal.
 
 **Labeling** Human–AI pairs have no citations to serve as labels, so they had to be labeled by hand. We went through each AI proposal from the ideation baselines: had existing work already done it, did it contain hallucinations, was the method sound, did the experimental design have flaws? We marked how severe each problem was, attached evidence, and paired the proposal with human proposals from the matching cohort. The few AI proposals that really were good were compared honestly too. In the end we had 75 pairs: the AI proposal wins in 18 and the human proposal in 57, and most of the AI proposals in the second group were marked as having significant flaws.
