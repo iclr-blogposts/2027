@@ -3,7 +3,7 @@ layout: distill
 title: "What Might Interpretability Be, If Not (Just) Mechanistic?"
 # Alternate title: Is Mechanistic Interpretability the Best Approach for Understanding LLMs?
 # Alternate title: What Might LLM Cognition Be, If Not (Just) Computation?
-description: "LLMs compute, but must understanding their cognition mean reconstructing their computations? What should an explanation preserve, and what can it ignore?"
+description: "Mechanistic interpretability seeks to explain a language model’s behavior in terms of the computations it performs on internal representations. We examine how this focus shapes the explanations we look for and consider alternatives from other sciences."
 date: 2027-04-30
 future: true
 authors:
