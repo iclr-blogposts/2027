@@ -41,6 +41,7 @@ table.eostbl .hot{color:#B3261E;font-weight:700}
 table.eostbl .na{color:#bbb}
 table.eostbl .st{font-size:8px;vertical-align:super;color:#555}
 table.eostbl .sub{font-weight:400;color:#666;font-size:10px}
+d-math,.d-math,mjx-container[display="true"],.katex-display{overflow:visible!important}
 .abstract{border-left:3px solid #C2E5CF;padding:6px 0 6px 14px;margin:16px 0 20px;
   font-size:16px;line-height:1.55;color:#333}
 .tnote{font-size:11.5px;color:#555;margin-top:6px;line-height:1.5}
