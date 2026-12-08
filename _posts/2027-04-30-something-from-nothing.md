@@ -449,12 +449,3 @@ Based on this, we suggest that RLVR results on base models should be scored unde
 <tr><td>+ ground-truth reward</td><td>73</td><td>60</td><td>57</td><td>47</td><td>47</td></tr>
 </table>
 </details>
-
-### Compute
-
-| Item | Value |
-|---|---|
-| Hardware | one RTX PRO 6000 (96 GB), shared, 68 GB memory cap |
-| Wall clock | 9.3 h, training and evaluation concurrent |
-| Training | 7.0 GPU-hours over 7 runs, incl. aborted and out-of-memory runs |
-| Evaluation generation | 8.3 h |
