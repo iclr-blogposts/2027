@@ -73,6 +73,43 @@
       image-rendering: pixelated;
     }
     .channel-label { font-size: 10px; color: #64748b; margin-bottom: 4px; font-weight: 600; }
+    /* A channel rollout accepts one key at a time. Make that short wait visible
+       without changing the predicted pixels or moving the surrounding layout. */
+    #action-log[hidden] { display: none; }
+    #action-log {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 28px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    #action-log[data-input-state="ready"] {
+      color: var(--figure-text, #166534) !important;
+      background: color-mix(in srgb, #22c55e 12%, var(--figure-control, #fff));
+    }
+    #action-log[data-input-state="busy"] {
+      color: var(--figure-text, #92400e) !important;
+      background: color-mix(in srgb, #f59e0b 16%, var(--figure-control, #fff));
+    }
+    #action-log[data-input-state]::before {
+      content: "";
+      flex: 0 0 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #16a34a;
+    }
+    #action-log[data-input-state="busy"]::before { background: #f59e0b; }
+    #input-progress { font-variant-numeric: tabular-nums; min-width: 2.8em; }
+    #input-progress:empty { display: none; }
+    #container[data-input-busy="true"] #mainCanvas {
+      outline: 2px solid #f59e0b;
+      outline-offset: 3px;
+      cursor: progress;
+    }
   </style>
   <script src="vendor/tf-4.17.0.min.js"></script>
 <style>@import url("https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Product+Sans&display=swap"); body, button, input, select { font-family: "Google Sans Flex", "Google Sans", "Product Sans", Roboto, system-ui, sans-serif !important; } html,body { overflow-x: hidden; } button:focus-visible { outline: 3px solid #126ead; }</style>
@@ -171,6 +208,7 @@
     <p style="font-size: 13px; color: #64748b; margin: 4px 0 8px 0; font-weight: 500;">Click to play, control with <b>Left / Right / Top / Down Arrows</b></p>
     <canvas id="mainCanvas" width="12" height="12" aria-label="Snake prediction after each complete action" title="Game state after each action; channels show intermediate model updates"></canvas>
     <p class="info" id="status-log" style="margin: 6px 0 4px 0;">Loading WebGL and Weights...</p>
+    <p id="action-log" hidden style="margin: 4px 0 6px 0;"><span id="input-status" role="status" aria-live="polite" aria-atomic="true">Ready for next key</span><span id="input-progress" aria-hidden="true"></span></p>
     
     <div class="control-row" id="speed-control" style="display: none; align-items: center; justify-content: center; gap: 8px; margin: 6px 0 8px 0; font-size: 12px; color: #64748b; font-weight: 500;">
       <span>Rollout Speed:</span>
@@ -210,10 +248,14 @@
     const mainCanvas = document.getElementById('mainCanvas');
     const ctx = mainCanvas.getContext('2d');
     const statusLog = document.getElementById('status-log');
+    const actionLog = document.getElementById('action-log');
+    const inputStatus = document.getElementById('input-status');
+    const inputProgress = document.getElementById('input-progress');
     const channelContainer = document.getElementById('channel-container');
     const speedControl = document.getElementById('speed-control');
 
     let isReady = false;
+    let lastActionName = 'None';
     let fixedKernel = null;
     let trainKernel = null;
     let layers = [];
@@ -230,6 +272,26 @@
 
     let channelCanvases = [];
     let channelCtxs = [];
+
+    // Match the Text Editor's channel feedback while keeping game status
+    // (score, fruit and errors) on its own line.
+    function updateInputFeedback() {
+      const busy = isRollingOut;
+      actionLog.hidden = !isRolloutMode || !isReady;
+      container.dataset.inputBusy = String(busy && isRolloutMode);
+      mainCanvas.setAttribute('aria-busy', String(busy));
+      mainCanvas.setAttribute('aria-describedby', isRolloutMode && isReady ? 'input-status' : 'status-log');
+      if (busy) {
+        actionLog.dataset.inputState = 'busy';
+        inputStatus.textContent = `Processing ${lastActionName}…`;
+      } else if (isRolloutMode && isReady) {
+        actionLog.dataset.inputState = 'ready';
+        inputStatus.textContent = 'Ready for next key';
+      } else {
+        delete actionLog.dataset.inputState;
+      }
+      if (!busy || !isRolloutMode) inputProgress.textContent = '';
+    }
 
     function saveStateToStorage() {
         try {
@@ -250,6 +312,7 @@
       if (speedControl) speedControl.style.display = isRolloutMode ? 'flex' : 'none';
       if (channelContainer) channelContainer.style.display = isRolloutMode ? 'grid' : 'none';
       render(!isRollingOut);
+      updateInputFeedback();
     }
     window.setRolloutMode = setRolloutMode;
 
@@ -367,8 +430,9 @@
         }
 
         stateTensor = tf.zeros([1, GRID_SIZE, GRID_SIZE, CHANNELS]);
-        isReady = true;
         await initGame();
+        isReady = true;
+        setRolloutMode(isRolloutMode);
     }
 
     function getTrueFrame() {
@@ -569,7 +633,6 @@
                   stateTensor = tf.tensor4d(new Float32Array(data.stateData), [1, GRID_SIZE, GRID_SIZE, CHANNELS]);
                   render();
                   statusLog.innerText = `Score: ${snake.length - 1}`;
-                  isReady = true;
                   return;
               }
           }
@@ -612,13 +675,12 @@
 
       isRollingOut = true;
       const actionIdx = keyMap[e.code];
+      lastActionName = ['Up', 'Right', 'Down', 'Left'][actionIdx];
+      updateInputFeedback();
       generatedFruitThisStep = false;
 
       try {
         const isDone = moveTrueEnv(actionIdx);
-        if (isRolloutMode) {
-          statusLog.innerText = "NCA Updating...";
-        }
 
         for (let i = 0; i < ROLLOUT_STEPS; i++) {
            const nextState = stepTF(stateTensor, actionIdx);
@@ -627,6 +689,7 @@
 
            if (isRolloutMode) {
              render(false); // Channels show micro-steps; commit the gameboard after the action.
+             inputProgress.textContent = `${i + 1}/${ROLLOUT_STEPS}`;
              if (rolloutDelayMs > 0) {
                await new Promise(r => setTimeout(r, rolloutDelayMs));
              }
@@ -648,6 +711,7 @@
         console.error(err);
       } finally {
         isRollingOut = false;
+        updateInputFeedback();
       }
     });
 

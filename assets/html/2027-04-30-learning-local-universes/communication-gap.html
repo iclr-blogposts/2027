@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>From local micro-steps to global communication</title>
+<style>
+  :root {
+    --plot-text: #2c3e50;
+    --plot-muted: #555555;
+    --plot-axis: #a0a0a0;
+    --plot-curve: #555555;
+    --plot-step: #0284c7;
+    --plot-counter: #0369a1;
+    --plot-button: #0369a1;
+    --plot-button-hover: #075985;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: light; }
+  html, body { margin: 0; background: transparent; }
+  body { font-family: "Google Sans", "Google Sans Flex", "Avenir Next", Avenir, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .communication-figure { width: 100%; max-width: 900px; margin: 0 auto; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--plot-text); font-size: 24px; }
+  .axis { fill: none; stroke: var(--plot-axis); stroke-width: 2; }
+  .axis-title { font-weight: 700; }
+  .endpoint { fill: var(--plot-muted); }
+  .distribution { fill: none; stroke: var(--plot-curve); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .distribution-fill { fill: var(--plot-curve); opacity: .055; }
+  .step-fill { fill: var(--plot-step); opacity: .07; }
+  .step-line { stroke: var(--plot-step); stroke-width: 1; opacity: .6; }
+  .micro-step.current .step-line { stroke-width: 2; opacity: 1; }
+  .bridge-line { fill: none; stroke: var(--plot-curve); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .bridge-question { fill: var(--plot-curve); font-size: 23px; }
+  .figure-footer { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 8px; padding: 0 4px 4px; font-size: 15px; }
+  #step-count, .print-count { fill: var(--plot-counter); font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .print-count { display: none; }
+  #playback { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 100px; min-height: 44px; padding: 8px 16px; border: 1px solid transparent; border-radius: 6px; background: var(--plot-button); color: #fff; font-family: inherit; font-size: 14px; line-height: 1.4; font-weight: 500; cursor: pointer; touch-action: manipulation; }
+  #playback:hover { background: var(--plot-button-hover); }
+  #playback:focus-visible { outline: 3px solid var(--plot-step); outline-offset: 3px; }
+  #playback svg { width: 14px; height: 14px; fill: currentColor; }
+  [hidden] { display: none !important; }
+  @media (max-width: 600px) {
+    .event-label { font-size: 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .micro-step, #bridge { opacity: 1 !important; }
+    #playback { display: none !important; }
+  }
+  @media print {
+    .micro-step, #bridge { opacity: 1 !important; }
+    #playback, #step-count { display: none !important; }
+    .print-count { display: block; }
+  }
+</style>
+<style id="communication-palette" media="screen and (prefers-color-scheme: dark)">
+  :root { --plot-text: #e2e8f0; --plot-muted: #b2bdcc; --plot-axis: #8593a3; --plot-curve: #d0d9e4; --plot-step: #7dd3fc; --plot-counter: #7dd3fc; }
+</style>
+<style id="lu-figure-theme" media="screen and (prefers-color-scheme: dark)">
+/* This style's media attribute follows the venue theme. Scientific pixels and
+   light-mode styling stay intact; print always uses the original light style. */
+@media screen {
+  html { color-scheme: dark; }
+  :root {
+    --accent: #7dd3fc;
+    --border: #454b54;
+    --muted: #b2bdcc;
+    --figure-text: #e2e8f0;
+    --figure-control: #292d33;
+    --figure-hover: #343b44;
+  }
+  html, html.presentation, body { background: transparent; }
+  html body, html.presentation body { color: var(--figure-text); }
+  .stage iframe, .simulation-card, .hero-card, .album-card { background: transparent; }
+  .compare figcaption, .hero-card-label, .switch-label.active-label { color: var(--figure-text); }
+  .switch-label { color: var(--muted); }
+  .hero-card-label { border-color: var(--border); }
+  .album-segmented-bar { background: var(--figure-control); }
+  html body button:not(.album-float-arrow):not(#lu-demo-play):not(.lu-demo-reset):not(.active):not(.btn-play):not(.btn-flash-score):not(.btn-flash-life):not(#btnPlayPause),
+  html body select, html.presentation body select, html body input[type="text"] {
+    background: var(--figure-control);
+    color: var(--figure-text);
+    border-color: var(--border);
+  }
+  html body button:not(.album-float-arrow):not(#lu-demo-play):not(.lu-demo-reset):not(.active):not(.btn-play):not(.btn-flash-score):not(.btn-flash-life):not(#btnPlayPause):hover {
+    background: var(--figure-hover);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  html body button[aria-pressed="true"] {
+    background: #173c4e !important;
+    color: var(--accent) !important;
+    border-color: var(--accent) !important;
+  }
+  .slider { background: #596371; }
+  .album-status[data-error] { background: var(--figure-control); color: var(--figure-text); }
+  /* Some model labels and reset styles are installed after the model loads. */
+  html body :is(.info, .channel-label, .main-label, .ctrl-label, #action-log, #speed-control, .speed-wrapper, #status-log, #statusLog),
+  html body #joystick-wrapper p,
+  html body .presentation-heading p,
+  html body .presentation-shortcuts,
+  html body .presentation-shortcuts kbd,
+  html body #container > p {
+    color: var(--muted) !important;
+  }
+  html body #joystick-wrapper > div:first-child { color: var(--figure-text) !important; }
+  html body #container > div:first-child > div > span { color: var(--figure-text) !important; }
+  html body #joystick-area { background: var(--figure-control); border-color: var(--border); }
+  html body :is(#channels-container, #channel-container, #perception-container) {
+    background: transparent !important;
+    border-color: var(--border);
+  }
+  html body :is(#btn-reset, #btnReset).lu-demo-reset {
+    background: var(--figure-control);
+    color: var(--accent);
+    border-color: var(--border);
+  }
+  html body :is(#btn-reset, #btnReset).lu-demo-reset:hover { background: var(--figure-hover); }
+  html body .lu-pointer-cue { color: var(--accent) !important; }
+}
+</style>
+<script id="lu-figure-theme-sync">
+// Read the venue theme without modifying the article. Older Safari versions
+// do not propagate a manual parent colour-scheme change into iframe media queries.
+(() => {
+  const style = document.getElementById('lu-figure-theme');
+  const preference = matchMedia('(prefers-color-scheme: dark)');
+  let venue = null;
+  try { if (window.top !== window) venue = window.top.document.documentElement; }
+  catch (_) { /* A cross-origin embed follows its available media preference. */ }
+  function syncTheme() {
+    const chosen = venue?.getAttribute('data-theme');
+    const dark = chosen === 'dark' || (chosen !== 'light' && preference.matches);
+    const media = dark ? 'screen' : 'not all';
+    if (style.media !== media) style.media = media;
+  }
+  const observer = new MutationObserver(syncTheme);
+  if (venue) observer.observe(venue, {attributes: true, attributeFilter: ['data-theme']});
+  preference.addEventListener('change', syncTheme);
+  window.addEventListener('pagehide', () => observer.disconnect());
+  window.addEventListener('pageshow', () => {
+    if (venue) observer.observe(venue, {attributes: true, attributeFilter: ['data-theme']});
+    syncTheme();
+  });
+  syncTheme();
+})();
+</script>
+</head>
+<body>
+<div class="communication-figure">
+  <svg id="communication-plot" viewBox="0 0 1026 420" width="1026" height="420" role="img" aria-label="From local micro-steps to global communication" aria-describedby="plot-description">
+    <desc id="plot-description">A schematic distribution of interaction frequency over distance. Ball and paddle collisions form a large local peak; score and life updates form a smaller, distant peak. Each blue vertical line represents one local NCA micro-step. The lines accumulate across a limited local range, then an arrow asks: How can we bridge this gap? The curves and step spacing are illustrative, not measured data.</desc>
+    <g id="micro-steps" aria-hidden="true">
+      <g class="micro-step"><rect class="step-fill" x="142.000" y="78" width="8.917" height="248"/><line class="step-line" x1="150.917" x2="150.917" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="150.917" y="78" width="8.917" height="248"/><line class="step-line" x1="159.833" x2="159.833" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="159.833" y="78" width="8.917" height="248"/><line class="step-line" x1="168.750" x2="168.750" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="168.750" y="78" width="8.917" height="248"/><line class="step-line" x1="177.667" x2="177.667" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="177.667" y="78" width="8.917" height="248"/><line class="step-line" x1="186.583" x2="186.583" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="186.583" y="78" width="8.917" height="248"/><line class="step-line" x1="195.500" x2="195.500" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="195.500" y="78" width="8.917" height="248"/><line class="step-line" x1="204.417" x2="204.417" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="204.417" y="78" width="8.917" height="248"/><line class="step-line" x1="213.333" x2="213.333" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="213.333" y="78" width="8.917" height="248"/><line class="step-line" x1="222.250" x2="222.250" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="222.250" y="78" width="8.917" height="248"/><line class="step-line" x1="231.167" x2="231.167" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="231.167" y="78" width="8.917" height="248"/><line class="step-line" x1="240.083" x2="240.083" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="240.083" y="78" width="8.917" height="248"/><line class="step-line" x1="249.000" x2="249.000" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="249.000" y="78" width="8.917" height="248"/><line class="step-line" x1="257.917" x2="257.917" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="257.917" y="78" width="8.917" height="248"/><line class="step-line" x1="266.833" x2="266.833" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="266.833" y="78" width="8.917" height="248"/><line class="step-line" x1="275.750" x2="275.750" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="275.750" y="78" width="8.917" height="248"/><line class="step-line" x1="284.667" x2="284.667" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="284.667" y="78" width="8.917" height="248"/><line class="step-line" x1="293.583" x2="293.583" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="293.583" y="78" width="8.917" height="248"/><line class="step-line" x1="302.500" x2="302.500" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="302.500" y="78" width="8.917" height="248"/><line class="step-line" x1="311.417" x2="311.417" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="311.417" y="78" width="8.917" height="248"/><line class="step-line" x1="320.333" x2="320.333" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="320.333" y="78" width="8.917" height="248"/><line class="step-line" x1="329.250" x2="329.250" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="329.250" y="78" width="8.917" height="248"/><line class="step-line" x1="338.167" x2="338.167" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="338.167" y="78" width="8.917" height="248"/><line class="step-line" x1="347.083" x2="347.083" y1="78" y2="326"/></g>
+      <g class="micro-step"><rect class="step-fill" x="347.083" y="78" width="8.917" height="248"/><line class="step-line" x1="356.000" x2="356.000" y1="78" y2="326"/></g>
+    </g>
+    <path id="distribution-fill" class="distribution-fill" d="M142 326 C186 326 199 106 254 106 S316 326 390 326 L624 326 C690 326 711 264 766 264 S840 326 884 326 Z"/>
+    <path id="axes" class="axis" d="M142 78 V326 H884"/>
+    <path id="distribution" class="distribution" d="M142 326 C186 326 199 106 254 106 S316 326 390 326 L624 326 C690 326 711 264 766 264 S840 326 884 326"/>
+    <text id="frequency" class="axis-title" x="66" y="190" text-anchor="middle"><tspan x="66">Interaction</tspan><tspan x="66" dy="29">frequency</tspan></text>
+    <text id="distance" class="axis-title" x="513" y="394" text-anchor="middle">Interaction distance</text>
+    <text id="local" class="endpoint" x="150" y="358">Local</text>
+    <text id="global" class="endpoint" x="884" y="358" text-anchor="end">Global</text>
+    <text id="local-events" class="event-label" x="254" y="28" text-anchor="middle"><tspan x="254">Ball · paddle</tspan><tspan x="254" dy="27">collisions</tspan></text>
+    <text id="global-events" class="event-label" x="766" y="214" text-anchor="middle"><tspan x="766">Score · lives</tspan><tspan x="766" dy="27">updates</tspan></text>
+    <g id="bridge" aria-hidden="true">
+      <text id="question" class="bridge-question" x="539" y="115" text-anchor="middle">How can we bridge this gap?</text>
+      <path id="bridge-arrow" class="bridge-line" d="M374 148 H704 M695 139 L704 148 L695 157"/>
+    </g>
+    <text id="step-count" x="513" y="254" text-anchor="middle" aria-live="off"><tspan>Micro-step</tspan><tspan id="step-count-value" class="step-value" x="513" dy="27">24 / 24</tspan></text>
+    <text class="print-count" x="513" y="254" text-anchor="middle" aria-hidden="true"><tspan>Micro-step</tspan><tspan class="step-value" x="513" dy="27">24 / 24</tspan></text>
+  </svg>
+  <div class="figure-footer">
+    <button id="playback" class="btn-play" type="button" hidden aria-label="Pause animation">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path id="playback-icon" d="M3 2h3v12H3z M10 2h3v12h-3z"/></svg>
+      <span id="playback-label">Pause</span>
+    </button>
+  </div>
+</div>
+<script>
+(() => {
+  // Keep the custom plot palette aligned with the shared figure theme helper,
+  // including explicit venue toggles in Safari. The shared block is generated.
+  const theme = document.getElementById('lu-figure-theme');
+  const palette = document.getElementById('communication-palette');
+  function syncPalette() { palette.media = theme.media; }
+  new MutationObserver(syncPalette).observe(theme, {attributes: true, attributeFilter: ['media']});
+  syncPalette();
+
+  const svg = document.getElementById('communication-plot');
+  const group = document.getElementById('micro-steps');
+  const bridge = document.getElementById('bridge');
+  const playback = document.getElementById('playback');
+  const counter = document.getElementById('step-count');
+  const countValue = document.getElementById('step-count-value');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const ns = 'http://www.w3.org/2000/svg';
+  const steps = [...group.querySelectorAll('.micro-step')];
+  const total = steps.length;
+
+  function attributes(element, values) {
+    for (const [name, value] of Object.entries(values)) element.setAttribute(name, value);
+  }
+  function textAt(id, x, y, lines, anchor = 'middle') {
+    const element = document.getElementById(id);
+    attributes(element, {x, y, 'text-anchor': anchor});
+    element.replaceChildren(...lines.map((text, i) => {
+      const span = document.createElementNS(ns, 'tspan');
+      attributes(span, {x, dy: i ? 27 : 0});
+      span.textContent = text;
+      return span;
+    }));
+  }
+  function layout() {
+    const compact = document.body.clientWidth <= 600;
+    // Equal margins around the plotting area align its distance label with
+    // the centered footer, while retaining space for the vertical-axis label.
+    const p = compact
+      ? {width: 556, height: 420, left: 70, right: 486, base: 324, top: 84, reach: 206, near: 139, far: 422, nearSigma: 22, farSigma: 27, nearHeight: 200, farHeight: 48}
+      : {width: 1026, height: 420, left: 142, right: 884, base: 326, top: 78, reach: 356, near: 254, far: 766, nearSigma: 36, farSigma: 43, nearHeight: 220, farHeight: 62};
+    svg.setAttribute('viewBox', `0 0 ${p.width} ${p.height}`);
+    attributes(svg, {width: p.width, height: p.height});
+    document.getElementById('axes').setAttribute('d', `M${p.left} ${p.top} V${p.base} H${p.right}`);
+    const points = Array.from({length: 241}, (_, i) => {
+      const x = p.left + (p.right - p.left) * i / 240;
+      const y = p.base - p.nearHeight * Math.exp(-.5 * ((x - p.near) / p.nearSigma) ** 2)
+        - p.farHeight * Math.exp(-.5 * ((x - p.far) / p.farSigma) ** 2);
+      return `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`;
+    }).join(' ');
+    document.getElementById('distribution').setAttribute('d', points);
+    document.getElementById('distribution-fill').setAttribute('d', `${points} L${p.right} ${p.base} H${p.left} Z`);
+    const dx = (p.reach - p.left) / total;
+    steps.forEach((step, i) => {
+      const x = p.left + dx * (i + 1);
+      attributes(step.firstChild, {x: x - dx, y: p.top, width: dx, height: p.base - p.top});
+      attributes(step.lastChild, {x1: x, x2: x, y1: p.top, y2: p.base});
+    });
+    const frequency = document.getElementById('frequency');
+    if (compact) {
+      textAt('frequency', 28, 201, ['Interaction frequency']);
+      frequency.setAttribute('transform', 'rotate(-90 28 201)');
+      textAt('distance', 278, 394, ['Interaction distance']);
+      textAt('local', 70, 357, ['Local'], 'start');
+      textAt('global', 486, 357, ['Global'], 'end');
+      textAt('local-events', 139, 26, ['Ball · paddle', 'collisions']);
+      textAt('global-events', 422, 223, ['Score · lives', 'updates']);
+      textAt('question', 306, 107, ['How can we', 'bridge this gap?']);
+      document.getElementById('bridge-arrow').setAttribute('d', 'M226 164 H386 M378 156 L386 164 L378 172');
+    } else {
+      frequency.removeAttribute('transform');
+      textAt('frequency', 66, 190, ['Interaction', 'frequency']);
+      textAt('distance', 513, 394, ['Interaction distance']);
+      textAt('local', 150, 358, ['Local'], 'start');
+      textAt('global', 884, 358, ['Global'], 'end');
+      textAt('local-events', 254, 28, ['Ball · paddle', 'collisions']);
+      textAt('global-events', 766, 214, ['Score · lives', 'updates']);
+      textAt('question', 539, 115, ['How can we bridge this gap?']);
+      document.getElementById('bridge-arrow').setAttribute('d', 'M374 148 H704 M695 139 L704 148 L695 157');
+    }
+    // Center the number below its label in the valley at every screen size.
+    for (const element of [counter, document.querySelector('.print-count')]) {
+      attributes(element, {x: compact ? 278 : 513, y: 254});
+      const value = element.querySelector('.step-value');
+      attributes(value, {x: compact ? 278 : 513, dy: 27});
+    }
+    fitFrame();
+  }
+  function fitFrame() {
+    try {
+      if (window.frameElement) window.frameElement.style.height = `${Math.ceil(document.body.getBoundingClientRect().height + 2)}px`;
+    } catch (_) { /* A standalone or cross-origin view keeps its natural size. */ }
+  }
+
+  // Accumulate slowly, hold the complete question, then repeat. User pause is
+  // independent of visibility, so returning to the figure cannot undo it.
+  const firstStep = 500;
+  const stepDuration = 240;
+  const bridgeStart = firstStep + total * stepDuration + 500;
+  const sequenceEnd = bridgeStart + 450;
+  const cycleDuration = sequenceEnd + 2600;
+  let elapsed = 0;
+  let previous = null;
+  let frame = null;
+  let visible = false;
+  let userPaused = false;
+  let cycle = 0;
+  function render() {
+    const count = Math.max(0, Math.min(total, Math.floor((elapsed - firstStep) / stepDuration) + 1));
+    steps.forEach((step, i) => {
+      step.style.opacity = i < count ? '1' : '0';
+      step.classList.toggle('current', i === count - 1 && count < total);
+    });
+    bridge.style.opacity = String(Math.max(0, Math.min(1, (elapsed - bridgeStart) / 450)));
+    svg.dataset.steps = String(count);
+    svg.dataset.cycle = String(cycle);
+    svg.dataset.state = reduced.matches ? 'complete' : userPaused ? 'paused'
+      : !visible || document.hidden ? 'waiting' : elapsed >= sequenceEnd ? 'holding' : 'playing';
+    const text = `${count} / ${total}`;
+    if (countValue.textContent !== text) countValue.textContent = text;
+  }
+  function stop() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    previous = null;
+  }
+  function tick(now) {
+    frame = null;
+    if (previous !== null) elapsed += now - previous;
+    previous = now;
+    if (elapsed >= cycleDuration) {
+      cycle += Math.floor(elapsed / cycleDuration);
+      elapsed %= cycleDuration;
+    }
+    render();
+    resume();
+  }
+  function resume() {
+    if (visible && !document.hidden && !userPaused && !reduced.matches && frame === null) frame = requestAnimationFrame(tick);
+  }
+  function finish() {
+    stop();
+    elapsed = sequenceEnd;
+    render();
+  }
+  playback.addEventListener('click', () => {
+    if (reduced.matches) return;
+    stop();
+    userPaused = !userPaused;
+    playback.setAttribute('aria-label', userPaused ? 'Play animation' : 'Pause animation');
+    document.getElementById('playback-label').textContent = userPaused ? 'Play' : 'Pause';
+    document.getElementById('playback-icon').setAttribute('d', userPaused ? 'M4 2l10 6-10 6z' : 'M3 2h3v12H3z M10 2h3v12h-3z');
+    render();
+    resume();
+  });
+  reduced.addEventListener('change', () => {
+    if (reduced.matches) finish(); else { render(); resume(); }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stop(); else resume();
+    render();
+  });
+  window.addEventListener('pagehide', stop);
+  window.addEventListener('pageshow', resume);
+  new IntersectionObserver(entries => {
+    visible = entries[0].isIntersecting;
+    if (visible) resume(); else stop();
+    render();
+  }, {threshold: .2}).observe(svg);
+  new ResizeObserver(layout).observe(document.body);
+  window.addEventListener('resize', layout);
+  document.fonts.ready.then(layout);
+  layout();
+  playback.hidden = false;
+  if (reduced.matches) finish(); else render();
+})();
+</script>
+</body>
+</html>
