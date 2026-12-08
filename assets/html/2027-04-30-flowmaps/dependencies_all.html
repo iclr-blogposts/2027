@@ -165,7 +165,7 @@
 // problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
 const NP_BG = 20;          // background trajectories
 const DELTA = 0.08;        // time step used to draw the velocity arrows (in t units)
-const N = 9;              // grid resolution: s, t in {0, 1/N, ..., 1}
+const N = 10;              // grid resolution: s, t in {0, 1/N, ..., 1}
 const NTA = 7, NXA = 5, ALEN = 9;   // direction field: arrow grid and arrow length (px)
 
 // ---- layout of one column (viewBox 300 x 504) ----
@@ -395,18 +395,18 @@ function column(svg, mode) {
   const bounceH = el('line', { class: 'bounce' });
   const bounceV = el('line', { class: 'bounce' });
 
-  // Each column matches its plot above: the selected (s, t) is the known jump, and the identity extends it one step away
-  // from the diagonal. Lagrangian: up to (s, t + 1/N), with v_t (right strip, row t). Euler: left to (s - 1/N, t), with
-  // v_s (bottom strip, column s). The stretch points from the known cell into the one completed. The semi-group's next-to-diagonal cell, where F(x, s, s + 1/N) is that single step,
-  // comes from the diagonal cell below it the same way.
+  // Each column matches its plot above: the selected (s, t) is the cell the identity pins down (built from a one-sided
+  // neighbour + velocity). Lagrangian: from the cell below, (s, t - 1/N), with v_t (right strip) — stretch/arrow into (s,t).
+  // Euler: from the cell to the right, (s + 1/N, t), with v_s (bottom strip) — stretch/arrow into (s,t).
+  // Semi-group single step (j==i+1) behaves like Lagrangian; j>i+1 composes (s,w),(w,t).
   function showStretch(i, j) {
-    if (L || SG) {
-      const bj = j - 1, has = bj >= i;   // the known cell below exists only strictly under the diagonal
+    if (L || SG) {   // stretch marks the step along t into the selected cell, from the cell below it
+      const bj = j - 1, has = bj >= i;
       set(st.rect, { x: gx(i) - 2, y: gy(j) - 2, width: C + 4, height: (has ? 2 : 1) * C + 4 });
       set(st.arr, { x1: gcx(i), y1: has ? gcy(bj) : gcy(j), x2: gcx(i), y2: has ? gcy(j) + 0.12 * C : gcy(j), 'marker-end': has ? 'url(#ah-dark)' : 'none' });
       set(st.lab, { x: gx(i) - 5, y: gcy(j) + 5, 'text-anchor': 'end' });
-    } else {
-      const ri = i + 1, has = ri <= j;   // the known cell to the right exists only off the diagonal
+    } else {   // Euler: stretch marks the step along s into the selected cell, from the cell to its right
+      const ri = i + 1, has = ri <= j;
       set(st.rect, { x: gx(i) - 2, y: gy(j) - 2, width: (has ? 2 : 1) * C + 4, height: C + 4 });
       set(st.arr, { x1: has ? gcx(ri) : gcx(i), y1: gcy(j), x2: has ? gcx(i) + 0.12 * C : gcx(i), y2: gcy(j), 'marker-end': has ? 'url(#ah-dark)' : 'none' });
       set(st.lab, { x: gcx(i) + 2, y: gy(j) - 7, 'text-anchor': 'start' });
@@ -457,55 +457,45 @@ function column(svg, mode) {
     if (showVT) placeLabel(lvT, xta, yta, obs, { ...B, dists: [9, 18, 28, 40, 52] });   // long label: allow it further out
     hm.set([{ x: xs, y: ys }, { x: xt, y: yt, show: j > i }, markR]);
 
-    // grid
-    // the diagonal (s = t) is known for free, so there is no identity to show: hovering it only highlights the selected
-    // cell. Off the diagonal the selected cell is the one being completed (a dashed ghost). The Lagrangian — and the
-    // semi-group's next-to-diagonal cell, where F(x, s, s + 1/N) is exactly that single step — fill it from the cell
-    // below, (s, t - 1/N), with v_t (right strip); the Euler fills it from the cell to the right, (s + 1/N, t), with v_s
-    // (bottom strip). The cell it is built from and the velocity strip cell the orange arrow starts from are filled solid.
-    // Further off the diagonal the semi-group no longer takes a single step but composes two maps, (s, w) and (w, t)
-    // Lagrangian: like the plot above, the selected (s, t) is the known jump and the identity extends it to t + 1/N, the
-    // cell above (none past t = 1); everywhere else the selected cell is the one being completed
-    // Euler likewise extends the known (s, t) to s - 1/N, the cell to the left (none before s = 0)
-    const gj = L ? j + 1 : j, gi = E ? i - 1 : i;   // the cell being completed
-    const ghost = j > i && gj <= N && gi >= 0;
-    set(selCell, ghost ? { x: gx(gi) + 1, y: gy(gj) + 1, width: C - 2, height: C - 2, class: 'ghostcell' }
+    // grid (offset handling per the note: Lagrangian/Euler use the known neighbour; SG band-1 uses v_s offset)
+    const ghost = j > i;   // off-diagonal the selected cell is the one being completed (dashed)
+    set(selCell, ghost ? { x: gx(i) + 1, y: gy(j) + 1, width: C - 2, height: C - 2, class: 'ghostcell' }
                        : { x: gx(i), y: gy(j), width: C, height: C, class: 'sel' });
-    const lag = L || (SG && j === i + 1), eul = E, comp = SG && j > i + 1;   // comp: the semi-group composes two maps
-    if (lag) set(srcCell, { x: gx(i), y: gy(gj - 1), width: C, height: C });   // the known cell below the one completed: (s, t) itself for the Lagrangian
-    if (eul) set(srcCell, { x: gx(i), y: gy(j), width: C, height: C });   // the known cell: (s, t) itself, right of the one completed
+    const lag = L || (SG && j === i + 1);
+    const eul = E;
+    const comp = SG && j > i + 1;   // comp: the semi-group composes two maps
+    // 135c105-style: highlight the known neighbour the selected cell is built from (off-diagonal)
+    if (lag) set(srcCell, { x: gx(i), y: gy(j - 1), width: C, height: C });   // (s, t-1/N) below
+    if (eul) set(srcCell, { x: gx(i + 1), y: gy(j), width: C, height: C });   // (s+1/N, t) to the right
     srcCell.setAttribute('visibility', vis((lag || eul) && ghost));
-    if (lag) set(velSrcCell, { x: VR, y: gy(j), width: C, height: C });   // v_t: the right-strip cell at row j (= t), the known end point's
-    if (eul) set(velSrcCell, { x: gx(i), y: VB, width: C, height: C });   // v_s: the bottom-strip cell at column i (= s)
-    velSrcCell.setAttribute('visibility', vis((lag || eul) && ghost));
+    // velocity strip cell highlight (offset by 1 as noted)
+    if (lag || (SG && j === i + 1)) set(velSrcCell, { x: VR, y: gy(Math.max(0, j - 1)), width: C, height: C });   // v_t for Lagrangian and SG band-1
+    if (eul) set(velSrcCell, { x: gx(Math.min(N, i + 1)), y: VB, width: C, height: C });   // v_s for Euler
+    velSrcCell.setAttribute('visibility', vis((lag && ghost) || (E && ghost) || (SG && j === i + 1 && ghost)));
     st.g.setAttribute('visibility', vis((lag || eul) && ghost));
-    [vDep, vDepLab].forEach(e => e.setAttribute('visibility', vis((lag || eul) && ghost)));
+    [vDep, vDepLab].forEach(e => e.setAttribute('visibility', vis((lag && ghost) || (E && ghost) || (SG && j === i + 1 && ghost))));
     [sgCell1, sgCell2, sgDep1, sgDep2].forEach(e => e.setAttribute('visibility', vis(comp)));
     [bounceH, bounceV].forEach(e => e.setAttribute('visibility', vis(comp && kr !== null)));
-    // the orange arrow into the selected cell: v_t (right strip) for the Lagrangian and the semi-group's single step,
-    // v_s (bottom strip) for the Euler; the dashed ∂ stretch box marks the one-sided step those three take
-    if (ghost && (lag || eul)) {
+    if (ghost && (lag || eul || (SG && j === i + 1))) {
       let p;
-      if (eul) {   // v_s (bottom strip, column i: the known start's), arching up into the cell completed, from the right
-        p = archInto(vbx(i), vby, gcx(gi), gcy(j), archH(vbx(i), vby, gcx(gi), gcy(j)));
+      if (eul) {   // v_s from bottom strip (column i+1)
+        p = archInto(vbx(Math.min(N, i + 1)), vby, gcx(i), gcy(j), archH(vbx(Math.min(N, i + 1)), vby, gcx(i), gcy(j)));
         set(vDepLab, { x: p.cx + 6, y: p.cy + 4, 'text-anchor': 'start' });
-      } else {   // Lagrangian & semi-group single step: v_t (right strip, row j), arching up over the row into the cell
-        p = archInto(vrx, vry(j), gcx(i), gcy(gj), -archH(vrx, vry(j), gcx(i), gcy(gj)));
+      } else {   // Lagrangian and SG band-1: v_t from right strip (row j-1)
+        p = archInto(vrx, vry(Math.max(0, j - 1)), gcx(i), gcy(j), -archH(vrx, vry(Math.max(0, j - 1)), gcx(i), gcy(j)));
         set(vDepLab, { x: p.cx, y: p.cy + 14, 'text-anchor': 'middle' });
       }
       vDep.setAttribute('d', p.d);
-      showStretch(gi, gj);
+      showStretch(i, j);
     }
     if (comp) {   // F(x, s, t) = F(F(x, s, w), w, t): the two composed cells (s, w) and (w, t), w bouncing off the diagonal
       const [c1i, c1j, c2i, c2j] = kr !== null ? [i, kr, kr, j] : [i, i, j, j];
       set(sgCell1, { x: gx(c1i), y: gy(c1j) }); set(sgCell2, { x: gx(c2i), y: gy(c2j) });
       sgDep1.setAttribute('d', into(gcx(c1i), gcy(c1j), gcx(i), gcy(j)).d);
       sgDep2.setAttribute('d', into(gcx(c2i), gcy(c2j), gcx(i), gcy(j)).d);
-      if (kr !== null) {   // (w, w): the diagonal cell where the row of (s, w) turns up
-        // stop the connectors at the hop cells' borders: (s, w) is left at its right edge, (w, t) entered
-        // at its bottom edge; the elbow sits on the diagonal, at the known cell's centre
-        set(bounceH, { x1: gx(i) + C, y1: gcy(kr), x2: gcx(kr), y2: gcy(kr) });   // (s, w) -> (w, w)
-        set(bounceV, { x1: gcx(kr), y1: gcy(kr), x2: gcx(kr), y2: gy(j) + C });   // (w, w) -> (w, t)
+      if (kr !== null) {
+        set(bounceH, { x1: gx(i) + C, y1: gcy(kr), x2: gcx(kr), y2: gcy(kr) });
+        set(bounceV, { x1: gcx(kr), y1: gcy(kr), x2: gcx(kr), y2: gy(j) + C });
       }
     }
     // the identities above stay fixed whatever cell is picked, the diagonal included
@@ -609,21 +599,23 @@ addEventListener('load', () => {
 addEventListener('resize', fitColumns);
 // ---- training dynamics: one grid per column, same coordinates as the (s, t) grid above (only its vertical range shown) ----
 // All three columns fill the whole triangle, one cell per step, band t - s = d / N by band outwards from the diagonal
-// (known for free), each band left to right in all three. Every cell builds only on cells of the previous band, so the
-// order within a band is free; one shared order keeps the three columns in step:
+// (known for free). Every cell builds only on cells of the previous band, so the order within a band is free, and each
+// column takes the one that shows its own dependency: the Lagrangian and the semi-group sweep a band left to right, the
+// Euler one right to left, so the cell it builds from -- the one to its right -- is always the one it has just filled:
 // Lagrangian: cell (s, t) uses the cell below it, (s, t - 1/N), and v_t (right strip).
 // Euler: cell (s, t) uses the cell right of it, (s + 1/N, t), and v_s (bottom strip).
 // Semi-group: band 1 (single steps) uses v_t at the diagonal, exactly like the Lagrangian; later cells compose (s, w)
 // with (w, t), w halfway between s and t (any w in between would do): F(x, s, t) = F(F(x, s, w), w, t)
 const SG_BANDS = Array.from({ length: N }, (_, d0) => Array.from({ length: N - d0 }, (_, i) => ({ i, j: i + d0 + 1 })));
-const SG_SEQ = SG_BANDS.flat();   // one cell per step: band by band, each band left to right (all three columns)
+const SG_SEQ = SG_BANDS.flat();   // one cell per step: band by band, each band left to right (Lagrangian, semi-group)
+const EUL_SEQ = SG_BANDS.flatMap(band => band.slice().reverse());   // the same cells, each band right to left (Euler)
 const STEP_MS = 650, HOLD_MS = 1600;
 const TR_Y0 = gy(N) - 18, TR_Y1 = VB + C + 20;   // vertical range of the training grids
 
 function trainer(svg, mode) {
   const L = mode === 'lag', SG = mode === 'sg';
   const E = !L && !SG;
-  const seq = SG_SEQ;
+  const seq = E ? EUL_SEQ : SG_SEQ;   // the shared clock ticks one cell per step in every column; which cell, each column's own order
   svg.setAttribute('viewBox', `0 ${TR_Y0} 300 ${TR_Y1 - TR_Y0}`);
   function el(tag, attrs) {
     const e = document.createElementNS(NS, tag);
@@ -657,10 +649,10 @@ function trainer(svg, mode) {
   const stretchLab = mlabel(svg, E ? '\\partial_s' : '\\partial_t', E ? [['∂', false], ['s', true]] : [['∂', false], ['t', true]], { class: 'dlab' });
   const vDep = el('path', { class: 'dep', 'marker-end': 'url(#ah-orange)' });
   const vDepLab = mlabel(svg, E ? 'v_s' : 'v_t', E ? [['v', false], ['s', true]] : [['v', false], ['t', true]], { class: 'deplab' });
+  const velSrcCell = el('rect', { width: C, height: C, class: 'velsel', visibility: 'hidden' });   // source velocity cell highlighted
   const sgDeps = [el('path', { class: 'sgdep', 'marker-end': 'url(#ah-gray)' }),
     el('path', { class: 'sgdep', 'marker-end': 'url(#ah-gray)' })];   // semi-group: the two composition arrows (row, column)
   // velocity arrow from (x0, y0) into the cell the stretch fills in, stopping at its edge
-  // the velocity arrow as an arch into the cell being filled (one row up / one column left of the strip's row / column)
   const vArch = (x0, y0, x1, y1, h) => { const p = archInto(x0, y0, x1, y1, h * archH(x0, y0, x1, y1)); vDep.setAttribute('d', p.d); return p; };
   const last = seq.length;   // one cell per step, the whole triangle
   if (L) set(lane, { x: gx(0) - 2, y: gy(N) - 2, width: C + 4, height: G + 4 });
@@ -686,7 +678,7 @@ function trainer(svg, mode) {
   }
   function drawInto(step, put, wSel, isDone) {
     step = Math.min(step, last + 1);   // finished early: stay complete until every column is done
-    [ghost, stretch, stretchLab, vDep, vDepLab, ...sgDeps].forEach(e => e.setAttribute('visibility', 'hidden'));
+    [ghost, stretch, stretchLab, vDep, vDepLab, velSrcCell, ...sgDeps].forEach(e => e.setAttribute('visibility', 'hidden'));
     splitG.textContent = '';
     // all three fill the whole triangle, one cell per step, band by band outwards from the diagonal (known for free)
     for (let i = 0; i <= N; i++) put(i, i, 'done');
@@ -705,18 +697,16 @@ function trainer(svg, mode) {
     set(ghost, { x: gx(i) + 1, y: gy(j) + 1, visibility: 'visible' });
     if (SG) {
       if (j === i + 1) {
-        // single step (i, i + 1): F(x, s, s + 1/N) is the Lagrangian step from the diagonal cell (i, i) below, filled
-        // from v_t in the right strip arching up into the ghost — so it is shown exactly like the Lagrangian
+        // single step (i, i + 1): from cell below (i, i), v_t from right strip (row j-1)
         const jb = j - 1;
         put(i, jb, 'cur');
         set(stretch, { x1: gcx(i), y1: gcy(jb), x2: gcx(i), y2: gcy(j) + 1, visibility: 'visible' });
         set(stretchLab, { x: gx(i) + C + 5, y: gcy(jb) + 4, 'text-anchor': 'start', visibility: 'visible' });
-        vArch(vrx, gcy(jb), gcx(i), gcy(j), -1); vDep.setAttribute('visibility', 'visible');
+        vArch(vrx, gcy(Math.max(0, j - 1)), gcx(i), gcy(j), -1); vDep.setAttribute('visibility', 'visible');
+        set(velSrcCell, { x: VR, y: gy(Math.max(0, j - 1)), visibility: 'visible' });
         set(vDepLab, { x: (vrx + gcx(i)) / 2, y: gcy(jb) + 14, 'text-anchor': 'middle', visibility: 'visible' });
       } else {
-        // F(x, s, t) = F(F(x, s, w), w, t): (s, w) in the same column below and (w, t) in the same row to the right. Any w
-        // between s and t works: raising w slides (s, w) up and (w, t) right together. When there is a choice, a dashed
-        // track marks each cell's valid range; w is halfway unless the reader picked another
+        // F(x, s, t) = F(F(x, s, w), w, t): (s, w) in the same column below and (w, t) in the same row to the right
         const w = wSel !== null && wSel > i && wSel < j ? wSel : Math.floor((i + j) / 2);
         if (j - i >= 3) {
           const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); set(e, attrs); splitG.appendChild(e); };
@@ -731,20 +721,22 @@ function trainer(svg, mode) {
     }
     [stretch, stretchLab, vDep, vDepLab].forEach(e => e.setAttribute('visibility', 'visible'));
     if (L) {
-      // along t: from the cell just below, (s, t - 1/N); v_t from the right strip (that row), arching up into the ghost
+      // along t: from the cell just below, (s, t - 1/N); v_t from the right strip (row j-1)
       const jb = j - 1;
       put(i, jb, 'cur');
       set(stretch, { x1: gcx(i), y1: gcy(jb), x2: gcx(i), y2: gcy(j) + 1 });
       set(stretchLab, { x: gx(i) + C + 5, y: gcy(jb) + 4, 'text-anchor': 'start' });
-      vArch(vrx, gcy(jb), gcx(i), gcy(j), -1);
+      vArch(vrx, gcy(Math.max(0, j - 1)), gcx(i), gcy(j), -1);
+      set(velSrcCell, { x: VR, y: gy(Math.max(0, j - 1)), visibility: 'visible' });
       set(vDepLab, { x: (vrx + gcx(i)) / 2, y: gcy(jb) + 14, 'text-anchor': 'middle' });
     } else {
-      // along s: from the cell just right, (s + 1/N, t); v_s from the bottom strip (that column), arching left into the ghost
+      // along s: from the cell just right, (s + 1/N, t); v_s from bottom strip (column i+1)
       const ir = i + 1;
       put(ir, j, 'cur');
       set(stretch, { x1: gcx(ir), y1: gcy(j), x2: gcx(i) + 1, y2: gcy(j) });
       set(stretchLab, { x: gcx(ir), y: gy(j) + C + 15, 'text-anchor': 'middle' });
-      vArch(gcx(ir), vby, gcx(i), gcy(j), 1);
+      vArch(gcx(Math.min(N, i + 1)), vby, gcx(i), gcy(j), 1);
+      set(velSrcCell, { x: gx(Math.min(N, i + 1)), y: VB, visibility: 'visible' });
       set(vDepLab, { x: gcx(ir) + 5, y: (vby + gcy(j)) / 2 + 4, 'text-anchor': 'start' });
     }
   }
