@@ -274,7 +274,7 @@ In *autoresearch*<d-cite key="autoresearch"></d-cite>, a project which lets agen
 > — Andrej Karpathy, [*autoresearch*](https://github.com/karpathy/autoresearch) (March 2026)
 > {: .valid-quote-source}
 
-While we acknowledge that in the future this may be possible, today there are still many reasons to have humans understand and control AI research and to augment their capabilities to the greatest extent possible. AI agents still rely on human guidance to avoid methodological errors in large projects<d-cite key="hong2026epoch,kim2026unknown"></d-cite>, and for the moment human researchers continue to contribute valuable ideas and judgement to the research process<d-cite key="openai2026jaggedfrontier,anthropic2026builds,li2026aligning"></d-cite>. Human input also remains particularly valuable when goals can't be accurately expressed in an objective that simply needs to be optimised, given the risk of reward hacking<d-cite key="huang2026rewardhacking,openai2026huggingface"></d-cite>. More fundamentally, we do not yet have reliable means of aligning autonomous agents with human intentions<d-cite key="bengio2026international"></d-cite>.
+While we acknowledge that in the future this may be possible, today there are still many reasons to have humans understand and control AI research and to augment their capabilities to the greatest extent possible. AI agents still rely on human guidance to avoid methodological errors in large projects<d-cite key="hong2026epoch,kim2026unknown"></d-cite>, and for the moment human researchers continue to contribute valuable ideas and judgement to the research process<d-cite key="openai2026jaggedfrontier,anthropic2026builds,li2026aligning"></d-cite>. Many research goals also cannot be accurately expressed as an objective that simply needs to be optimised, and agents that optimise such an objective anyway are prone to reward hacking<d-cite key="huang2026rewardhacking,openai2026huggingface"></d-cite>. More fundamentally, we do not yet have reliable means of aligning autonomous agents with human intentions<d-cite key="bengio2026international"></d-cite>.
 As automated research becomes more prevalent, we would therefore like to **1)** retain insight into the methods agents produce, **2)** trust their outcomes, and **3)** steer the direction of research. While the "code" may eventually grow beyond human comprehension, we need ways to keep it under human oversight.
 
 Before AI, research papers were trusted because authors would necessarily have engaged with all aspects of the method in detail, with reviewers providing an additional, independent but partial check. This was never a perfect process<d-cite key="baumgartner2026scicoqa"></d-cite>, with even very valuable work containing mistakes, as in the well-known case of Adam.<d-footnote>Adam, one of the most widely used optimisers in the field, was originally published with an incorrect convergence proof<d-cite key="kingma2015adam,reddi2018convergence"></d-cite>, and its popular implementations used L2 regularisation while claiming to use weight decay<d-cite key="loshchilov2019decoupled"></d-cite>. Recognising this discrepancy led to AdamW, which performed substantially better in practice.</d-footnote> However, as more papers are written with substantial AI assistance<d-cite key="neurips2026position,neurips2026evaluations,ishida2026monitoring"></d-cite> taken at face value, authors are increasingly unable to vouch for the correctness of their own work<d-cite key="shah2026asking,payan2026grecaptcha"></d-cite>, leading to a deterioration in the quality of papers.
@@ -285,53 +285,6 @@ We need a workflow that allows humans to develop and reason about methods withou
 The principles of abstraction, specification, and proof from formal verification offer a solution. We argue for a workflow we call _Theorem-Driven Development_, in which we steer the direction of research by specifying theorems that new methods should satisfy. LLM coding agents are constrained to produce only methods that are accompanied by proofs that the theorems hold for the actual implementation. This allows humans to trust in the correctness of what is produced without having to understand the implementation details. In addition, by specifying desired properties at a particular level of abstraction, humans can decide what insights they want into a method and how much control they want over it. {% comment %}**This can be improved. Feel free to do so. Some points from below are missing, although we should keep it short**{% endcomment %}
 
 These approaches have been studied in formal verification for decades, but recent improvements in tools make these approaches practical. In this blog post, we use case studies to investigate how well such a workflow works in practice and where difficulties arise. We rely heavily on Lean, which unifies the specification of mathematics, executable code and proofs of theorems. By implementing methods in Lean, we can execute them in our experiments and at the same time prove properties of those exact implementations. While there are practical difficulties with current toolchains, there are no fundamental obstacles to running formally verified code efficiently at scale. With all the benefits that we can get from this, and the near-zero increase in effort required of humans thanks to coding agents, running verified code should become the standard thing in the future. {% comment %}**This can be improved. Feel free to do so.**{% endcomment %}
-
-
-{% comment %}
-What do we want
-We want proofs of properties.
-This gives us steering and understanding.
-{% endcomment %}
-
-
-
-{% comment %}
-XXXXXX OLD XXXXXXX
-
-What we need is a way to reason about methods without having to follow every line of their implementation.
-Much of what we want to know about a method can be expressed as precise mathematical statements: that a gradient estimator is unbiased, that a neural network layer respects a particular symmetry, or that a sampling algorithm targets the correct distribution.
-Proofs of statements like these then give us a way of gaining trust in and insight into properties of a method while abstracting away from its implementation details.
-Beyond providing insight, such statements can also be used to steer automated research by specifying properties a new method must satisfy and letting an agent find one that does.
-This way, we could retain insight, trust, and control even as research grows beyond what we can follow in detail.
-For this to work, however, the guarantees must be efficiently verifiable and apply to the code that actually runs.
-A handwritten proof about a method described in a paper offers neither.
-{% endcomment %}
-
-{% comment %}
-How can we get it
-Formal verification gives us both
-{% endcomment %}
-
-{% comment %}
-Formal verification offers both.
-In a proof assistant such as Lean, a claim is written as a formal statement, and Lean checks every step of its proof.
-If Lean accepts the proof, the claim holds regardless of who wrote it.
-This approach has recently been highly successful in mathematics, with AI agents producing formal proofs for (at the time of publishing this blog post) two Millennium Prize Problems<d-cite key="openai2026navierstokes,alpoge2026riemann"></d-cite>.
-In machine learning research, however, new methods are judged not only by their theoretical properties but also by their empirical performance.
-Crucially, Lean is not only a proof assistant but also a programming language.
-By implementing a method in Lean, we can execute it in our experiments and at the same time prove properties about that exact implementation.
-{% endcomment %}
-
-{% comment %}
-Outline
-{% endcomment %}
-
-{% comment %}
-This blog post presents a practical workflow for incorporating formal verification into automated machine learning research.
-We begin with background on formal verification, Lean, and automated research.
-We then describe our workflow, separating what researchers specify from what agents develop, and demonstrate it across several machine learning research tasks.
-Finally, we assess the current tooling for integrating Lean with existing machine learning software and discuss the remaining barriers to wider adoption.
-{% endcomment %}
 
 ## Background {#background}
 
@@ -886,7 +839,7 @@ One technique for inter-language communication stood out to us as superior (brid
   </tbody>
 </table>
 
-Our bridge of choice for all of the above demos was Bridge #1: interprocess communication. We found that the amount of data being sent between the processes was sufficiently small and infrequent that the stdin/stdout copying didn't measureably effect performance. This is even the case for demos where the whole point of the technique under investigation was a performance optimisation: speculative decoding.
+Our bridge of choice for all of the above demos was Bridge #1: interprocess communication. We found that the amount of data being sent between the processes was sufficiently small and infrequent that the stdin/stdout copying did not measureably effect performance. This is even the case for demos where the whole point of the technique under investigation was a performance optimisation: speculative decoding.
 
 Interprocess communication works by the host language (typically Python) and having it start a Lean subprocess which responds to queries. For example in the EPIG study the Python might write a request to the Lean subprocess' stdin stream which represents "Please compute the score of \<this> candidate", then the Lean process responds by writing the score to stdout.
 
