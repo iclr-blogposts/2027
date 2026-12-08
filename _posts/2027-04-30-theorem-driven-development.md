@@ -284,7 +284,7 @@ These approaches have been studied in formal verification for decades, but recen
 correctness is guaranteed.<d-footnote>While it is technically possible for a bug to cause Lean to mistakenly accept an incorrect proof, its architecture makes this unlikely in practice: the proof checker (called the kernel) is decoupled from the rest of Lean and implemented several times independently. One of them (<a href="https://github.com/leanprover/con-leche">con-leche</a>) is even implemented in Lean and proven consistent, meaning it does not accept a proof of False.
 Leonardo de Moura, the creator of Lean, has written on why you can trust Lean <a href="https://leodemoura.github.io/blog/2026-3-16-who-watches-the-provers/">here</a>.</d-footnote> While there are 
 practical difficulties with current toolchains, there are no fundamental obstacles to running formally verified code
-efficiently at scale. With all the benefits that we can get from this, and the near-zero increase in effort required of
+efficiently at scale. With all the benefits that we can get from this, and the near-zero increase in effort required from
 humans to write required proofs thanks to coding agents, running verified code should become the standard thing in the future. {% comment
 %}**This can be improved. Feel free to do so.**{% endcomment %}
 
