@@ -25,6 +25,58 @@ toc:
   - name: Counterexample 3 — Selection Channels Beyond Payload
   - name: Toward Protocol-Level Joint Intervention
   - name: Open Questions and Scope
+
+_styles: >
+  d-article h2 {
+    margin-top: 2.4rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid #e2e8f0;
+    letter-spacing: -0.015em;
+  }
+  d-article blockquote {
+    background: #f8fafc;
+    border-left: 4px solid #2563eb;
+    border-radius: 0 10px 10px 0;
+    padding: 1rem 1.25rem;
+    margin: 1.5rem 0;
+    color: #1e293b;
+    font-style: normal;
+  }
+  d-article table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1.4rem 0;
+    font-size: 0.92rem;
+    border-top: 2px solid #0f172a;
+    border-bottom: 2px solid #0f172a;
+  }
+  d-article table th {
+    background: #f1f5f9;
+    color: #0f172a;
+    font-weight: 700;
+    padding: 0.65rem 0.75rem;
+    border-bottom: 1px solid #cbd5e1;
+  }
+  d-article table td {
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: top;
+  }
+  d-article table tbody tr:hover {
+    background: #f8fafc;
+  }
+  d-article .l-page iframe {
+    border-radius: 12px;
+    background: #ffffff;
+  }
+  d-article .caption {
+    color: #475569;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    max-width: 820px;
+    margin: 0.6rem auto 1.8rem auto;
+    text-align: left;
+  }
 ---
 
 ## Introduction
