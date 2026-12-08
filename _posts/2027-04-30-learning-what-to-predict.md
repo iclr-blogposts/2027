@@ -40,13 +40,13 @@ Consider two consumers who have watched the same film and purchased similar merc
 
 This creates a modeling bottleneck that cannot be resolved simply by collecting more behavioral logs or selecting a more expressive classifier. Before training a predictive model, we first need to discover what meaningful categories of fandom exist in the first place.
 
-The missing piece in this setting is neither the data nor the model—it is the target. Solving this requires decoupling target definition from target prediction: using a high-signal, human-informed feature view ($$ S $$) to discover latent segments via unsupervised learning, and then testing whether a scalable behavioral view ($$ X $$) can recover those segments via supervised learning.
+The missing piece in this setting is the target. Solving this requires decoupling target definition from target prediction: using a high-signal, human-informed feature view ($$ S $$) to discover latent segments via unsupervised learning, and then testing whether a scalable behavioral view ($$ X $$) can recover those segments via supervised learning.
 
 ## Target Discovery: Using Surveys and Clustering to Define Labels
 
 A conventional approach to audience segmentation begins by clustering users directly on observable behavioral features $$ X $$. While useful for grouping similar activity levels, behavioral clustering discovers patterns in *what people do*, not *why they do it*.
 
-To capture underlying intent, we can incorporate survey-informed data into the target discovery process. Rather than imposing a top-down taxonomy of fandom, the goal is to collect structured responses covering motivations, emotional attachment, social influence, and engagement habits. Survey responses provide a privileged view of the individual—one that is rich in psychological signal, even if it is impossible to collect at platform scale. <d-cite key="vapnik2009privileged"></d-cite>
+To capture underlying intent, we can incorporate survey-informed data into the target discovery process. Rather than imposing a top-down taxonomy of fandom, the goal is to collect structured responses covering motivations, emotional attachment, social influence, and engagement habits. Survey responses provide a privileged view of the individual that is rich in psychological signal, even if this view is impossible to obtain at platform scale. <d-cite key="vapnik2009privileged"></d-cite>
 
 Formally, let $$ S\in \mathbb{R}^{n\times d_{s}} $$ represent a matrix of encoded survey features for $$ n $$ respondents across $$ d_{s} $$ survey dimensions. An unsupervised learning algorithm partitions these respondents into $$ K $$ latent groups based on structural similarity in survey space. For instance, K-means clustering <d-cite key="macqueen1967some"></d-cite> seeks cluster centroids $$ \{\mu _{1},\dots ,\mu _{K}\} $$ that minimize the within-cluster sum of squares:
 
@@ -86,9 +86,9 @@ $$
 
 During inference, survey data $$ s_{i} $$ is no longer required. The classifier maps observable behavioral logs directly to estimated probabilities of membership in the survey-defined segments.
 
-{% include figure.liquid path="assets/img/2027-04-30-learning-what-to-predict/hybrid-learning-workflow.svg" class="img-fluid" alt="Training clusters discovery surveys, assigns labels to paired training behavior, and fits a classifier. Inference applies the frozen classifier to behavior alone." avoid_scaling=true max-width="566px" %}
+{% include figure.liquid path="assets/img/2027-04-30-learning-what-to-predict/hybrid-learning-workflow.svg" class="img-fluid block mx-auto" alt="Training clusters discovery surveys, assigns labels to paired training behavior, and fits a classifier. Inference applies the frozen classifier to behavior alone." avoid_scaling=true max-width="566px" %}
 
-<div class="caption">Figure 1. Survey-based target discovery, training on paired behavioral features, and behavioral-only inference.</div>
+<div class="caption text-center">Figure 1. Survey-based target discovery, training on paired behavioral features, and behavioral-only inference.</div>
 
 ### Preventing leakage across stages
 
@@ -102,9 +102,9 @@ To evaluate both stages cleanly, we partition the survey-linked population into 
 
 - **Holdout Evaluation Set (**$$ \mathcal{D}_{eval} $$**):** Used to evaluate the frozen end-to-end pipeline without refitting either $$ g $$ or $$ f $$.
 
-{% include figure.liquid path="assets/img/2027-04-30-learning-what-to-predict/data-partitions.svg" class="img-fluid" alt="A 40–40–20 split into independent discovery, training and holdout groups. The common holdout is used for both agreement and prediction evaluation." avoid_scaling=true max-width="614px" %}
+{% include figure.liquid path="assets/img/2027-04-30-learning-what-to-predict/data-partitions.svg" class="img-fluid block mx-auto" alt="A 40–40–20 split into independent discovery, training and holdout groups. The common holdout is used for both agreement and prediction evaluation." avoid_scaling=true max-width="614px" %}
 
-<div class="caption">Figure 2. The three splits contain 2,400, 2,400, and 1,200 respondents. All fitting uses discovery or training records.</div>
+<div class="caption text-center">Figure 2. The three splits contain 2,400, 2,400, and 1,200 respondents. All fitting uses discovery or training records.</div>
 
 ### Dual-stage evaluation metrics
 
@@ -178,7 +178,7 @@ for signal in signal_grid:
 The central takeaway from the simulation is structural: survey-cluster reproducibility and behavioral predictability are distinct empirical properties. Agreement between survey rules stays fixed as behavioral recovery changes in this experiment.
 
 <div class="l-page">
-  <iframe
+  <iframe class="block mx-auto"
     src="{{ 'assets/html/2027-04-30-learning-what-to-predict/target-recoverability.html' | relative_url }}"
     title="Can a Reproducible Target Always Be Predicted? Interactive experiment"
     frameborder="0"
@@ -187,15 +187,15 @@ The central takeaway from the simulation is structural: survey-cluster reproduci
   ></iframe>
 </div>
 
-<div class="caption">Figure 3. Seed 42. Survey coordinates and ARI are fixed. The slider changes the behavioral projection, Macro-F1, accuracy, and the confusion matrix. Matrix rows are survey assignments; cells show the share of each row predicted as each segment.</div>
+<div class="caption text-center">Figure 3. Seed 42. Survey coordinates and ARI are fixed. The slider changes the behavioral projection, Macro-F1, accuracy, and the confusion matrix. Matrix rows are survey assignments; cells show the share of each row predicted as each segment.</div>
 
 Across 20 independent simulation seeds (42–61), mean holdout Macro-F1 was 0.159 ± 0.018 at zero signal, 0.370 ± 0.015 at signal strength $$ \alpha=0.50 $$, and 0.813 ± 0.010 at full signal (mean ± sample SD). Mean survey ARI was 0.966 ± 0.010 across seeds (range 0.943–0.980). The majority and class-frequency random baselines were 0.128 ± 0.004 and 0.249 ± 0.001, respectively. The majority rule always predicts the largest training class. The random rule draws independently from training class frequencies and averages 128 draws per seed. Both are evaluated on the same holdout labels as the classifier. Survey ARI is constant across signal strengths within each seed by construction: the survey records, fitted survey rules, and holdout respondents stay fixed.
 
 At zero signal, pooling the holdouts across all 20 simulation seeds (42-61), logistic regression’s argmax assigned 90.0% of holdout cases to Casual Viewers, the largest class, even though 34.4% carried that label. Without intended behavioral signal, class imbalance makes the largest class the most likely prediction for most cases. The frequency baseline guesses all four classes, giving the smaller classes more chance matches and a higher Macro-F1. As a diagnostic, sampling from the same fitted probabilities instead of taking the argmax gave mean Macro-F1 of 0.250 across the 20 seeds and 128 draws per seed.
 
-{% include figure.liquid path="assets/img/2027-04-30-learning-what-to-predict/signal-sweep.svg" class="img-fluid" alt="Two panels show Macro-F1 increasing as signal strengthens and survey ARI remaining constant across signal settings. Shading shows one standard deviation over 20 seeds." avoid_scaling=true max-width="614px" %}
+{% include figure.liquid path="assets/img/2027-04-30-learning-what-to-predict/signal-sweep.svg" class="img-fluid block mx-auto" alt="Two panels show Macro-F1 increasing as signal strengthens and survey ARI remaining constant across signal settings. Shading shows one standard deviation over 20 seeds." avoid_scaling=true max-width="614px" %}
 
-<div class="caption">Figure 4. The sweep covers 21 signal settings from 0 to 1 in steps of 0.05. The shaded bands show one sample SD across synthetic seeds. Confidence intervals and production uncertainty are outside the scope of this experiment.</div>
+<div class="caption text-center">Figure 4. The sweep covers 21 signal settings from 0 to 1 in steps of 0.05. The shaded bands show one sample SD across synthetic seeds. Confidence intervals and production uncertainty are outside the scope of this experiment.</div>
 
 ### Experimental configuration
 
@@ -228,13 +228,13 @@ These are generator parameters. The four displayed segment names are assigned to
 
 ## Practical Lessons: Three Questions Practitioners Should Ask
 
-Even when discovered targets are reproducible and behaviorally recoverable, predictive accuracy is still not the final objective. In advertising, accurately identifying a "Deep Enthusiast" does not prove that targeting them with a specific ad campaign will generate incremental conversions—highly engaged fans may purchase merchandise organically without ad exposure. Predictive classification estimates $$ P(y_{i}=k\mid x_{i}) $$, whereas downstream decisions depend on causal lift or utility improvement.
+Even when discovered targets are reproducible and behaviorally recoverable, predictive accuracy is still not the final objective. In advertising, accurately identifying a "Deep Enthusiast" does not prove that targeting them with a specific ad campaign will generate incremental conversions. Highly engaged fans may purchase merchandise organically without ad exposure. Predictive classification estimates $$ P(y_{i}=k\mid x_{i}) $$, whereas downstream decisions depend on causal lift or utility improvement.
 
-Across domains—whether defining customer personas, patient phenotypes, or learner profiles—practitioners building two-stage target discovery pipelines should validate three distinct questions before scaling:
+Whether they are defining customer personas, patient phenotypes, or learner profiles, practitioners building two-stage target discovery pipelines should ask three questions before scaling.
 
-{% include figure.liquid path="assets/img/2027-04-30-learning-what-to-predict/three-tests-of-target-discovery.svg" class="img-fluid" alt="The Three Tests of Target Discovery. Target discovery asks about construct validity, interpretability, clustering stability, independent agreement and domain validation. Recoverability asks about inference-time signal, holdout performance and calibration. Decision utility asks whether acting on predictions improves outcomes in controlled experiments. Passing one test does not guarantee passing the next." avoid_scaling=true max-width="540px" %}
+{% include figure.liquid path="assets/img/2027-04-30-learning-what-to-predict/three-tests-of-target-discovery.svg" class="img-fluid block mx-auto" alt="The Three Tests of Target Discovery. Target discovery asks about construct validity, interpretability, clustering stability, independent agreement and domain validation. Recoverability asks about inference-time signal, holdout performance and calibration. Decision utility asks whether acting on predictions improves outcomes in controlled experiments. Passing one test does not guarantee passing the next." avoid_scaling=true max-width="540px" %}
 
-<div class="caption">Figure 5. Three distinct validation tests for machine learning systems with discovered targets. Target reproducibility, recoverability and downstream decision utility require separate evidence.</div>
+<div class="caption text-center">Figure 5. Three distinct validation tests for machine learning systems with discovered targets. Target reproducibility, recoverability and downstream decision utility require separate evidence.</div>
 
 ### Is the target meaningful and reproducible?
 
@@ -242,7 +242,7 @@ Do the unsupervised segments reflect genuine, interpretable domain structure rat
 
 ### Is the target recoverable at inference time?
 
-Does the operational feature space $$ X $$ contain enough signal to predict the discovered labels reliably across all segments—not just the largest class? Evaluate on a strictly held-out split where the clustering model is frozen, tracking Macro-F1, calibration, and robustness to survey sampling bias.
+Does the operational feature space $$ X $$ contain enough signal to predict the discovered labels reliably across all segments, including the smallest classes? Evaluate on a strictly held-out split where the clustering model is frozen, tracking Macro-F1, calibration, and robustness to survey sampling bias.
 
 ### Is the target useful for the downstream decision?
 
@@ -250,6 +250,6 @@ Does acting on the predicted segment probabilities improve real-world outcomes c
 
 This synthetic experiment illustrates how the two evaluations can diverge. In practice, survey respondents may differ from the people a model will score, and segment definitions can drift over time. Hard clustering can hide overlapping motivations. A behavioral model recovers the labels defined by a survey and clustering rule. Claims about what people actually intend require separate evidence.
 
-Machine learning is often framed as learning a mapping from inputs to outputs. Yet in many applied settings, the output is not handed to us—it must be discovered, formalized, and tested. Treating target discovery, target recoverability, and decision utility as separate empirical hurdles ensures we do not just build models that predict well, but models that predict something worth knowing.
+Machine learning is often framed as learning a mapping from inputs to outputs. Yet in many applied settings, we first have to discover, formalize, and test the output. Treating target discovery, target recoverability, and decision utility as separate empirical hurdles ensures we do not just build models that predict well, but models that predict something worth knowing.
 
 *Disclosure: The digital advertising scenario motivates the methodology discussed in this post. The experiment uses only synthetic data and does not disclose proprietary datasets, production taxonomies, or commercial model performance.*
