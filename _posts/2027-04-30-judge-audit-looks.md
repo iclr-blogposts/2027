@@ -14,6 +14,7 @@ bibliography: 2027-04-30-judge-audit-looks.bib
 
 toc:
   - name: The decision
+  - name: What Xu et al. propose
   - name: The audit we simulate
   - name: What 20 looks do to a fixed-sample bound
   - name: Why a betting bound does not care how often you look
@@ -21,6 +22,7 @@ toc:
   - name: Is the price anytime validity or the bet size?
   - name: Agreement hides rare failures
   - name: Notes from reproducing the anchor paper
+  - name: Running each option
   - name: What to do
   - name: Related work
   - name: Limitations
@@ -32,11 +34,23 @@ An LLM judge grades your agent's outputs. Before you trust its scores, you want 
 
 Labels do not arrive all at once. They come in batches, there is a dashboard, and after the first 50 labels someone asks how it looks. They ask again after 100. The obvious rule is to stop the moment the bound clears the bar: labels cost money, and the judge looks fine.
 
-This post is about that one decision. Do you check the bound once, at the end, or every time a batch lands?
+That repeated peeking invalidates a fixed-sample confidence bound is classic in clinical trials and A/B testing <d-cite key="armitage1969repeated,johari2022always"></d-cite>, and recent papers have quantified the damage on LLM benchmarks <d-cite key="sneiderman2026fixedn,khosravi2026rank"></d-cite>. Earlier ICLR blogposts make the case for statistical rigor in evaluation <d-cite key="ivanova2025towards,mustahsan2026rigor"></d-cite>, and the 2025 post recommends exact Clopper-Pearson intervals, which work well when you commit to a single sample size up front. What is missing for practitioners is a concrete price list for the alternative: if you *do* want to check the dashboard after every batch of 50 labels, which valid stopping rule should you pick, and how much does each one cost in extra labels and missed good judges? Classical group sequential designs and modern betting bounds both fix the peeking inflation, but they make very different demands on how you run the audit.
 
-That repeated checking breaks a fixed-sample bound is old news in clinical trials and A/B testing <d-cite key="armitage1969repeated,johari2022always"></d-cite>, and recent work has measured the damage on LLM benchmarks <d-cite key="sneiderman2026fixedn,khosravi2026rank"></d-cite>. The previous ICLR blogpost on rigorous language model evaluation recommends exact Clopper-Pearson intervals <d-cite key="ivanova2025towards"></d-cite>, which are the right tool when you look once. What we could not find is a price list for the alternative. If you do want to check 20 times, which valid method should you use, and what does each one cost, both in labels and in good judges you fail to pass? Classical group sequential designs and modern betting bounds both solve the peeking problem, but they ask very different things of the person running the audit.
+We anchor the example in Xu, Karampatziakis and Mineiro <d-cite key="xu2024active"></d-cite>, whose method gives the anytime-valid bound used below.
 
-We anchor the example in Xu, Karampatziakis and Mineiro <d-cite key="xu2024active"></d-cite>, who extend risk-controlling prediction sets <d-cite key="bates2021distribution"></d-cite> to an anytime-valid setting with a betting construction. We reimplemented their method, reproduced one of their published results, and then used the certified bound to audit a simulated judge.
+## What Xu et al. propose
+
+Their starting point is a risk-controlling prediction set <d-cite key="bates2021distribution"></d-cite>. A model outputs sets of candidate answers whose size is set by a threshold $$\beta$$, and each threshold has a risk $$\rho(\beta)$$, for example the rate at which the set misses the right answer. The goal is to pick a threshold whose risk is at most a target $$\theta$$, with probability at least $$1 - \alpha$$. The original recipe does this once, on a calibration set whose size is fixed before any data is seen.
+
+Xu et al. make three changes, and each one maps onto the judge audit in this post.
+
+1. **Anytime validity.** Data arrives one point at a time. For every candidate threshold on a grid they run a betting game against the claim that its risk exceeds $$\theta$$, and they certify a threshold once that game's wealth reaches $$1/\alpha$$. Because the guarantee comes from Ville's inequality, it holds at every step at once: you can deploy the best certified threshold whenever you like, and stopping early costs nothing in validity.
+2. **Active labeling.** Labels are expensive, so each incoming point is labeled only with some probability $$q(x)$$, chosen so that the expected labeling rate stays under a budget. Losses on labeled points are reweighted by $$1/q(x)$$, which keeps every bet fair.
+3. **Predictors.** A model of the conditional risk acts as a control variate. It reduces the variance of each bet, so the wealth of a safe threshold grows faster and it gets certified with fewer labels. The paper characterizes the best labeling policy and predictor and bounds how much predictor error slows the wealth down.
+
+Their experiments, on simulated and real data, show the active policies certifying useful thresholds with fewer labels than labeling at random.
+
+A judge audit is the simplest instance of this setup. There is one "set", the judge's verdict. The loss on an item is 1 when the judge disagrees with the human. Every item that reaches a human is labeled, so $$q = 1$$, and there is no predictor. That stripped-down version is enough to answer the question of this post, because anytime validity is the part that decides how often you may look. The two features we switch off come back at the end, where rare failures make random labeling expensive. We reimplemented the method, reproduced one of the paper's published results, and then used the certified bound to audit a simulated judge.
 
 ## The audit we simulate
 
@@ -55,9 +69,11 @@ Our fixed-sample bound is the exact Clopper-Pearson upper bound <d-cite key="clo
 Figure 1. A: share of 5,000 audits that pass a judge whose true error is at or above the 10% bar, with 95% intervals. B: one audit of a judge with error exactly 0.10. The fixed-sample bound touches the bar at look 9 and the audit stops. The betting bound of Xu et al. never reaches it.
 </div>
 
+Looking more often makes it worse: checking after every single label passes that judge in 27.4% of audits (Figure 2).
+
 The excess does not go away when the judge is clearly worse than the bar. At a true error of 0.12, checking once never passed the judge in 5,000 audits. Checking 20 times passed it 2.6% of the time.
 
-Clopper-Pearson is not broken. It is calibrated for a single sample size fixed in advance. Every extra look is one more chance for a noisy running estimate to dip under the bar, and a rule that stops at the first dip converts those chances into passes. Figure 1B shows the usual shape: the bound hovers just above 0.10, touches it once, and that one touch ends the audit.
+Nothing is wrong with Clopper-Pearson itself; it simply assumes a single sample size fixed in advance. Every extra look gives a noisy running estimate another chance to dip under 0.10, and a stopping rule that halts on the first dip locks in those lucky dips as passes (as in Figure 1B, where the bound touches the threshold once at look 9 and terminates).
 
 <div class="l-page">
   <iframe src="{{ 'assets/html/2027-04-30-judge-audit-looks/looks-slider.html' | relative_url }}" frameborder='0' scrolling='no' height="600px" width="100%" title="How the number of looks changes the audit"></iframe>
@@ -80,7 +96,7 @@ The certified bound is the smallest grid value of $$\theta'$$ whose wealth has r
 
 ## The price list for checking 20 times
 
-Avoiding the 17.6% is easy. The useful question is what a valid way of checking 20 times costs. We ran five on the same label sequences.
+Fixing the 17.6% false-pass rate is straightforward; the practical question is what each valid alternative costs in sample efficiency and statistical power. We compared five valid options on the exact same 5,000 label sequences.
 
 - **Clopper-Pearson at $$\alpha/20$$.** Split the 5% evenly across the 20 looks (Bonferroni).
 - **Group sequential, Pocock** <d-cite key="pocock1977group"></d-cite>. Use one nominal level at every look, set so that the exact probability of any wrong pass over all 20 looks is 5%. For this binomial audit, the per-look level is 1.08% and the exact size is 4.99%.
@@ -113,27 +129,67 @@ Three results stand out.
 
 **Bonferroni gets the worst of both.** It has the least power near the bar, and it is not the cheapest on good judges either.
 
-What the betting bounds buy with that power is freedom. Nothing has to be fixed in advance. You can look after every label, stop whenever you like, change the batch size, or keep labeling past the original budget, and the 5% still holds. A group sequential design gives all of that up. Its boundaries assume the planned looks (Pocock) or a planned maximum and spending rule (O'Brien-Fleming). If a stakeholder asks for one extra look, or the budget grows, the guarantee no longer covers what you actually did.
+What the betting bounds buy in exchange for that lower power is operational freedom: you do not have to commit to a schedule in advance. You can inspect the bound after every single label, pause or resume whenever you want, change batch sizes mid-audit, or extend the labeling budget past 1,000 without invalidating the 5% guarantee. Group sequential designs trade away that flexibility: their stopping boundaries assume either fixed look spacing (Pocock) or a pre-committed maximum sample size and spending rule (O'Brien-Fleming), so an unplanned extra look breaks the formal guarantee.
 
 ## Is the price anytime validity or the bet size?
 
 While reimplementing the Xu et al. bet size, we noticed that its denominator, $$\sum \xi + \sum \xi^2$$ with $$\xi = \theta' - r$$, turns negative after early losses. That flips the bet size positive and pushes it to its cap right after the gambler loses. The bound stays valid, because the bet is chosen before the next label is seen, but it looked like a way to waste wealth. We reran with the bet set to zero whenever $$\sum \xi \leq 0$$. Pass rates moved by at most 0.06 percentage points. Testing the single hypothesis $$e \geq 0.10$$, instead of a full grid of candidate levels, changed nothing at this resolution. The Waudby-Smith and Ramdas bet size gives nearly the same power.
 
-So in this setting, the gap to a single check is not a quirk of one paper's bet size. It is the cost of being valid at every possible stopping time instead of at 20 planned ones. We tested two bet-size rules; others, such as mixture or online Newton step bets, may close part of the gap.
+In this setting, then, the power gap relative to a single look is not a quirk of one paper's bet-size formula; it is the price of uniform validity across arbitrary stopping times rather than 20 pre-scheduled ones. We only tested two plug-in bet rules here; mixture or online Newton step bets may recover part of that gap.
 
 ## Agreement hides rare failures
 
-When you check matters less than what you check. Suppose 5% of outputs are true failures, the judge wrongly fails 3% of passing outputs, and it misses 40% of true failures. Its overall agreement with humans is 95.2%. An overall audit (error at most 10%) passed this judge in all 5,000 simulated audits, using the Xu et al. bound and checking every 50 labels, after 234 labels on average.
+Even with a valid stopping rule, *what* you audit matters more than *when* you peek. Suppose 5% of agent outputs are true failures, the judge falsely flags 3% of good outputs, and it misses 40% of true failures. Its overall agreement with humans is 95.2%, so an audit targeting overall error under 10% passed this judge in all 5,000 runs (taking 234 labels on average under the Xu et al. bound).
 
 Ask instead whether the judge misses at most 20% of true failures, and the answer changes. Labels bought at random land only about 50 of 1,000 on true failures. No valid method passed this judge on that question. Even a judge that does meet the bar (10% misses) was passed by the Xu et al. bound in only 24.2% of audits. Meanwhile, checking Clopper-Pearson 20 times passed a judge sitting exactly at the 20% bar 9.3% of the time.
 
-This is the problem Xu et al. actually set out to solve: choose which items to label so the labels land where the risk is. Random labeling with a valid bound is honest, but slow on the slice that matters.
+This is the exact bottleneck Xu et al. designed active risk control to address: steering human labels toward the slice where failures actually live. Random sampling paired with an anytime-valid bound is statistically honest, but painfully slow on rare failure slices.
 
 ## Notes from reproducing the anchor paper
 
 We reimplemented the simulation in Section 4.1 of Xu et al. by reading the authors' released code. The final bound for the label-everything baseline after 2,500 labels came out at 0.5834 over 100 seeds, against a published value of about 0.584 read from the figure.
 
 One detail matters for anyone who builds a dashboard on this method. At each step, the released simulation records the next candidate the bound is testing, which sits one grid step below what has actually been certified. In 599 of 600 runs, the final logged value was exactly one grid step (1/99) below the certified value. Scored against the logged value, the bound fell below the true optimum in 4.0% of runs; scored against the certified value, in 2.2%. Both are under 5%, and the paper's comparisons between methods are unaffected, but a plot of the logged value overstates progress. Plot what has been certified.
+
+## Running each option
+
+The group sequential designs come down to a lookup table. At each look, compare the number of judge errors seen so far with the largest count that still passes. The cutoffs below are exact for this audit: a bar of 10%, a 95% guarantee, and a look every 50 labels up to 1,000.
+
+| Look | Labels | Largest error count that passes: Pocock | O'Brien-Fleming | Bonferroni | Naive Clopper-Pearson (invalid if repeated) |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 50 | 0 | none | none | 1 |
+| 2 | 100 | 3 | none | 2 | 4 |
+| 4 | 200 | 10 | 4 | 8 | 12 |
+| 6 | 300 | 18 | 13 | 15 | 21 |
+| 10 | 500 | 34 | 32 | 31 | 38 |
+| 15 | 750 | 56 | 57 | 52 | 61 |
+| 20 | 1,000 | 78 | 82 | 73 | 84 |
+
+The table makes the trade visible. O'Brien-Fleming refuses to pass anything in the first 100 labels and is nearly as lenient as a single look by the end. Pocock is the other way around. The last column shows where peeking goes wrong: at every look the naive cutoff is the most lenient, and an audit that gets 20 chances to meet it will often get lucky once. The code that computes these cutoffs for other bars, budgets and schedules is in the repository.
+
+The betting bound needs no table. This is the whole test, with the Waudby-Smith and Ramdas bet size; on our label sequences it reproduces the 3.5% and 30.7% in the price list exactly.
+
+{% highlight python %}
+import math
+
+def betting_audit(labels, theta=0.10, alpha=0.05):
+    """labels: 0/1 per human-labeled item, 1 = the judge disagreed with the human.
+    Returns how many labels it took to certify error < theta, or None."""
+    log_wealth, total, sq, lam = 0.0, 0.0, 0.25, 0.0
+    cap = 0.5 / (1 - theta)
+    for t, r in enumerate(labels, start=1):
+        log_wealth += math.log1p(lam * (theta - r))  # bet was fixed before r arrived
+        if log_wealth >= math.log(1 / alpha):
+            return t                                 # valid at any stopping time
+        mean_prev = (0.5 + total) / t
+        total += r
+        sq += (r - mean_prev) ** 2
+        var = sq / (t + 1)
+        lam = min(math.sqrt(2 * math.log(1 / alpha) / (var * t * math.log(t + 1))), cap)
+    return None
+{% endhighlight %}
+
+You can call it after every label, every batch or whenever someone asks. The answer depends only on the labels, never on when you checked.
 
 ## What to do
 
