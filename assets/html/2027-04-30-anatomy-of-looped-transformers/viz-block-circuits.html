@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Interactive Block-Level Stability Circuits</title>
+<style>
+  :root {
+    --bg: #FFFFFF; --panel: #F8FAFC; --core-bg: #FDF6F3; --blue-bg: #EEF5FA;
+    --green-bg: #ECF7F2; --amber-bg: #FEF7E8; --red-bg: #FEF2F2;
+    --ink: #111827; --ink2: #334155; --muted: #64748B; --rule: #111827; --border: #CBD5E1; --hair: #E2E8F0;
+    --rust: #C24D2C; --rust-dk: #9A3412; --blue: #1D5B8C; --blue-dk: #133D60;
+    --green: #1E7A56; --amber: #B7791F; --amber-dk: #854D0E; --blk: #FFFFFF;
+  }
+  html.dark {
+    --bg: #0F172A; --panel: #1E293B; --core-bg: #1F1716; --blue-bg: #132538;
+    --green-bg: #0F291E; --amber-bg: #2E2311; --red-bg: #2A1414;
+    --ink: #F1F5F9; --ink2: #CBD5E1; --muted: #94A3B8; --rule: #94A3B8; --border: #334155; --hair: #1E293B;
+    --rust: #E0704E; --rust-dk: #F39B7E; --blue: #5EA3D6; --blue-dk: #93C5FD;
+    --green: #34D399; --amber: #D99B38; --amber-dk: #FCD34D; --blk: #1E293B;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2px 0; background: transparent; color: var(--ink);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  .stage {
+    background: var(--bg);
+    border-top: 1.5px solid var(--rule);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 8px 8px;
+  }
+  .toolbar {
+    display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    border-bottom: 1px solid var(--hair); padding-bottom: 6px; margin-bottom: 8px;
+  }
+  .tabs { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
+  .tabs button {
+    border: none; background: transparent; padding: 3px 0 5px;
+    font-size: 11.8px; font-weight: 600; color: var(--muted); cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -7px;
+  }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button.active { color: var(--ink); border-bottom-color: var(--rust); }
+  .subctrl { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--ink2); flex-wrap: wrap; }
+  .pill {
+    border: 1px solid var(--border); background: var(--panel); color: var(--ink2); padding: 2px 8px;
+    font-size: 10.5px; font-weight: 600; cursor: pointer; border-radius: 2px;
+  }
+  .pill.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .grid {
+    display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr); gap: 14px; align-items: start;
+  }
+  .info-panel {
+    border-left: 1px solid var(--hair); padding-left: 14px; font-size: 11.8px; line-height: 1.52; color: var(--ink2);
+  }
+  .eq-box {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; background: var(--panel); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    padding: 7px 9px; margin: 6px 0 10px; color: var(--ink); line-height: 1.5;
+  }
+  .kv-row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--hair); font-size: 11.2px; }
+  .kv-row span:first-child { color: var(--muted); }
+  .kv-row b { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+  .probe-note {
+    margin-top: 10px; padding: 7px 9px; border-left: 2.5px solid var(--rust); background: var(--panel);
+    font-size: 11.2px; line-height: 1.48; color: var(--ink2);
+  }
+  .probe-note b { color: var(--ink); }
+  svg { display: block; width: 100%; height: auto; user-select: none; }
+  @media (max-width: 720px) {
+    .grid { grid-template-columns: 1fr; }
+    .info-panel { border-left: none; border-top: 1px solid var(--hair); padding-left: 0; padding-top: 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="toolbar">
+    <div class="tabs" id="mainTabs">
+      <button class="active" data-t="inkling">A · Inkling 2 Mini (AttnRes)</button>
+      <button data-t="glm">B · GLM-5.4 (Exit Damp)</button>
+      <button data-t="retrofit">C · Frozen Retrofit (RMS-Match)</button>
+      <button data-t="ortho">D · Done Right II (Ortho Proj)</button>
+    </div>
+    <div class="subctrl" id="subCtrl"></div>
+  </div>
+  <div class="grid">
+    <div><svg id="svg" viewBox="0 0 540 318" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div class="info-panel" id="infoPanel"></div>
+  </div>
+</div>
+
+<script>
+let ready = false;
+function syncTheme() {
+  let dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  try {
+    const pt = window.parent?.document?.documentElement?.getAttribute('data-theme');
+    if (pt === 'dark') dark = true;
+    else if (pt === 'light') dark = false;
+  } catch (e) {}
+  document.documentElement.classList.toggle('dark', dark);
+  if (ready) render();
+}
+syncTheme();
+try {
+  new MutationObserver(syncTheme).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+} catch (e) {}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+
+let tab = 'inkling';
+let pass = 2; // 1, 2, 3
+let probe = 'a'; // toggle inside each tab
+
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+function renderSub() {
+  const sc = document.getElementById('subCtrl');
+  const maxP = tab === 'glm' ? 2 : 3;
+  if (pass > maxP) pass = maxP;
+  let pBtns = '';
+  for (let i = 1; i <= maxP; i++) {
+    pBtns += `<button class="pill ${pass===i?'on':''}" onclick="setPass(${i})">Pass ${i}</button>`;
+  }
+  let extra = '';
+  if (tab === 'inkling') {
+    extra = `<button class="pill ${probe==='a'?'on':''}" onclick="setProbe('a')">Normal Flow</button>
+             <button class="pill ${probe==='b'?'on':''}" onclick="setProbe('b')">d₂₀₂₇ Probe</button>`;
+  } else if (tab === 'glm') {
+    extra = `<button class="pill ${probe==='a'?'on':''}" onclick="setProbe('a')">Easy Token</button>
+             <button class="pill ${probe==='b'?'on':''}" onclick="setProbe('b')">Hard Token</button>`;
+  } else if (tab === 'retrofit') {
+    extra = `<button class="pill ${probe==='a'?'on':''}" onclick="setProbe('a')">0 LoRAs (24.7%)</button>
+             <button class="pill ${probe==='b'?'on':''}" onclick="setProbe('b')">+342 LoRAs (1.9%)</button>`;
+  } else {
+    extra = `<span style="color:var(--muted)">Fixed-point geometric contraction</span>`;
+  }
+  sc.innerHTML = `${pBtns}<span style="opacity:.4">|</span>${extra}`;
+}
+
+window.setPass = p => { pass = p; render(); };
+window.setProbe = k => { probe = k; render(); };
+
+function render() {
+  renderSub();
+  const svg = document.getElementById('svg');
+  const info = document.getElementById('infoPanel');
+  const defs = `
+    <defs>
+      <marker id="arD" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1.5 L8.5 5 L0 8.5z" fill="var(--ink2)"/></marker>
+      <marker id="arR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1.5 L8.5 5 L0 8.5z" fill="var(--rust)"/></marker>
+      <marker id="arB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1.5 L8.5 5 L0 8.5z" fill="var(--blue)"/></marker>
+      <marker id="arG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 1.5 L8.5 5 L0 8.5z" fill="var(--green)"/></marker>
+    </defs>`;
+
+  if (tab === 'inkling') {
+    const isReset = pass >= 2;
+    const semOn = probe === 'b';
+    const d2027State = pass < 3 ? '+32.4 RMS write (L18)' : '−erase pulse (L18)';
+    const d2027Col = pass < 3 ? 'var(--rust)' : 'var(--green)';
+    svg.innerHTML = `${defs}
+      <text x="12" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Inkling 2 Mini · Pass ${pass} of 3 (24 stored → 48 applied)</text>
+      <!-- Prelude -->
+      <rect x="22" y="114" width="102" height="94" rx="2" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.3"/>
+      <text x="73" y="144" font-size="11.5" font-weight="700" fill="var(--blue-dk)" text-anchor="middle">Prelude</text>
+      <text x="73" y="160" font-size="9.6" fill="var(--blue)" text-anchor="middle">Block 1 · L1–6</text>
+      <text x="73" y="176" font-size="9.2" fill="var(--muted)" text-anchor="middle">stores (v₀, v₁)</text>
+
+      <!-- Core Zone -->
+      <rect x="164" y="42" width="246" height="230" rx="2" fill="var(--core-bg)" stroke="var(--rust)" stroke-width="1.3" stroke-dasharray="5 3"/>
+      <text x="174" y="59" font-size="9.6" font-weight="700" fill="var(--rust-dk)">SHARED CORE · 2×6L BLOCK ATTNRES</text>
+
+      <!-- Reset wire -->
+      <line x1="124" y1="161" x2="184" y2="161" stroke="var(--blue)" stroke-width="${isReset?2.4:1.4}" stroke-dasharray="${isReset?'none':'4 3'}" marker-end="url(#arB)"/>
+      <text x="154" y="152" font-size="9.2" font-weight="700" fill="var(--blue)" text-anchor="middle">${isReset?'reset':'x₀'}</text>
+
+      <!-- Block 2 -->
+      <rect x="188" y="132" width="94" height="58" rx="2" fill="var(--blk)" stroke="var(--rust)" stroke-width="1.3"/>
+      <text x="235" y="155" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">Block 2</text>
+      <text x="235" y="170" font-size="9.3" fill="var(--muted)" text-anchor="middle">L7–12 · 5:1 SWA</text>
+
+      <!-- Rank-64 Dual-Tanh Gate -->
+      <rect x="206" y="74" width="162" height="40" rx="2" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="${isReset?2.0:1.1}"/>
+      <text x="287" y="91" font-size="10" font-weight="700" fill="var(--amber-dk)" text-anchor="middle">Rank-64 Dual-Tanh Gate</text>
+      <text x="287" y="105" font-size="9" fill="var(--amber-dk)" text-anchor="middle">κ=1−tanh(Fz) · γ=tanh(Gz)</text>
+
+      <!-- Cross-loop feedback -->
+      <path d="M 351 132 L 351 116" fill="none" stroke="var(--rust)" stroke-width="${isReset?2.1:1.1}" stroke-dasharray="${isReset?'none':'3 3'}" marker-end="url(#arR)"/>
+      <path d="M 235 114 L 235 129" fill="none" stroke="var(--rust)" stroke-width="${isReset?2.1:1.1}" stroke-dasharray="${isReset?'none':'3 3'}" marker-end="url(#arR)"/>
+      <text x="386" y="126" font-size="8.8" font-weight="600" fill="var(--rust-dk)" text-anchor="middle">${isReset?'prior mₛ':'inactive'}</text>
+
+      <!-- Block 2 -> Block 3 -->
+      <line x1="282" y1="161" x2="300" y2="161" stroke="var(--rust)" stroke-width="1.6" marker-end="url(#arR)"/>
+
+      <!-- Block 3 -->
+      <rect x="304" y="132" width="94" height="58" rx="2" fill="var(--blk)" stroke="${semOn?d2027Col:'var(--rust)'}" stroke-width="${semOn?2.1:1.3}"/>
+      <text x="351" y="155" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">Block 3</text>
+      <text x="351" y="170" font-size="9.3" fill="var(--muted)" text-anchor="middle">L13–18 · sum v₃</text>
+
+      <!-- d2027 Semaphore Chip -->
+      <rect x="206" y="210" width="162" height="44" rx="2" fill="${semOn?(pass<3?'var(--core-bg)':'var(--green-bg)'):'var(--panel)'}" stroke="${semOn?d2027Col:'var(--border)'}" stroke-width="${semOn?1.8:1.0}"/>
+      <text x="287" y="228" font-size="9.8" font-weight="700" fill="${semOn?d2027Col:'var(--ink)'}" text-anchor="middle">d₂₀₂₇ Semaphore (46% norm²)</text>
+      <text x="287" y="243" font-size="9.2" fill="var(--ink2)" text-anchor="middle">${d2027State}</text>
+      <line x1="351" y1="190" x2="351" y2="207" stroke="${d2027Col}" stroke-width="${semOn?1.8:1.1}" marker-end="${pass<3?'url(#arR)':'url(#arG)'}"/>
+
+      <!-- Core -> Coda -->
+      <line x1="398" y1="161" x2="432" y2="161" stroke="${pass===3?'var(--ink2)':'var(--border)'}" stroke-width="${pass===3?2.0:1.2}" marker-end="url(#arD)"/>
+      <rect x="436" y="114" width="90" height="94" rx="2" fill="var(--panel)" stroke="${pass===3?'var(--ink)':'var(--border)'}" stroke-width="${pass===3?1.8:1.1}"/>
+      <text x="481" y="144" font-size="11.5" font-weight="700" fill="var(--ink)" text-anchor="middle">Coda</text>
+      <text x="481" y="160" font-size="9.6" fill="var(--muted)" text-anchor="middle">Block 4 · L19–24</text>
+      <text x="481" y="176" font-size="9" fill="var(--muted)" text-anchor="middle">${pass===3?'emits logits':'waiting...'}</text>
+      <text x="270" y="302" font-size="10" fill="var(--muted)" text-anchor="middle">Step Pass 1→3 above to watch Prelude re-anchoring and L18 semaphore write/erase</text>
+    `;
+    info.innerHTML = `
+      <strong style="color:var(--ink)">Per-Sublayer Block AttnRes Contract</strong>
+      <div class="eq-box">u⁽ᵗ⁾ = BlockAttnRes(v₀, v₁, local sums)<br>x ← (1 − tanh(Fz))⊙x + tanh(Gz)⊙mₛ</div>
+      <div class="kv-row"><span>Fixed Anchor</span><b>Prelude (v₀, v₁) reset each pass</b></div>
+      <div class="kv-row"><span>Gate Location</span><b>Every sublayer (Q, K, V, MoE)</b></div>
+      <div class="kv-row"><span>Train → Test Depth</span><b>T ≤ 5 trained → stable at T = 10</b></div>
+      <div class="kv-row"><span>Core Choice Ablation</span><b>Mid 12L beats last 12L (27/28)</b></div>
+      <div class="probe-note"><b>Pass ${pass} behavior:</b> ${pass===1
+        ? 'Block 1 creates Prelude anchor (v₀, v₁). Cross-loop message channel is inactive; L18 writes a strong positive spike into d₂₀₂₇ to signal Block 3 on Pass 2.'
+        : (pass===2
+          ? 'Depth trunk resets cleanly to Prelude (v₀, v₁) so norms never accumulate. Prior-pass Block 3 summaries enter strictly through the rank-64 dual-tanh gate.'
+          : 'Final pass: L18 fires a sharp negative erasure pulse on d₂₀₂₇, leaving a clean Coda-ready representation for Block 4 (L19–24) and the LM head.')}</div>`;
+  } else if (tab === 'glm') {
+    const hard = probe === 'b';
+    const beta = pass === 1 ? (hard ? 0.68 : 0.24) : (hard ? 0.88 : 0.82);
+    const keep = (1 - beta).toFixed(2);
+    svg.innerHTML = `${defs}
+      <text x="12" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">GLM-5.4 · Pass ${pass} of 2 (78 stored → 106 applied · ~750B)</text>
+      <rect x="20" y="114" width="96" height="94" rx="2" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.3"/>
+      <text x="68" y="146" font-size="11.5" font-weight="700" fill="var(--blue-dk)" text-anchor="middle">Prelude</text>
+      <text x="68" y="162" font-size="9.5" fill="var(--blue)" text-anchor="middle">L1–26 (26L)</text>
+      <text x="68" y="177" font-size="9" fill="var(--muted)" text-anchor="middle">2×1 + 6×4 DSA</text>
+
+      <rect x="152" y="42" width="258" height="226" rx="2" fill="var(--core-bg)" stroke="var(--rust)" stroke-width="1.3" stroke-dasharray="5 3"/>
+      <text x="162" y="59" font-size="9.5" font-weight="700" fill="var(--rust-dk)">UNTOUCHED 28L CORE · EXIT CONVEX DAMP</text>
+
+      <line x1="116" y1="161" x2="170" y2="161" stroke="var(--ink2)" stroke-width="1.6" marker-end="url(#arD)"/>
+      <rect x="174" y="122" width="114" height="78" rx="2" fill="var(--blk)" stroke="var(--rust)" stroke-width="1.6"/>
+      <text x="231" y="146" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">Core L27–54</text>
+      <text x="231" y="162" font-size="9.2" fill="var(--muted)" text-anchor="middle">${pass===1?'7×4 DSA + Indexer':'0 Indexers · 1 Softmax'}</text>
+      <text x="231" y="177" font-size="9.2" fill="var(--green)" text-anchor="middle">${pass===1?'→ Cache Top-2048':'Bank 1 + 128-SWA'}</text>
+
+      <line x1="288" y1="161" x2="310" y2="161" stroke="var(--rust)" stroke-width="1.6" marker-end="url(#arR)"/>
+
+      <!-- Exit Damp Valve -->
+      <rect x="314" y="112" width="84" height="98" rx="2" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="2"/>
+      <text x="356" y="132" font-size="10.2" font-weight="700" fill="var(--amber-dk)" text-anchor="middle">Exit Gate β${pass}</text>
+      <rect x="326" y="144" width="60" height="12" rx="1" fill="var(--bg)" stroke="var(--border)"/>
+      <rect x="326" y="144" width="${(60*beta).toFixed(1)}" height="12" rx="1" fill="var(--rust)"/>
+      <text x="356" y="173" font-size="10.5" font-weight="700" fill="var(--rust-dk)" text-anchor="middle">β${pass} ≈ ${beta.toFixed(2)}</text>
+      <text x="356" y="188" font-size="9" fill="var(--amber-dk)" text-anchor="middle">keep ${keep}</text>
+      <text x="356" y="201" font-size="8.4" fill="var(--muted)" text-anchor="middle">(illustrative)</text>
+
+      <!-- Skip residual y^(t-1) around core -->
+      <path d="M 140 161 L 140 86 L 356 86 L 356 109" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="4 2.5" marker-end="url(#arB)"/>
+      <text x="248" y="79" font-size="9.3" font-weight="600" fill="var(--blue)" text-anchor="middle">anchor carry (1 − β${pass}) · y⁽${pass-1}⁾</text>
+
+      <!-- Loopback rail if Pass 1 -->
+      <path d="M 356 210 L 356 244 L 160 244 L 160 166" fill="none" stroke="var(--rust)" stroke-width="${pass===1?1.9:1.0}" stroke-dasharray="${pass===1?'none':'3 3'}" marker-end="url(#arR)"/>
+      <text x="258" y="258" font-size="9.2" font-weight="600" fill="var(--rust-dk)" text-anchor="middle">${pass===1?'feed y⁽¹⁾ back into Pass 2':'Pass 2 complete → exit to Coda'}</text>
+
+      <line x1="398" y1="161" x2="432" y2="161" stroke="${pass===2?'var(--ink2)':'var(--border)'}" stroke-width="${pass===2?2.0:1.2}" marker-end="url(#arD)"/>
+      <rect x="436" y="114" width="90" height="94" rx="2" fill="var(--panel)" stroke="${pass===2?'var(--ink)':'var(--border)'}" stroke-width="${pass===2?1.8:1.1}"/>
+      <text x="481" y="146" font-size="11.5" font-weight="700" fill="var(--ink)" text-anchor="middle">Coda</text>
+      <text x="481" y="162" font-size="9.5" fill="var(--muted)" text-anchor="middle">L55–78 (24L)</text>
+      <text x="481" y="177" font-size="9" fill="var(--muted)" text-anchor="middle">${pass===2?'emits logits':'waiting...'}</text>
+      <text x="270" y="302" font-size="10" fill="var(--muted)" text-anchor="middle">Toggle Easy vs Hard token above · βₜ magnitudes shown are illustrative of Z.ai's qualitative finding</text>
+    `;
+    info.innerHTML = `
+      <strong style="color:var(--ink)">Core-Exit Convex Damping Contract</strong>
+      <div class="eq-box">u⁽ᵗ⁾ = y⁽ᵗ⁻¹⁾<br>y⁽ᵗ⁾ = (1 − βₜ)⊙y⁽ᵗ⁻¹⁾ + βₜ⊙f_core(u⁽ᵗ⁾)</div>
+      <div class="kv-row"><span>Core Interior</span><b>Untouched pretrained PreNorm</b></div>
+      <div class="kv-row"><span>Gate Location</span><b>Strictly at core exit (L54)</b></div>
+      <div class="kv-row"><span>Extra Train Compute</span><b>~10% continual training</b></div>
+      <div class="kv-row"><span>1M Context KV Cost</span><b>+128 local slots (+0.0128%)</b></div>
+      <div class="probe-note"><b>${hard?'Hard token':'Easy token'} · Pass ${pass}:</b> ${pass===1
+        ? (hard ? 'Complex reasoning tokens open β₁ wider on Pass 1 to rewrite working state immediately while DSA caches Top-2048 global indices.'
+                : 'Routine tokens keep β₁ conservative on Pass 1, preserving the Prelude representation while harvesting global context indices.')
+        : 'Pass 2 drops every sparse indexer, attends jointly over Bank 1 (Pass-1 sparse prefix) + Bank 2 (128 local tokens), and opens β₂ wide for synthesis.'}</div>`;
+  } else if (tab === 'retrofit') {
+    const collapsed = probe === 'b';
+    const gatePct = collapsed ? 1.9 : 24.7;
+    const gCol = collapsed ? 'var(--rust)' : 'var(--green)';
+    svg.innerHTML = `${defs}
+      <text x="12" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Frozen Retrofit (Qwen4-35B v2.2) · Pass ${pass} of 3</text>
+      <rect x="20" y="114" width="96" height="94" rx="2" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.3"/>
+      <text x="68" y="144" font-size="11.2" font-weight="700" fill="var(--blue-dk)" text-anchor="middle">Prelude + PLE</text>
+      <text x="68" y="160" font-size="9.4" fill="var(--blue)" text-anchor="middle">L1–12 frozen</text>
+      <text x="68" y="175" font-size="9" fill="var(--muted)" text-anchor="middle">anchor a (RMS≈22)</text>
+
+      <rect x="150" y="42" width="262" height="228" rx="2" fill="var(--core-bg)" stroke="var(--rust)" stroke-width="1.3" stroke-dasharray="5 3"/>
+      <text x="160" y="59" font-size="9.5" font-weight="700" fill="var(--rust-dk)">CORE-ENTRY RMS-MATCH BRIDGE (24.4 MB)</text>
+
+      <line x1="116" y1="161" x2="162" y2="161" stroke="var(--blue)" stroke-width="1.7" marker-end="url(#arB)"/>
+
+      <!-- Entry Bridge -->
+      <rect x="166" y="106" width="108" height="110" rx="2" fill="var(--amber-bg)" stroke="${gCol}" stroke-width="2"/>
+      <text x="220" y="125" font-size="9.8" font-weight="700" fill="var(--amber-dk)" text-anchor="middle">Entry Bridge gₛ</text>
+      <text x="220" y="140" font-size="8.8" fill="var(--amber-dk)" text-anchor="middle">RMS-match(y, a)</text>
+      <rect x="178" y="150" width="84" height="12" rx="1" fill="var(--bg)" stroke="var(--border)"/>
+      <rect x="178" y="150" width="${(pass===1?0:84*(gatePct/35)).toFixed(1)}" height="12" rx="1" fill="${gCol}"/>
+      <text x="220" y="178" font-size="10.8" font-weight="700" fill="${gCol}" text-anchor="middle">gate ${pass===1?'0.0% (T=1)':gatePct+'%'}</text>
+      <text x="220" y="194" font-size="8.6" fill="var(--ink2)" text-anchor="middle">${pass===1?'bit-exact stock':(collapsed?'98% grad → LoRAs!':'13× wider valve')}</text>
+      <text x="220" y="207" font-size="8.4" fill="var(--muted)" text-anchor="middle">${collapsed?'STARVED':'HEALTHY CARRY'}</text>
+
+      <line x1="274" y1="161" x2="294" y2="161" stroke="var(--rust)" stroke-width="1.6" marker-end="url(#arR)"/>
+
+      <!-- Frozen Core -->
+      <rect x="298" y="114" width="102" height="94" rx="2" fill="var(--blk)" stroke="${collapsed?'var(--rust)':'var(--green)'}" stroke-width="1.6"/>
+      <text x="349" y="140" font-size="10.8" font-weight="700" fill="var(--ink)" text-anchor="middle">Frozen Core</text>
+      <text x="349" y="156" font-size="9.2" fill="var(--muted)" text-anchor="middle">L13–28 (16L)</text>
+      <text x="349" y="172" font-size="9.2" font-weight="700" fill="${collapsed?'var(--rust)':'var(--green)'}" text-anchor="middle">${collapsed?'+342 Layer LoRAs':'0 Layer LoRAs'}</text>
+      <text x="349" y="188" font-size="8.6" fill="var(--muted)" text-anchor="middle">${collapsed?'1-pass shortcut':'pure weight reuse'}</text>
+
+      <!-- Feedback rail -->
+      <path d="M 349 114 L 349 78 L 220 78 L 220 103" fill="none" stroke="${gCol}" stroke-width="${pass>=2?2.0:1.1}" stroke-dasharray="${pass>=2?'none':'3 3'}" marker-end="url(#arR)"/>
+      <text x="285" y="72" font-size="9" font-weight="600" fill="${gCol}" text-anchor="middle">4-stream y⁽${Math.max(1,pass-1)}⁾ carry (55× RMS rescaled)</text>
+
+      <line x1="400" y1="161" x2="432" y2="161" stroke="${pass===3?'var(--ink2)':'var(--border)'}" stroke-width="${pass===3?2.0:1.2}" marker-end="url(#arD)"/>
+      <rect x="436" y="114" width="90" height="94" rx="2" fill="var(--panel)" stroke="${pass===3?'var(--ink)':'var(--border)'}" stroke-width="${pass===3?1.8:1.1}"/>
+      <text x="481" y="144" font-size="11.2" font-weight="700" fill="var(--ink)" text-anchor="middle">Frozen Coda</text>
+      <text x="481" y="160" font-size="9.4" fill="var(--muted)" text-anchor="middle">L29–40 (1×)</text>
+      <text x="481" y="176" font-size="8.8" fill="var(--muted)" text-anchor="middle">${pass===3?'optional LoopCD':'waiting...'}</text>
+      <text x="270" y="302" font-size="10" fill="var(--muted)" text-anchor="middle">Toggle 0 LoRAs vs +342 LoRAs above · Measured gate telemetry from Titus (Dec 7, 2026)</text>
+    `;
+    info.innerHTML = `
+      <strong style="color:var(--ink)">Core-Entry RMS-Match Contract</strong>
+      <div class="eq-box">u⁽ᵗ⁾ = a + tanh(gₛ)·(RMS_match(y⁽ᵗ⁻¹⁾, a) − a)<br>y⁽ᵗ⁾ = f_core(u⁽ᵗ⁾)  [κ = 0, γ = 1]</div>
+      <div class="kv-row"><span>At init (gₛ = 0)</span><b>u⁽¹⁾ = a ⇒ bit-exact f_core(a)</b></div>
+      <div class="kv-row"><span>Trainable Params</span><b>${collapsed?'342 LoRAs + 5 bridges':'5 pure bridges (12.8M / 24.4 MB)'}</b></div>
+      <div class="kv-row"><span>Peak Loop Valve</span><b style="color:${gCol}">${collapsed?'0.6%–1.9% (collapsed)':'24.7% (13× wider)'}</b></div>
+      <div class="kv-row"><span>Held-Out Val Loss</span><b>${collapsed?'Shortcut mimics low-effort':'−5.5% with untouched core'}</b></div>
+      <div class="probe-note"><b>Why gate collapse happens:</b> ${collapsed
+        ? 'Output-adjacent LoRAs sit a few layers from the loss and capture ~98% of Adam update energy under SFT, starving the entry bridge behind 16 frozen layers.'
+        : 'Deleting all 342 in-layer LoRAs removes the 1-pass shortcut by construction, forcing every optimization step to route useful state through the RMS-matched bridge.'}</div>`;
+  } else {
+    svg.innerHTML = `${defs}
+      <text x="12" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Done Right Part II · Pass ${pass} of 3 (Orthogonal Injection)</text>
+      <rect x="20" y="114" width="96" height="94" rx="2" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.3"/>
+      <text x="68" y="146" font-size="11.5" font-weight="700" fill="var(--blue-dk)" text-anchor="middle">Prelude</text>
+      <text x="68" y="162" font-size="9.5" fill="var(--blue)" text-anchor="middle">unit anchor â</text>
+      <text x="68" y="177" font-size="9" fill="var(--muted)" text-anchor="middle">â = a / ‖a‖₂</text>
+
+      <rect x="150" y="42" width="262" height="228" rx="2" fill="var(--core-bg)" stroke="var(--rust)" stroke-width="1.3" stroke-dasharray="5 3"/>
+      <text x="160" y="59" font-size="9.5" font-weight="700" fill="var(--rust-dk)">GEOMETRIC ORTHOGONAL PROJECTION</text>
+
+      <line x1="116" y1="161" x2="162" y2="161" stroke="var(--blue)" stroke-width="1.7" marker-end="url(#arB)"/>
+
+      <!-- Orthogonal Projection Node -->
+      <rect x="166" y="114" width="112" height="94" rx="2" fill="var(--green-bg)" stroke="var(--green)" stroke-width="1.8"/>
+      <text x="222" y="138" font-size="10.2" font-weight="700" fill="var(--green)" text-anchor="middle">Project Out â</text>
+      <text x="222" y="156" font-size="9.3" fill="var(--ink)" text-anchor="middle">R⊥(y) = y − ⟨y,â⟩â</text>
+      <text x="222" y="174" font-size="9" fill="var(--ink2)" text-anchor="middle">u⁽ᵗ⁾ = a + R⊥(y⁽ᵗ⁻¹⁾)</text>
+      <text x="222" y="191" font-size="8.6" fill="var(--muted)" text-anchor="middle">zero collinear drift</text>
+
+      <line x1="278" y1="161" x2="296" y2="161" stroke="var(--rust)" stroke-width="1.6" marker-end="url(#arR)"/>
+
+      <rect x="300" y="114" width="100" height="94" rx="2" fill="var(--blk)" stroke="var(--rust)" stroke-width="1.5"/>
+      <text x="350" y="144" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">Shared Core</text>
+      <text x="350" y="160" font-size="9.2" fill="var(--muted)" text-anchor="middle">fixed-pt trajectory</text>
+      <text x="350" y="176" font-size="9" fill="var(--green)" text-anchor="middle">+ depth prior</text>
+
+      <path d="M 350 114 L 350 78 L 222 78 L 222 111" fill="none" stroke="var(--green)" stroke-width="1.8" marker-end="url(#arG)"/>
+      <text x="286" y="72" font-size="9.1" font-weight="600" fill="var(--green)" text-anchor="middle">converges → single shared terminal KV</text>
+
+      <line x1="400" y1="161" x2="432" y2="161" stroke="${pass===3?'var(--ink2)':'var(--border)'}" stroke-width="${pass===3?2.0:1.2}" marker-end="url(#arD)"/>
+      <rect x="436" y="114" width="90" height="94" rx="2" fill="var(--panel)" stroke="${pass===3?'var(--ink)':'var(--border)'}" stroke-width="${pass===3?1.8:1.1}"/>
+      <text x="481" y="146" font-size="11.5" font-weight="700" fill="var(--ink)" text-anchor="middle">Coda</text>
+      <text x="481" y="162" font-size="9.5" fill="var(--muted)" text-anchor="middle">runs 1×</text>
+      <text x="481" y="177" font-size="9" fill="var(--muted)" text-anchor="middle">${pass===3?'emits logits':'waiting...'}</text>
+      <text x="270" y="302" font-size="10" fill="var(--muted)" text-anchor="middle">No learned scalar valves needed · Huang et al. (Done Right Part II, Oct 2026)</text>
+    `;
+    info.innerHTML = `
+      <strong style="color:var(--ink)">Geometric Orthogonal-Injection Contract</strong>
+      <div class="eq-box">u⁽ᵗ⁾ = a + (y⁽ᵗ⁻¹⁾ − ⟨y⁽ᵗ⁻¹⁾, â⟩â),  â = a/‖a‖₂<br>y⁽ᵗ⁾ = f_core(u⁽ᵗ⁾)  [κ = 0, γ = 1]</div>
+      <div class="kv-row"><span>Drift Prevention</span><b>Strips component collinear with â</b></div>
+      <div class="kv-row"><span>Prefill Speedup</span><b>1.79× faster (fixed-point convergence)</b></div>
+      <div class="kv-row"><span>RL Rollout Speed</span><b>2.0× faster rollouts</b></div>
+      <div class="kv-row"><span>KV Footprint</span><b>3× smaller via terminal KV share</b></div>
+      <div class="probe-note"><b>Why fixed points pay off:</b> Removing collinear amplification prevents the recurrent state from fighting or erasing the input anchor, letting later passes converge closely enough to share one terminal KV cache across iterations.</div>`;
+  }
+}
+
+document.querySelectorAll('#mainTabs button').forEach(b => {
+  b.onclick = () => {
+    tab = b.dataset.t;
+    probe = 'a';
+    pass = tab === 'glm' ? 1 : 2;
+    document.querySelectorAll('#mainTabs button').forEach(x => x.classList.toggle('active', x === b));
+    render();
+  };
+});
+render();
+ready = true;
+</script>
+</body>
+</html>

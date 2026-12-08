@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Separation of powers as a commitment device</title>
+<style>
+  :root { --bg:#f6f5f1; --card:#ffffff; --line:#e3e0d8; --ink:#24201b; --muted:#6b665e;
+          --p1:#c0612b; --p2:#7652a8; --p3:#1f7f7f; --green:#1f7a52; --red:#b8323e; }
+  html, body { height:100%; margin:0; background:transparent; color:var(--ink);
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #fig { position:relative; box-sizing:border-box; height:100vh; min-height:400px; display:grid;
+    grid-template-columns:1fr 1fr 1fr; grid-template-rows:1fr; gap:10px; padding:10px;
+    background:var(--bg); border:1px solid var(--line); border-radius:12px; user-select:none; }
+  .cell { position:relative; overflow:hidden; background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  .cell canvas { position:absolute; left:0; top:40px; width:100%; height:calc(100% - 40px); display:block; }
+  .ttl { position:absolute; left:12px; right:12px; top:7px; z-index:2; pointer-events:none; }
+  .ttl b { display:block; font-size:14px; line-height:1.2; }
+  .ttl span { display:block; font-size:12px; color:var(--muted); margin-top:1px; line-height:1.3; }
+  .labels { position:absolute; left:0; top:40px; right:0; bottom:0; pointer-events:none; }
+  .pill, .chip { position:absolute; transform:translate(-50%, 0); white-space:nowrap; font-size:11px; font-weight:600;
+    padding:1px 7px; border:1.5px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink); }
+  .chip { padding:1px 8px 1px 3px; font-size:11.5px; }
+  .chip .n { display:inline-block; width:15px; height:15px; line-height:15px; text-align:center; border-radius:50%;
+    color:#fff; font-size:10px; font-weight:700; margin-right:5px; vertical-align:1px; }
+  .chip .n + .n { margin-left:-3px; }
+  /* every marking is coloured by its stage: today (slate), problem (red), proposal (green) */
+  .today .chip { background:#EEF2F7; border-color:#A7B4C6; } .today .chip .n { background:#4b5b70; }
+  .problem .chip { background:#FBEAE8; border-color:#E3A39A; } .problem .chip .n { background:#b8323e; }
+  .solution .chip { background:#EEF7EA; border-color:#9CCB8C; } .solution .chip .n { background:#1f7a52; }
+  .ttl b .st { display:inline-block; margin-left:8px; padding:0 7px; border:1px solid; border-radius:999px; font-size:11px; font-weight:700; vertical-align:1px; }
+  .today .ttl b { color:#33445a; }
+  .chip:not(:has(.n)) { padding-left:8px; } .today .st { background:#EEF2F7; border-color:#A7B4C6; }
+  .problem .ttl b { color:#a32d38; } .problem .st { background:#FBEAE8; border-color:#E3A39A; }
+  .solution .ttl b { color:#1f6f4a; } .solution .st { background:#EEF7EA; border-color:#9CCB8C; }
+  .chip .x { color:var(--red); font-weight:800; margin-left:5px; }
+  .chip .ok { color:var(--green); font-weight:800; margin-left:5px; }
+  .glyph { position:absolute; transform:translate(-50%, -50%); width:22px; height:22px; line-height:22px; text-align:center;
+    border-radius:50%; font-size:14px; font-weight:800; background:#fff; border:1.5px solid var(--ink); }
+  .glyph.q { color:var(--ink); border-color:var(--ink); }
+  .glyph.tick { color:#fff; background:var(--green); border-color:var(--green); }
+  .glyph.cross { color:#fff; background:var(--red); border-color:var(--red); }
+  .glyph.flag { color:#fff; background:#e08a2e; border-color:#e08a2e; }
+  .bubble { position:absolute; transform:translate(-50%, -100%); white-space:nowrap; font-size:13px; font-weight:600;
+    padding:4px 10px; border:1.5px solid var(--ink); border-radius:10px; background:#fff; color:var(--ink); }
+  .bubble:after { content:''; position:absolute; left:50%; bottom:-7px; width:10px; height:10px; background:#fff;
+    border-right:1.5px solid var(--ink); border-bottom:1.5px solid var(--ink); transform:translateX(-50%) rotate(45deg); }
+  .bubble.no { color:var(--red); }
+  #play { position:absolute; right:18px; bottom:16px; z-index:4; width:30px; height:30px; border-radius:8px;
+    border:1px solid var(--line); background:#fff; cursor:pointer; color:var(--ink); font-size:11px; }
+  #fallback { display:none; position:absolute; inset:0; place-items:center; color:var(--muted); font-size:14px; }
+  @media (max-width: 600px) {
+    html, body { height:auto; }
+    #fig { height:auto; min-height:0; grid-template-columns:1fr; grid-template-rows:none; grid-auto-rows:320px; }
+  }
+</style>
+</head>
+<body>
+<div id="fig" tabindex="0" aria-label="Animation in three scenes. Press Space to pause or play.">
+  <div class="cell problem"><div class="ttl"><b>1. England before 1688<span class="st">problem</span></b><span>The king has wide control over his own finances.</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell today"><div class="ttl"><b>2. England after 1688<span class="st">institution</span></b><span>Binding his power to Parliament reassures the investors.</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell solution"><div class="ttl"><b>3. Agents under a charter<span class="st">proposal</span></b><span>Agents' separation of concerns can be designed into the system.</span></div><canvas></canvas><div class="labels"></div></div>
+  <button id="play" aria-label="Pause">❚❚</button>
+  <div id="fallback">This animation needs WebGL, which is not available in this browser.</div>
+</div>
+
+<script type="module">
+import * as THREE from './lib/three.module.min.js';
+/* ---------------- helpers ---------------- */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const hop = t => Math.sin(Math.PI * clamp(t));
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const CYCLE = 13;                                    // seconds; all four scenes loop together
+const END = [12.1, 12.8];                            // everything fades and resets here
+const INK = 0x24201b;
+const GREEN = '#3f9b6b';                    // the proposal's colour, for the rulebook and the ring of checks
+
+const GRAIN = (() => {
+  const s = 256, cv = document.createElement('canvas'); cv.width = cv.height = s;
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, s, s);
+  let seed = 11; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 1600; i++) { const g = 230 + r() * 20 | 0; x.fillStyle = `rgb(${g},${g},${g - 6})`; x.fillRect(r() * s, r() * s, 1 + r() * 1.6, 1 + r() * 1.6); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const BANDS = (() => { const t = new THREE.DataTexture(new Uint8Array([120,120,120,255, 196,196,196,255, 255,255,255,255]), 3, 1, THREE.RGBAFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+const toon = hex => new THREE.MeshToonMaterial({ color: new THREE.Color(hex), map: GRAIN, gradientMap: BANDS });
+const inkHull = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+const flat = hex => new THREE.MeshBasicMaterial({ color: hex });
+
+function outlined(geo, mat, w = 0.035, shadow = true) {
+  geo.computeBoundingBox(); const c = new THREE.Vector3(); geo.boundingBox.getCenter(c); geo.translate(-c.x, -c.y, -c.z);
+  geo.computeBoundingSphere(); const r = geo.boundingSphere.radius;
+  const g = new THREE.Group(); g.position.copy(c);
+  const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; g.add(m);
+  const h = new THREE.Mesh(geo, inkHull); h.scale.setScalar(1 + w / r); g.add(h);
+  g.userData.mat = mat;
+  return g;
+}
+
+/* ---------------- characters ---------------- */
+// kind: 'agent' (an AI model: round visor head with an antenna), 'monitor' (an agent with a magnifying glass), 'human'
+function pawn(kind, body = '#86a3d2') {
+  const root = new THREE.Group();
+  const bob = new THREE.Group(); root.add(bob);
+  const prof = [[0,0],[.42,0],[.43,.07],[.33,.13],[.27,.45],[.19,.7],[.23,.76],[.0,.79]].map(p => new THREE.Vector2(p[0], p[1]));
+  const bodyMat = toon(body);
+  bob.add(outlined(new THREE.LatheGeometry(prof, 32), bodyMat, .03));
+  const head = new THREE.Group(); head.position.y = 1.05; bob.add(head);
+  if (kind === 'human') {
+    head.add(outlined(new THREE.SphereGeometry(.3, 32, 20), toon('#f0dcc4'), .028));
+    const hair = outlined(new THREE.SphereGeometry(.315, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2.6), toon('#6b4a33'), .02); hair.position.y = .07; hair.rotation.x = -.25; head.add(hair);
+  } else {
+    const h = outlined(new THREE.SphereGeometry(.3, 32, 20), toon('#e4e9ee'), .028); h.scale.set(1.12, .9, 1); head.add(h);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .2, 8), flat(INK)); stem.position.y = .33; head.add(stem);
+    const ball = outlined(new THREE.SphereGeometry(.06, 14, 10), toon(body), .015); ball.position.y = .45; head.add(ball);
+    head.userData.ball = ball;
+  }
+  const pupils = [];
+  [-1, 1].forEach(s => {
+    const e = new THREE.Group(); e.position.set(s * .11, .02, .285); e.rotation.y = s * .32; head.add(e);
+    e.add(new THREE.Mesh(new THREE.CircleGeometry(.085, 24), flat(0xfcfbf7)));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.085, .105, 28), flat(INK)); ring.position.z = .001; e.add(ring);
+    const p = new THREE.Mesh(new THREE.CircleGeometry(.042, 18), flat(INK)); p.position.z = .002; e.add(p); pupils.push(p);
+  });
+  if (kind === 'monitor') {
+    const g = new THREE.Group(); g.position.set(.42, .78, .18); g.rotation.z = -.5; bob.add(g);
+    const lens = outlined(new THREE.TorusGeometry(.13, .03, 10, 28), toon('#9aa3ad'), .012); g.add(lens);
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(.12, 24), new THREE.MeshBasicMaterial({ color: 0xcfe8f5, transparent: true, opacity: .7 })); g.add(glass);
+    const handle = outlined(new THREE.CylinderGeometry(.03, .03, .22, 10), toon('#5b4636'), .012); handle.position.y = -.24; g.add(handle);
+  }
+  root.userData = { bob, head, pupils, bodyMat };
+  return root;
+}
+const look = (f, x, y) => f.userData.pupils.forEach(p => p.position.set(x * .035, y * .03, .002));
+function faceTo(f, p, extra = 0) {
+  let a = Math.atan2(p.x - f.position.x, p.z - f.position.z) + extra;
+  a = Math.atan2(Math.sin(a), Math.cos(a));
+  f.rotation.y = a * .55;                      // part of the way, so that the eyes stay visible
+}
+
+/* ---------------- props ---------------- */
+function crate(color = '#efe6d2', s = .22) { return outlined(new THREE.BoxGeometry(s, s, s), toon(color), .02); }
+function shard(color = '#efe6d2') { const g = outlined(new THREE.CylinderGeometry(.13, .13, .17, 3), toon(color), .018); return g; }
+function protocolSign() {                     // a notice board with written rules and a padlock
+  const g = new THREE.Group();
+  const board = outlined(new THREE.BoxGeometry(1.0, .7, .06), toon('#f4efe2'), .025); board.position.y = .62; g.add(board);
+  [-.3, .3].forEach(x => { const leg = outlined(new THREE.CylinderGeometry(.03, .03, .3, 8), toon('#8a7558'), .01); leg.position.set(x, .15, 0); g.add(leg); });
+  [.8, .68, .56, .44].forEach((y, i) => { const l = new THREE.Mesh(new THREE.BoxGeometry(i === 3 ? .42 : .7, .035, .01), flat(0x8c8579)); l.position.set(i === 3 ? -.14 : 0, y, .035); g.add(l); });
+  const lock = new THREE.Group(); lock.position.set(.36, .4, .07); g.add(lock);
+  lock.add(outlined(new THREE.BoxGeometry(.24, .2, .1), toon('#e4b44a'), .015));
+  const sh = outlined(new THREE.TorusGeometry(.075, .022, 8, 18, Math.PI), toon('#9aa3ad'), .01); sh.position.y = .1; lock.add(sh);
+  g.userData.lock = lock;
+  return g;
+}
+function pedestal(h, r = .42) {
+  const g = outlined(new THREE.CylinderGeometry(r, r + .04, h, 32), toon('#d8cfbd'), .025, true);
+  g.children[0].receiveShadow = true; return g;
+}
+function rulebook() {
+  const g = new THREE.Group();
+  const pages = outlined(new THREE.BoxGeometry(.5, .08, .64), toon('#fbf8f0'), .015); pages.position.y = .04; g.add(pages);
+  const back = outlined(new THREE.BoxGeometry(.54, .03, .68), toon(GREEN), .012); back.position.y = -.01; g.add(back);
+  const hinge = new THREE.Group(); hinge.position.set(-.27, .095, 0); g.add(hinge);    // the cover turns about the spine
+  const cover = outlined(new THREE.BoxGeometry(.54, .03, .68), toon(GREEN), .012); cover.position.x = .27; hinge.add(cover);
+  [.12, 0, -.12].forEach(z => { const l = new THREE.Mesh(new THREE.BoxGeometry(.34, .004, .03), flat(0x8c8579)); l.position.set(0, .082, z); g.add(l); });
+  g.userData.hinge = hinge;
+  return g;
+}
+function loopArrow(r = .62) {                 // a circular arrow: the rules apply to themselves
+  const g = new THREE.Group(), m = toon(GREEN);
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(r, .04, 8, 64, Math.PI * 1.6), m); arc.rotation.x = Math.PI / 2; g.add(arc);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(.1, .22, 16), m);
+  const a = Math.PI * 1.6; tip.position.set(r * Math.cos(a), 0, -r * Math.sin(a)); tip.rotation.set(0, 0, 0);
+  tip.rotation.x = Math.PI / 2; tip.rotation.z = -a; g.add(tip);
+  g.traverse(o => { if (o.isMesh) { o.material = m; } });
+  return g;
+}
+
+/* ---------------- one diorama per canvas ---------------- */
+function makeScene(cell, build, view = {}) {
+  let canvas = cell.querySelector('canvas'); const labelsEl = cell.querySelector('.labels');
+  // GL contexts are scarce on phones and the post has 13 panels: a panel holds one only while it is on or near
+  // the screen, and frees it when scrolled away (the scene itself is kept, so it resumes where it was).
+  const PHONE = matchMedia('(max-width: 600px)').matches;
+  let renderer = null;
+  function attach() {
+    if (renderer) return;
+    if (canvas.dataset.used) { const c = document.createElement('canvas'); c.style.cssText = canvas.style.cssText; canvas.replaceWith(c); canvas = c; }
+    canvas.dataset.used = '1';
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+    renderer.setPixelRatio(Math.min(PHONE ? 1.5 : 2, window.devicePixelRatio || 1)); renderer.setClearColor(0, 0);
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    resize();
+  }
+  function detach() {
+    if (!renderer) return;
+    scene.traverse(o => { if (o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } });
+    renderer.dispose(); renderer.forceContextLoss(); renderer = null;
+  }
+  new IntersectionObserver(es => { es[es.length - 1].isIntersecting ? attach() : detach(); }, { rootMargin: '300px 0px' }).observe(cell);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xfffbf2, 0xb9ad94, 1.4));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.1); sun.position.set(4, 10, 6); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); sun.shadow.bias = -.0005; sun.shadow.radius = 4;
+  scene.add(sun);
+  const table = outlined(new THREE.CylinderGeometry(3.0, 3.05, .28, 64), toon('#e9e3d5'), .04, false); table.position.y = -.14; scene.add(table);
+  const top = new THREE.Mesh(new THREE.CircleGeometry(2.85, 64), new THREE.MeshToonMaterial({ color: 0xf7f3ea, map: GRAIN, gradientMap: BANDS }));
+  top.rotation.x = -Math.PI / 2; top.position.y = .005; top.receiveShadow = true; scene.add(top);
+  const catcher = new THREE.Mesh(new THREE.CircleGeometry(2.85, 64), new THREE.ShadowMaterial({ opacity: .16, color: 0x3a2d18 }));
+  catcher.rotation.x = -Math.PI / 2; catcher.position.y = .01; catcher.receiveShadow = true; scene.add(catcher);
+
+  const camera = new THREE.PerspectiveCamera(28, 2, .1, 100);
+  const fitV = view.fitV ?? 3.05, fitH = view.fitH ?? 3.55, lookY = view.lookY ?? .35, lookZ = view.lookZ ?? .6;
+  function resize() {
+    const top = cell.querySelector('.ttl').offsetHeight + 10;
+    canvas.style.top = labelsEl.style.top = top + 'px';
+    canvas.style.height = `calc(100% - ${top}px)`;
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    if (renderer) renderer.setSize(w, h, false); camera.aspect = w / h;
+    const vt = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), ht = vt * camera.aspect;
+    // in a wide cell the height binds: leave headroom above the scene for the corner chips, so tall figures stay below them
+    const head = Math.min(1, 54 / h), dv = fitV / (vt * (1 - head)), dh = fitH / ht, d = Math.max(dv, dh);
+    const shift = dv >= dh ? head * fitV * 1.15 : 0;
+    camera.position.set(0, d * .62, d * .79); camera.lookAt(0, lookY + shift, lookZ);
+    camera.updateProjectionMatrix();
+  }
+
+  // beams: a soft cone of light from a checker's head to what it checks
+  const coneGeo = new THREE.ConeGeometry(.22, 1, 28, 1, true); coneGeo.translate(0, -.5, 0);
+  const beam = (color = 0xffd36e) => { const m = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); m.renderOrder = 2; scene.add(m); return m; };
+  function aim(m, A, B, k, op, width = 1) {
+    const d = B.clone().sub(A), L = d.length();
+    m.position.copy(A); m.quaternion.setFromUnitVectors(V(0, -1, 0), d.normalize());
+    m.scale.set(width, Math.max(.001, L * k), width); m.material.opacity = op; m.visible = op > .005 && k > .01;
+  }
+  const headOf = (f, s = 1) => V(f.position.x, f.position.y + 1.15 * s, f.position.z);
+  const chestOf = (f, s = 1) => V(f.position.x, f.position.y + .55 * s, f.position.z);
+
+  // HTML overlays that follow 3D points
+  const tag = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; labelsEl.appendChild(d); return d; };
+  function put(el, p, op = 1, dx = 0, dy = 0) {
+    const q = p.clone().project(camera), w = canvas.clientWidth, h = canvas.clientHeight;
+    let x = (q.x + 1) / 2 * w + dx;
+    if (!el.classList.contains('glyph')) { const hw = el.offsetWidth / 2 + 6; x = Math.min(w - hw, Math.max(hw, x)); }   // keep labels inside the panel
+    el.style.left = x + 'px'; el.style.top = ((1 - q.y) / 2 * h + dy) + 'px';
+    el.style.opacity = op; el.style.visibility = op > .01 ? 'visible' : 'hidden';
+  }
+  const chip = (nums, text, mark = '') => tag('chip', nums.map(n => `<span class="n">${n}</span>`).join('') + text + (mark === 'x' ? '<span class="x">✗</span>' : mark === 'ok' ? '<span class="ok">✓</span>' : ''));
+  const pop = (u, a, b = 99) => seg(u, a, a + .3) * (1 - seg(u, b, b + .3));   // fade in at a, out at b
+
+  const ctx = { scene, camera, beam, aim, headOf, chestOf, tag, put, chip, pop };
+  const update = build(ctx);
+  function render(t) {
+    if (!renderer) return;
+    const u = ((t % CYCLE) + CYCLE) % CYCLE, fade = 1 - seg(u, END[0], END[1]);
+    update(u, t, fade);
+    renderer.render(scene, camera);
+    update.overlays && update.overlays(u, t, fade);
+  }
+  resize(); new ResizeObserver(resize).observe(cell);
+  return render;
+}
+
+function corner(el, side, op) {             // a chip pinned to a top corner of the scene
+  el.style.transform = 'none'; el.style.top = side === 'left' ? '4px' : '28px'; el.style.left = side === 'left' ? '12px' : 'auto'; el.style.right = side === 'right' ? '12px' : 'auto';
+  el.style.opacity = op; el.style.visibility = op > .01 ? 'visible' : 'hidden';
+}
+// the idle bob keeps every figure a little above the table: its ink outline reaches below the base, and touching the table made black slivers flicker
+const idle = (figs, t) => figs.forEach((f, i) => { const b = f.userData.bob; b.position.y = .035 + .03 * (.5 + .5 * Math.sin(t * 4.2 + i * 1.7)); b.rotation.z = 0; });
+function path(pts, k) {                       // a point along a polyline, k in [0, 1]
+  const n = pts.length - 1, s = clamp(k) * n, i = Math.min(n - 1, Math.floor(s));
+  return pts[i].clone().lerp(pts[i + 1], s - i);
+}
+
+/* ---------------- props for this figure ---------------- */
+const GOLD = '#e4b44a';
+function crown() {
+  const g = new THREE.Group();
+  g.add(outlined(new THREE.CylinderGeometry(.2, .18, .13, 6, 1, true), toon(GOLD), .015));
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, s = outlined(new THREE.SphereGeometry(.035, 10, 8), toon('#c0412b'), .008); s.position.set(.19 * Math.cos(a), .1, .19 * Math.sin(a)); g.add(s); }
+  return g;
+}
+function coin() { return outlined(new THREE.CylinderGeometry(.12, .12, .05, 22), toon(GOLD), .015); }
+function scroll() {                            // a loan contract in two halves, so that it can be torn
+  const g = new THREE.Group(), halves = [];
+  [-1, 1].forEach(s => {
+    const h = new THREE.Group(); h.position.x = s * .15; g.add(h);
+    const sheet = outlined(new THREE.BoxGeometry(.3, .02, .42), toon('#f6efdc'), .012); h.add(sheet);
+    [.1, 0, -.1].forEach(z => { const l = new THREE.Mesh(new THREE.BoxGeometry(.2, .004, .025), flat(0x8c8579)); l.position.set(0, .013, z); h.add(l); });
+    halves.push(h);
+  });
+  g.userData.halves = halves;
+  g.userData.mats = halves.map(h => h.children[0].userData.mat);
+  return g;
+}
+function glassWall(w, h) {                     // a hard boundary: a pane the charter puts between two agents
+  const g = new THREE.Group();
+  const geo = new THREE.BoxGeometry(.05, h, w);
+  const pane = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x9fd0e6, transparent: true, opacity: .22, depthWrite: false }));
+  g.add(pane);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: INK }));
+  g.add(edges);
+  g.position.y = h / 2; g.userData.pane = pane;
+  return g;
+}
+function key() {
+  const g = new THREE.Group(), m = toon(GOLD);
+  const bow = outlined(new THREE.TorusGeometry(.09, .03, 8, 20), m, .012); bow.position.x = -.16; g.add(bow);
+  const shaft = outlined(new THREE.BoxGeometry(.26, .045, .045), m, .012); shaft.position.x = .04; g.add(shaft);
+  const bit = outlined(new THREE.BoxGeometry(.05, .09, .045), m, .012); bit.position.set(.15, -.05, 0); g.add(bit);
+  return g;
+}
+function bench(w) { return outlined(new THREE.BoxGeometry(w, .3, .35), toon('#a8835a'), .02); }
+
+/* a promise in the making: coins go from the lender to the king and a contract appears on the table */
+function loan(c, K, L, n, s0, dt, stackAt) {
+  const coins = [...Array(n)].map((_, i) => ({ s: s0 + i * dt, m: coin() }));
+  coins.forEach(o => c.scene.add(o.m));
+  return (u, fade) => coins.forEach((o, i) => {
+    const k = ease(seg(u, o.s, o.s + .8)), from = c.chestOf(L).add(V(.2, 0, -.1)), to = stackAt.clone().add(V(0, .03 + i * .055, 0));
+    const p = from.clone().lerp(to, k); p.y += .7 * hop(k);
+    o.m.position.copy(p); o.m.scale.setScalar(Math.max(.001, (u > o.s ? 1 : 0) * fade));
+  });
+}
+
+/* ---------------- scene 1: before 1688, a promise that nothing enforces ---------------- */
+function before(c) {
+  const throne = pedestal(.25, .5); throne.position.set(0, .125, -1.0); c.scene.add(throne);
+  const K = pawn('human', '#7a3a4a'); K.position.set(0, .25, -1.0); c.scene.add(K);
+  const cr = crown(); cr.position.y = .32; cr.scale.setScalar(1.5); K.userData.head.add(cr);
+  const L = pawn('human', '#6c8a6a'); L.position.set(-1.85, 0, .85); L.scale.setScalar(.9); c.scene.add(L);
+  const J = pawn('human', '#3b3b46'); J.position.set(1.85, 0, .75); J.scale.setScalar(.9); c.scene.add(J);
+  const sc = scroll(); sc.position.set(0, .03, 1.1); c.scene.add(sc);
+  const coins = loan(c, K, L, 4, .4, .3, V(-.75, 0, -.75));
+  const jBeam = c.beam(0xc86f6f);
+  const names = [[K, c.tag('pill', 'king')], [L, c.tag('pill', 'lender')], [J, c.tag('pill', 'judge')]];
+  const terms = c.tag('pill', 'repay in one year');
+  const kb = c.tag('bubble no', 'I won’t repay. Renew it.');
+  const jb = c.tag('bubble', 'the king pays me');
+  const lb = c.tag('bubble', 'next time: 30%');
+  const x = c.tag('glyph cross', '✗');
+  const ch = c.chip([], 'breaking the promise needs no one else', 'x');
+  function update(u, t, fade) {
+    idle([K, L, J], t);
+    coins(u, fade);
+    faceTo(L, K.position); faceTo(J, K.position); faceTo(K, sc.position); look(K, 0, -.5); look(L, .3, 0); look(J, -.4, 0);
+    const app = ease(seg(u, 1.8, 2.2)); sc.scale.setScalar(Math.max(.001, app * fade));
+    const tear = ease(seg(u, 4.4, 5.0));
+    sc.userData.halves.forEach((h, i) => { const s = i ? 1 : -1; h.position.x = s * (.15 + .25 * tear); h.rotation.z = s * .5 * tear; h.position.y = .12 * hop(tear) ; });
+    sc.userData.mats.forEach(m => m.color.set(tear > .1 ? '#e8b0a8' : '#f6efdc'));
+    if (u > 4.0 && u < 5.0) K.userData.bob.position.y += .12 * hop(seg(u, 4.0, 4.5));
+    // the lender turns to the judge; the judge looks at the king and does nothing
+    if (u > 5.6) { faceTo(L, J.position); look(L, .6, 0); }
+    const k = ease(seg(u, 6.2, 6.6)) * (1 - seg(u, 8.4, 8.8));
+    c.aim(jBeam, c.headOf(J, .9), c.headOf(K), k, .28 * Math.min(1, k * 3) * fade);
+    if (u > 6.6 && u < 8.4) J.userData.bob.rotation.z = .08 * Math.sin(t * 8);
+  }
+  update.overlays = (u, t, fade) => {
+    names.forEach(([f, el]) => { const p = f.position.clone(); p.y = 0; p.z += .45; c.put(el, p, fade); });
+    c.put(terms, V(0, 0, 1.5), c.pop(u, 2.2, 4.4) * fade);
+    c.put(kb, V(K.position.x, 1.75, K.position.z), c.pop(u, 3.8, 6.0) * fade);
+    c.put(x, V(0, .45, 1.1), c.pop(u, 4.9) * fade);
+    c.put(jb, V(J.position.x, 1.55, J.position.z), c.pop(u, 6.6, 9.0) * fade, -30);
+    c.put(lb, V(L.position.x, 1.55, L.position.z), c.pop(u, 9.0) * fade, 30);
+    corner(ch, 'left', c.pop(u, 7.4) * fade);
+  };
+  return update;
+}
+
+/* ---------------- scene 2: after 1688, breaking a promise needs Parliament ---------------- */
+function after(c) {
+  const throne = pedestal(.25, .5); throne.position.set(-.35, .125, -1.05); c.scene.add(throne);
+  const K = pawn('human', '#7a3a4a'); K.position.set(-.35, .25, -1.05); c.scene.add(K);
+  const cr = crown(); cr.position.y = .32; cr.scale.setScalar(1.5); K.userData.head.add(cr);
+  const L = pawn('human', '#6c8a6a'); L.position.set(-1.9, 0, .85); L.scale.setScalar(.9); c.scene.add(L);
+  const bn = bench(1.5); bn.position.set(1.45, .15, -.95); bn.rotation.y = -.35; c.scene.add(bn);
+  const P = [0, 1, 2].map(i => { const f = pawn('human', ['#5a6f8f', '#8f6a5a', '#6a8f7a'][i]); const a = -.5;
+    f.position.set(1.45 + (i - 1) * .55 * Math.cos(-.35), 0, -.95 - (i - 1) * .55 * Math.sin(-.35) - .35); f.scale.setScalar(.62); c.scene.add(f); return f; });
+  const J = pawn('human', '#3b3b46'); J.position.set(1.95, 0, 1.35); J.scale.setScalar(.85); c.scene.add(J);
+  const sc = scroll(); sc.position.set(.1, .03, .95); c.scene.add(sc);
+  const coins = loan(c, K, L, 12, .4, .55, V(-1.15, 0, -.8));
+  const pBeams = P.map(() => c.beam(0x8fd0a8));
+  const names = [[K, c.tag('pill', 'king')], [L, c.tag('pill', 'lender')], [J, c.tag('pill', 'judge')]];
+  const pl = c.tag('pill', 'Parliament');
+  const terms = c.tag('pill', 'new terms need Parliament');
+  const kb = c.tag('bubble', 'Renew it?');
+  const pb = c.tag('bubble no', 'No.');
+  const ok = c.tag('glyph tick', '✓');
+  const ch1 = c.chip([], 'breaking it needs Parliament’s assent', 'ok');
+  const ch2 = c.chip([], 'debt £1m → £17m, rate 14% → 6–8%', 'ok');
+  function update(u, t, fade) {
+    idle([K, L, J, ...P], t);
+    coins(u, fade);
+    faceTo(L, K.position); faceTo(J, sc.position); look(J, -.3, -.3); faceTo(K, sc.position); look(K, 0, -.5);
+    P.forEach(p => { faceTo(p, sc.position); look(p, -.4, -.3); });
+    const app = ease(seg(u, 1.8, 2.2)); sc.scale.setScalar(Math.max(.001, app * fade));
+    sc.userData.halves.forEach((h, i) => { h.position.x = (i ? 1 : -1) * .15; h.rotation.z = 0; h.position.y = .12 * hop(seg(u, 4.3, 4.6)) * .4; });
+    if (u > 4.0 && u < 4.6) K.userData.bob.position.y += .1 * hop(seg(u, 4.0, 4.6));
+    P.forEach((p, i) => {
+      const k = ease(seg(u, 4.6 + i * .12, 5.0 + i * .12)) * (1 - seg(u, 7.2, 7.6));
+      c.aim(pBeams[i], c.headOf(p, .62), sc.position.clone().add(V(0, .05, 0)), k, .3 * Math.min(1, k * 3) * fade);
+      if (u > 5.0 && u < 5.8) p.userData.bob.rotation.z = .1 * Math.sin(t * 10);     // shaking heads: no
+    });
+  }
+  update.overlays = (u, t, fade) => {
+    names.forEach(([f, el]) => { const p = f.position.clone(); p.y = 0; p.z += .45; c.put(el, p, fade); });
+    c.put(pl, V(1.45, 0, -.45), fade);
+    c.put(terms, V(.1, 0, 1.35), c.pop(u, 2.2) * fade);
+    c.put(kb, V(K.position.x, 1.75, K.position.z), c.pop(u, 3.8, 6.0) * fade);
+    c.put(pb, V(1.45, 1.2, -1.3), c.pop(u, 5.0, 7.0) * fade);
+    c.put(ok, V(.1, .45, .95), c.pop(u, 5.4) * fade);
+    corner(ch1, 'left', c.pop(u, 5.8) * fade);
+    corner(ch2, 'right', c.pop(u, 8.0) * fade);
+  };
+  return update;
+}
+
+/* ---------------- scene 3: agents under a charter that holds the keys ---------------- */
+function charter(c) {
+  const CX = 1.75, CZ = -.55;
+  const ped = pedestal(.32, .5); ped.position.set(CX, .16, CZ); c.scene.add(ped);
+  const book = rulebook(); book.position.set(CX, .34, CZ); c.scene.add(book);
+  const k = key(); k.position.set(CX + .05, .62, CZ); c.scene.add(k);
+  const A = pawn('agent', '#86a3d2'); A.position.set(-.75, 0, -1.05); A.scale.setScalar(.85); c.scene.add(A);
+  const R = pawn('agent', '#c8a36c'); R.position.set(-.2, 0, 1.3); R.scale.setScalar(.85); c.scene.add(R);
+  const wall = glassWall(2.1, 1.05); wall.rotation.y = Math.PI / 2; wall.position.set(-.5, wall.position.y, .15); c.scene.add(wall);
+  const change = crate('#efe6d2', .26); c.scene.add(change);
+  const note = outlined(new THREE.BoxGeometry(.22, .02, .15), toon('#fbf8f0'), .01); c.scene.add(note);
+  const spawnBeam = c.beam(0x8fd0a8), rBeam = c.beam();
+  const names = [[A, c.tag('pill', 'author')], [R, c.tag('pill', 'reviewer, other developer')]];
+  const chl = c.tag('pill', 'charter');
+  const ab = c.tag('bubble', 'check the style only');
+  const x = c.tag('glyph cross', '✗');
+  const fl = c.tag('glyph flag', '!');
+  const ch1 = c.chip([], 'the author cannot reach its reviewer', 'ok');
+  const ch2 = c.chip([], 'only the charter holds the key', 'ok');
+  const BOOK = V(CX, .55, CZ);
+  function update(u, t, fade) {
+    idle([A, R], t);
+    // the charter spawns the reviewer
+    const sp = ease(seg(u, .3, .7)) * (1 - seg(u, 1.4, 1.7));
+    c.aim(spawnBeam, BOOK, c.chestOf(R, .85), sp, .35 * fade);
+    R.scale.setScalar(Math.max(.001, .85 * ease(seg(u, .6, 1.1)) * fade)); R.userData.bob.position.y += .2 * hop(seg(u, .6, 1.1));
+    book.userData.hinge.rotation.z = Math.PI * .5 * hop(seg(u, .2, 1.6));
+    // the author submits the change; it goes to the charter, which shows it in full to the reviewer
+    const p1 = c.chestOf(A, .85).add(V(.3, 0, .1)), p2 = V(CX - .1, .8, CZ + .1), p3 = c.chestOf(R, .85).add(V(.4, -.1, -.1));
+    const m1 = ease(seg(u, 1.7, 2.5)), m2 = ease(seg(u, 2.7, 3.5));
+    const cp = m2 > 0 ? p2.clone().lerp(p3, m2) : p1.clone().lerp(p2, m1);
+    cp.y += .3 * hop(m1 < 1 ? m1 : m2);
+    change.position.copy(cp); change.scale.setScalar(Math.max(.001, (u > 1.7 ? 1 : 0) * fade));
+    change.userData.mat.color.set(u > 6.2 ? '#e08a2e' : '#efe6d2');
+    // the author tries to brief the reviewer directly; the note hits the pane and falls
+    const n1 = ease(seg(u, 4.3, 4.9)), fall = ease(seg(u, 4.9, 5.4));
+    const np = c.chestOf(A, .85).add(V(0, .1, .25)).lerp(V(-.6, .75, .1), n1); np.y -= .7 * fall; np.z -= .35 * fall;
+    note.position.copy(np); note.rotation.z = 2 * fall; note.scale.setScalar(Math.max(.001, (u > 4.3 && u < 6.4 ? 1 : 0) * fade));
+    wall.userData.pane.material.opacity = (.22 + .35 * hop(seg(u, 4.85, 5.3))) * fade;
+    faceTo(A, u > 4.0 && u < 6.0 ? R.position : BOOK); look(A, .3, 0);
+    if (u > 4.2 && u < 4.6) A.userData.bob.position.y += .1 * hop(seg(u, 4.2, 4.6));
+    // the reviewer inspects the change and flags it
+    const rb = ease(seg(u, 5.4, 5.8));
+    c.aim(rBeam, c.headOf(R, .85), p3, rb, (u > 5.4 && u < 7.6 ? .4 : 0) * fade);
+    faceTo(R, p3); look(R, -.5, -.4);
+    // the key turns slowly above the charter: only the charter deploys
+    k.rotation.y = t * 1.2; k.position.y = .62 + .05 * Math.sin(t * 2);
+  }
+  update.overlays = (u, t, fade) => {
+    names.forEach(([f, el]) => { const p = f.position.clone(); p.y = 0; p.z += .45; c.put(el, p, f === R ? c.pop(u, 1.0) * fade : fade); });
+    c.put(chl, V(CX, 0, CZ + .55), fade);
+    c.put(ab, V(A.position.x, 1.5, A.position.z), c.pop(u, 3.9, 5.6) * fade, -10);
+    c.put(x, V(-.1, 1.15, .15), c.pop(u, 4.9, 6.4) * fade);
+    c.put(fl, change.position.clone().add(V(0, .32, 0)), c.pop(u, 6.2, 9.5) * fade);
+    corner(ch1, 'left', c.pop(u, 5.6) * fade);
+    corner(ch2, 'right', c.pop(u, 7.6) * fade);
+  };
+  return update;
+}
+
+/* ---------------- run ---------------- */
+let renders;
+try {
+  const cells = [...document.querySelectorAll('.cell')];
+  const VIEW = { fitV: 2.3, fitH: 3.0, lookZ: .45 };
+  renders = [makeScene(cells[0], before, VIEW), makeScene(cells[1], after, VIEW), makeScene(cells[2], charter, VIEW)];
+} catch (e) { document.getElementById('fallback').style.display = 'grid'; throw e; }
+
+const qs = new URLSearchParams(location.search), frozen = qs.has('t');
+let offset = frozen ? parseFloat(qs.get('t')) : 0, t0 = performance.now() / 1000, playing = !frozen;
+const now = () => playing ? offset + performance.now() / 1000 - t0 : offset;
+const btn = document.getElementById('play');
+function setPlaying(p) { offset = now(); t0 = performance.now() / 1000; playing = p; btn.textContent = p ? '❚❚' : '▶'; btn.setAttribute('aria-label', p ? 'Pause' : 'Play'); }
+btn.onclick = () => setPlaying(!playing);
+document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); } });
+if (frozen) btn.textContent = '▶';
+(function loop() { const t = now(); renders.forEach(r => r(t)); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  #wrap { max-width: 960px; margin: 0 auto; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; cursor: pointer; }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 11px; text-anchor: middle; }
+  .lab { fill: var(--c-text-weak); font-size: 13px; text-anchor: middle; }
+  .ref { fill: none; stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .p0 { stroke: var(--c-conn); }
+  .p1 { stroke: var(--c-amber); }
+  .wf { fill: none; stroke-width: 1; stroke-opacity: 0.55; }
+  .pt-line { fill: none; stroke: var(--c-blue); stroke-width: 2.5; }
+  .guide { stroke: var(--c-guide); stroke-width: 1.6; stroke-dasharray: 6 4; }
+  .field { stroke: var(--c-field); stroke-width: 1; }
+  #ah path { fill: var(--c-field); }
+  .bg { fill: none; stroke: var(--c-field-2); stroke-width: 1; }
+  .old { fill: none; stroke: rgb(var(--c-blue-rgb) / 0.3); stroke-width: 1.2; }
+  .trail { fill: none; stroke: var(--c-blue); stroke-width: 2; }
+  .dot { fill: var(--c-orange); stroke: var(--c-halo); stroke-width: 1.2; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="plot" viewBox="12 0 726 212">
+    <defs>
+      <clipPath id="clipR"><rect x="72" y="8" width="160" height="160"></rect></clipPath>
+      <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z"></path>
+      </marker>
+    </defs>
+  </svg>
+</div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script src="mlabels.js?v=2"></script>
+<script>
+// density, vel, integrate, quantile, XMIN/XMAX, NSTEP come from flow_problem.js
+// Three views of the same probability path (after the CFM blog post's "three types of visuals"):
+//   left   - waterfall of p_t(x) for t from 0 (front, grey p_0) to 1 (back, amber p_1); p_t sweeps through in blue
+//   center - p_t(x) as a heat map over (t, x), with p_0 / p_1 drawn sideways; the dashed line is the current t
+//   right  - the velocity field v_t(x) as arrows over its trajectories; a sample of p_0 follows it
+// All three share one clock t. Click to pause / resume.
+
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || svg).appendChild(e);
+  return e;
+}
+const group = ox => el('g', { transform: `translate(${ox},0)` });
+
+// shared geometry for the (t, x) panels (center, right), in panel coordinates: a 160 x 160 square
+const ML = 72, MR = 232, MT = 8, MB = 168, PW = 44;
+const sy = x => MT + (XMAX - x) / (XMAX - XMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+
+const NY = 300, ys = [];
+for (let i = 0; i < NY; i++) ys.push(XMIN + (XMAX - XMIN) * i / (NY - 1));
+let PMAX = 0;
+for (const x of ys) PMAX = Math.max(PMAX, density(x, 0), density(x, 1));
+
+// t axis (bottom), x axis (left), sideways p_0 / p_1 like the other widgets' side panels
+function decorate(g) {
+  const side = (t, x0, dir) => ys.map((x, i) => (i ? 'L' : 'M') + (x0 + dir * density(x, t) / PMAX * PW).toFixed(2) + ',' + sy(x).toFixed(2)).join('');
+  el('path', { d: side(0, ML, -1), class: 'ref p0' }, g);
+  el('path', { d: side(1, MR, 1), class: 'ref p1' }, g);
+  el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' }, g);
+  el('line', { x1: MR, x2: MR, y1: MT, y2: MB, class: 'axis' }, g);
+  el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' }, g);
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' }, g);
+    el('text', { x: stx(t), y: MB + 15, class: 'tick' }, g).textContent = t;
+  }
+  mlabelText(g, 't', { x: (ML + MR) / 2, y: MB + 30, class: 'lab' });
+  mlabelText(g, 'p₀', { x: ML - PW / 2, y: MT + 12, class: 'lab' });   // above the curves, clear of the 0 / 1 ticks
+  mlabelText(g, 'p₁', { x: MR + PW / 2, y: MT + 12, class: 'lab' });
+}
+
+// ======================= left: waterfall =======================
+const gL = group(0);
+const WL = 14, WR = 174, WT = 8, WB = 168;   // 160 x 160 square
+const NW = 30;                               // number of stacked curves
+const OFF = 58;                              // vertical shift between t = 0 and t = 1
+let WMAX = 0;
+for (let k = 0; k <= 40; k++) for (const x of ys) WMAX = Math.max(WMAX, density(x, k / 40));
+const wx = x => WL + (x - XMIN) / (XMAX - XMIN) * (WR - WL);
+const wy = (p, t) => WB - 2 - t * OFF - p / WMAX * (WB - WT - OFF - 6);
+const wfPath = t => ys.map((x, i) => (i ? 'L' : 'M') + wx(x).toFixed(2) + ',' + wy(density(x, t), t).toFixed(2)).join('');
+// back (t = 1, amber) first, so t = 0 (grey) ends in front; in between the colour blends grey -> amber
+for (let k = NW; k >= 0; k--) {
+  const t = k / NW;
+  if (k === 0 || k === NW) el('path', { d: wfPath(t), class: 'ref ' + (k ? 'p1' : 'p0') }, gL);
+  else el('path', { d: wfPath(t), class: 'wf', style: `stroke: color-mix(in srgb, var(--c-amber) ${Math.round(100 * t)}%, var(--c-conn))` }, gL);
+}
+const sweep = el('path', { class: 'pt-line' }, gL);
+el('line', { x1: WL, x2: WR, y1: WB, y2: WB, class: 'axis' }, gL);
+mlabelText(gL, 'x', { x: (WL + WR) / 2, y: WB + 15, class: 'lab' });
+
+// ======================= center: heat map of p_t =======================
+const gC = group(198);   // box centres 94 / 350 / 606: equal squares, 256 apart
+const heat = el('image', { x: ML, y: MT, width: MR - ML, height: MB - MT, preserveAspectRatio: 'none' }, gC);
+const HT = 220, HX = 200, hv = [];
+let DMAX = 0;
+for (let j = 0; j < HX; j++) for (let i = 0; i < HT; i++) {
+  const v = density(XMAX - (j + 0.5) / HX * (XMAX - XMIN), (i + 0.5) / HT);
+  hv.push(v); DMAX = Math.max(DMAX, v);
+}
+// blue tint (the p_t colour), re-drawn when the colour scheme changes
+function drawHeat() {
+  const rgb = getComputedStyle(document.documentElement).getPropertyValue('--c-blue-rgb').trim().split(/\s+/).map(Number);
+  const cv = document.createElement('canvas'); cv.width = HT; cv.height = HX;
+  const c = cv.getContext('2d'), img = c.createImageData(HT, HX);
+  hv.forEach((v, k) => {
+    img.data[4 * k] = rgb[0]; img.data[4 * k + 1] = rgb[1]; img.data[4 * k + 2] = rgb[2];
+    img.data[4 * k + 3] = Math.round(255 * 0.75 * v / DMAX);
+  });
+  c.putImageData(img, 0, 0);
+  heat.setAttribute('href', cv.toDataURL());
+}
+drawHeat();
+if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawHeat);
+decorate(gC);
+const tline = el('line', { y1: MT, y2: MB, class: 'guide' }, gC);   // the current t, matching the left sweep
+
+// ======================= right: velocity field =======================
+const gR = group(454);
+const gClip = el('g', { 'clip-path': 'url(#clipR)' }, gR);
+const trajD = (path, kmax) => {
+  let d = '';
+  for (let k = 0; k <= kmax; k += 2) d += (k ? 'L' : 'M') + stx(k / NSTEP).toFixed(1) + ',' + sy(path[k]).toFixed(1);
+  return d;
+};
+for (let i = 0; i < 16; i++) el('path', { d: trajD(integrate(quantile((i + 0.5) / 16)), NSTEP), class: 'bg' }, gClip);
+// direction arrows along (1, v) in pixel space
+const NTA = 9, NXA = 10, ALEN = 10;
+const pxT = MR - ML, pxX = (MB - MT) / (XMAX - XMIN);
+for (let j = 0; j < NTA; j++) for (let i = 0; i < NXA; i++) {
+  const t = (j + 0.5) / NTA, x = XMIN + (i + 0.5) * (XMAX - XMIN) / NXA;
+  let dX = pxT, dY = -pxX * vel(x, t);
+  const n = Math.hypot(dX, dY); dX *= ALEN / n; dY *= ALEN / n;
+  el('line', { x1: stx(t) - dX / 2, y1: sy(x) - dY / 2, x2: stx(t) + dX / 2, y2: sy(x) + dY / 2, class: 'field', 'marker-end': 'url(#ah)' }, gClip);
+}
+const OLD = 4;                                   // finished trajectories kept (faint blue)
+const olds = [];
+for (let k = 0; k < OLD; k++) olds.push(el('path', { class: 'old' }, gClip));
+const trail = el('path', { class: 'trail' }, gClip);
+decorate(gR);
+const head = el('circle', { r: 3.6, class: 'dot' }, gR);
+let path = null, hist = [];
+function newParticle() {
+  if (path) { hist.unshift(trajD(path, NSTEP)); hist = hist.slice(0, OLD); }
+  olds.forEach((o, k) => { o.setAttribute('d', hist[k] || ''); o.setAttribute('stroke-opacity', 1 - k / OLD); });
+  path = integrate(quantile(0.02 + 0.96 * Math.random()));
+}
+
+// ======================= shared clock =======================
+const RUN = 3200, HOLD = 700;   // ms for t: 0 -> 1, then a pause at t = 1
+let t0 = null, paused = false, pausedAt = 0, cycle = -1;
+function draw(t) {
+  const d = wfPath(t);
+  sweep.setAttribute('d', d);
+  tline.setAttribute('x1', stx(t)); tline.setAttribute('x2', stx(t));
+  const k = Math.round(t * NSTEP);
+  trail.setAttribute('d', trajD(path, k - (k % 2)) + `L${stx(t).toFixed(1)},${sy(path[k]).toFixed(1)}`);
+  head.setAttribute('cx', stx(t)); head.setAttribute('cy', sy(path[k]));
+}
+function frame(now) {
+  if (paused) return;
+  if (t0 === null) t0 = now;
+  const e = now - t0, c = Math.floor(e / (RUN + HOLD));
+  if (c !== cycle) { cycle = c; newParticle(); }
+  draw(Math.min(1, (e % (RUN + HOLD)) / RUN));
+  requestAnimationFrame(frame);
+}
+svg.addEventListener('click', () => {
+  paused = !paused;
+  if (paused) pausedAt = performance.now();
+  else { if (t0 !== null) t0 += performance.now() - pausedAt; requestAnimationFrame(frame); }
+});
+if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { newParticle(); draw(1); paused = true; }
+else requestAnimationFrame(frame);
+mlabelStart();
+</script>
+</body>
+</html>

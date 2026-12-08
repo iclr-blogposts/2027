@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Iso-Depth Scaling Power Law, Compute Exchange &amp; 15-Work Landscape</title>
+<style>
+  :root {
+    --bg: #FFFFFF; --panel: #F8FAFC; --ink: #111827; --ink2: #334155; --muted: #64748B;
+    --rule: #111827; --border: #CBD5E1; --hair: #E2E8F0; --grid: #F1F5F9;
+    --rust: #C24D2C; --rust-bg: #FDF1EC; --blue: #1D5B8C; --blue-bg: #EEF5FA;
+    --green: #1E7A56; --green-bg: #ECF7F2; --amber: #B7791F; --amber-bg: #FEF7E8;
+  }
+  html.dark {
+    --bg: #0F172A; --panel: #1E293B; --ink: #F1F5F9; --ink2: #CBD5E1; --muted: #94A3B8;
+    --rule: #94A3B8; --border: #334155; --hair: #1E293B; --grid: #172033;
+    --rust: #E0704E; --rust-bg: #2E1A14; --blue: #5EA3D6; --blue-bg: #132538;
+    --green: #34D399; --green-bg: #0F291E; --amber: #D99B38; --amber-bg: #2E2311;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2px 0; background: transparent; color: var(--ink);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  .stage {
+    background: var(--bg);
+    border-top: 1.5px solid var(--rule);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 8px 8px;
+  }
+  .toolbar {
+    display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    border-bottom: 1px solid var(--hair); padding-bottom: 6px; margin-bottom: 8px;
+  }
+  .tabs { display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline; }
+  .tabs button {
+    border: none; background: transparent; padding: 3px 0 5px;
+    font-size: 11.8px; font-weight: 600; color: var(--muted); cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -7px;
+  }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button.active { color: var(--ink); border-bottom-color: var(--rust); }
+  .subctrl { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .subctrl input[type=range] { width: 100px; accent-color: var(--rust); cursor: pointer; }
+  .readout {
+    display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px;
+    font-size: 11px; color: var(--ink2); margin-bottom: 4px; min-height: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+  .readout b { color: var(--ink); }
+  svg { display: block; width: 100%; height: auto; user-select: none; }
+
+  #tblWrap { display: none; }
+  .tbl-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .tbl-bar input {
+    border: 1px solid var(--border); border-radius: 2px; padding: 4px 9px; font-size: 11.5px; width: 250px;
+    color: var(--ink); background: var(--bg); outline: none;
+  }
+  .tbl-bar input:focus { border-color: var(--blue); }
+  .flt { display: flex; gap: 5px; }
+  .flt button {
+    border: 1px solid var(--border); background: var(--panel); color: var(--ink2); padding: 3px 9px;
+    font-size: 10.5px; font-weight: 600; cursor: pointer; border-radius: 2px;
+  }
+  .flt button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .scroll-box { max-height: 318px; overflow-y: auto; border-top: 1.5px solid var(--rule); border-bottom: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  thead th {
+    position: sticky; top: 0; background: var(--panel); color: var(--ink); font-weight: 700;
+    text-align: left; padding: 6px 7px; border-bottom: 1px solid var(--border); z-index: 2;
+  }
+  tbody td { padding: 5.5px 7px; border-bottom: 1px solid var(--hair); vertical-align: top; color: var(--ink2); line-height: 1.38; }
+  tbody tr:hover { background: var(--panel); }
+  tbody strong { color: var(--ink); }
+  .tag {
+    display: inline-block; font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 2px; white-space: nowrap;
+  }
+  .t-pre { background: var(--blue-bg); color: var(--blue); }
+  .t-ret { background: var(--rust-bg); color: var(--rust); }
+  .t-sys { background: var(--green-bg); color: var(--green); }
+  .t-thy { background: var(--amber-bg); color: var(--amber); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="toolbar">
+    <div class="tabs" id="mainTabs">
+      <button class="active" data-t="scale">A · Iso-Depth Power Law &amp; Compute Exchange</button>
+      <button data-t="bench">B · Audited 2026 Benchmarks (Dumbbells)</button>
+      <button data-t="matrix">C · 15-Work Coordinate Matrix</button>
+    </div>
+    <div class="subctrl" id="subCtrl"></div>
+  </div>
+  <div class="readout" id="readout"></div>
+  <svg id="svg" viewBox="0 0 920 356" xmlns="http://www.w3.org/2000/svg"></svg>
+
+  <div id="tblWrap">
+    <div class="tbl-bar">
+      <input id="qIn" type="text" placeholder="Filter by model, mechanism, KV, or author..." autocomplete="off" />
+      <div class="flt" id="fltBtns">
+        <button class="on" data-f="all">All (15)</button>
+        <button data-f="pre">Pre-Trained (6)</button>
+        <button data-f="ret">Retrofit (4)</button>
+        <button data-f="thy">Theory &amp; Systems (5)</button>
+      </div>
+    </div>
+    <div class="scroll-box">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:17%;">System / Work</th>
+            <th style="width:10%;">Regime</th>
+            <th style="width:16%;">Topology</th>
+            <th style="width:18%;">Stabilization</th>
+            <th style="width:16%;">KV Strategy</th>
+            <th style="width:23%;">Verified Key Finding</th>
+          </tr>
+        </thead>
+        <tbody id="tblBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+function syncTheme() {
+  let dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  try {
+    const pt = window.parent?.document?.documentElement?.getAttribute('data-theme');
+    if (pt === 'dark') dark = true;
+    else if (pt === 'light') dark = false;
+  } catch (e) {}
+  document.documentElement.classList.toggle('dark', dark);
+}
+syncTheme();
+try {
+  new MutationObserver(syncTheme).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+} catch (e) {}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+
+let tab = 'scale';
+let phi = 0.46; // Schwethelm et al. (2026) exact power-law exponent: N_eff = N_once + T^phi * N_rec
+let hovPt = null;
+let filterCat = 'all';
+
+const EX_PTS = [
+  { id:'ink3', lbl:'Inkling 2 Mini GPQA (T=3)',     M:2.00, r:53.3, col:'var(--green)', dx:-6, dy:-10, anc:'end',   note:'Net −6.6% total FLOPs · 3,703 → 1,731 tok' },
+  { id:'ink5', lbl:'Inkling 2 Mini GPQA (T=5)',     M:3.00, r:55.1, col:'var(--amber)', dx:0,  dy:16,  anc:'end',   note:'Net +34.7% FLOPs · diminishing returns past T=3' },
+  { id:'dsv3', lbl:'DS-V4.1 LCB (T=3)',             M:1.60, r:37.4, col:'var(--blue)',  dx:9,  dy:11,  anc:'start', note:'Break-even (+0.2% FLOPs) · 90.6% vs 88.7% stock' },
+  { id:'qwP',  lbl:'Qwen4 Plan / HEFix (T=3)',      M:1.80, r:47.4, col:'var(--green)', dx:-9, dy:-2,  anc:'end',   note:'−48.9% Plan / −45.8% HEFix → ~9% faster wall-clock' },
+  { id:'glm2', lbl:'GLM-5.4 30B GPQA (T=2)',        M:1.36, r:11.7, col:'var(--rust)',  dx:8,  dy:4,   anc:'start', note:'Trades +20% FLOPs for +8.7 pp GPQA (+11.3 AIME25)' }
+];
+
+const ROWS = [
+  { name:'Universal Transformer (2019)', cat:'thy', tag:'Theory', tc:'t-thy', topo:'0 + L×T + 0 (uniform)', stab:'Post-LN + ACT halt', kv:'Full per-pass', find:'Origin of weight-tied depth & Adaptive Computation Time.' },
+  { name:'Deep Equilibrium / DEQ (2019)', cat:'thy', tag:'Theory', tc:'t-thy', topo:'Infinite fixed-point core', stab:'Implicit root finding', kv:'Single fixed state', find:'O(1) memory backprop via implicit differentiation at fixed point.' },
+  { name:'Huginn 3.5B (Geiping 2025)', cat:'pre', tag:'Pre-Trained', tc:'t-pre', topo:'2 + 4×T + 2 (dense)', stab:'Sandwich + random T + trunc BPTT', kv:'Full / recurrent state', find:'Scales test-time compute to 32+ loops; trunc BPTT lowers φ to 0.38.' },
+  { name:'Ouro 1.4B / 2.6B (Zhu 2025)', cat:'pre', tag:'Pre-Trained', tc:'t-pre', topo:'Full tied dense, T=4', stab:'Deeply supervised per pass', kv:'Full per-pass', find:'Strong reasoning; Jacobian lens shows global workspace resets per pass.' },
+  { name:'Mixture-of-Recursions (Bae 2025)', cat:'pre', tag:'Pre-Trained', tc:'t-pre', topo:'Token-adaptive MoR', stab:'Per-token routing gate', kv:'Cache only routed tokens', find:'Cuts compute/KV on easy tokens; synchronous batching suffers stragglers.' },
+  { name:'Done Right I & II (Huang 2026)', cat:'pre', tag:'Pre-Trained', tc:'t-pre', topo:'Prelude + Core×T + Coda', stab:'Ortho injection + learned depth prior', kv:'Terminal fixed-point share (~0×)', find:'75% fewer params matches 112L MoE; 1.79× prefill, 2× RL, 3× smaller KV.' },
+  { name:'Inkling 2 Mini (TML Nov 2026)', cat:'pre', tag:'Pre-Trained', tc:'t-pre', topo:'6 + 12×3 + 6 = 48L (26.4B MoE)', stab:'Block AttnRes reset + dual-tanh gate', kv:'Per-visit + 5:1 1024-SWA', find:'Mid 12L beats last 12L (27/28); −53.3% GPQA CoT; 0.430 Intel/W Spark.' },
+  { name:'GLM-5.4 (Z.ai Nov 2026)', cat:'pre', tag:'Pre-Trained', tc:'t-pre', topo:'26 + 28×2 + 24 = 106L (750B MoE)', stab:'Core-exit convex damp βₜ', kv:'Two-Bank Sparse MLA (+0.0128% @1M)', find:'30B +10% compute: +11.3 AIME25, +8.7 GPQA, +7.3 AA-LCR; 0 indexers on P2.' },
+  { name:'Looped Qwen3.8-27B (Titus 2026)', cat:'ret', tag:'Retrofit', tc:'t-ret', topo:'Frozen Pre + PLE + Core×T + Coda', stab:'RMS-match entry bridge (55× gap)', kv:'Pass-1 / SWA freeze', find:'51.2B PLE stays outside core; 1.76b Bonsai −26% KL, MTP 0%→78%.' },
+  { name:'Looped Qwen4-35B v2.2 (Titus Dec 7)', cat:'ret', tag:'Retrofit', tc:'t-ret', topo:'12 + 16×3 + 12 = 72L (0 LoRA)', stab:'5 pure bridges (24.4 MB), 24.7% gate', kv:'Cheap-core isolation', find:'8-suite 82.6% vs 82.0% (p=0.80); beats low (79.8% p=0.009); −49% Plan tok.' },
+  { name:'Looped DS-V4.1 552B (Titus Dec 2026)', cat:'ret', tag:'Retrofit', tc:'t-ret', topo:'24 + 12×3 + 4 = 64L (MoE)', stab:'mHC + RMS-match + LoopCD ω=0.3', kv:'128-SWA + CUDA Graph (507 tok/s)', find:'6-arm 64k: 84.9→86.8→90.6% (−37.4% tok); 1.75b Mac rescue +18.2 pts.' },
+  { name:'Looped Qwen3.8-Next RLVR (Dec 2026)', cat:'ret', tag:'Retrofit', tc:'t-ret', topo:'16 + 16×2 + 16 = 64L (180B MoE)', stab:'200 GSPO RLVR steps via loop', kv:'3:1 GDN + QSA (~42 KB/tok)', find:'AIME25 63.3→86.7%, GPQA 80→92%, LCB 57.5→80.0%; 3b Spark +13.3 pp.' },
+  { name:'Iso-Depth Laws & CDB (Schwethelm 2026)', cat:'thy', tag:'Theory/Sys', tc:'t-sys', topo:'N_eff = N_once + T^φ·N_rec + CDB', stab:'Full BPTT φ=0.46 vs trunc 0.38', kv:'Async CDB KV scheduling', find:'HyperConnections lift φ→0.65; CDB recovers 99% of adaptive-depth speedup.' },
+  { name:'DeepLoop & LOOM (Li / He 2026)', cat:'thy', tag:'Theory/Sys', tc:'t-thy', topo:'Tied-weight scaling & Looped-MoE', stab:'DeepLoop (2N)^½ + per-loop router', kv:'Standard / sparse MoE', find:'Visit-alignment κ_R shifts Post-LN exp 1/4→1/2; LOOM 1.7B PPL 9.62→7.77.' },
+  { name:'LoopCD & Halting Audit (Liu / Wu 2026)', cat:'thy', tag:'Systems', tc:'t-sys', topo:'Contrastive exit & halting heads', stab:'y_exit = y^(T)+ω(y^(T)−y^(ref))', kv:'Zero extra FLOPs / KV', find:'LoopCD +11.5 pts Ouro AIME24; halting heads suffer batch-straggler trap.' }
+];
+
+function renderSubCtrl() {
+  const sc = document.getElementById('subCtrl');
+  if (tab === 'scale') {
+    sc.innerHTML = `<span>Power-law exponent φ:</span>
+      <input type="range" id="slPhi" min="0.25" max="0.80" step="0.01" value="${phi.toFixed(2)}" />
+      <b style="color:var(--rust);min-width:34px;">${phi.toFixed(2)}</b>`;
+    document.getElementById('slPhi').oninput = e => { phi = +e.target.value; render(); };
+  } else if (tab === 'bench') {
+    sc.innerHTML = `<span>○ Base / Stock → ● Looped (exact verified p-values shown)</span>`;
+  } else {
+    sc.innerHTML = `<span>Interactive 2019–2026 Coordinate Taxonomy</span>`;
+  }
+}
+
+function renderScale() {
+  document.getElementById('svg').style.display = 'block';
+  document.getElementById('tblWrap').style.display = 'none';
+  const svg = document.getElementById('svg');
+  const ro = document.getElementById('readout');
+
+  const lx0 = 54, lx1 = 368, ly0 = 40, ly1 = 296;
+  const rx0 = 504, rx1 = 876, ry0 = 40, ry1 = 296;
+
+  // LEFT: EXACT POWER-LAW Iso-Depth Effective Depth (50% core): L_eff = 0.5*L + 0.5*L * T^phi
+  const sxL = l => lx0 + l / 100 * (lx1 - lx0);
+  const syL = l => ly1 - l / 180 * (ly1 - ly0);
+  let L = '';
+  [0, 40, 80, 120, 160].forEach(t => {
+    const y = syL(t);
+    L += `<line x1="${lx0}" y1="${y.toFixed(1)}" x2="${lx1}" y2="${y.toFixed(1)}" stroke="var(--hair)"/>`;
+    L += `<text x="${lx0-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="var(--muted)" text-anchor="end">${t}L</text>`;
+  });
+  [0, 20, 40, 60, 80, 100].forEach(t => {
+    const x = sxL(t);
+    L += `<text x="${x.toFixed(1)}" y="${ly1+16}" font-size="10" fill="var(--muted)" text-anchor="middle">${t}L</text>`;
+  });
+  L += `<line x1="${lx0}" y1="${ly0}" x2="${lx0}" y2="${ly1}" stroke="var(--muted)"/><line x1="${lx0}" y1="${ly1}" x2="${lx1}" y2="${ly1}" stroke="var(--muted)"/>`;
+
+  const ts = [
+    { T:1, col:'var(--muted)', dash:'4 3', lbl:'T=1' },
+    { T:2, col:'var(--blue)',  dash:'',    lbl:'T=2' },
+    { T:3, col:'var(--rust)',  dash:'',    lbl:'T=3' },
+    { T:4, col:'var(--green)', dash:'',    lbl:'T=4' }
+  ];
+  ts.forEach(c => {
+    const mult = 0.5 + 0.5 * Math.pow(c.T, phi);
+    const yEnd = Math.min(180, 100 * mult);
+    const xEnd = yEnd === 180 ? 180 / mult : 100;
+    L += `<line x1="${sxL(0).toFixed(1)}" y1="${syL(0).toFixed(1)}" x2="${sxL(xEnd).toFixed(1)}" y2="${syL(yEnd).toFixed(1)}" stroke="${c.col}" stroke-width="${c.T===3?2.3:1.8}" ${c.dash?`stroke-dasharray="${c.dash}"`:''}/>`;
+    L += `<text x="${(sxL(xEnd)+5).toFixed(1)}" y="${(syL(yEnd)+3.5).toFixed(1)}" font-size="9.4" font-weight="700" fill="${c.col}" text-anchor="start">${c.lbl} (${mult.toFixed(2)}×)</text>`;
+  });
+
+  // Real 2026 architectures evaluated under exact power law: L_once + L_core * T^phi
+  const archs = [
+    { lbl:'Inkling ≈ ', once:12, core:12, phys:24, T:3, col:'var(--rust)',  dx:4,  dy:17, anc:'start' },
+    { lbl:'Qwen4 ≈ ',   once:24, core:16, phys:40, T:3, col:'var(--green)', dx:6,  dy:17, anc:'start' },
+    { lbl:'GLM-5.4 ≈ ', once:50, core:28, phys:78, T:2, col:'var(--blue)',  dx:-4, dy:16, anc:'middle' }
+  ];
+  archs.forEach(a => {
+    const eq = a.once + a.core * Math.pow(a.T, phi);
+    const x = sxL(a.phys), y = syL(eq);
+    L += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.8" fill="${a.col}" stroke="var(--bg)" stroke-width="1.4"/>`;
+    L += `<text x="${(x+a.dx).toFixed(1)}" y="${(y+a.dy).toFixed(1)}" font-size="9.2" font-weight="700" fill="${a.col}" text-anchor="${a.anc}">${a.lbl}${eq.toFixed(1)}L</text>`;
+  });
+
+  // RIGHT: Compute Exchange Plane (M vs r%)
+  const sxR = m => rx0 + (m - 1.0) / 2.2 * (rx1 - rx0);
+  const syR = r => ry1 - r / 80 * (ry1 - ry0);
+  let R = '';
+  let polyPts = [];
+  for (let m = 1.0; m <= 3.2; m += 0.05) {
+    polyPts.push(`${sxR(m).toFixed(1)},${syR(100*(1 - 1/m)).toFixed(1)}`);
+  }
+  const polyFast = `${sxR(1.0).toFixed(1)},${ry0} ${rx1},${ry0} ${polyPts.slice().reverse().join(' ')}`;
+  R += `<polygon points="${polyFast}" fill="var(--green-bg)" opacity="0.72"/>`;
+
+  [0, 20, 40, 60, 80].forEach(t => {
+    const y = syR(t);
+    R += `<line x1="${rx0}" y1="${y.toFixed(1)}" x2="${rx1}" y2="${y.toFixed(1)}" stroke="var(--hair)"/>`;
+    R += `<text x="${rx0-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="var(--muted)" text-anchor="end">${t}%</text>`;
+  });
+  [1.0, 1.5, 2.0, 2.5, 3.0].forEach(m => {
+    const x = sxR(m);
+    R += `<text x="${x.toFixed(1)}" y="${ry1+16}" font-size="10" fill="var(--muted)" text-anchor="middle">${m.toFixed(1)}×</text>`;
+  });
+  R += `<line x1="${rx0}" y1="${ry0}" x2="${rx0}" y2="${ry1}" stroke="var(--muted)"/><line x1="${rx0}" y1="${ry1}" x2="${rx1}" y2="${ry1}" stroke="var(--muted)"/>`;
+
+  R += `<polyline points="${polyPts.join(' ')}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 3"/>`;
+  R += `<text x="${rx0+12}" y="${ry0+16}" font-size="9.6" font-weight="700" fill="var(--green)">NET-FASTER ZONE (r &gt; 1 − 1/M)</text>`;
+  R += `<text x="${rx1-6}" y="${ry1-10}" font-size="9.4" font-weight="600" fill="var(--rust)" text-anchor="end">NET-SLOWER (trades FLOPs for accuracy)</text>`;
+
+  EX_PTS.forEach(p => {
+    const x = sxR(p.M), y = syR(p.r);
+    const hi = hovPt && hovPt.id === p.id;
+    R += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${hi?7:5.2}" fill="${p.col}" stroke="var(--bg)" stroke-width="1.5" style="cursor:pointer" data-id="${p.id}" class="expt"/>`;
+    R += `<text x="${(x+p.dx).toFixed(1)}" y="${(y+p.dy).toFixed(1)}" font-size="9.4" font-weight="700" fill="${p.col}" text-anchor="${p.anc}">${p.lbl}</text>`;
+  });
+
+  const phiDesc = phi < 0.41 ? 'truncated BPTT (~0.38)' : (phi > 0.60 ? 'HyperConnections (~0.65)' : 'full BPTT (~0.46; 4^0.46 = 1.89×)');
+  const ptDesc = hovPt ? `<b>${hovPt.lbl}</b>: M=${hovPt.M.toFixed(2)}×, r=${hovPt.r.toFixed(1)}% · ${hovPt.note}` : `Hover any benchmark dot on the right to inspect its FLOP break-even`;
+  ro.innerHTML = `<span><b>φ = ${phi.toFixed(2)}</b> (${phiDesc})</span><span>${ptDesc}</span>`;
+
+  svg.innerHTML = `
+    <line x1="454" y1="12" x2="454" y2="342" stroke="var(--hair)"/>
+    <text x="${lx0}" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Iso-Depth Power Law: N_eff = N_once + T^φ · N_rec</text>
+    <text x="${rx0}" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Compute Exchange Plane · Breakeven r = 1 − 1/M</text>
+    ${L}${R}
+    <text x="${(lx0+lx1)/2}" y="336" font-size="10.2" fill="var(--muted)" text-anchor="middle">Stored Physical Layers L_phys (diminishing returns in T^φ)</text>
+    <text x="${(rx0+rx1)/2}" y="336" font-size="10.2" fill="var(--muted)" text-anchor="middle">Applied Depth Multiplier M = L_applied / L_phys</text>
+  `;
+  svg.querySelectorAll('.expt').forEach(el => {
+    el.onmouseenter = () => { hovPt = EX_PTS.find(x => x.id === el.dataset.id); renderScale(); };
+  });
+}
+
+function renderBench() {
+  document.getElementById('svg').style.display = 'block';
+  document.getElementById('tblWrap').style.display = 'none';
+  const svg = document.getElementById('svg');
+  const ro = document.getElementById('readout');
+  ro.innerHTML = `<span><b>Left</b>: GLM-5.4 30B (+10% compute) gains scale with reasoning depth (+11.3 AIME25 vs +3.3 IFBench) · LOOM 1.7B 9-loop +5.3 pp</span>
+    <span><b>Right</b>: On-policy RLVR breaks the SFT ceiling (+12 to +23 pp); pure SFT ties stock (p=0.80)</span>`;
+
+  const lx0 = 132, lx1 = 425, ly0 = 44, ly1 = 302;
+  const rx0 = 594, rx1 = 886, ry0 = 44, ry1 = 302;
+  const sxL = v => lx0 + v / 108 * (lx1 - lx0);
+  const sxR = v => rx0 + (v - 50) / 50 * (rx1 - rx0);
+
+  let L = '', R = '';
+  [0, 25, 50, 75, 100].forEach(t => {
+    const x = sxL(t);
+    L += `<line x1="${x.toFixed(1)}" y1="${ly0}" x2="${x.toFixed(1)}" y2="${ly1}" stroke="var(--hair)"/>`;
+    L += `<text x="${x.toFixed(1)}" y="${ly1+16}" font-size="10" fill="var(--muted)" text-anchor="middle">${t}%</text>`;
+  });
+  [50, 60, 70, 80, 90, 100].forEach(t => {
+    const x = sxR(t);
+    R += `<line x1="${x.toFixed(1)}" y1="${ry0}" x2="${x.toFixed(1)}" y2="${ry1}" stroke="var(--hair)"/>`;
+    R += `<text x="${x.toFixed(1)}" y="${ry1+16}" font-size="10" fill="var(--muted)" text-anchor="middle">${t}%</text>`;
+  });
+  L += `<line x1="${lx0}" y1="${ly1}" x2="${lx1}" y2="${ly1}" stroke="var(--muted)"/>`;
+  R += `<line x1="${rx0}" y1="${ry1}" x2="${rx1}" y2="${ry1}" stroke="var(--muted)"/>`;
+
+  const leftRows = [
+    { lbl:'GLM 30B · AIME25',   b:19.17, l:30.42, d:'+11.3', col:'var(--blue)' },
+    { lbl:'GLM 30B · GPQA',     b:47.58, l:56.26, d:'+8.7',  col:'var(--blue)' },
+    { lbl:'GLM 30B · AA-LCR',   b:40.33, l:47.67, d:'+7.3',  col:'var(--blue)' },
+    { lbl:'GLM 30B · MMLU-Pro', b:71.65, l:75.05, d:'+3.4',  col:'var(--blue)' },
+    { lbl:'GLM 30B · IFBench',  b:50.20, l:53.47, d:'+3.3',  col:'var(--blue)' },
+    { lbl:'LOOM 1.7B · 9-Loop', b:42.40, l:47.70, d:'+5.3',  col:'var(--green)' }
+  ];
+  leftRows.forEach((g, i) => {
+    const y = ly0 + 22 + i * 42;
+    const x0 = sxL(g.b), x1 = sxL(g.l);
+    L += `<text x="${lx0-10}" y="${y+3.5}" font-size="10" font-weight="600" fill="var(--ink)" text-anchor="end">${g.lbl}</text>`;
+    L += `<line x1="${x0.toFixed(1)}" y1="${y}" x2="${x1.toFixed(1)}" y2="${y}" stroke="${g.col}" stroke-width="2.5"/>`;
+    L += `<circle cx="${x0.toFixed(1)}" cy="${y}" r="4.6" fill="var(--bg)" stroke="var(--muted)" stroke-width="2"/>`;
+    L += `<circle cx="${x1.toFixed(1)}" cy="${y}" r="5.2" fill="${g.col}" stroke="var(--bg)" stroke-width="1.3"/>`;
+    L += `<text x="${(x1+8).toFixed(1)}" y="${y+3.5}" font-size="9.5" font-weight="700" fill="${g.col}">${g.l.toFixed(1)}% (${g.d})</text>`;
+  });
+
+  const rightRows = [
+    { lbl:'Q3.8-Next AIME25 (RLVR)', b:63.3, l:86.7, col:'var(--rust)',  tag:'+23.4 (p=.016)' },
+    { lbl:'Q3.8-Next GPQA (RLVR)',   b:80.0, l:92.0, col:'var(--rust)',  tag:'+12.0 (p=.031)' },
+    { lbl:'Q3.8-Next LCB v6 (RLVR)', b:57.5, l:80.0, col:'var(--rust)',  tag:'+22.5 (p=.012)' },
+    { lbl:'Qwen4 v2.2 vs Low (SFT)', b:79.8, l:82.6, col:'var(--green)', tag:'+2.8 (p=.009)' },
+    { lbl:'Qwen4 v2.2 vs Stock',     b:82.0, l:82.6, col:'var(--muted)', tag:'+0.6 (p=.80 n.s.)' }
+  ];
+  rightRows.forEach((r, i) => {
+    const y = ry0 + 26 + i * 48;
+    const x0 = sxR(r.b), x1 = sxR(r.l);
+    R += `<text x="${rx0-10}" y="${y+3.5}" font-size="10.1" font-weight="600" fill="var(--ink)" text-anchor="end">${r.lbl}</text>`;
+    R += `<line x1="${x0.toFixed(1)}" y1="${y}" x2="${x1.toFixed(1)}" y2="${y}" stroke="${r.col}" stroke-width="2.6"/>`;
+    R += `<circle cx="${x0.toFixed(1)}" cy="${y}" r="4.8" fill="var(--bg)" stroke="var(--muted)" stroke-width="2"/>`;
+    R += `<circle cx="${x1.toFixed(1)}" cy="${y}" r="5.4" fill="${r.col}" stroke="var(--bg)" stroke-width="1.3"/>`;
+    const anc = x1 > rx1 - 92 ? 'end' : 'start';
+    const lblY = anc === 'end' ? y - 10 : y + 3.5;
+    R += `<text x="${anc==='end'?rx1-2:(x1+8).toFixed(1)}" y="${lblY.toFixed(1)}" font-size="9.5" font-weight="700" fill="${r.col}" text-anchor="${anc}">${r.tag}</text>`;
+  });
+
+  svg.innerHTML = `
+    <line x1="454" y1="12" x2="454" y2="342" stroke="var(--hair)"/>
+    <text x="16" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">GLM-5.4 30B (+10% Compute) &amp; LOOM 1.7B MoE</text>
+    <text x="470" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Frozen Retrofits: RLVR Ceiling Lift vs. Pure SFT Parity</text>
+    ${L}${R}
+    <text x="${(lx0+lx1)/2}" y="336" font-size="10.2" fill="var(--muted)" text-anchor="middle">Score (%) · ○ Base → ● Looped</text>
+    <text x="${(rx0+rx1)/2}" y="336" font-size="10.2" fill="var(--muted)" text-anchor="middle">Score (%) · ○ Stock / Control → ● Looped Arm</text>
+  `;
+}
+
+function renderTableRows() {
+  const q = (document.getElementById('qIn').value || '').trim().toLowerCase();
+  const body = document.getElementById('tblBody');
+  const filtered = ROWS.filter(r => {
+    if (filterCat !== 'all' && r.cat !== filterCat) return false;
+    if (!q) return true;
+    return (r.name + ' ' + r.tag + ' ' + r.topo + ' ' + r.stab + ' ' + r.kv + ' ' + r.find).toLowerCase().includes(q);
+  });
+  body.innerHTML = filtered.map(r => `
+    <tr>
+      <td><strong>${r.name}</strong></td>
+      <td><span class="tag ${r.tc}">${r.tag}</span></td>
+      <td>${r.topo}</td>
+      <td>${r.stab}</td>
+      <td>${r.kv}</td>
+      <td>${r.find}</td>
+    </tr>
+  `).join('') || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">No matching entries for "${q}".</td></tr>`;
+  document.getElementById('readout').innerHTML = `<span>Showing <b>${filtered.length}</b> of ${ROWS.length} verified 2019–2026 works</span><span>6 architectural coordinates across native, retrofit, and systems works</span>`;
+}
+
+function renderMatrix() {
+  document.getElementById('svg').style.display = 'none';
+  document.getElementById('tblWrap').style.display = 'block';
+  renderTableRows();
+}
+
+function render() {
+  renderSubCtrl();
+  if (tab === 'scale') renderScale();
+  else if (tab === 'bench') renderBench();
+  else renderMatrix();
+}
+
+document.querySelectorAll('#mainTabs button').forEach(b => {
+  b.onclick = () => {
+    tab = b.dataset.t;
+    document.querySelectorAll('#mainTabs button').forEach(x => x.classList.toggle('active', x === b));
+    render();
+  };
+});
+document.getElementById('qIn').addEventListener('input', renderTableRows);
+document.querySelectorAll('#fltBtns button').forEach(b => {
+  b.onclick = () => {
+    filterCat = b.dataset.f;
+    document.querySelectorAll('#fltBtns button').forEach(x => x.classList.toggle('on', x === b));
+    render();
+  };
+});
+render();
+</script>
+</body>
+</html>

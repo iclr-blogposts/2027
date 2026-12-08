@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  #wrap { max-width: 640px; margin: 0 auto; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 20px 0 40px; }
+  .ctrl input { flex: 1; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 7em; }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 11px; }
+  .lab { fill: var(--c-text-weak); font-size: 13px; text-anchor: middle; }
+  .field { stroke: var(--c-field-2); stroke-width: 1; }
+  .true { fill: none; stroke: var(--c-conn); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .model { fill: none; stroke: var(--c-blue); stroke-width: 2.5; }
+  .guide { stroke: var(--c-guide); stroke-width: 2; stroke-dasharray: 6 4; }   /* vertical marks down to the t axis */
+  .dot { fill: var(--c-blue); stroke: var(--c-halo); stroke-width: 1.2; }
+  .sdot { fill: var(--c-text); stroke: var(--c-halo); stroke-width: 1.2; }
+  .ablue { stroke: var(--c-blue); stroke-width: 2.2; }
+  .aorange { stroke: var(--c-orange); stroke-width: 2.2; }
+  .tblue { fill: var(--c-blue); font-size: 13px; font-style: italic; }
+  .torange { fill: var(--c-amber); font-size: 13px; font-style: italic; }
+  .tx { fill: var(--c-text-strong); font-size: 14px; font-style: italic; }
+  .st { fill: var(--c-text-mid); font-size: 13px; font-style: italic; text-anchor: middle; }
+  .rfill { fill: rgb(var(--c-orange-rgb) / 0.18); }
+  .rline { fill: none; stroke: var(--c-orange); stroke-width: 1.8; }
+  .rdot { fill: var(--c-orange); stroke: var(--c-halo); stroke-width: 1; }
+  .ptitle { fill: var(--c-text-weak); font-size: 12px; }
+
+  #ah-gray path { fill: var(--c-field-2); }
+  #ah-blue path { fill: var(--c-blue); }
+  #ah-orange path { fill: var(--c-orange); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="plot" viewBox="0 0 600 350">
+    <defs>
+      <marker id="ah-gray" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#d2d2d2"></path></marker>
+      <marker id="ah-blue" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#2e6ec8"></path></marker>
+      <marker id="ah-orange" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#ff7a3d"></path></marker>
+    </defs>
+  </svg>
+  <div class="ctrl"><span id="tlabel">t = 0.60</span>
+    <input id="t" type="range" min="0.1" max="1" step="0.0025" value="0.6"></div>
+  <div class="ctrl"><span id="elabel">error ε = 0.60</span>
+    <input id="eps" type="range" min="-1" max="1" step="0.01" value="0.6"></div>
+</div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script src="mlabels.js?v=2"></script>
+<script>
+// problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
+const S = 0.1;       // start time s
+const AMP = 1.0;     // perturbation amplitude (x units) at |eps| = 1
+const DELTA = 0.07;  // time step used to draw the linearization arrows
+const NTA = 12, NXA = 5, ALEN = 10;  // background direction field
+
+// ---- layout ----
+const ML = 40, MR = 560, MT = 14, MB = 226;  // main panel
+const PT = 252, PB = 310;                    // residual panel
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  svg.appendChild(e);
+  return e;
+}
+const YMIN = 1, YMAX = 3.9;  // zoomed x range: highlighted trajectory plus the perturbed F_theta (up to ~3.8)
+const sy = x => MT + (YMAX - x) / (YMAX - YMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+
+const main = integrate(quantile(HIGHLIGHT_Q));
+const ks = Math.round(S * NSTEP);
+
+// F_theta = F + eps * AMP * sin(pi (t-s)/(1-s));  boundary F_theta(x,s,s) = x holds for any eps
+function compute(eps) {
+  const F = [], dF = [], vF = [], r2 = [];
+  for (let k = ks; k <= NSTEP; k++) {
+    const t = k * dt;
+    const ph = Math.PI * (t - S) / (1 - S);
+    const p = AMP * eps * Math.sin(ph);
+    const dp = AMP * eps * Math.PI / (1 - S) * Math.cos(ph);
+    const f = main[k] + p;
+    const d = vel(main[k], t) + dp;   // d/dt F_theta
+    const v = vel(f, t);              // field where the model lands
+    F.push(f); dF.push(d); vF.push(v); r2.push((d - v) * (d - v));
+  }
+  return { F, dF, vF, r2 };
+}
+let RMAX = 0;
+for (const e of [-1, 1]) for (const r of compute(e).r2) RMAX = Math.max(RMAX, r);
+RMAX *= 1.1;
+const sr = r => PB - r / RMAX * (PB - PT);
+
+// ---- static: direction field ----
+{
+  const pxPerT = MR - ML, pxPerX = (MB - MT) / (YMAX - YMIN);
+  for (let j = 0; j < NTA; j++) {
+    const t = (j + 0.5) / NTA;
+    for (let i = 0; i < NXA; i++) {
+      const x = YMIN + (i + 0.5) * (YMAX - YMIN) / NXA;
+      let dX = pxPerT, dY = -pxPerX * vel(x, t);
+      const n = Math.hypot(dX, dY);
+      dX *= ALEN / n; dY *= ALEN / n;
+      const cx = stx(t), cy = sy(x);
+      el('line', { x1: cx - dX / 2, y1: cy - dY / 2, x2: cx + dX / 2, y2: cy + dY / 2,
+                   class: 'field', 'marker-end': 'url(#ah-gray)' });
+    }
+  }
+}
+
+// ---- static: true trajectory from s ----
+{
+  let d = '';
+  for (let k = ks; k <= NSTEP; k += 2) d += (k === ks ? 'M' : 'L') + stx(k * dt).toFixed(2) + ',' + sy(main[k]).toFixed(2);
+  el('path', { d: d, class: 'true' });
+}
+
+// ---- axes ----
+el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' });
+el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
+el('line', { x1: ML, x2: ML, y1: PT, y2: PB, class: 'axis' });
+el('line', { x1: ML, x2: MR, y1: PB, y2: PB, class: 'axis' });
+for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  el('line', { x1: stx(t), x2: stx(t), y1: PB, y2: PB + 4, class: 'axis' });
+  el('text', { x: stx(t), y: PB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
+}
+mlabel(svg, '\\|\\partial_t F_\\theta - v_t(F_\\theta)\\|^2',
+  [['‖∂ₜF', false], ['θ', true], [' − vₜ(F', false], ['θ', true], [')‖²', false]], { x: ML + 8, y: PT + 2, class: 'ptitle' });
+
+// s marker
+el('line', { x1: stx(S), x2: stx(S), y1: sy(main[ks]), y2: PB, class: 'guide' });
+el('circle', { cx: stx(S), cy: sy(main[ks]), r: 4.5, class: 'sdot' });
+mlabel(svg, 'x', [['x', false]], { x: stx(S) - 8, y: sy(main[ks]) - 8, class: 'tx', 'text-anchor': 'end' });
+mlabel(svg, 's', [['s', false]], { x: stx(S), y: PB + 31, class: 'st' });
+
+// ---- dynamic ----
+const rArea = el('path', { class: 'rfill' });
+const rLine = el('path', { class: 'rline' });
+const gT = el('line', { class: 'guide' });
+const model = el('path', { class: 'model' });
+const aO = el('line', { class: 'aorange', 'marker-end': 'url(#ah-orange)' });
+const aB = el('line', { class: 'ablue', 'marker-end': 'url(#ah-blue)' });
+const dotT = el('circle', { r: 4.5, class: 'dot' });
+const rDot = el('circle', { r: 3.5, class: 'rdot' });
+const lB = mlabel(svg, '\\partial_t F_\\theta', [['∂ₜF', false], ['θ', true]], { class: 'tblue' });
+const lO = mlabel(svg, 'v_t(F_\\theta)', [['vₜ(F', false], ['θ', true], [')', false]], { class: 'torange' });
+const tickT = mlabel(svg, 't', [['t', false]], { y: PB + 31, class: 'st' });
+
+const tIn = document.getElementById('t'), eIn = document.getElementById('eps');
+const tLab = document.getElementById('tlabel'), eLab = document.getElementById('elabel');
+let cur = null;
+
+function redrawEps() {
+  const eps = parseFloat(eIn.value);
+  cur = compute(eps);
+  let d = '', r = '';
+  for (let j = 0; j < cur.F.length; j += 2) {
+    const x = stx((ks + j) * dt).toFixed(2);
+    d += (j ? 'L' : 'M') + x + ',' + sy(cur.F[j]).toFixed(2);
+    r += (j ? 'L' : 'M') + x + ',' + sr(cur.r2[j]).toFixed(2);
+  }
+  model.setAttribute('d', d);
+  rLine.setAttribute('d', r);
+  rArea.setAttribute('d', r + 'L' + stx(1) + ',' + PB + 'L' + stx(S) + ',' + PB + 'Z');
+  eLab.textContent = 'error ε = ' + eps.toFixed(2);
+  update();
+}
+
+function update() {
+  const t = parseFloat(tIn.value);
+  const j = Math.round(t * NSTEP) - ks;
+  const f = cur.F[j], df = cur.dF[j], vf = cur.vF[j];
+  const x0 = stx(t), y0 = sy(f);
+  const x1 = stx(t + DELTA), yB = sy(f + DELTA * df), yO = sy(f + DELTA * vf);
+
+  aB.setAttribute('x1', x0); aB.setAttribute('y1', y0); aB.setAttribute('x2', x1); aB.setAttribute('y2', yB);
+  aO.setAttribute('x1', x0); aO.setAttribute('y1', y0); aO.setAttribute('x2', x1); aO.setAttribute('y2', yO);
+  dotT.setAttribute('cx', x0); dotT.setAttribute('cy', y0);
+  gT.setAttribute('x1', x0); gT.setAttribute('x2', x0); gT.setAttribute('y1', y0); gT.setAttribute('y2', PB);
+  rDot.setAttribute('cx', x0); rDot.setAttribute('cy', sr(cur.r2[j]));
+  tickT.setAttribute('x', x0);
+
+  const blueAbove = yB <= yO;
+  const nearRight = t > 0.8;
+  const lx = nearRight ? x0 - 10 : x1 + 5;
+  const anchor = nearRight ? 'end' : 'start';
+  lB.setAttribute('x', lx); lB.setAttribute('text-anchor', anchor);
+  lO.setAttribute('x', lx); lO.setAttribute('text-anchor', anchor);
+  const yb = nearRight ? y0 : yB, yo = nearRight ? y0 : yO;
+  lB.setAttribute('y', blueAbove ? Math.min(yb, yo) - 8 : Math.max(yb, yo) + 16);
+  lO.setAttribute('y', blueAbove ? Math.max(yb, yo) + 16 : Math.min(yb, yo) - 8);
+
+  tLab.textContent = 't = ' + t.toFixed(2);
+}
+
+tIn.addEventListener('input', update);
+eIn.addEventListener('input', redrawEps);
+// zoom: clip the trajectories to the plot window
+(() => {
+  const cp = el('clipPath', { id: 'zoomclip' }), r = document.createElementNS(NS, 'rect');
+  for (const [k, v] of Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT })) r.setAttribute(k, v);
+  cp.appendChild(r);
+  svg.querySelectorAll('.bg, .main, .true, .model').forEach(e => e.setAttribute('clip-path', 'url(#zoomclip)'));
+})();
+redrawEps();
+mlabelStart(() => update());
+</script>
+</body>
+</html>

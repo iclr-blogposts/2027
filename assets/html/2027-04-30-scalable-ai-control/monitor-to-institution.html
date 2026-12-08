@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From one monitor to an institution</title>
+<style>
+  :root { --bg:#f6f5f1; --card:#ffffff; --line:#e3e0d8; --ink:#24201b; --muted:#6b665e;
+          --p1:#c0612b; --p2:#7652a8; --p3:#1f7f7f; --green:#1f7a52; --red:#b8323e; }
+  html, body { height:100%; margin:0; background:transparent; color:var(--ink);
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #fig { position:relative; box-sizing:border-box; height:100vh; min-height:520px; display:grid;
+    grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:10px; padding:10px;
+    background:var(--bg); border:1px solid var(--line); border-radius:12px; user-select:none; }
+  .cell { position:relative; overflow:hidden; background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  .cell canvas { position:absolute; left:0; top:40px; width:100%; height:calc(100% - 40px); display:block; }
+  .ttl { position:absolute; left:12px; right:12px; top:7px; z-index:2; pointer-events:none; }
+  .ttl b { display:block; font-size:14px; line-height:1.2; }
+  .ttl span { display:block; font-size:12px; color:var(--muted); margin-top:1px; line-height:1.3; }
+  .labels { position:absolute; left:0; top:40px; right:0; bottom:0; pointer-events:none; }
+  .pill, .chip { position:absolute; transform:translate(-50%, 0); white-space:nowrap; font-size:11px; font-weight:600;
+    padding:1px 7px; border:1.5px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink); }
+  .chip { padding:1px 8px 1px 3px; font-size:11.5px; }
+  .chip .n { display:inline-block; width:15px; height:15px; line-height:15px; text-align:center; border-radius:50%;
+    color:#fff; font-size:10px; font-weight:700; margin-right:5px; vertical-align:1px; }
+  .chip .n + .n { margin-left:-3px; }
+  /* every marking is coloured by its stage: today (slate), problem (red), proposal (green) */
+  .today .chip { background:#EEF2F7; border-color:#A7B4C6; } .today .chip .n { background:#4b5b70; }
+  .problem .chip { background:#FBEAE8; border-color:#E3A39A; } .problem .chip .n { background:#b8323e; }
+  .solution .chip { background:#EEF7EA; border-color:#9CCB8C; } .solution .chip .n { background:#1f7a52; }
+  .ttl b .st { display:inline-block; margin-left:8px; padding:0 7px; border:1px solid; border-radius:999px; font-size:11px; font-weight:700; vertical-align:1px; }
+  .today .ttl b { color:#33445a; } .today .st { background:#EEF2F7; border-color:#A7B4C6; }
+  .problem .ttl b { color:#a32d38; } .problem .st { background:#FBEAE8; border-color:#E3A39A; }
+  .solution .ttl b { color:#1f6f4a; } .solution .st { background:#EEF7EA; border-color:#9CCB8C; }
+  .chip .x { color:var(--red); font-weight:800; margin-left:5px; }
+  .chip .ok { color:var(--green); font-weight:800; margin-left:5px; }
+  .glyph { position:absolute; transform:translate(-50%, -50%); width:22px; height:22px; line-height:22px; text-align:center;
+    border-radius:50%; font-size:14px; font-weight:800; background:#fff; border:1.5px solid var(--ink); }
+  .glyph.q { color:var(--ink); border-color:var(--ink); }
+  .glyph.tick { color:#fff; background:var(--green); border-color:var(--green); }
+  .glyph.cross { color:#fff; background:var(--red); border-color:var(--red); }
+  .glyph.flag { color:#fff; background:#e08a2e; border-color:#e08a2e; }
+  .bubble { position:absolute; transform:translate(-50%, -100%); white-space:nowrap; font-size:13px; font-weight:600;
+    padding:4px 10px; border:1.5px solid var(--ink); border-radius:10px; background:#fff; color:var(--ink); }
+  .bubble:after { content:''; position:absolute; left:50%; bottom:-7px; width:10px; height:10px; background:#fff;
+    border-right:1.5px solid var(--ink); border-bottom:1.5px solid var(--ink); transform:translateX(-50%) rotate(45deg); }
+  .bubble.no { color:var(--red); }
+  #play { position:absolute; right:18px; bottom:16px; z-index:4; width:30px; height:30px; border-radius:8px;
+    border:1px solid var(--line); background:#fff; cursor:pointer; color:var(--ink); font-size:11px; }
+  #fallback { display:none; position:absolute; inset:0; place-items:center; color:var(--muted); font-size:14px; }
+  @media (max-width: 600px) {
+    html, body { height:auto; }
+    #fig { height:auto; min-height:0; grid-template-columns:1fr; grid-template-rows:none; grid-auto-rows:320px; }
+  }
+</style>
+</head>
+<body>
+<div id="fig" tabindex="0" aria-label="Animation in four scenes. Press Space to pause or play.">
+  <div class="cell today"><div class="ttl"><b>1. Control today<span class="st">today</span></b><span>The classical AI control pipeline.</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell problem"><div class="ttl"><b>2. Thousands of agents<span class="st">problem</span></b><span>AI monitor and humans both get overwhelmed.</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell problem"><div class="ttl"><b>3. Monitors that monitor the monitors<span class="st">problem</span></b><span>Top-level monitors still need to be trusted.</span></div><canvas></canvas><div class="labels"></div></div>
+  <div class="cell solution"><div class="ttl"><b>4. An institution<span class="st">proposal</span></b><span>A mutual oversight framework, with common-knowledge rules.</span></div><canvas></canvas><div class="labels"></div></div>
+  <button id="play" aria-label="Pause">❚❚</button>
+  <div id="fallback">This animation needs WebGL, which is not available in this browser.</div>
+</div>
+
+<script type="module">
+import * as THREE from './lib/three.module.min.js';
+
+/* ---------------- helpers ---------------- */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const hop = t => Math.sin(Math.PI * clamp(t));
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const CYCLE = 13;                                    // seconds; all four scenes loop together
+const END = [12.1, 12.8];                            // everything fades and resets here
+const INK = 0x24201b;
+const GREEN = '#3f9b6b';                    // the proposal's colour, for the rulebook and the ring of checks
+
+const GRAIN = (() => {
+  const s = 256, cv = document.createElement('canvas'); cv.width = cv.height = s;
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, s, s);
+  let seed = 11; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 1600; i++) { const g = 230 + r() * 20 | 0; x.fillStyle = `rgb(${g},${g},${g - 6})`; x.fillRect(r() * s, r() * s, 1 + r() * 1.6, 1 + r() * 1.6); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const BANDS = (() => { const t = new THREE.DataTexture(new Uint8Array([120,120,120,255, 196,196,196,255, 255,255,255,255]), 3, 1, THREE.RGBAFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+const toon = hex => new THREE.MeshToonMaterial({ color: new THREE.Color(hex), map: GRAIN, gradientMap: BANDS });
+const inkHull = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+const flat = hex => new THREE.MeshBasicMaterial({ color: hex });
+
+function outlined(geo, mat, w = 0.035, shadow = true) {
+  geo.computeBoundingBox(); const c = new THREE.Vector3(); geo.boundingBox.getCenter(c); geo.translate(-c.x, -c.y, -c.z);
+  geo.computeBoundingSphere(); const r = geo.boundingSphere.radius;
+  const g = new THREE.Group(); g.position.copy(c);
+  const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; g.add(m);
+  const h = new THREE.Mesh(geo, inkHull); h.scale.setScalar(1 + w / r); g.add(h);
+  g.userData.mat = mat;
+  return g;
+}
+
+/* ---------------- characters ---------------- */
+// kind: 'agent' (an AI model: round visor head with an antenna), 'monitor' (an agent with a magnifying glass), 'human'
+function pawn(kind, body = '#86a3d2') {
+  const root = new THREE.Group();
+  const bob = new THREE.Group(); root.add(bob);
+  const prof = [[0,0],[.42,0],[.43,.07],[.33,.13],[.27,.45],[.19,.7],[.23,.76],[.0,.79]].map(p => new THREE.Vector2(p[0], p[1]));
+  const bodyMat = toon(body);
+  bob.add(outlined(new THREE.LatheGeometry(prof, 32), bodyMat, .03));
+  const head = new THREE.Group(); head.position.y = 1.05; bob.add(head);
+  if (kind === 'human') {
+    head.add(outlined(new THREE.SphereGeometry(.3, 32, 20), toon('#f0dcc4'), .028));
+    const hair = outlined(new THREE.SphereGeometry(.315, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2.6), toon('#6b4a33'), .02); hair.position.y = .07; hair.rotation.x = -.25; head.add(hair);
+  } else {
+    const h = outlined(new THREE.SphereGeometry(.3, 32, 20), toon('#e4e9ee'), .028); h.scale.set(1.12, .9, 1); head.add(h);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .2, 8), flat(INK)); stem.position.y = .33; head.add(stem);
+    const ball = outlined(new THREE.SphereGeometry(.06, 14, 10), toon(body), .015); ball.position.y = .45; head.add(ball);
+    head.userData.ball = ball;
+  }
+  const pupils = [];
+  [-1, 1].forEach(s => {
+    const e = new THREE.Group(); e.position.set(s * .11, .02, .285); e.rotation.y = s * .32; head.add(e);
+    e.add(new THREE.Mesh(new THREE.CircleGeometry(.085, 24), flat(0xfcfbf7)));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.085, .105, 28), flat(INK)); ring.position.z = .001; e.add(ring);
+    const p = new THREE.Mesh(new THREE.CircleGeometry(.042, 18), flat(INK)); p.position.z = .002; e.add(p); pupils.push(p);
+  });
+  if (kind === 'monitor') {
+    const g = new THREE.Group(); g.position.set(.42, .78, .18); g.rotation.z = -.5; bob.add(g);
+    const lens = outlined(new THREE.TorusGeometry(.13, .03, 10, 28), toon('#9aa3ad'), .012); g.add(lens);
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(.12, 24), new THREE.MeshBasicMaterial({ color: 0xcfe8f5, transparent: true, opacity: .7 })); g.add(glass);
+    const handle = outlined(new THREE.CylinderGeometry(.03, .03, .22, 10), toon('#5b4636'), .012); handle.position.y = -.24; g.add(handle);
+  }
+  root.userData = { bob, head, pupils, bodyMat };
+  return root;
+}
+const look = (f, x, y) => f.userData.pupils.forEach(p => p.position.set(x * .035, y * .03, .002));
+function faceTo(f, p, extra = 0) {
+  let a = Math.atan2(p.x - f.position.x, p.z - f.position.z) + extra;
+  a = Math.atan2(Math.sin(a), Math.cos(a));
+  f.rotation.y = a * .55;                      // part of the way, so that the eyes stay visible
+}
+
+/* ---------------- props ---------------- */
+function crate(color = '#efe6d2', s = .22) { return outlined(new THREE.BoxGeometry(s, s, s), toon(color), .02); }
+function shard(color = '#efe6d2') { const g = outlined(new THREE.CylinderGeometry(.13, .13, .17, 3), toon(color), .018); return g; }
+function protocolSign() {                     // a notice board with written rules and a padlock
+  const g = new THREE.Group();
+  const board = outlined(new THREE.BoxGeometry(1.0, .7, .06), toon('#f4efe2'), .025); board.position.y = .62; g.add(board);
+  [-.3, .3].forEach(x => { const leg = outlined(new THREE.CylinderGeometry(.03, .03, .3, 8), toon('#8a7558'), .01); leg.position.set(x, .15, 0); g.add(leg); });
+  [.8, .68, .56, .44].forEach((y, i) => { const l = new THREE.Mesh(new THREE.BoxGeometry(i === 3 ? .42 : .7, .035, .01), flat(0x8c8579)); l.position.set(i === 3 ? -.14 : 0, y, .035); g.add(l); });
+  const lock = new THREE.Group(); lock.position.set(.36, .4, .07); g.add(lock);
+  lock.add(outlined(new THREE.BoxGeometry(.24, .2, .1), toon('#e4b44a'), .015));
+  const sh = outlined(new THREE.TorusGeometry(.075, .022, 8, 18, Math.PI), toon('#9aa3ad'), .01); sh.position.y = .1; lock.add(sh);
+  g.userData.lock = lock;
+  return g;
+}
+function pedestal(h, r = .42) {
+  const g = outlined(new THREE.CylinderGeometry(r, r + .04, h, 32), toon('#d8cfbd'), .025, true);
+  g.children[0].receiveShadow = true; return g;
+}
+function rulebook() {
+  const g = new THREE.Group();
+  const pages = outlined(new THREE.BoxGeometry(.5, .08, .64), toon('#fbf8f0'), .015); pages.position.y = .04; g.add(pages);
+  const back = outlined(new THREE.BoxGeometry(.54, .03, .68), toon(GREEN), .012); back.position.y = -.01; g.add(back);
+  const hinge = new THREE.Group(); hinge.position.set(-.27, .095, 0); g.add(hinge);    // the cover turns about the spine
+  const cover = outlined(new THREE.BoxGeometry(.54, .03, .68), toon(GREEN), .012); cover.position.x = .27; hinge.add(cover);
+  [.12, 0, -.12].forEach(z => { const l = new THREE.Mesh(new THREE.BoxGeometry(.34, .004, .03), flat(0x8c8579)); l.position.set(0, .082, z); g.add(l); });
+  g.userData.hinge = hinge;
+  return g;
+}
+function loopArrow(r = .62) {                 // a circular arrow: the rules apply to themselves
+  const g = new THREE.Group(), m = toon(GREEN);
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(r, .04, 8, 64, Math.PI * 1.6), m); arc.rotation.x = Math.PI / 2; g.add(arc);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(.1, .22, 16), m);
+  const a = Math.PI * 1.6; tip.position.set(r * Math.cos(a), 0, -r * Math.sin(a)); tip.rotation.set(0, 0, 0);
+  tip.rotation.x = Math.PI / 2; tip.rotation.z = -a; g.add(tip);
+  g.traverse(o => { if (o.isMesh) { o.material = m; } });
+  return g;
+}
+
+/* ---------------- one diorama per canvas ---------------- */
+function makeScene(cell, build, view = {}) {
+  let canvas = cell.querySelector('canvas'); const labelsEl = cell.querySelector('.labels');
+  // GL contexts are scarce on phones and the post has 13 panels: a panel holds one only while it is on or near
+  // the screen, and frees it when scrolled away (the scene itself is kept, so it resumes where it was).
+  const PHONE = matchMedia('(max-width: 600px)').matches;
+  let renderer = null;
+  function attach() {
+    if (renderer) return;
+    if (canvas.dataset.used) { const c = document.createElement('canvas'); c.style.cssText = canvas.style.cssText; canvas.replaceWith(c); canvas = c; }
+    canvas.dataset.used = '1';
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+    renderer.setPixelRatio(Math.min(PHONE ? 1.5 : 2, window.devicePixelRatio || 1)); renderer.setClearColor(0, 0);
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    resize();
+  }
+  function detach() {
+    if (!renderer) return;
+    scene.traverse(o => { if (o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; } });
+    renderer.dispose(); renderer.forceContextLoss(); renderer = null;
+  }
+  new IntersectionObserver(es => { es[es.length - 1].isIntersecting ? attach() : detach(); }, { rootMargin: '300px 0px' }).observe(cell);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xfffbf2, 0xb9ad94, 1.4));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.1); sun.position.set(4, 10, 6); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); sun.shadow.bias = -.0005; sun.shadow.radius = 4;
+  scene.add(sun);
+  const table = outlined(new THREE.CylinderGeometry(3.0, 3.05, .28, 64), toon('#e9e3d5'), .04, false); table.position.y = -.14; scene.add(table);
+  const top = new THREE.Mesh(new THREE.CircleGeometry(2.85, 64), new THREE.MeshToonMaterial({ color: 0xf7f3ea, map: GRAIN, gradientMap: BANDS }));
+  top.rotation.x = -Math.PI / 2; top.position.y = .005; top.receiveShadow = true; scene.add(top);
+  const catcher = new THREE.Mesh(new THREE.CircleGeometry(2.85, 64), new THREE.ShadowMaterial({ opacity: .16, color: 0x3a2d18 }));
+  catcher.rotation.x = -Math.PI / 2; catcher.position.y = .01; catcher.receiveShadow = true; scene.add(catcher);
+
+  const camera = new THREE.PerspectiveCamera(28, 2, .1, 100);
+  const fitV = view.fitV ?? 3.05, fitH = view.fitH ?? 3.55, lookY = view.lookY ?? .35, lookZ = view.lookZ ?? .6;
+  function resize() {
+    const top = cell.querySelector('.ttl').offsetHeight + 10;
+    canvas.style.top = labelsEl.style.top = top + 'px';
+    canvas.style.height = `calc(100% - ${top}px)`;
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    if (renderer) renderer.setSize(w, h, false); camera.aspect = w / h;
+    const vt = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), ht = vt * camera.aspect;
+    // in a wide cell the height binds: leave headroom above the scene for the corner chips, so tall figures stay below them
+    const head = Math.min(1, 54 / h), dv = fitV / (vt * (1 - head)), dh = fitH / ht, d = Math.max(dv, dh);
+    const shift = dv >= dh ? head * fitV * 1.15 : 0;
+    camera.position.set(0, d * .62, d * .79); camera.lookAt(0, lookY + shift, lookZ);
+    camera.updateProjectionMatrix();
+  }
+
+  // beams: a soft cone of light from a checker's head to what it checks
+  const coneGeo = new THREE.ConeGeometry(.22, 1, 28, 1, true); coneGeo.translate(0, -.5, 0);
+  const beam = (color = 0xffd36e) => { const m = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); m.renderOrder = 2; scene.add(m); return m; };
+  function aim(m, A, B, k, op, width = 1) {
+    const d = B.clone().sub(A), L = d.length();
+    m.position.copy(A); m.quaternion.setFromUnitVectors(V(0, -1, 0), d.normalize());
+    m.scale.set(width, Math.max(.001, L * k), width); m.material.opacity = op; m.visible = op > .005 && k > .01;
+  }
+  const headOf = (f, s = 1) => V(f.position.x, f.position.y + 1.15 * s, f.position.z);
+  const chestOf = (f, s = 1) => V(f.position.x, f.position.y + .55 * s, f.position.z);
+
+  // HTML overlays that follow 3D points
+  const tag = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; labelsEl.appendChild(d); return d; };
+  function put(el, p, op = 1, dx = 0, dy = 0) {
+    const q = p.clone().project(camera), w = canvas.clientWidth, h = canvas.clientHeight;
+    let x = (q.x + 1) / 2 * w + dx;
+    if (!el.classList.contains('glyph')) { const hw = el.offsetWidth / 2 + 6; x = Math.min(w - hw, Math.max(hw, x)); }   // keep labels inside the panel
+    el.style.left = x + 'px'; el.style.top = ((1 - q.y) / 2 * h + dy) + 'px';
+    el.style.opacity = op; el.style.visibility = op > .01 ? 'visible' : 'hidden';
+  }
+  const chip = (nums, text, mark = '') => tag('chip', nums.map(n => `<span class="n">${n}</span>`).join('') + text + (mark === 'x' ? '<span class="x">✗</span>' : mark === 'ok' ? '<span class="ok">✓</span>' : ''));
+  const pop = (u, a, b = 99) => seg(u, a, a + .3) * (1 - seg(u, b, b + .3));   // fade in at a, out at b
+
+  const ctx = { scene, camera, beam, aim, headOf, chestOf, tag, put, chip, pop };
+  const update = build(ctx);
+  function render(t) {
+    if (!renderer) return;
+    const u = ((t % CYCLE) + CYCLE) % CYCLE, fade = 1 - seg(u, END[0], END[1]);
+    update(u, t, fade);
+    renderer.render(scene, camera);
+    update.overlays && update.overlays(u, t, fade);
+  }
+  resize(); new ResizeObserver(resize).observe(cell);
+  return render;
+}
+
+function corner(el, side, op) {             // a chip pinned to a top corner of the scene
+  el.style.transform = 'none'; el.style.top = side === 'left' ? '4px' : '28px'; el.style.left = side === 'left' ? '12px' : 'auto'; el.style.right = side === 'right' ? '12px' : 'auto';
+  el.style.opacity = op; el.style.visibility = op > .01 ? 'visible' : 'hidden';
+}
+// the idle bob keeps every figure a little above the table: its ink outline reaches below the base, and touching the table made black slivers flicker
+const idle = (figs, t) => figs.forEach((f, i) => { const b = f.userData.bob; b.position.y = .035 + .03 * (.5 + .5 * Math.sin(t * 4.2 + i * 1.7)); b.rotation.z = 0; });
+function path(pts, k) {                       // a point along a polyline, k in [0, 1]
+  const n = pts.length - 1, s = clamp(k) * n, i = Math.min(n - 1, Math.floor(s));
+  return pts[i].clone().lerp(pts[i + 1], s - i);
+}
+
+/* ---------------- scene 1: control today ---------------- */
+function today(c) {
+  const W = pawn('agent', '#86a3d2'), M = pawn('monitor', '#b9b4ac'), H = pawn('human', '#7f8fa6');
+  W.position.set(-1.95, 0, .45); M.position.set(0, 0, .45); M.scale.setScalar(.85); H.position.set(1.95, 0, .45);
+  [W, M, H].forEach(f => c.scene.add(f));
+  const sign = protocolSign(); sign.position.set(0, 0, -1.75); sign.scale.setScalar(1.05); c.scene.add(sign);
+  const mBeam = c.beam(), hBeam = c.beam();
+  // eight actions; one is flagged and goes to the human
+  const items = [...Array(7)].map((_, i) => ({ s: .5 + i * 1.3, flag: i === 3, m: crate('#efe6d2', .27) }));
+  items.forEach(it => c.scene.add(it.m));
+  const at = V(-.62, .5, .45), entry = V(-1.45, .5, .45), out = V(.45, .5, -.9), toH = V(1.4, .5, .45);
+  const pills = [[W, c.tag('pill', 'AI agent')], [M, c.chip([1], 'trusted monitor')], [H, c.chip([2], 'human audit')], [sign, c.chip([3], 'fixed protocol')]];
+  const flagG = c.tag('glyph flag', '!');
+  const bub = c.tag('bubble', 'I audit only what is flagged');
+  function update(u, t, fade) {
+    idle([W, M, H], t);
+    faceTo(W, M.position); faceTo(H, M.position); faceTo(M, at);
+    let scan = null;
+    items.forEach(it => {
+      const k = u - it.s; let p = entry, sc = 1;
+      if (k < 0) sc = 0;
+      else if (k < .8) p = entry.clone().lerp(at, ease(k / .8));
+      else if (k < 1.3) { p = at; scan = p; }
+      else if (!it.flag) { const e = ease(seg(k, 1.3, 1.9)); p = at.clone().lerp(out, e); sc = 1 - e; }
+      else if (k < 2.2) p = at.clone().lerp(toH, ease(seg(k, 1.3, 2.2)));
+      else { p = toH; sc = 1 - seg(k, 3.8, 4.1); }
+      it.m.position.copy(p); it.m.position.y += .03 * hop(seg(k, 0, .8));
+      it.m.scale.setScalar(Math.max(.001, sc * fade));
+      it.m.userData.mat.color.set(it.flag && k > 1.05 ? '#e08a2e' : '#efe6d2');
+      if (k >= 0 && k < .3) W.userData.bob.position.y += .1 * hop(k / .3);
+    });
+    c.aim(mBeam, c.headOf(M, .8), scan || at, scan ? 1 : 0, scan ? .4 * fade : 0);
+    look(M, -.4, -.4);
+    const f = items.find(i => i.flag), fk = u - f.s, insp = fk > 2.2 && fk < 3.9;
+    c.aim(hBeam, c.headOf(H), toH, ease(seg(fk, 2.2, 2.5)), insp ? .4 * fade : 0);
+    if (insp) { faceTo(H, toH); look(H, -.5, -.4); H.userData.bob.position.y += .08 * hop(seg(fk, 2.6, 3.0)); }
+    update.f = { fk, insp };
+  }
+  update.overlays = (u, t, fade) => {
+    pills.forEach(([f, el]) => { if (f === sign) { c.put(el, V(0, 1.15, -1.75), fade, 0, -22); return; } const p = f.position.clone(); p.z += .5; c.put(el, p, fade, 0, f === M ? 26 : 0); });   // the monitor's tag sits one row lower, so it never meets its neighbours'
+    const f = items.find(i => i.flag), fk = u - f.s;
+    c.put(flagG, f.m.position.clone().add(V(0, .3, 0)), (fk > 1.05 && fk < 3.9 ? 1 : 0) * fade);
+    c.put(bub, V(H.position.x, 1.95, H.position.z), c.pop(u, f.s + 1.6, f.s + 4.4) * fade, -20);
+  };
+  return update;
+}
+
+/* ---------------- scene 2: thousands of agents ---------------- */
+function atScale(c) {
+  const workers = [...Array(6)].map((_, k) => {
+    const a = Math.PI + .42 + k * (Math.PI - .84) / 5, f = pawn('agent', '#86a3d2');
+    f.position.set(2.2 * Math.cos(a), 0, 2.0 * Math.sin(a) - .15); f.scale.setScalar(.66); c.scene.add(f); return f;
+  });
+  const M = pawn('monitor', '#b9b4ac'); M.position.set(0, 0, .45); M.scale.setScalar(.8); c.scene.add(M);
+  const H = pawn('human', '#7f8fa6'); H.position.set(2.0, 0, 1.15); H.scale.setScalar(.9); c.scene.add(H);
+  const sign = protocolSign(); sign.position.set(-2.05, 0, .25); sign.rotation.y = .5; sign.scale.setScalar(.85); c.scene.add(sign);
+  const N = pawn('agent', '#d9d4ca'); N.position.set(-1.2, 0, 1.6); N.scale.setScalar(.7); c.scene.add(N);
+  const mBeam = c.beam();
+  const at = V(0, .45, -.05), exitP = V(.85, .45, 1.55), pile = V(1.25, 0, 1.55), F = V(-.75, .45, 1.35);
+  const order = [0, 3, 1, 4, 2, 5];
+  // a stream of ordinary actions; every third one is flagged and joins the human's pile
+  const stream = [...Array(22)].map((_, j) => ({ s: .3 + j * .4, w: workers[order[j % 6]], flag: j % 3 === 1, m: crate('#efe6d2', .2) }));
+  let n = 0; stream.forEach(it => { c.scene.add(it.m); if (it.flag) it.slot = n++; });
+  // three innocent fragments from three agents that make one harm
+  const frags = [[0, 1.0], [2, 1.3], [5, 1.6]].map(([w, s], i) => ({ w: workers[w], s, i, m: shard('#efe6d2') }));
+  frags.forEach(f => c.scene.add(f.m));
+  const harm = crate('#d5463f', .3); c.scene.add(harm);
+  const harmG = c.tag('glyph cross', '✗');
+  const ch1 = c.chip([1], 'harm split into innocent pieces', 'x');
+  const ch2 = c.chip([2], 'too many flags to audit', 'x');
+  const ch3 = c.chip([3], 'a role the protocol never planned', 'x');
+  const q = c.tag('glyph q', '?');
+  const bub = c.tag('bubble no', 'I can’t keep up');
+  const labels = [[M, c.tag('pill', 'monitor')], [H, c.tag('pill', 'human')]];
+  function update(u, t, fade) {
+    idle([...workers, M, H, N], t);
+    workers.forEach(w => { faceTo(w, M.position); look(w, 0, -.2); });
+    let scan = null;
+    const arrived = [];
+    stream.forEach(it => {
+      const k = u - it.s, from = c.chestOf(it.w, .66).add(V(0, .05, .25)); let p = from, sc = 1;
+      if (k < 0) sc = 0;
+      else if (k < .7) p = from.clone().lerp(at, ease(k / .7));
+      else if (k < .9) { p = at; scan = at; }
+      else if (!it.flag) { const e = ease(seg(k, .9, 1.5)); p = at.clone().lerp(exitP, e); sc = 1 - e; }
+      else {
+        const dst = pile.clone().add(V((it.slot % 2) * .05 - .025, .12 + it.slot * .215, 0));
+        const e = ease(seg(k, .9, 1.6)); p = at.clone().lerp(dst, e); p.y += .5 * hop(e);
+        if (e >= 1) arrived.push(it);
+      }
+      it.m.position.copy(p); it.m.scale.setScalar(Math.max(.001, sc * fade));
+      it.m.userData.mat.color.set(it.flag && k > .85 ? '#e08a2e' : '#efe6d2');
+    });
+    frags.forEach(f => {
+      const k = u - f.s, from = c.chestOf(f.w, .66).add(V(0, .05, .25));
+      const slot = F.clone().add(V((f.i - 1) * .32, 0, 0));
+      let p;
+      if (k < 0) p = from;
+      else if (k < .7) p = from.clone().lerp(at, ease(k / .7));
+      else if (k < 1.0) { p = at; scan = at; }
+      else p = at.clone().lerp(slot, ease(seg(k, 1.0, 1.7)));
+      const merge = ease(seg(u, 3.6, 4.2));
+      p = p.clone().lerp(F, merge);
+      f.m.position.copy(p); f.m.rotation.y = t * 1.5 + f.i;
+      f.m.scale.setScalar(Math.max(.001, (k < 0 ? 0 : 1) * (1 - merge) * fade));
+    });
+    const hm = ease(seg(u, 3.9, 4.3)); harm.position.copy(F); harm.scale.setScalar(Math.max(.001, hm * fade)); harm.rotation.y = .4;
+    c.aim(mBeam, c.headOf(M, .8), scan || at, scan ? 1 : 0, scan ? .38 * fade : 0);
+    faceTo(M, V(Math.sin(t * 5) * 2, 0, -2)); look(M, Math.sin(t * 7) * .8, -.3);    // the monitor's eyes dart from agent to agent
+    const over = seg(u, 5.6, 6.0);
+    faceTo(H, pile); look(H, -.6 * (1 - over) + .6 * over, -.2);
+    H.userData.bob.rotation.z = .06 * over * Math.sin(t * 9);           // the human trembles under the pile
+    // a new role appears, which the locked protocol does not list
+    const nn = ease(seg(u, 7.2, 7.7)); N.scale.setScalar(Math.max(.001, .7 * nn * fade)); N.userData.bob.position.y += .2 * hop(seg(u, 7.2, 7.7));
+    faceTo(N, sign.position); look(N, -.7, 0);
+    sign.userData.lock.rotation.z = .25 * Math.sin(t * 18) * hop(seg(u, 7.7, 8.6));
+    update.st = { arrived: arrived.length };
+  }
+  update.overlays = (u, t, fade) => {
+    labels.forEach(([f, el]) => { const p = f.position.clone(); p.z += .45; c.put(el, p, fade); });
+    c.put(harmG, F.clone().add(V(0, .45, 0)), c.pop(u, 4.2) * fade);
+    c.put(ch1, F.clone().add(V(-.1, 0, .55)), c.pop(u, 4.4) * fade);
+    c.put(ch2, V(1.85, 0, 1.6), c.pop(u, 6.0) * fade, -30, 22);
+    c.put(bub, V(H.position.x, 1.8, H.position.z), c.pop(u, 6.0) * fade, -22);
+    c.put(q, V(N.position.x, 1.25, N.position.z), c.pop(u, 7.6) * fade);
+    c.put(ch3, V(-2.05, 1.2, .25), c.pop(u, 8.2) * fade, 30, -24);
+  };
+  return update;
+}
+
+/* ---------------- scene 3: monitors that monitor the monitors ---------------- */
+function tower(c) {
+  const workers = [-1.85, -.95, -.05].map(x => { const f = pawn('agent', '#86a3d2'); f.position.set(x, 0, 1.7); f.scale.setScalar(.6); c.scene.add(f); return f; });
+  const levels = [[.25, -.75, .6], [.6, .3, -.35], [.95, 1.35, -1.3]].map(([h, x, z], i) => {
+    const ped = pedestal(h); ped.position.set(x, h / 2, z); c.scene.add(ped);
+    const m = pawn('monitor', ['#b9b4ac', '#a9a39a', '#99928a'][i]); m.position.set(x, h, z); m.scale.setScalar(.66); c.scene.add(m);
+    return { h, z, ped, m, b: c.beam(), s: .3 + i * 1.5 };
+  });
+  const sign = protocolSign(); sign.position.set(-1.55, 0, -1.35); sign.rotation.y = .35; sign.scale.setScalar(.85); c.scene.add(sign);
+  const OP = [.45, .27, .13];                  // each level sees less: the beam fades as the tower grows
+  const bub = c.tag('bubble', 'and who checks me?');
+  const ch1 = c.chip([1], 'the top must still be trusted', 'x');
+  const fall = c.tag('pill', 'less accurate at each level');
+  const ch3 = c.chip([3], 'still fixed in advance', 'x');
+  const wl = c.tag('pill', 'AI agents');
+  function update(u, t, fade) {
+    idle([...workers, ...levels.map(l => l.m)], t);
+    workers.forEach(w => { faceTo(w, V(0, 0, 3)); look(w, 0, 0); });
+    levels.forEach((L, i) => {
+      const g = ease(seg(u, L.s, L.s + .6)) * fade;
+      L.ped.scale.set(1, Math.max(.001, g), 1); L.ped.position.y = L.h * g / 2;
+      L.m.position.y = L.h * g; L.m.scale.setScalar(Math.max(.001, .66 * seg(u, L.s + .3, L.s + .7) * fade));
+      L.m.userData.bob.position.y += .25 * hop(seg(u, L.s + .4, L.s + .9));
+      const below = i === 0 ? workers[Math.floor(u * 1.2) % 3] : levels[i - 1].m;
+      const target = i === 0 ? c.chestOf(below, .6) : c.chestOf(below, .66);
+      const k = ease(seg(u, L.s + .8, L.s + 1.2));
+      c.aim(L.b, c.headOf(L.m, .66), target, k, OP[i] * Math.min(1, k * 3) * fade, 1 - i * .15);
+      faceTo(L.m, below.position); look(L.m, 0, -.6);
+    });
+    const top = levels[2].m;
+    if (u > 5.6) { faceTo(top, V(1.35, 0, 3)); look(top, .5 * Math.sin(t * 2), .6); }
+  }
+  update.overlays = (u, t, fade) => {
+    const top = levels[2].m;
+    c.put(wl, V(-.95, 0, 2.1), fade);
+    c.put(fall, V(1.05, .25, .75), c.pop(u, 4.9) * fade, 30);
+    c.put(bub, V(top.position.x, top.position.y + 1.3, top.position.z), c.pop(u, 5.8, 11.5) * fade, -60);
+    c.put(ch1, V(top.position.x, top.position.y + .75, top.position.z), c.pop(u, 6.4) * fade, -ch1.offsetWidth / 2 - 22);
+    c.put(ch3, V(-1.55, 0, -.9), c.pop(u, 7.6) * fade);
+  };
+  return update;
+}
+
+/* ---------------- scene 4: an institution ---------------- */
+function institution(c) {
+  const COL = ['#86a3d2', '#9ccaa2', '#c8a36c', '#c49ac4'];
+  const R = 2.0, ring = [...Array(4)].map((_, i) => {
+    const a = Math.PI * 3 / 4 + i * Math.PI / 2, f = pawn('agent', COL[i]);
+    f.position.set(Math.cos(a) * R, 0, Math.sin(a) * R); f.scale.setScalar(.85); c.scene.add(f); return f;
+  });
+  const ped = pedestal(.32, .5); ped.position.set(0, .16, 0); c.scene.add(ped);
+  const book = rulebook(); book.position.set(0, .34, 0); c.scene.add(book);
+  const arrow = loopArrow(); arrow.position.set(0, .55, 0); c.scene.add(arrow);
+  const loop = new THREE.Mesh(new THREE.RingGeometry(R - .05, R + .05, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color(GREEN), transparent: true, opacity: 0 }));
+  loop.rotation.x = -Math.PI / 2; loop.position.y = .02; c.scene.add(loop);
+  const N = pawn('agent', '#d9d4ca'); N.position.set(0, 0, 2.25); N.scale.setScalar(.7); c.scene.add(N);
+  const beams = ring.map(() => c.beam()), nBeam = c.beam();
+  const ticks = ring.map(() => c.tag('glyph tick', '✓'));
+  const q = c.tag('glyph q', '?');
+  const ch12 = c.chip([1, 2], 'peers check one another, no top', 'ok');
+  const ch3 = c.chip([3], 'the rules say how to change the rules', 'ok');
+  const names = ring.map((f, i) => [f, c.tag('pill', 'model ' + 'ABCD'[i])]);
+  const nl = c.tag('pill', 'new role');
+  const S_NEW = 5.0;
+  function update(u, t, fade) {
+    idle([...ring, N], t);
+    ring.forEach((f, i) => {
+      const nx = ring[(i + 1) % 4], s = .4 + i * .7, k = ease(seg(u, s, s + .55));
+      faceTo(f, nx.position); look(f, 0, -.3);
+      c.aim(beams[i], c.headOf(f, .85), c.chestOf(nx, .85), k, .36 * Math.min(1, k * 3) * fade);
+      nx.userData.bob.position.y += .12 * hop(seg(u, s + .4, s + .75));
+    });
+    loop.material.opacity = .5 * seg(u, 3.3, 3.8) * fade;
+    // a new role is proposed; the rulebook opens; every peer approves; the new role joins and is checked too
+    const nn = ease(seg(u, S_NEW, S_NEW + .5));
+    N.scale.setScalar(Math.max(.001, .7 * nn * fade)); N.userData.bob.position.y += .2 * hop(seg(u, S_NEW, S_NEW + .5));
+    faceTo(N, book.position); look(N, 0, .2);
+    const open = ease(seg(u, 5.6, 6.2)) * (1 - ease(seg(u, 10.2, 10.8)));
+    book.userData.hinge.rotation.z = Math.PI * .92 * open;
+    arrow.visible = open > .02; arrow.scale.setScalar(Math.max(.001, open * fade)); arrow.rotation.y = -t * 1.6;
+    ring.forEach((f, i) => { const s = 6.7 + i * .45; if (u > s && u < 10.5) { faceTo(f, book.position); look(f, 0, -.5); f.userData.bob.position.y += .12 * hop(seg(u, s, s + .35)); } });
+    const join = u > 8.8;
+    N.userData.bodyMat.color.set(join ? '#e0b8a0' : '#d9d4ca');
+    const kb = ease(seg(u, 9.0, 9.4));
+    c.aim(nBeam, c.headOf(ring[3], .85), c.chestOf(N, .7), kb, .36 * Math.min(1, kb * 3) * fade);
+    if (u > 9.0) faceTo(ring[3], N.position);
+  }
+  update.overlays = (u, t, fade) => {
+    names.forEach(([f, el]) => { const p = f.position.clone(); p.z += .45; c.put(el, p, fade); });
+    c.put(nl, V(N.position.x, 0, N.position.z + .4), c.pop(u, S_NEW + .2) * fade);
+    c.put(q, V(N.position.x, 1.25, N.position.z), c.pop(u, S_NEW + .3, 8.8) * fade);
+    ring.forEach((f, i) => c.put(ticks[i], V(f.position.x + .38, .55, f.position.z + .3), c.pop(u, 6.7 + i * .45, 10.5) * fade));
+    corner(ch12, 'left', c.pop(u, 3.6) * fade);
+    corner(ch3, 'right', c.pop(u, 6.1) * fade);
+  };
+  return update;
+}
+
+/* ---------------- run ---------------- */
+let renders;
+try {
+  const cells = [...document.querySelectorAll('.cell')];
+  renders = [makeScene(cells[0], today, { fitV: 2.6 }), makeScene(cells[1], atScale, { fitV: 2.6 }), makeScene(cells[2], tower, { lookY: .85, fitV: 3.1 }), makeScene(cells[3], institution, { fitV: 2.6 })];
+} catch (e) { document.getElementById('fallback').style.display = 'grid'; throw e; }
+
+const qs = new URLSearchParams(location.search), frozen = qs.has('t');
+let offset = frozen ? parseFloat(qs.get('t')) : 0, t0 = performance.now() / 1000, playing = !frozen;
+const now = () => playing ? offset + performance.now() / 1000 - t0 : offset;
+const btn = document.getElementById('play');
+function setPlaying(p) { offset = now(); t0 = performance.now() / 1000; playing = p; btn.textContent = p ? '❚❚' : '▶'; btn.setAttribute('aria-label', p ? 'Pause' : 'Play'); }
+btn.onclick = () => setPlaying(!playing);
+document.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); } });
+if (frozen) btn.textContent = '▶';
+(function loop() { const t = now(); renders.forEach(r => r(t)); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>

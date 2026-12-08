@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Space-Time Attention Geometry &amp; Hardware Roofline</title>
+<style>
+  :root {
+    --bg: #FFFFFF; --panel: #F8FAFC; --ink: #111827; --ink2: #334155; --muted: #64748B;
+    --rule: #111827; --border: #CBD5E1; --hair: #E2E8F0; --grid: #F1F5F9;
+    --rust: #C24D2C; --blue: #1D5B8C; --blue-bg: #EEF5FA;
+    --green: #1E7A56; --green-bg: #ECF7F2; --amber: #B7791F; --amber-bg: #FEF7E8;
+  }
+  html.dark {
+    --bg: #0F172A; --panel: #1E293B; --ink: #F1F5F9; --ink2: #CBD5E1; --muted: #94A3B8;
+    --rule: #94A3B8; --border: #334155; --hair: #1E293B; --grid: #172033;
+    --rust: #E0704E; --blue: #5EA3D6; --blue-bg: #132538;
+    --green: #34D399; --green-bg: #0F291E; --amber: #D99B38; --amber-bg: #2E2311;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2px 0; background: transparent; color: var(--ink);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  .stage {
+    background: var(--bg);
+    border-top: 1.5px solid var(--rule);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 8px 8px;
+  }
+  .toolbar {
+    display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    border-bottom: 1px solid var(--hair); padding-bottom: 6px; margin-bottom: 8px;
+  }
+  .tabs { display: flex; gap: 15px; flex-wrap: wrap; align-items: baseline; }
+  .tabs button {
+    border: none; background: transparent; padding: 3px 0 5px;
+    font-size: 11.6px; font-weight: 600; color: var(--muted); cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -7px;
+  }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button.active { color: var(--ink); border-bottom-color: var(--rust); }
+  .hw-toggle { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--ink2); }
+  .pill {
+    border: 1px solid var(--border); background: var(--panel); color: var(--ink2); padding: 2px 8px;
+    font-size: 10.5px; font-weight: 600; cursor: pointer; border-radius: 2px;
+  }
+  .pill.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .controls {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    border-top: 1px solid var(--hair); margin-top: 6px; padding-top: 7px;
+    font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums;
+  }
+  .sl-group { display: flex; align-items: center; gap: 6px; }
+  .sl-group input[type=range] { width: 82px; accent-color: var(--rust); cursor: pointer; }
+  .sl-val { font-weight: 700; color: var(--ink); min-width: 24px; }
+  .chk-lbl { display: flex; align-items: center; gap: 5px; cursor: pointer; font-weight: 600; color: var(--ink); }
+  .chk-lbl input { accent-color: var(--green); cursor: pointer; }
+  .summary-bar {
+    width: 100%; border-top: 1px dashed var(--hair); padding-top: 5px; margin-top: 2px;
+    font-size: 11px; color: var(--ink2); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  svg { display: block; width: 100%; height: auto; user-select: none; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="toolbar">
+    <div class="tabs" id="kvTabs">
+      <button class="active" data-m="twobank">GLM-5.4 Two-Bank Sparse</button>
+      <button data-m="recompute">Inkling Per-Visit KV</button>
+      <button data-m="terminal">Terminal Share (Done Right II)</button>
+      <button data-m="swa">Sliding-Window (SWA)</button>
+    </div>
+    <div class="hw-toggle">
+      <span>Roofline:</span>
+      <button class="pill on" id="hwH100" onclick="setHw('h100')">H100 SXM5 (BF16)</button>
+      <button class="pill" id="hwM4" onclick="setHw('m4')">M4 Max (Q4)</button>
+    </div>
+  </div>
+  <svg id="svg" viewBox="0 0 920 338" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="controls">
+    <div class="sl-group">
+      <span>Batch B</span>
+      <input type="range" id="slB" min="0" max="7" step="1" value="0" />
+      <span class="sl-val" id="vB">1</span>
+    </div>
+    <div class="sl-group">
+      <span>Max Passes T</span>
+      <input type="range" id="slT" min="1" max="5" step="1" value="3" />
+      <span class="sl-val" id="vT">3</span>
+    </div>
+    <div class="sl-group">
+      <span>MTP Draft K</span>
+      <input type="range" id="slK" min="1" max="4" step="1" value="1" />
+      <span class="sl-val" id="vK">1</span>
+    </div>
+    <label class="chk-lbl" title="Adaptive early-exit with Continuous Depth Batching lowers mean depth T̄ = 1.5 without straggler stalls">
+      <input type="checkbox" id="chkCdb" />
+      <span>Adaptive + CDB (T̄ = 1.5)</span>
+    </label>
+    <div class="summary-bar" id="roofSummary"></div>
+  </div>
+</div>
+
+<script>
+function syncTheme() {
+  let dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  try {
+    const pt = window.parent?.document?.documentElement?.getAttribute('data-theme');
+    if (pt === 'dark') dark = true;
+    else if (pt === 'light') dark = false;
+  } catch (e) {}
+  document.documentElement.classList.toggle('dark', dark);
+}
+syncTheme();
+try {
+  new MutationObserver(syncTheme).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+} catch (e) {}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+
+const BATCHES = [1, 2, 4, 8, 16, 32, 64, 128];
+const HW = {
+  h100: { name: 'H100 SXM5 (BF16)', bw: 3.35, peak: 989, bytesPerParam: 2.0 },
+  m4:   { name: 'Apple M4 Max (Q4)', bw: 0.546, peak: 54, bytesPerParam: 0.5 }
+};
+
+let kvMode = 'twobank';
+let hwKey = 'h100';
+let qTok = 5;   // 0..5 (6 tokens)
+let qPass = 2;  // 0..2 (Pass 1..3)
+let bIdx = 0, T = 3, K = 1, useCdb = false;
+
+const KV_META = {
+  twobank:   { label: 'Two-Bank Single-Softmax (GLM-5.4)', kvMult: '1.00× + 0.013%' },
+  recompute: { label: 'Per-Visit Cache (Inkling 5:1 SWA)', kvMult: 'T× (mostly SWA)' },
+  terminal:  { label: 'Terminal Fixed-Point Share (Done Right II)', kvMult: '~1.00× (3× smaller)' },
+  swa:       { label: 'Local Sliding Window (w = 2)', kvMult: 'O(w) constant' }
+};
+
+window.setHw = k => {
+  hwKey = k;
+  document.getElementById('hwH100').classList.toggle('on', k === 'h100');
+  document.getElementById('hwM4').classList.toggle('on', k === 'm4');
+  render();
+};
+
+function visibleSources(qt, qp) {
+  const out = [];
+  if (kvMode === 'recompute') {
+    for (let t = 0; t <= qt; t++) out.push({ t, p: qp, type: 'fresh' });
+  } else if (kvMode === 'terminal') {
+    for (let t = 0; t <= qt; t++) out.push({ t, p: 0, type: qp === 0 ? 'fresh' : 'reuse' });
+  } else if (kvMode === 'swa') {
+    for (let t = Math.max(0, qt - 2); t <= qt; t++) out.push({ t, p: qp, type: 'fresh' });
+  } else {
+    // GLM-5.4 Two-Bank Single-Softmax:
+    // Pass 1 attends all Pass 1.
+    // Pass >= 2 attends Bank 1 (Pass-1 sparse prefix anchors INCLUDING local overlap token qt-1!)
+    // AND Bank 2 (fresh current-pass local 128-tok SWA: qt-1 .. qt) inside ONE softmax!
+    if (qp === 0) {
+      for (let t = 0; t <= qt; t++) out.push({ t, p: 0, type: 'fresh' });
+    } else {
+      const anchors = new Set([0, 2]);
+      if (qt >= 1) anchors.add(qt - 1); // Explicit dual-bank overlap token!
+      for (const a of anchors) {
+        if (a <= qt) out.push({ t: a, p: 0, type: 'sparse' });
+      }
+      for (let t = Math.max(0, qt - 1); t <= qt; t++) out.push({ t, p: qp, type: 'fresh' });
+    }
+  }
+  return out;
+}
+
+function render() {
+  const B = BATCHES[bIdx];
+  document.getElementById('vB').textContent = B;
+  document.getElementById('vT').textContent = T;
+  document.getElementById('vK').textContent = K;
+
+  const svg = document.getElementById('svg');
+  const gx0 = 76, dx = 62;
+  const gy = [258, 174, 90];
+  const toks = ['x₁', 'x₂', 'x₃', 'x₄', 'x₅', 'x₆'];
+  const srcs = visibleSources(qTok, qPass);
+  const srcMap = new Map(srcs.map(s => [`${s.t}_${s.p}`, s.type]));
+
+  let leftHtml = '';
+  leftHtml += `<text x="20" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Space-Time Attention Grid · ${KV_META[kvMode].label}</text>`;
+  leftHtml += `<text x="438" y="34" font-size="9.5" font-weight="700" fill="var(--green)" text-anchor="end">KV footprint: ${KV_META[kvMode].kvMult}</text>`;
+
+  [0, 1, 2].forEach(p => {
+    const y = gy[p];
+    leftHtml += `<line x1="${gx0-12}" y1="${y}" x2="${gx0+5*dx+18}" y2="${y}" stroke="var(--hair)" stroke-width="1"/>`;
+    leftHtml += `<text x="22" y="${y+4}" font-size="10.5" font-weight="700" fill="${p===qPass?'var(--rust)':'var(--muted)'}">Pass ${p+1}</text>`;
+  });
+  toks.forEach((tk, t) => {
+    const x = gx0 + t * dx;
+    leftHtml += `<line x1="${x}" y1="74" x2="${x}" y2="274" stroke="var(--grid)" stroke-width="1"/>`;
+    leftHtml += `<text x="${x}" y="294" font-size="10.5" font-weight="${t===qTok?700:500}" fill="${t===qTok?'var(--ink)':'var(--muted)'}" text-anchor="middle">${tk}</text>`;
+  });
+
+  // Highlight dual-bank overlap column in twobank mode when qp >= 1 and qTok >= 1
+  if (kvMode === 'twobank' && qPass >= 1 && qTok >= 1) {
+    const ox = gx0 + (qTok - 1) * dx;
+    leftHtml += `<rect x="${ox-14}" y="74" width="28" height="200" rx="2" fill="var(--amber-bg)" opacity="0.45"/>`;
+    leftHtml += `<text x="${ox}" y="68" font-size="8.6" font-weight="700" fill="var(--amber)" text-anchor="middle">both banks</text>`;
+  }
+
+  const qx = gx0 + qTok * dx, qy = gy[qPass];
+  srcs.forEach(s => {
+    const sx = gx0 + s.t * dx, sy = gy[s.p];
+    const col = s.type === 'fresh' ? 'var(--blue)' : (s.type === 'sparse' ? 'var(--amber)' : 'var(--green)');
+    const dash = s.type === 'sparse' ? 'stroke-dasharray="4 2.5"' : '';
+    if (s.t === qTok && s.p === qPass) {
+      leftHtml += `<path d="M ${qx-6} ${qy-9} C ${qx-14} ${qy-30}, ${qx+14} ${qy-30}, ${qx+6} ${qy-9}" fill="none" stroke="${col}" stroke-width="1.8"/>`;
+    } else if (s.p === qPass) {
+      const dist = Math.abs(qx - sx);
+      const lift = 18 + dist * 0.19;
+      leftHtml += `<path d="M ${qx} ${qy-9} C ${qx - dist*0.18} ${qy-lift}, ${sx + dist*0.18} ${sy-lift}, ${sx} ${sy-9}" fill="none" stroke="${col}" stroke-width="1.9" ${dash} opacity="0.9"/>`;
+    } else {
+      const midY = (qy + sy) * 0.5;
+      leftHtml += `<path d="M ${qx} ${qy+9} C ${qx} ${midY}, ${sx} ${midY}, ${sx} ${sy-9}" fill="none" stroke="${col}" stroke-width="1.9" ${dash} opacity="0.9"/>`;
+    }
+  });
+
+  for (let p = 0; p < 3; p++) {
+    for (let t = 0; t < 6; t++) {
+      const x = gx0 + t * dx, y = gy[p];
+      const isQ = (t === qTok && p === qPass);
+      const st = srcMap.get(`${t}_${p}`);
+      let fill = 'var(--panel)', stroke = 'var(--border)', sw = 1.1, r = 6.5;
+      if (isQ) { fill = 'var(--rust)'; stroke = 'var(--ink)'; sw = 1.8; r = 8.5; }
+      else if (st === 'fresh')  { fill = 'var(--blue-bg)'; stroke = 'var(--blue)'; sw = 1.8; r = 7.5; }
+      else if (st === 'reuse')  { fill = 'var(--green-bg)'; stroke = 'var(--green)'; sw = 1.8; r = 7.5; }
+      else if (st === 'sparse') { fill = 'var(--amber-bg)'; stroke = 'var(--amber)'; sw = 1.8; r = 7.5; }
+      else if (t > qTok) { fill = 'var(--bg)'; stroke = 'var(--hair)'; sw = 1; r = 4.5; }
+      leftHtml += `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" style="cursor:pointer" data-t="${t}" data-p="${p}" class="node"/>`;
+    }
+  }
+
+  leftHtml += `
+    <circle cx="28" cy="318" r="4.2" fill="var(--rust)"/><text x="36" y="321.5" font-size="9.5" fill="var(--ink2)">Query (click)</text>
+    <circle cx="122" cy="318" r="4.2" fill="var(--blue)"/><text x="130" y="321.5" font-size="9.5" fill="var(--ink2)">Bank 2 Fresh</text>
+    <circle cx="218" cy="318" r="4.2" fill="var(--green)"/><text x="226" y="321.5" font-size="9.5" fill="var(--ink2)">Terminal Reuse</text>
+    <circle cx="326" cy="318" r="4.2" fill="var(--amber)"/><text x="334" y="321.5" font-size="9.5" fill="var(--ink2)">Bank 1 Sparse</text>
+  `;
+
+  // --- RIGHT PANEL: 100% HONEST QUANTITATIVE LOG-LOG HARDWARE ROOFLINE ---
+  const hw = HW[hwKey];
+  const rx0 = 505, rx1 = 892, ry0 = 38, ry1 = 282;
+  const xLogMin = 0, xLogMax = 3.2;
+  const yLogMin = 0, yLogMax = 3.2;
+  const sxR = oi => rx0 + (Math.log10(Math.max(1, oi)) - xLogMin) / (xLogMax - xLogMin) * (rx1 - rx0);
+  const syR = tf => ry1 - (Math.log10(Math.max(1, tf)) - yLogMin) / (yLogMax - yLogMin) * (ry1 - ry0);
+
+  let rightHtml = `<text x="${rx0}" y="18" font-size="11.5" font-weight="700" fill="var(--ink)">Log-Log Decode Roofline · ${hw.name}</text>`;
+  [1, 10, 100, 1000].forEach(v => {
+    const x = sxR(v), y = syR(v);
+    rightHtml += `<line x1="${x.toFixed(1)}" y1="${ry0}" x2="${x.toFixed(1)}" y2="${ry1}" stroke="var(--grid)"/>`;
+    rightHtml += `<line x1="${rx0}" y1="${y.toFixed(1)}" x2="${rx1}" y2="${y.toFixed(1)}" stroke="var(--hair)"/>`;
+    rightHtml += `<text x="${x.toFixed(1)}" y="${ry1+15}" font-size="9.8" fill="var(--muted)" text-anchor="middle">${v}</text>`;
+    rightHtml += `<text x="${rx0-7}" y="${(y+3.5).toFixed(1)}" font-size="9.8" fill="var(--muted)" text-anchor="end">${v}</text>`;
+  });
+  rightHtml += `<line x1="${rx0}" y1="${ry0}" x2="${rx0}" y2="${ry1}" stroke="var(--muted)"/><line x1="${rx0}" y1="${ry1}" x2="${rx1}" y2="${ry1}" stroke="var(--muted)"/>`;
+
+  const ridgeOI = hw.peak / hw.bw;
+  const pts = [];
+  for (let lg = 0; lg <= 3.2; lg += 0.08) {
+    const oi = Math.pow(10, lg);
+    pts.push(`${sxR(oi).toFixed(1)},${syR(Math.min(hw.peak, hw.bw * oi)).toFixed(1)}`);
+  }
+  rightHtml += `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--ink)" stroke-width="2.2"/>`;
+  const rxRidge = sxR(ridgeOI);
+  rightHtml += `<line x1="${rxRidge.toFixed(1)}" y1="${syR(hw.peak).toFixed(1)}" x2="${rxRidge.toFixed(1)}" y2="${ry1}" stroke="var(--border)" stroke-dasharray="3 3"/>`;
+  rightHtml += `<text x="${(rxRidge-5).toFixed(1)}" y="${(ry1-6).toFixed(1)}" font-size="9.2" fill="var(--muted)" text-anchor="end">← memory-bound</text>`;
+  rightHtml += `<text x="${(rxRidge+5).toFixed(1)}" y="${(ry1-6).toFixed(1)}" font-size="9.2" fill="var(--muted)" text-anchor="start">compute-bound →</text>`;
+  rightHtml += `<text x="${(rx1-4).toFixed(1)}" y="${(syR(hw.peak)-6).toFixed(1)}" font-size="9.5" font-weight="700" fill="var(--ink)" text-anchor="end">Peak ${hw.peak} TFLOP/s (ridge ${ridgeOI.toFixed(0)} F/B)</text>`;
+
+  // HONEST ROOFLINE PHYSICS:
+  // 1) Base T=1 at batch B (no MTP): OI_base = (2 * B) / (bytesPerParam * kvFactorBase)
+  // 2) Looped at fixed depth T with MTP K: each shared-core pass re-reads gigabyte weights from HBM
+  //    (zero free weight reuse across serial passes!), so OI_loop = (2 * B * K) / (bytesPerParam * kvFactorLoop).
+  //    Only MTP K > 1 (verifying K draft tokens per weight fetch) or larger Batch B moves OI right!
+  // 3) Adaptive Halting + CDB (when B >= 2) lowers effective depth from T_max to mean depth T_bar = min(T, 1.5)
+  //    by eliminating straggler stalls (at B=1, single token still runs its own T_bar without stragglers).
+  const kvBase = 1 + 0.008 * B;
+  const kvLoop = 1 + 0.008 * B * (kvMode === 'recompute' ? T : (kvMode === 'swa' ? 0.55 : (kvMode === 'twobank' ? 1.02 : 0.90)));
+  const oiBase = (2 * B) / (hw.bytesPerParam * kvBase);
+  const tfBase = Math.min(hw.peak, hw.bw * oiBase);
+
+  const oiLoop = (2 * B * K) / (hw.bytesPerParam * kvLoop);
+  const tfLoop = Math.min(hw.peak, hw.bw * oiLoop);
+
+  const M_max = 1 + 0.5 * (T - 1);
+  const T_eff = useCdb ? Math.min(T, 1.5) : T;
+  const M_eff = 1 + 0.5 * (T_eff - 1);
+
+  const acceptedToks = K === 1 ? 1.0 : (1 + 0.72 * (K - 1));
+  const perTokLatRatio = (M_eff * (K / acceptedToks)) * (tfBase / tfLoop);
+
+  const xB = sxR(oiBase), yB = syR(tfBase);
+  const xL = sxR(oiLoop), yL = syR(tfLoop);
+
+  if (Math.hypot(xL - xB, yL - yB) > 4) {
+    rightHtml += `<line x1="${xB.toFixed(1)}" y1="${yB.toFixed(1)}" x2="${xL.toFixed(1)}" y2="${yL.toFixed(1)}" stroke="var(--rust)" stroke-width="2" stroke-dasharray="3 2"/>`;
+  }
+  rightHtml += `<circle cx="${xB.toFixed(1)}" cy="${yB.toFixed(1)}" r="5.5" fill="var(--bg)" stroke="var(--blue)" stroke-width="2.2"/>`;
+  rightHtml += `<circle cx="${xL.toFixed(1)}" cy="${yL.toFixed(1)}" r="6" fill="var(--rust)" stroke="var(--bg)" stroke-width="1.6"/>`;
+
+  const bX = Math.min(rx1 - 115, xB + 11), bY = Math.min(ry1 - 20, yB + 16);
+  const nearTopL = yL < ry0 + 44;
+  const lAnc = nearTopL ? 'end' : (xL > rx0 + 165 ? 'end' : 'start');
+  const lX = nearTopL ? Math.max(rx0 + 140, xL - 12) : (lAnc === 'end' ? xL - 10 : rx0 + 8);
+  const lY = nearTopL ? yL + 16 : Math.max(ry0 + 18, yL - 36);
+  const tLbl = useCdb ? `${T_eff.toFixed(1)}̄` : `${T}`;
+  rightHtml += `<text x="${bX.toFixed(1)}" y="${bY.toFixed(1)}" font-size="9.6" font-weight="700" fill="var(--blue)">Base T=1 (${oiBase.toFixed(1)} F/B)</text>`;
+  rightHtml += `<text x="${lX.toFixed(1)}" y="${lY.toFixed(1)}" font-size="9.6" font-weight="700" fill="var(--rust)" text-anchor="${lAnc}">Loop T=${tLbl}${K>1?` + MTP K=${K}`:''} (${oiLoop.toFixed(1)} F/B)</text>`;
+
+  rightHtml += `<text x="${(rx0+rx1)/2}" y="317" font-size="10.2" fill="var(--muted)" text-anchor="middle">Operational Intensity (FLOPs / Byte, log₁₀) · Y-axis: TFLOP/s</text>`;
+
+  const cdbTxt = B === 1
+    ? `Adaptive early-exit lowers single-stream mean depth ${M_max.toFixed(2)}× → ${M_eff.toFixed(2)}× (no batch stragglers at B=1)`
+    : `CDB eliminates batch stragglers across B=${B}, lowering mean depth ${M_max.toFixed(2)}× → ${M_eff.toFixed(2)}×`;
+  const physicsMsg = (K === 1 && !useCdb && oiLoop < ridgeOI)
+    ? `Memory-bound: fixed-depth loop re-reads core weights ${T}× from RAM (latency scales ≈ M)`
+    : (useCdb && K > 1
+      ? `MTP K=${K} lifts OI right + adaptive/CDB lowers mean depth to T̄=${T_eff.toFixed(1)}`
+      : (useCdb
+        ? cdbTxt
+        : (K > 1
+          ? `MTP K=${K} verifies ~${acceptedToks.toFixed(1)} tok per weight fetch, lifting OI ${K}×`
+          : `Compute-bound past ridge: per-token cost scales linearly with M`)));
+
+  document.getElementById('roofSummary').innerHTML =
+    `<span>Effective depth M = <b>${M_eff.toFixed(2)}×</b> · Per-token latency vs. T=1: <b style="color:${perTokLatRatio<=1.35?'var(--green)':'var(--rust)'}">${perTokLatRatio.toFixed(2)}×</b></span>
+     <span>${physicsMsg}</span>`;
+
+  svg.innerHTML = `<line x1="454" y1="12" x2="454" y2="326" stroke="var(--hair)"/>${leftHtml}${rightHtml}`;
+
+  svg.querySelectorAll('.node').forEach(el => {
+    const act = () => { qTok = +el.dataset.t; qPass = +el.dataset.p; render(); };
+    el.onclick = act;
+    el.onmouseenter = act;
+  });
+}
+
+document.querySelectorAll('#kvTabs button').forEach(b => {
+  b.onclick = () => {
+    kvMode = b.dataset.m;
+    document.querySelectorAll('#kvTabs button').forEach(x => x.classList.toggle('active', x === b));
+    render();
+  };
+});
+document.getElementById('slB').oninput = e => { bIdx = +e.target.value; render(); };
+document.getElementById('slT').oninput = e => { T = +e.target.value; render(); };
+document.getElementById('slK').oninput = e => { K = +e.target.value; render(); };
+document.getElementById('chkCdb').onchange = e => { useCdb = e.target.checked; render(); };
+render();
+</script>
+</body>
+</html>

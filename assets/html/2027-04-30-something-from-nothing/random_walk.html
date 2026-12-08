@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Random rewards in a toy policy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+.viz-root { color-scheme: light; --surface-1:#ffffff; --surface-2:#f6f7f9; --text-primary:#191919; --text-secondary:#666666;
+  --line:#e3e3e3; --s1:#257de0; --s2:#f47230; --accent:#257de0; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { color-scheme: dark;
+  --surface-1:#191919; --surface-2:#232323; --text-primary:#efefef; --text-secondary:#9c9c9c; --line:#3a3a3a; --s1:#338ced; --s2:#e76624; --accent:#338ced; } }
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.viz-root{background:var(--surface-1);color:var(--text-primary);padding:8px 6px 12px;font-size:13.5px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px 18px;margin-bottom:8px}
+.controls label{display:flex;flex-direction:column;font-size:12.5px;color:var(--text-secondary)}
+.controls label span b{color:var(--text-primary)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+button.pill{border:1px solid var(--line);background:var(--surface-2);color:var(--text-primary);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+button.pill[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.plots{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+svg{width:100%;height:auto;display:block}
+.axis text{fill:var(--text-secondary);font-size:10px}
+.axis line,.axis path{stroke:var(--line)}
+.stats{background:var(--surface-2);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.5;margin-top:6px}
+.tip{position:absolute;pointer-events:none;background:var(--surface-1);border:1px solid var(--line);border-radius:6px;padding:4px 7px;font-size:12px;display:none}
+</style>
+</head>
+<body>
+<div class="viz-root" style="position:relative">
+  <div class="row">
+    <span style="color:var(--text-secondary);font-size:12.5px">Update rule:</span>
+    <button class="pill" data-mode="clip" aria-pressed="true">4 off-policy updates per batch, clip ε</button>
+    <button class="pill" data-mode="noclip" aria-pressed="false">4 off-policy updates, no clip</button>
+    <button class="pill" data-mode="onpolicy" aria-pressed="false">on-policy, same number of updates</button>
+    <button class="pill" data-mode="fewer" aria-pressed="false">on-policy, 4x fewer updates</button>
+  </div>
+  <div class="controls">
+    <label><span>Initial share of code reasoning: <b id="v-p0"></b></span><input id="p0" type="range" min="0.05" max="0.95" step="0.01" value="0.54"></label>
+    <label><span>Optimizer updates: <b id="v-steps"></b></span><input id="steps" type="range" min="20" max="800" step="20" value="400"></label>
+    <label><span>Learning rate (logit units): <b id="v-lr"></b></span><input id="lr" type="range" min="0.05" max="1.5" step="0.05" value="0.5"></label>
+    <label><span>Clip ε: <b id="v-eps"></b></span><input id="eps" type="range" min="0.05" max="0.5" step="0.01" value="0.2"></label>
+  </div>
+  <div class="plots">
+    <svg id="traj" viewBox="0 0 520 260" role="img" aria-label="Share of code reasoning over updates, 40 random seeds"></svg>
+    <svg id="hist" viewBox="0 0 260 260" role="img" aria-label="Histogram of final share of code reasoning"></svg>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="tip" id="tip"></div>
+</div>
+<script>
+// Tabular GRPO with random rewards: one categorical choice per response between "code" and "language" reasoning.
+// Each optimizer update uses 16 groups x 8 samples (=128 responses); rewards ~ Bernoulli(0.5), group-normalised.
+// Accuracy model (Shao et al. Table 1, Qwen2.5-Math-1.5B): code 52.6%, language 17.2%.
+const ACC_CODE = 0.526, ACC_LANG = 0.172, SEEDS = 40, G = 8, GROUPS = 16;
+let mode = "clip";
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function sim(seed, p0, updates, lr, eps, mode){
+  const rnd = mulberry(seed*7919+13);
+  let th = Math.log(p0/(1-p0)); // logit of code vs language
+  const sig = x=>1/(1+Math.exp(-x));
+  const traj=[p0];
+  const U = (mode==="clip"||mode==="noclip") ? 4 : 1;
+  const nUpd = mode==="fewer" ? Math.max(1, Math.round(updates/4)) : updates;
+  const perBatch = mode==="fewer" ? 4*GROUPS : (U===4 ? 4*GROUPS : GROUPS);  // groups per rollout batch
+  let done=0;
+  while(done<nUpd){
+    const pOld = sig(th);
+    // sample a rollout batch
+    const acts=[], adv=[];
+    for(let g=0; g<perBatch; g++){
+      const a=[], r=[];
+      for(let i=0;i<G;i++){a.push(rnd()<pOld?1:0); r.push(rnd()<0.5?1:0);}
+      const m=r.reduce((s,x)=>s+x,0)/G, sd=Math.sqrt(r.reduce((s,x)=>s+(x-m)*(x-m),0)/G);
+      for(let i=0;i<G;i++){acts.push(a[i]); adv.push(sd>0?(r[i]-m)/(sd+1e-6):0);}
+    }
+    const chunk = Math.ceil(acts.length/U);
+    for(let u=0; u<U && done<nUpd; u++){
+      const p = sig(th); let g=0, n=0;
+      for(let j=u*chunk; j<Math.min(acts.length,(u+1)*chunk); j++){
+        const a=acts[j], A=adv[j];
+        const pa = a? p : 1-p, pao = a? pOld : 1-pOld, ratio = pa/pao;
+        n++;
+        if(mode==="clip" && ((A>0 && ratio>1+eps) || (A<0 && ratio<1-eps))) continue;
+        const dlogp = a? (1-p) : -p;           // d log pi(a) / d theta
+        g += A*ratio*dlogp;
+      }
+      th += lr*g/Math.max(n,1);
+      done++; traj.push(sig(th));
+    }
+  }
+  return traj;
+}
+const $=id=>document.getElementById(id);
+function line(svg, pts, color, w, op){const p=document.createElementNS("http://www.w3.org/2000/svg","path");
+  p.setAttribute("d", pts.map((q,i)=>(i?"L":"M")+q[0].toFixed(1)+","+q[1].toFixed(1)).join(""));
+  p.setAttribute("fill","none");p.setAttribute("stroke",color);p.setAttribute("stroke-width",w);p.setAttribute("stroke-opacity",op);svg.appendChild(p);return p;}
+function txt(svg,x,y,s,anchor,cls){const t=document.createElementNS("http://www.w3.org/2000/svg","text");t.setAttribute("x",x);t.setAttribute("y",y);
+  t.setAttribute("text-anchor",anchor||"start");t.setAttribute("font-size","10.5");t.setAttribute("fill","currentColor");t.textContent=s;svg.appendChild(t);return t;}
+function render(){
+  const p0=+$("p0").value, steps=+$("steps").value, lr=+$("lr").value, eps=+$("eps").value;
+  $("v-p0").textContent=Math.round(p0*100)+"%"; $("v-steps").textContent=steps; $("v-lr").textContent=lr; $("v-eps").textContent=eps;
+  $("eps").disabled = mode!=="clip";
+  const runs=[]; for(let s=0;s<SEEDS;s++) runs.push(sim(s,p0,steps,lr,eps,mode));
+  const css=getComputedStyle(document.querySelector(".viz-root")), c1=css.getPropertyValue("--s1"), c2=css.getPropertyValue("--s2"), cl=css.getPropertyValue("--line");
+  const T=$("traj"); T.innerHTML=""; T.style.color=css.getPropertyValue("--text-secondary");
+  const X0=40,X1=510,Y0=230,Y1=12, maxT=Math.max(...runs.map(r=>r.length-1));
+  const sx=t=>X0+(X1-X0)*t/maxT, sy=p=>Y0-(Y0-Y1)*p;
+  for(const v of [0,0.25,0.5,0.75,1]){line(T,[[X0,sy(v)],[X1,sy(v)]],cl,1,1); txt(T,X0-5,sy(v)+3,Math.round(v*100)+"%","end");}
+  txt(T,(X0+X1)/2,252,"optimizer update","middle"); txt(T,X0,9,"share of code reasoning (40 seeds; thick = mean over seeds)","start");
+  runs.forEach(r=>line(T,r.map((p,i)=>[sx(i),sy(p)]),c1,1,0.28));
+  const L=Math.min(...runs.map(r=>r.length)); const mean=[]; for(let i=0;i<L;i++) mean.push(runs.reduce((s,r)=>s+r[i],0)/SEEDS);
+  line(T,mean.map((p,i)=>[sx(i),sy(p)]),c2,2.5,1);
+  // histogram
+  const H=$("hist"); H.innerHTML=""; H.style.color=css.getPropertyValue("--text-secondary");
+  const fin=runs.map(r=>r[r.length-1]), bins=new Array(10).fill(0); fin.forEach(p=>bins[Math.min(9,Math.floor(p*10))]++);
+  const hx0=30,hx1=250,hy0=230,hy1=20, bw=(hx1-hx0)/10, mx=Math.max(...bins);
+  bins.forEach((b,i)=>{const r=document.createElementNS("http://www.w3.org/2000/svg","rect"); const h=(hy0-hy1)*b/mx;
+    r.setAttribute("x",hx0+i*bw+1);r.setAttribute("width",bw-2);r.setAttribute("y",hy0-h);r.setAttribute("height",h);r.setAttribute("rx",2);r.setAttribute("fill",c1);H.appendChild(r);});
+  txt(H,hx0,hy0+13,"0%","start"); txt(H,hx1,hy0+13,"100%","end"); txt(H,(hx0+hx1)/2,252,"final share of code","middle"); txt(H,hx0,12,"seeds","start");
+  const accs=fin.map(p=>p*ACC_CODE+(1-p)*ACC_LANG), acc0=p0*ACC_CODE+(1-p0)*ACC_LANG;
+  const meanAcc=accs.reduce((s,x)=>s+x,0)/SEEDS, up=accs.filter(a=>a>acc0+0.05).length, down=accs.filter(a=>a<acc0-0.05).length;
+  $("stats").innerHTML = `Implied MATH-500 accuracy (code ${ACC_CODE*100}%, language ${ACC_LANG*100}%): start <b>${(acc0*100).toFixed(1)}</b>, mean over seeds after training <b>${(meanAcc*100).toFixed(1)}</b>. `+
+    `<b>${up}</b> of ${SEEDS} seeds gain more than 5 points, <b>${down}</b> lose more than 5. `+
+    `Mean share of code: ${(p0*100).toFixed(0)}% at the start, ${(fin.reduce((s,x)=>s+x,0)/SEEDS*100).toFixed(0)}% at the end.`;
+}
+document.querySelectorAll("button.pill").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll("button.pill").forEach(x=>x.setAttribute("aria-pressed",x===b));render();});
+["p0","steps","lr","eps"].forEach(id=>$(id).addEventListener("input",render));
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,872 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Flow map training dynamics — play it</title>
+    <link rel="stylesheet" href="theme.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: var(--c-bg);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: var(--c-text);
+      }
+      #wrap {
+        max-width: 960px;
+        margin: 0 auto;
+        box-sizing: border-box;
+        padding: 10px 30px 6px 12px;
+      }
+      .head {
+        text-align: center;
+      }
+      .title {
+        font-size: 19px;
+        font-weight: 600;
+        color: var(--c-text-strong);
+      }
+      .sub {
+        font-size: 12.5px;
+        color: var(--c-text-weak);
+        padding: 3px 0 8px;
+        line-height: 1.5;
+      }
+      .controls {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 0 0 6px;
+      }
+      button {
+        font:
+          600 12px -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        color: var(--c-blue);
+        background: var(--c-panel);
+        border: 1px solid rgb(var(--c-blue-rgb) / 0.45);
+        border-radius: 5px;
+        padding: 3px 10px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: var(--c-panel-2);
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .stat {
+        font-size: 12px;
+        color: var(--c-text-weak);
+        font-variant-numeric: tabular-nums;
+      }
+      .stat b {
+        color: var(--c-text-strong);
+      }
+      label.tog {
+        font-size: 12px;
+        color: var(--c-text-weak);
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        user-select: none;
+      }
+      .cols {
+        display: flex;
+        gap: 14px;
+      }
+      .col {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      .ctitle {
+        text-align: center;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--c-text-strong);
+        padding: 2px 0 0;
+      }
+      .rule {
+        text-align: center;
+        font-size: 11.5px;
+        color: var(--c-text-dim);
+        padding: 2px 0 4px;
+        line-height: 1.35;
+      }
+      .col > svg {
+        width: 100%;
+        height: auto;
+        display: block;
+        user-select: none;
+      }
+      .prog {
+        text-align: center;
+        font-size: 12px;
+        color: var(--c-text-weak);
+        padding-top: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+      .prog b {
+        color: var(--c-green);
+      }
+      .axis {
+        stroke: var(--c-axis);
+        stroke-width: 1;
+      }
+      .tick {
+        fill: var(--c-text-dim);
+        color: var(--c-text-dim);
+        font-size: 11px;
+      }
+      .gtick {
+        fill: var(--c-text-dim);
+        color: var(--c-text-dim);
+        font-size: 13px;
+      }
+      .glab {
+        fill: var(--c-text-weak);
+        color: var(--c-text-weak);
+        font-size: 15px;
+        font-style: italic;
+        text-anchor: middle;
+      }
+      .mlab {
+        overflow: visible;
+      }
+      .cF {
+        fill: var(--c-cellF);
+        stroke: var(--c-cellF-stroke);
+        stroke-width: 1;
+      }
+      .cV {
+        fill: var(--c-cellV);
+        stroke: var(--c-cellV-stroke);
+        stroke-width: 1;
+      }
+      .known {
+        fill: var(--c-known);
+        stroke: var(--c-cellF-stroke);
+        stroke-width: 1;
+      }
+      .done {
+        fill: var(--c-green-light);
+        stroke: var(--c-cellF-stroke);
+        stroke-width: 1;
+        transition: fill 0.25s;
+      }
+      .cur {
+        fill: var(--c-blue);
+        stroke: var(--c-cellF-stroke);
+        stroke-width: 1;
+      }
+      .reach {
+        fill: rgb(var(--c-green-rgb) / 0.2);
+        stroke: var(--c-cellF-stroke);
+        stroke-width: 1;
+        transition: fill 0.25s;
+      }
+      .reachring {
+        fill: none;
+        stroke: var(--c-green);
+        stroke-width: 1;
+        pointer-events: none;
+      }
+      .guidering {
+        fill: none;
+        stroke: var(--c-green);
+        stroke-width: 2.2;
+        pointer-events: none;
+        animation: pulseGlow 1.4s ease-in-out infinite;
+      }
+      @keyframes pulseGlow {
+        0%,
+        100% {
+          opacity: 0.25;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+      .ghostcell {
+        fill: rgb(var(--c-blue-rgb) / 0.22);
+        stroke: var(--c-blue);
+        stroke-width: 1.2;
+        stroke-dasharray: 3 2;
+        pointer-events: none;
+      }
+      .preview {
+        fill: none;
+        stroke: var(--c-blue);
+        stroke-width: 1.6;
+        pointer-events: none;
+      }
+      .bad {
+        fill: none;
+        stroke: var(--c-red);
+        stroke-width: 2.4;
+        pointer-events: none;
+      }
+      .darr {
+        stroke: var(--c-blue-dark);
+        stroke-width: 2;
+      }
+      .dlab {
+        fill: var(--c-blue-dark);
+        color: var(--c-blue-dark);
+        font-size: 13px;
+        font-style: italic;
+      }
+      .dep {
+        fill: none;
+        stroke: var(--c-orange);
+        stroke-width: 2.2;
+      }
+      .deplab {
+        fill: var(--c-amber);
+        color: var(--c-amber);
+        font-size: 13px;
+        font-style: italic;
+      }
+      .deplab.strip {
+        font-size: 15px;
+      }
+      .sgdep {
+        fill: none;
+        stroke: var(--c-text-mid);
+        stroke-width: 2.2;
+      }
+      .splitT {
+        fill: none;
+        stroke: var(--c-blue);
+        stroke-width: 1.2;
+        stroke-dasharray: 3 2;
+        pointer-events: none;
+      }
+      .bounce {
+        stroke: var(--c-blue);
+        stroke-width: 1.5;
+        stroke-dasharray: 4 3;
+        pointer-events: none;
+      }
+      .msgbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 12.5px;
+        color: var(--c-text-mid);
+        padding: 8px 2px 2px;
+        min-height: 1.4em;
+      }
+      #hoverlab {
+        color: var(--c-text-dim);
+        white-space: nowrap;
+      }
+      #status {
+        text-align: right;
+      }
+      .legend {
+        display: flex;
+        justify-content: center;
+        gap: 14px;
+        font-size: 12px;
+        color: var(--c-text-weak);
+        padding: 4px 0 4px;
+        flex-wrap: wrap;
+      }
+      .legend span::before {
+        content: "";
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        margin-right: 5px;
+        vertical-align: -1px;
+        border-radius: 2px;
+      }
+      .lKnown::before {
+        background: var(--c-known);
+        border: 1px solid var(--c-cellF-border);
+      }
+      .lDone::before {
+        background: var(--c-green-light);
+        border: 1px solid var(--c-cellF-border);
+      }
+      .lReach::before {
+        background: rgb(var(--c-green-rgb) / 0.2);
+        border: 1px solid var(--c-green);
+      }
+      .lCur::before {
+        background: rgb(var(--c-blue-rgb) / 0.22);
+        border: 1px dashed var(--c-blue);
+      }
+      .win {
+        display: none;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--c-green);
+        text-align: center;
+        padding-top: 2px;
+      }
+      .win.show {
+        display: block;
+      }
+      svg g {
+        pointer-events: none;
+      }
+      #ah path {
+        fill: var(--c-field);
+      }
+      #ah-orange path {
+        fill: var(--c-orange);
+      }
+      #ah-gray path {
+        fill: var(--c-text-mid);
+      }
+      #ah-dark path {
+        fill: var(--c-blue-dark);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <div class="head">
+        <div class="title">Training dynamics — play it</div>
+        <div class="sub">
+          The bottom row of the comparison figure, as a game. Correctness spreads from the diagonal s = t, which is known for free (F(x, s, s) = x).
+          Faint-green cells are <b>reachable</b>: every input of that identity is already learned. Click one to learn it — the order inside the
+          frontier is free.
+        </div>
+        <div class="controls">
+          <button id="undo" title="undo the last click">↶ undo</button>
+          <button id="reset" title="start over">↻ reset</button>
+          <button id="auto" title="let each identity train its own grid">▶ auto-play</button>
+          <label class="tog" title="pulse the next reachable cell in each column"><input type="checkbox" id="guide" checked /> guide</label>
+          <span class="stat">moves <b id="moves">0</b></span>
+          <span class="stat">time <b id="time">0:00</b></span>
+        </div>
+      </div>
+      <div class="cols">
+        <div class="col">
+          <div class="ctitle">Semigroup</div>
+          <div class="rule">each cell is learned by composing two halves, (s, w) &amp; (w, t); single steps use vₜ</div>
+          <svg id="g-sg"></svg>
+          <div class="prog" id="p-sg">learned <b>0</b>/45</div>
+        </div>
+        <div class="col">
+          <div class="ctitle">Lagrangian</div>
+          <div class="rule">each cell is learned from the one below it, (s, t − Δ), using vₜ</div>
+          <svg id="g-lag"></svg>
+          <div class="prog" id="p-lag">learned <b>0</b>/45</div>
+        </div>
+        <div class="col">
+          <div class="ctitle">Eulerian</div>
+          <div class="rule">each cell is learned from the one to its right, (s + Δ, t), using vₛ</div>
+          <svg id="g-eul"></svg>
+          <div class="prog" id="p-eul">learned <b>0</b>/45</div>
+        </div>
+      </div>
+      <div class="msgbar"><span id="hoverlab">hover a cell…</span><span id="status">click reachable cells to train them</span></div>
+      <div class="legend">
+        <span class="lKnown">known for free (diagonal)</span>
+        <span class="lDone">learned</span>
+        <span class="lReach">reachable — click to learn</span>
+        <span class="lCur">being trained</span>
+      </div>
+      <div class="win" id="win"></div>
+    </div>
+    <svg width="0" height="0" style="position: absolute">
+      <defs>
+        <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+          <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
+        </marker>
+        <marker id="ah-orange" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
+          <path d="M0,0 L6,3 L0,6 z" fill="#ff7a3d"></path>
+        </marker>
+        <marker id="ah-gray" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
+          <path d="M0,0 L6,3 L0,6 z" fill="#555"></path>
+        </marker>
+        <marker id="ah-dark" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto">
+          <path d="M0,0 L6,3 L0,6 z" fill="#1d4f99"></path>
+        </marker>
+      </defs>
+    </svg>
+    <script>
+      window.MathJax = {
+        tex: { inlineMath: [["\\(", "\\)"]], packages: { "[+]": ["color"] } },
+        loader: { load: ["[tex]/color"] },
+        svg: { scale: 0.92 },
+        options: { enableMenu: false },
+      };
+    </script>
+    <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+    <script src="mlabels.js?v=2"></script>
+    <script>
+      // Flow map training dynamics as a game. Mirror of the bottom row of the comparison figure
+      // (assets/html/2027-04-30-flowmaps/dependencies_all.html): three identities spread Flow Map
+      // correctness over the (s, t) grid, starting from the diagonal s = t (known for free).
+      // You click a reachable cell — one whose inputs are already learned — to learn it. Every cell
+      // needs exactly one click; the order inside the frontier is free.
+      const NS = "http://www.w3.org/2000/svg";
+      const N = 10; // grid resolution: s, t in {0, 1/N, ..., 1}
+      const ML = 82,
+        MR = 290,
+        GAP = 6; // the grid's cell span lines up with the plot above in the figure
+      const C = (MR - ML - GAP) / (N + 2),
+        G = (N + 1) * C;
+      const GL = ML,
+        GB = 274 + G,
+        VB = GB + GAP,
+        VR = GL + G + GAP;
+      const TR_Y0 = GB - G - 18,
+        TR_Y1 = VB + C + 20; // vertical range of the training grids
+      const gx = (i) => GL + i * C,
+        gy = (j) => GB - (j + 1) * C; // top-left corner of a cell
+      const gcx = (i) => GL + (i + 0.5) * C,
+        gcy = (j) => GB - (j + 0.5) * C;
+      const vbx = (i) => gcx(i),
+        vby = VB + C / 2,
+        vrx = VR + C / 2,
+        vry = (j) => gcy(j);
+      const frac = (i) => i + "/" + N;
+
+      // one cell per step, band by band outwards from the diagonal: the canonical order, shared by all three columns
+      const SEQ = [];
+      for (let d = 0; d < N; d++) for (let i = 0; i + d + 1 <= N; i++) SEQ.push({ i, j: i + d + 1 });
+      const TOTAL = SEQ.length; // off-diagonal cells per column: N(N+1)/2 = 45
+
+      const MODES = [
+        { id: "lag", name: "Lagrangian", verb: "from the cell below it with vₜ" },
+        { id: "eul", name: "Eulerian", verb: "from the cell to its right with vₛ" },
+        { id: "sg", name: "Semigroup", verb: "by composing two learned halves" },
+      ];
+
+      const learned = MODES.map(() => Array.from({ length: N + 1 }, () => new Array(N + 1).fill(false)));
+      learned.forEach((col) => {
+        for (let i = 0; i <= N; i++) col[i][i] = true;
+      });
+
+      let moves = 0;
+      const doneCol = [0, 0, 0];
+      const undoStack = [];
+      const pending = [null, null, null]; // per column: { i, j, timer } of the cell currently "being trained"
+      let startT = 0,
+        winT = 0,
+        timerId = 0,
+        guideOn = true,
+        autoTimerId = null;
+
+      function set(e, attrs) {
+        for (const k in attrs) e.setAttribute(k, attrs[k]);
+      }
+      function isDone(m) {
+        return doneCol[m] === TOTAL;
+      }
+
+      // ---- reachability: the frontier of a column. A cell can be learned as soon as every input of its
+      // identity is already learned: the cell below for the Lagrangian, the cell to the right for the Euler,
+      // two learned halves for the Semigroup (single steps only need vₜ, so they are free) ----
+      function isReachable(m, i, j) {
+        if (i < 0 || i > j || j > N || learned[m][i][j]) return false;
+        if (m === 0) return learned[m][i][j - 1];
+        if (m === 1) return learned[m][i + 1][j];
+        if (j === i + 1) return true;
+        for (let w = i + 1; w < j; w++) if (learned[m][i][w] && learned[m][w][j]) return true;
+        return false;
+      }
+      function firstReachable(m) {
+        for (const q of SEQ) if (isReachable(m, q.i, q.j)) return q;
+        return null;
+      }
+
+      // ---- arrow helpers, identical to the training row of the figure ----
+      const INTO_STOP = 0.22 * C;
+      function into(x0, y0, x1, y1, stop = INTO_STOP) {
+        const L = Math.hypot(x1 - x0, y1 - y0);
+        return `M${x0},${y0} L${x1 - ((x1 - x0) / L) * stop},${y1 - ((y1 - y0) / L) * stop}`;
+      }
+      // quadratic arrow whose control point sits h px off the chord's midpoint (h < 0: to the right looking from start to end)
+      function archInto(x0, y0, x1, y1, h) {
+        const dx = x1 - x0,
+          dy = y1 - y0,
+          L = Math.hypot(dx, dy) || 1;
+        const qx = (x0 + x1) / 2 + (dy / L) * h,
+          qy = (y0 + y1) / 2 - (dx / L) * h;
+        const ux = x1 - qx,
+          uy = y1 - qy,
+          ul = Math.hypot(ux, uy) || 1,
+          stop = INTO_STOP;
+        return `M${x0},${y0} Q${qx},${qy} ${x1 - (ux / ul) * stop},${y1 - (uy / ul) * stop}`;
+      }
+      const ARCH = 0.12;
+      const archH = (x0, y0, x1, y1) => ARCH * Math.hypot(x1 - x0, y1 - y0);
+
+      function setupColumn(m) {
+        const svg = document.getElementById("g-" + MODES[m].id);
+        svg.setAttribute("viewBox", "0 " + TR_Y0 + " 300 " + (TR_Y1 - TR_Y0));
+        const el = (tag, attrs, parent) => {
+          const e = document.createElementNS(NS, tag);
+          for (const k in attrs) e.setAttribute(k, attrs[k]);
+          (parent || svg).appendChild(e);
+          return e;
+        };
+        const cell = [];
+        for (let i = 0; i <= N; i++) {
+          cell[i] = [];
+          for (let j = i; j <= N; j++) cell[i][j] = el("rect", { x: gx(i), y: gy(j), width: C, height: C, class: "cF" });
+        }
+        for (let k = 0; k <= N; k++) {
+          el("rect", { x: gx(k), y: VB, width: C, height: C, class: "cV" }); // v at time k/N, aligned with column s
+          el("rect", { x: VR, y: gy(k), width: C, height: C, class: "cV" }); // v at time k/N, aligned with row t
+        }
+        for (const v of [0, 1]) {
+          const k = Math.round(v * N);
+          el("text", { x: gcx(k), y: VB + C + 14, class: "gtick", "text-anchor": "middle" }).textContent = v;
+          el("text", { x: GL - 5, y: gcy(k) + 5, class: "gtick", "text-anchor": "end" }).textContent = v;
+        }
+        mlabelText(svg, "s", { x: GL + G / 2, y: VB + C + 16, class: "glab" });
+        mlabelText(svg, "t", { x: GL - 6, y: GB - G / 2 + 5, class: "glab", style: "text-anchor: end" });
+        mlabelText(svg, "vₛ", { x: GL - 5, y: vby + 5, class: "deplab strip", "text-anchor": "end" });
+        mlabelText(svg, "vₜ", { x: vrx, y: gy(N) - 6, class: "deplab strip", "text-anchor": "middle" });
+
+        // overlay layers (above the grid): rings for the frontier, the pulsing guide, the being-trained flash
+        const reachG = el("g", {}),
+          guideG = el("g", {}),
+          flashG = el("g", { style: "opacity: 0" });
+        const ghost = el("rect", { width: C - 2, height: C - 2, class: "ghostcell" }, flashG);
+        const src1 = el("rect", { width: C - 2, height: C - 2, class: "cur" }, flashG);
+        const src2 = el("rect", { width: C - 2, height: C - 2, class: "cur" }, flashG);
+        const stretch = el("line", { class: "darr", "marker-end": "url(#ah-dark)" }, flashG);
+        const stretchLab = mlabelText(flashG, m === 1 ? "∂ₛ" : "∂ₜ", { class: "dlab" });
+        const vDep = el("path", { class: "dep", "marker-end": "url(#ah-orange)" }, flashG);
+        const vDepLab = mlabelText(flashG, m === 1 ? "vₛ" : "vₜ", { class: "deplab" });
+        const sgDep1 = el("path", { class: "sgdep", "marker-end": "url(#ah-gray)" }, flashG);
+        const sgDep2 = el("path", { class: "sgdep", "marker-end": "url(#ah-gray)" }, flashG);
+        const splitG = el("g", {}, flashG);
+        const bounceH = el("line", { class: "bounce" }, flashG);
+        const bounceV = el("line", { class: "bounce" }, flashG);
+        const flashHidden = [ghost, src1, src2, stretch, stretchLab, vDep, vDepLab, sgDep1, sgDep2, bounceH, bounceV];
+        const preview = el("rect", { width: C - 2, height: C - 2, class: "preview", visibility: "hidden" });
+        const bad = el("rect", { width: C - 2, height: C - 2, class: "bad", visibility: "hidden" });
+        return {
+          svg,
+          cell,
+          reachG,
+          guideG,
+          flashG,
+          splitG,
+          flashHidden,
+          preview,
+          bad,
+          ghost,
+          src1,
+          src2,
+          stretch,
+          stretchLab,
+          vDep,
+          vDepLab,
+          sgDep1,
+          sgDep2,
+          bounceH,
+          bounceV,
+        };
+      }
+      const cols = MODES.map((_, m) => setupColumn(m));
+
+      function drawColumn(m) {
+        const c = cols[m];
+        for (let i = 0; i <= N; i++)
+          for (let j = i; j <= N; j++) {
+            let cls;
+            if (i === j) cls = "known";
+            else if (pending[m] && pending[m].i === i && pending[m].j === j) cls = "cur";
+            else if (learned[m][i][j]) cls = "done";
+            else if (isReachable(m, i, j)) cls = "reach";
+            else cls = "cF";
+            if (c.cell[i][j].getAttribute("class") !== cls) c.cell[i][j].setAttribute("class", cls);
+          }
+        c.reachG.textContent = "";
+        for (let i = 0; i < N; i++)
+          for (let j = i + 1; j <= N; j++) {
+            if (!learned[m][i][j] && isReachable(m, i, j)) {
+              const r = document.createElementNS(NS, "rect");
+              set(r, { x: gx(i) + 1, y: gy(j) + 1, width: C - 2, height: C - 2, class: "reachring" });
+              c.reachG.appendChild(r);
+            }
+          }
+        c.guideG.textContent = "";
+        if (guideOn && !isDone(m)) {
+          const g = firstReachable(m);
+          if (g) {
+            const r = document.createElementNS(NS, "rect");
+            set(r, { x: gx(g.i) + 1, y: gy(g.j) + 1, width: C - 2, height: C - 2, class: "guidering" });
+            c.guideG.appendChild(r);
+          }
+        }
+      }
+
+      // the being-trained flash: ghost cell + the inputs the identity uses, fading out after the cell settles green
+      function showFlash(m, i, j) {
+        const c = cols[m];
+        c.flashHidden.forEach((e) => e.setAttribute("visibility", "hidden"));
+        c.splitG.textContent = "";
+        set(c.ghost, { x: gx(i) + 1, y: gy(j) + 1, visibility: "visible" });
+        if (m === 2 && j > i + 1) {
+          // F(x, s, t) = F(F(x, s, w), w, t): the halves (s, w) and (w, t), w halfway
+          const w = Math.floor((i + j) / 2);
+          set(c.src1, { x: gx(i) + 1, y: gy(w) + 1, visibility: "visible" });
+          set(c.src2, { x: gx(w) + 1, y: gy(j) + 1, visibility: "visible" });
+          c.sgDep1.setAttribute("d", into(gcx(w), gcy(j), gcx(i), gcy(j)));
+          c.sgDep2.setAttribute("d", into(gcx(i), gcy(w), gcx(i), gcy(j)));
+          [c.sgDep1, c.sgDep2].forEach((e) => e.setAttribute("visibility", "visible"));
+          if (j - i >= 3) {
+            const mk = (tag, attrs) => {
+              const e = document.createElementNS(NS, tag);
+              set(e, attrs);
+              c.splitG.appendChild(e);
+            };
+            mk("rect", { x: gx(i) + 0.5, y: gy(j - 1) + 0.5, width: C - 1, height: (j - 1 - i) * C - 1, rx: 2, class: "splitT" });
+            mk("rect", { x: gx(i + 1) + 0.5, y: gy(j) + 0.5, width: (j - 1 - i) * C - 1, height: C - 1, rx: 2, class: "splitT" });
+          }
+          set(c.bounceH, { x1: gcx(i), y1: gcy(w), x2: gcx(w), y2: gcy(w), visibility: "visible" }); // (s, w) -> (w, w)
+          set(c.bounceV, { x1: gcx(w), y1: gcy(w), x2: gcx(w), y2: gcy(j), visibility: "visible" }); // (w, w) -> (w, t)
+        } else if (m === 1) {
+          // Euler: from the cell to the right, (s + Δ, t), with vₛ from the bottom strip
+          const ir = i + 1;
+          set(c.src1, { x: gx(ir) + 1, y: gy(j) + 1, visibility: "visible" });
+          set(c.stretch, { x1: gcx(ir), y1: gcy(j), x2: gcx(i) + 1, y2: gcy(j), visibility: "visible" });
+          set(c.stretchLab, { x: gcx(ir), y: gy(j) + C + 15, "text-anchor": "middle", visibility: "visible" });
+          c.vDep.setAttribute("d", archInto(gcx(ir), vby, gcx(i), gcy(j), archH(gcx(ir), vby, gcx(i), gcy(j))));
+          set(c.vDepLab, { x: gcx(ir) + 5, y: (vby + gcy(j)) / 2 + 4, "text-anchor": "start", visibility: "visible" });
+          c.vDep.setAttribute("visibility", "visible");
+        } else {
+          // Lagrangian (and the semigroup's single step, band 1): from the cell below, (s, t - Δ), with vₜ from the right strip
+          const jb = j - 1;
+          set(c.src1, { x: gx(i) + 1, y: gy(jb) + 1, visibility: "visible" });
+          set(c.stretch, { x1: gcx(i), y1: gcy(jb), x2: gcx(i), y2: gcy(j) + 1, visibility: "visible" });
+          set(c.stretchLab, { x: gx(i) + C + 5, y: gcy(jb) + 4, "text-anchor": "start", visibility: "visible" });
+          c.vDep.setAttribute("d", archInto(vrx, gcy(jb), gcx(i), gcy(j), -archH(vrx, gcy(jb), gcx(i), gcy(j))));
+          set(c.vDepLab, { x: (vrx + gcx(i)) / 2, y: gcy(jb) + 14, "text-anchor": "middle", visibility: "visible" });
+          c.vDep.setAttribute("visibility", "visible");
+        }
+        c.flashG.style.opacity = 1;
+      }
+
+      function doLearn(m, i, j, fromAuto) {
+        learned[m][i][j] = true;
+        moves++;
+        doneCol[m]++;
+        if (!startT) {
+          startT = performance.now();
+          startClock();
+        }
+        undoStack.push({ m, i, j });
+        if (pending[m]) clearTimeout(pending[m].timer);
+        pending[m] = { i, j, timer: null };
+        pending[m].timer = setTimeout(() => {
+          pending[m] = null;
+          drawColumn(m);
+          cols[m].flashG.style.opacity = 0;
+        }, 900);
+        showFlash(m, i, j);
+        if (allDone()) win();
+        else if (isDone(m)) setStatus(MODES[m].name + " column complete — all " + TOTAL + " cells learned ✓");
+        else setStatus("Learned (" + frac(i) + ", " + frac(j) + ") · " + MODES[m].name + ": " + MODES[m].verb + ".");
+        refresh();
+        if (!fromAuto) stopAuto();
+      }
+
+      function needsMsg(m, i, j) {
+        if (m === 0) return "(" + frac(i) + ", " + frac(j) + ") is not reachable yet — learn (" + frac(i) + ", " + frac(j - 1) + ") first.";
+        if (m === 1) return "(" + frac(i) + ", " + frac(j) + ") is not reachable yet — learn (" + frac(i + 1) + ", " + frac(j) + ") first.";
+        return "(" + frac(i) + ", " + frac(j) + ") is not reachable yet — you need two learned halves (" + frac(i) + ", w) and (w, " + frac(j) + ").";
+      }
+
+      function allDone() {
+        return doneCol.every((d) => d === TOTAL);
+      }
+      function win() {
+        winT = performance.now() - startT;
+        stopAuto();
+        stopClock();
+        const w = document.getElementById("win");
+        w.innerHTML = "🏆 All three identities trained — " + 3 * TOTAL + " cells in " + fmtTime(winT) + " with " + moves + " clicks.";
+        w.classList.add("show");
+      }
+      function fmtTime(ms) {
+        const s = Math.floor(ms / 1000);
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      }
+      function tickTimer() {
+        const ms = allDone() ? winT : startT ? performance.now() - startT : 0;
+        document.getElementById("time").textContent = fmtTime(ms);
+      }
+      function startClock() {
+        if (!timerId) timerId = setInterval(tickTimer, 250);
+      }
+      function stopClock() {
+        if (timerId) {
+          clearInterval(timerId);
+          timerId = 0;
+        }
+        tickTimer();
+      }
+
+      function refresh() {
+        for (let m = 0; m < 3; m++) {
+          drawColumn(m);
+          const p = document.getElementById("p-" + MODES[m].id);
+          p.innerHTML = "learned <b>" + doneCol[m] + "</b>/" + TOTAL + (isDone(m) ? " ✓" : "");
+        }
+        document.getElementById("moves").textContent = moves;
+        document.getElementById("undo").disabled = undoStack.length === 0;
+      }
+      function setStatus(s) {
+        document.getElementById("status").textContent = s;
+      }
+
+      function undo() {
+        const u = undoStack.pop();
+        if (!u) {
+          setStatus("Nothing to undo yet.");
+          return;
+        }
+        stopAuto();
+        learned[u.m][u.i][u.j] = false;
+        moves--;
+        doneCol[u.m]--;
+        if (pending[u.m]) {
+          clearTimeout(pending[u.m].timer);
+          pending[u.m] = null;
+          cols[u.m].flashG.style.opacity = 0;
+        }
+        document.getElementById("win").classList.remove("show");
+        setStatus("Undid (" + frac(u.i) + ", " + frac(u.j) + ") · " + MODES[u.m].name + ".");
+        refresh();
+      }
+      function reset() {
+        stopAuto();
+        learned.forEach((col) => {
+          for (let i = 0; i <= N; i++) for (let j = i; j <= N; j++) col[i][j] = i === j;
+        });
+        moves = 0;
+        for (let m = 0; m < 3; m++) {
+          doneCol[m] = 0;
+          if (pending[m]) {
+            clearTimeout(pending[m].timer);
+            pending[m] = null;
+            cols[m].flashG.style.opacity = 0;
+          }
+        }
+        undoStack.length = 0;
+        startT = 0;
+        stopClock();
+        document.getElementById("win").classList.remove("show");
+        setStatus("Reset — click reachable cells to train them.");
+        refresh();
+      }
+      function stopAuto() {
+        if (autoTimerId) {
+          clearInterval(autoTimerId);
+          autoTimerId = null;
+          document.getElementById("auto").textContent = "▶ auto-play";
+        }
+      }
+      function startAuto() {
+        if (allDone()) return;
+        stopAuto();
+        document.getElementById("auto").textContent = "❚❚ pause";
+        autoTimerId = setInterval(() => {
+          let any = false;
+          for (let m = 0; m < 3; m++)
+            if (!isDone(m)) {
+              const g = firstReachable(m);
+              if (g) {
+                doLearn(m, g.i, g.j, true);
+                any = true;
+              }
+            }
+          if (!any) stopAuto();
+        }, 240);
+      }
+
+      function cellAt(svg, ev) {
+        const p = svg.createSVGPoint();
+        p.x = ev.clientX;
+        p.y = ev.clientY;
+        const q = p.matrixTransform(svg.getScreenCTM().inverse());
+        const i = Math.floor((q.x - GL) / C),
+          j = Math.floor((GB - q.y) / C);
+        if (i < 0 || i > N || j < i || j > N) return null;
+        return { i, j };
+      }
+
+      cols.forEach((c, m) => {
+        c.svg.addEventListener("pointermove", (ev) => {
+          const t = cellAt(c.svg, ev);
+          const hlab = document.getElementById("hoverlab");
+          if (!t) {
+            c.preview.setAttribute("visibility", "hidden");
+            c.svg.style.cursor = "";
+            hlab.textContent = "hover a cell…";
+            return;
+          }
+          const { i, j } = t;
+          let state,
+            clickable = false;
+          if (i === j) state = "diagonal — known for free";
+          else if (learned[m][i][j]) state = "learned";
+          else if (isReachable(m, i, j)) {
+            state = "reachable — click to learn";
+            clickable = true;
+          } else state = "locked — inputs not learned yet";
+          hlab.textContent = "(" + frac(i) + ", " + frac(j) + ") · " + state;
+          c.svg.style.cursor = clickable ? "pointer" : "";
+          if (clickable) set(c.preview, { x: gx(i) + 1, y: gy(j) + 1, visibility: "visible" });
+          else c.preview.setAttribute("visibility", "hidden");
+        });
+        c.svg.addEventListener("pointerleave", () => {
+          c.preview.setAttribute("visibility", "hidden");
+          c.svg.style.cursor = "";
+        });
+        c.svg.addEventListener("pointerdown", (ev) => {
+          const t = cellAt(c.svg, ev);
+          if (!t) return;
+          ev.preventDefault();
+          const { i, j } = t;
+          if (i === j) {
+            setStatus("The diagonal (s, s) is known for free: F(x, s, s) = x.");
+            return;
+          }
+          if (learned[m][i][j]) return;
+          if (isReachable(m, i, j)) {
+            doLearn(m, i, j);
+            return;
+          }
+          set(c.bad, { x: gx(i) + 1, y: gy(j) + 1, visibility: "visible" });
+          setTimeout(() => c.bad.setAttribute("visibility", "hidden"), 600);
+          setStatus(needsMsg(m, i, j));
+        });
+      });
+
+      document.getElementById("undo").addEventListener("click", undo);
+      document.getElementById("reset").addEventListener("click", reset);
+      document.getElementById("auto").addEventListener("click", () => {
+        autoTimerId ? stopAuto() : startAuto();
+      });
+      document.getElementById("guide").addEventListener("change", (ev) => {
+        guideOn = ev.target.checked;
+        refresh();
+      });
+      refresh();
+      tickTimer();
+      mlabelStart(() => refresh());
+    </script>
+  </body>
+</html>

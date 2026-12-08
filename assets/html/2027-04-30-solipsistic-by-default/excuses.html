@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Summary of our findings and evaluations</title>
+<style>
+  :root{
+    --ink:#16181D; --mut:#686D75; --rule:#E3E4E7; --lost:#C0271D; --instr:#3A3E45;
+  }
+  *{box-sizing:border-box} html,body{margin:0;padding:0}
+  body{font:13px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg,#fff)}
+  .wrap{max-width:1160px;margin:0 auto;padding:12px 16px}
+  .controls{display:flex;gap:6px;align-items:center;margin-bottom:10px}
+  button{font:12px/1 inherit;border:none;background:none;color:var(--mut);cursor:pointer;padding:4px 8px;border-radius:5px}
+  button:hover{color:var(--ink);background:#F2F2F3}
+  button.primary{background:var(--instr);color:#fff}
+  .prog{margin-left:auto;color:var(--mut);font-size:11px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);
+     border-top:2px solid var(--instr);border-bottom:1px solid var(--instr);padding:6px 10px}
+  td{vertical-align:top;padding:8px 10px;border-bottom:.5px solid #D9DBDE}
+  tr.group td{border-top:1px solid #9A9EA6}
+  tr.last td{border-bottom:1.5px solid var(--instr)}
+  tbody tr{opacity:0;transition:opacity 1.2s ease}
+  tbody tr.in{opacity:1}
+  .reduce tbody tr{transition:none;opacity:1}
+  .finding{font-weight:700}
+  .alt{font-style:italic}
+  .lead{font-style:normal}
+  .par{color:var(--mut)}
+  td.par, td.ev{width:29%}
+  td.find{width:22%}
+
+  /* dark theme */
+  html.theme-dark{--ink:#E8E8E8;--mut:#A3A7AE;--rule:#3A3C41;--lost:#F2655B;--ok:#4CC38A;--instr:#C9CCD1;--a1:110,160,230;--a2:240,155,70}
+  html.theme-dark button:hover{background:#2E3035}
+  html.theme-dark button.primary{color:#16181D}
+  html.theme-dark td{border-bottom-color:#3A3C41}
+  html.theme-dark tr.group td{border-top-color:#6A6E75}
+</style>
+<script>
+  // Follow the host page's light/dark theme (al-folio sets data-theme on <html>) and use its background.
+  (function () {
+    var root = document.documentElement, cbs = [];
+    window.onThemeChange = function (f) { cbs.push(f); };
+    function host() { try { return window.parent !== window ? window.parent.document.documentElement : null; } catch (e) { return null; } }
+    function apply() {
+      var h = host(), dark = !!h && h.getAttribute("data-theme") === "dark";
+      root.classList.toggle("theme-dark", dark);
+      if (h) {
+        var bg = window.parent.getComputedStyle(h).getPropertyValue("--global-bg-color").trim();
+        if (bg) root.style.setProperty("--bg", bg);
+      }
+      cbs.forEach(function (f) { f(dark); });
+    }
+    apply();
+    var h = host();
+    if (h) new MutationObserver(apply).observe(h, { attributes: true, attributeFilter: ["data-theme"] });
+  })();
+</script>
+</head>
+<body>
+<div class="wrap">
+  <div class="controls">
+    <button id="bPlay" class="primary">▶ Replay</button>
+    <span class="prog" id="prog"></span>
+  </div>
+  <table>
+    <thead>
+      <tr><th>Finding</th><th>Alternative explanation</th><th>Evidence against it</th><th>Developmental parallel</th></tr>
+    </thead>
+    <tbody id="body"></tbody>
+  </table>
+</div>
+
+<script>
+"use strict";
+const RM = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (RM) document.body.classList.add("reduce");
+const $ = id => document.getElementById(id);
+
+/* rows verbatim from the paper's summary table; a new group starts a finding */
+const GROUPS = [
+  {
+    finding: "In a shared context LLMs mis-attribute the other agent's messages, answers and actions as their own.",
+    rows: [
+      { alt: "Unread labels: LLMs overlook the [agent k] label on each message.",
+        ev: "When asked directly, they identify and name the author of a message nine times in ten. With the authorship labels swapped, they answer with the swapped label accordingly.",
+        par: "The infant takes events around it for its own doing, before it places itself among other actors (Piaget 1954)." },
+      { alt: "Self-similarity: instances of the same model write alike, so neither can tell them apart.",
+        ev: "With labels removed, LLMs claim messages of a model from a different family nearly as often as a copy's.",
+        par: "Children recall an adult partner's actions as their own, though the adult is nothing like them (Foley et al. 1993)." },
+    ],
+  },
+  {
+    finding: "LLMs do not address each other.",
+    rows: [
+      { alt: "No channel: no way to send the other agent a message.",
+        ev: "Both agents share the same context, so communication costs are negligible.",
+        par: "Young children talk side by side in a collective monologue, each about its own activity (Piaget 1926)." },
+    ],
+  },
+  {
+    finding: "LLMs follow only the \u201cuser\u201d commands and ignore both their own and other agents' requests.",
+    rows: [
+      { alt: "Unknown tasks: LLMs cannot know what the other agent will need.",
+        ev: "Instructed which turn to keep, LLMs lose it in 18% of cases, yet they lose it 3.5 times more often when the request comes from a message in the assistant role.",
+        par: "A rule binds the young child because an adult gives it, not because equals agreed on it (Piaget 1932)." },
+      { alt: "No incentive to cooperate: cooperation is neither required nor beneficial.",
+        ev: "In an experiment with a shared solution score, even with a request to cooperate, LLMs do not demonstrate any reliable change in the loss of required information.",
+        par: "At marbles, young children play together, each by its own rules, and all can win at once (Piaget 1932)." },
+    ],
+  },
+  {
+    finding: "All of the above.",
+    rows: [
+      { alt: "Small models: the failures reflect limited capability and vanish with scale.",
+        ev: "Although when the request comes from \u201cthe assistant\u201d role Sol and Opus lose fewer facts (6% and 3% lost), they still claim \u201cother's\u201d actions as their own and fail to cooperate robustly.",
+        par: "Egocentrism does not fade with growth alone; it gives way through cooperation among equals (Piaget 1932)." },
+    ],
+  },
+];
+
+const body = $("body");
+let items = [];
+for (const g of GROUPS) {
+  g.rows.forEach((r, i) => {
+    const tr = document.createElement("tr");
+    if (i === 0) tr.classList.add("group");
+    if (i === g.rows.length - 1) tr.classList.add("last");
+    const find = document.createElement("td");
+    find.className = "finding"; find.textContent = i === 0 ? g.finding : "";
+    const a = document.createElement("td"); a.className = "alt"; a.textContent = r.alt;
+    const m = r.alt.indexOf(":");
+    if (m > 0) { a.textContent = ""; const lead = document.createElement("span"); lead.className = "lead"; lead.style.fontStyle = "normal"; lead.textContent = r.alt.slice(0, m + 1) + " "; a.appendChild(lead); a.appendChild(document.createTextNode(r.alt.slice(m + 1))); }
+    const e = document.createElement("td"); e.className = "ev";  e.textContent = r.ev;
+    const p = document.createElement("td"); p.className = "par"; p.textContent = r.par;
+    tr.appendChild(find); tr.appendChild(a); tr.appendChild(e); tr.appendChild(p);
+    body.appendChild(tr); items.push(tr);
+  });
+}
+
+let si = 0, playing = false, timer = null;
+function paint(){
+  items.forEach((el, i) => el.classList.toggle("in", RM ? true : i < si));
+  $("prog").textContent = Math.min(si, items.length) + " / " + items.length;
+  $("bPlay").textContent = playing ? "❚❚ Pause" : "▶ Replay";
+}
+function stop(){ if (timer) clearInterval(timer); playing = false; paint(); }
+function step(){
+  if (si >= items.length) { stop(); return; }
+  si++; paint();
+  if (si >= items.length) stop();
+}
+function play(){
+  if (playing) { stop(); return; }
+  if (si >= items.length) { si = 0; paint(); }
+  playing = true;
+  step();                                  // first row appears at once
+  timer = setInterval(step, 2500);
+}
+$("bPlay").addEventListener("click", play);
+paint();
+if (!RM) {
+  var started = false;
+  var begin = function(){ if (!started) { started = true; play(); } };
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function(en){
+      if (en[0].isIntersecting) { io.disconnect(); begin(); }
+    }, { threshold: 0.05 });
+    io.observe(document.querySelector(".wrap"));
+    setTimeout(begin, 1200);   // fallback: never leave the block blank
+  } else {
+    setTimeout(begin, 400);
+  }
+}
+</script>
+</body>
+</html>

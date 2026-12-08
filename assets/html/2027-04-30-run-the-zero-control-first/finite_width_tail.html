@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log Scale vs Finite-Width Ratio and Heavy Tails</title>
+<style>
+
+:root {
+  --bg: #ffffff;
+  --surface: #f7f8fa;
+  --ink: #1a202c;
+  --muted: #5a6577;
+  --line: #dde2ea;
+  --grid: #edf0f5;
+  --accent: #0f6cbd;
+  --c1: #0d7a84;
+  --c2: #c85a17;
+  --c3: #6b4cc2;
+  --c4: #2b7a3d;
+  --c5: #b82e2e;
+  --neutral: #6e7785;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+html.dark {
+  --bg: #1c1c1d;
+  --surface: #252629;
+  --ink: #e8eaed;
+  --muted: #9aa3b2;
+  --line: #3a3c42;
+  --grid: #2c2e33;
+  --accent: #58a6ff;
+  --c1: #3ec2cf;
+  --c2: #f08c4b;
+  --c3: #a88ef0;
+  --c4: #5ec276;
+  --c5: #f07171;
+  --neutral: #8e98a8;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: var(--surface);
+  padding: 3px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.tabs button, .pill {
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  padding: 5px 9px;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.tabs button[aria-selected="true"], .pill[aria-pressed="true"] {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+  font-weight: 600;
+}
+html.dark .tabs button[aria-selected="true"], html.dark .pill[aria-pressed="true"] {
+  background: #34363c;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.stat {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.stat .k {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stat .v {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+.chart-wrap {
+  position: relative;
+  width: 100%;
+}
+svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--muted);
+  align-items: center;
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.swatch {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.swatch.dash {
+  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px);
+  height: 2px;
+}
+
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="topbar">
+    <div class="tabs" role="tablist" aria-label="Axis scale">
+      <button type="button" role="tab" data-scale="log" aria-selected="false">1. Log Scale Q_n,k</button>
+      <button type="button" role="tab" data-scale="ratio" aria-selected="true">2. Ratio Q_n,k / ψ(c)</button>
+    </div>
+    <div class="tabs" role="group" aria-label="Sample count">
+      <button type="button" class="sample-btn" data-src="gpu" aria-selected="true">10⁵ Draws (A100)</button>
+      <button type="button" class="sample-btn" data-src="cpu" aria-selected="false">5k Draws (CPU)</button>
+    </div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="chart-wrap">
+    <svg id="svg" viewBox="0 0 740 285" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Signal energy in complex Gaussian linear recurrences"></svg>
+  </div>
+
+  <div class="legend" id="legend"></div>
+</div>
+<script>
+const LR = {"gpu":{"100":{"draws":100000,"c":[0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9,2.0,2.1,2.2,2.3,2.4,2.5,2.6,2.7,2.8,2.9,3.0,3.1,3.2,3.3,3.4,3.5,3.6,3.7,3.8,3.9,4.0,4.1],"mc":[1.0,1.001,1.002,1.003,1.007,1.013,1.021,1.033,1.05,1.072,1.102,1.14,1.189,1.25,1.327,1.423,1.541,1.687,1.868,2.092,2.369,2.713,3.144,3.684,4.364,5.23,6.336,7.76,9.607,12.022,15.204,19.429,25.081,32.701,43.057,57.236,76.796,103.956,141.929,195.337],"se":[0.0,0.0,0.0,0.0,0.0,0.0,0.001,0.001,0.001,0.001,0.001,0.001,0.002,0.002,0.003,0.003,0.004,0.006,0.008,0.01,0.015,0.02,0.029,0.042,0.062,0.091,0.134,0.199,0.297,0.445,0.668,1.007,1.521,2.301,3.488,5.294,8.044,12.236,18.63,28.386],"ex":[1.0,1.0,1.002,1.004,1.007,1.013,1.021,1.033,1.05,1.072,1.102,1.14,1.189,1.25,1.326,1.421,1.538,1.682,1.859,2.078,2.349,2.683,3.099,3.618,4.268,5.087,6.126,7.45,9.15,11.346,14.203,17.945,22.88,29.435,38.203,50.017,66.047,87.955,118.112,159.918],"cr":[1.0,1.0,1.001,1.003,1.005,1.01,1.017,1.028,1.042,1.062,1.089,1.123,1.168,1.225,1.296,1.386,1.499,1.639,1.813,2.032,2.305,2.649,3.083,3.635,4.34,5.248,6.426,7.967,10.001,12.707,16.341,21.267,28.007,37.318,50.306,68.603,94.632,132.032,186.31,265.875]},"500":{"draws":100000,"c":[0.224,0.358,0.492,0.626,0.76,0.894,1.029,1.163,1.297,1.431,1.565,1.699,1.834,1.968,2.102,2.236,2.37,2.504,2.639,2.773,2.907,3.041,3.175,3.309,3.444,3.578,3.712,3.846,3.98,4.114],"mc":[1.0,1.001,1.003,1.007,1.015,1.029,1.051,1.083,1.129,1.193,1.281,1.4,1.56,1.773,2.057,2.439,2.955,3.658,4.627,5.981,7.897,10.654,14.689,20.703,29.833,43.96,66.244,102.121,160.961,259.236],"se":[0.0,0.0,0.0,0.0,0.0,0.0,0.001,0.001,0.001,0.001,0.002,0.002,0.003,0.005,0.007,0.012,0.02,0.036,0.065,0.121,0.225,0.424,0.805,1.533,2.931,5.614,10.774,20.699,39.803,76.59],"ex":[1.0,1.001,1.003,1.007,1.016,1.029,1.051,1.084,1.13,1.194,1.283,1.402,1.561,1.774,2.059,2.44,2.954,3.654,4.616,5.952,7.832,10.512,14.388,20.073,28.535,41.321,60.935,91.484,139.797,217.382],"cr":[1.0,1.001,1.002,1.006,1.014,1.027,1.047,1.078,1.122,1.184,1.27,1.386,1.542,1.753,2.036,2.42,2.943,3.662,4.663,6.073,8.09,11.018,15.336,21.812,31.69,47.019,71.231,110.158,173.875,280.068]},"1000":{"draws":100000,"c":[0.221,0.348,0.474,0.601,0.727,0.854,0.98,1.107,1.233,1.36,1.486,1.613,1.739,1.866,1.992,2.119,2.245,2.372,2.498,2.625,2.751,2.878,3.004,3.131,3.257,3.384,3.51,3.637,3.763,3.89,4.016,4.143],"mc":[1.0,1.001,1.002,1.006,1.013,1.024,1.042,1.067,1.104,1.155,1.225,1.317,1.44,1.602,1.815,2.096,2.467,2.962,3.624,4.52,5.743,7.432,9.789,13.116,17.869,24.733,34.757,49.555,71.637,104.909,155.533,233.227],"se":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.001,0.001,0.001,0.001,0.001,0.002,0.003,0.004,0.006,0.009,0.013,0.021,0.033,0.052,0.084,0.137,0.226,0.375,0.624,1.046,1.759,2.97,5.032,8.548,14.557],"ex":[1.0,1.001,1.002,1.006,1.013,1.024,1.041,1.067,1.104,1.155,1.224,1.317,1.439,1.601,1.814,2.094,2.465,2.958,3.619,4.513,5.736,7.426,9.793,13.148,17.967,24.984,35.342,50.847,74.385,110.628,167.233,256.908],"cr":[1.0,1.001,1.002,1.005,1.012,1.022,1.039,1.064,1.099,1.149,1.216,1.307,1.427,1.587,1.798,2.078,2.451,2.95,3.623,4.543,5.812,7.586,10.098,13.708,18.968,26.751,38.444,56.283,83.932,127.471,197.133,310.4]},"2000":{"draws":100000,"c":[0.201,0.335,0.47,0.604,0.738,0.872,1.006,1.14,1.275,1.409,1.543,1.677,1.811,1.945,2.08,2.214,2.348,2.482,2.616,2.75,2.885,3.019,3.153,3.287,3.421,3.555,3.69,3.824,3.958,4.092,4.137],"mc":[1.0,1.001,1.002,1.006,1.013,1.025,1.045,1.074,1.117,1.176,1.258,1.37,1.52,1.72,1.99,2.352,2.842,3.511,4.432,5.717,7.53,10.124,13.885,19.415,27.653,40.095,59.132,88.635,134.882,208.229,241.389],"se":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.001,0.001,0.001,0.001,0.002,0.003,0.004,0.007,0.011,0.018,0.03,0.051,0.088,0.152,0.264,0.463,0.816,1.447,2.574,4.596,8.228,14.768,17.956],"ex":[1.0,1.001,1.002,1.006,1.013,1.025,1.045,1.075,1.117,1.177,1.26,1.372,1.522,1.724,1.994,2.358,2.851,3.524,4.452,5.748,7.582,10.213,14.045,19.71,28.22,41.209,61.358,93.132,144.07,227.095,265.39],"cr":[1.0,1.001,1.002,1.006,1.012,1.024,1.043,1.072,1.114,1.172,1.253,1.364,1.513,1.713,1.983,2.348,2.844,3.525,4.472,5.802,7.7,10.449,14.492,20.538,29.733,43.963,66.371,102.291,160.911,258.315,303.822]}},"cpu":{"100":{"draws":100000,"c":[0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9,2.0,2.1,2.2,2.3,2.4,2.5,2.6,2.7,2.8,2.9,3.0,3.1,3.2,3.3,3.4,3.5,3.6,3.7,3.8,3.9,4.0,4.1],"mc":[1.0,1.001,1.002,1.003,1.007,1.013,1.021,1.033,1.05,1.072,1.102,1.14,1.189,1.25,1.327,1.423,1.541,1.687,1.868,2.092,2.369,2.713,3.144,3.684,4.364,5.23,6.336,7.76,9.607,12.022,15.204,19.429,25.081,32.701,43.057,57.236,76.796,103.956,141.929,195.337],"se":[0.0,0.0,0.0,0.0,0.0,0.0,0.001,0.001,0.001,0.001,0.001,0.001,0.002,0.002,0.003,0.003,0.004,0.006,0.008,0.01,0.015,0.02,0.029,0.042,0.062,0.091,0.134,0.199,0.297,0.445,0.668,1.007,1.521,2.301,3.488,5.294,8.044,12.236,18.63,28.386],"ex":[1.0,1.0,1.002,1.004,1.007,1.013,1.021,1.033,1.05,1.072,1.102,1.14,1.189,1.25,1.326,1.421,1.538,1.682,1.859,2.078,2.349,2.683,3.099,3.618,4.268,5.087,6.126,7.45,9.15,11.346,14.203,17.945,22.88,29.435,38.203,50.017,66.047,87.955,118.112,159.918],"cr":[1.0,1.0,1.001,1.003,1.005,1.01,1.017,1.028,1.042,1.062,1.089,1.123,1.168,1.225,1.296,1.386,1.499,1.639,1.813,2.032,2.305,2.649,3.083,3.635,4.34,5.248,6.426,7.967,10.001,12.707,16.341,21.267,28.007,37.318,50.306,68.603,94.632,132.032,186.31,265.875]},"500":{"draws":100000,"c":[0.224,0.358,0.492,0.626,0.76,0.894,1.029,1.163,1.297,1.431,1.565,1.699,1.834,1.968,2.102,2.236,2.37,2.504,2.639,2.773,2.907,3.041,3.175,3.309,3.444,3.578,3.712,3.846,3.98,4.114],"mc":[1.0,1.001,1.003,1.007,1.016,1.03,1.051,1.084,1.13,1.194,1.283,1.401,1.56,1.772,2.056,2.435,2.947,3.644,4.6,5.926,7.787,10.433,14.242,19.801,28.02,40.331,59.007,87.702,132.311,202.512],"se":[0.0,0.0,0.0,0.0,0.0,0.0,0.001,0.001,0.001,0.001,0.002,0.002,0.003,0.004,0.006,0.01,0.015,0.025,0.041,0.068,0.115,0.198,0.346,0.609,1.084,1.943,3.507,6.362,11.594,21.205],"ex":[1.0,1.001,1.003,1.007,1.016,1.029,1.051,1.084,1.13,1.194,1.283,1.402,1.561,1.774,2.059,2.44,2.954,3.654,4.616,5.952,7.832,10.512,14.388,20.073,28.535,41.321,60.935,91.484,139.797,217.382],"cr":[1.0,1.001,1.002,1.006,1.014,1.027,1.047,1.078,1.122,1.184,1.27,1.386,1.542,1.753,2.036,2.42,2.943,3.662,4.663,6.073,8.09,11.018,15.336,21.812,31.69,47.019,71.231,110.158,173.875,280.068]},"1000":{"draws":5000,"c":[0.221,0.348,0.474,0.601,0.727,0.854,0.98,1.107,1.233,1.36,1.486,1.613,1.739,1.866,1.992,2.119,2.245,2.372,2.498,2.625,2.751,2.878,3.004,3.131,3.257,3.384,3.51,3.637,3.763,3.89,4.016,4.143],"mc":[1.0,1.001,1.002,1.006,1.013,1.025,1.042,1.068,1.105,1.156,1.226,1.318,1.439,1.597,1.805,2.074,2.43,2.896,3.512,4.329,5.421,6.892,8.891,11.617,15.374,20.572,27.823,38.02,52.45,73.047,102.404,144.734],"se":[0.0,0.001,0.001,0.001,0.001,0.002,0.002,0.002,0.003,0.004,0.005,0.006,0.008,0.011,0.015,0.021,0.03,0.043,0.062,0.09,0.133,0.197,0.295,0.444,0.671,1.021,1.558,2.388,3.672,5.669,8.758,13.576],"ex":[1.0,1.001,1.002,1.006,1.013,1.024,1.041,1.067,1.104,1.155,1.224,1.317,1.439,1.601,1.814,2.094,2.465,2.958,3.619,4.513,5.736,7.426,9.793,13.148,17.967,24.984,35.342,50.847,74.385,110.628,167.233,256.908],"cr":[1.0,1.001,1.002,1.005,1.012,1.022,1.039,1.064,1.099,1.149,1.216,1.307,1.427,1.587,1.798,2.078,2.451,2.95,3.623,4.543,5.812,7.586,10.098,13.708,18.968,26.751,38.444,56.283,83.932,127.471,197.133,310.4]},"2000":{"draws":1000,"c":[0.201,0.335,0.47,0.604,0.738,0.872,1.006,1.14,1.275,1.409,1.543,1.677,1.811,1.945,2.08,2.214,2.348,2.482,2.616,2.75,2.885,3.019,3.153,3.287,3.421,3.555,3.69,3.824,3.958,4.092,4.137],"mc":[1.0,1.0,1.0,1.004,1.009,1.021,1.038,1.065,1.105,1.162,1.24,1.346,1.487,1.677,1.93,2.267,2.72,3.333,4.164,5.3,6.877,9.065,12.172,16.585,22.923,32.139,45.618,65.566,95.318,140.002,159.437],"se":[0.001,0.001,0.001,0.002,0.002,0.003,0.004,0.005,0.006,0.007,0.01,0.013,0.018,0.025,0.036,0.052,0.077,0.116,0.177,0.273,0.426,0.669,1.062,1.695,2.715,4.374,7.08,11.511,18.759,30.649,36.114],"ex":[1.0,1.001,1.002,1.006,1.013,1.025,1.045,1.075,1.117,1.177,1.26,1.372,1.522,1.724,1.994,2.358,2.851,3.524,4.452,5.748,7.582,10.213,14.045,19.71,28.22,41.209,61.358,93.132,144.07,227.095,265.39],"cr":[1.0,1.001,1.002,1.006,1.012,1.024,1.043,1.072,1.114,1.172,1.253,1.364,1.513,1.713,1.983,2.348,2.844,3.525,4.472,5.802,7.7,10.449,14.492,20.538,29.733,43.963,66.371,102.291,160.911,258.315,303.822]}}};
+let scaleMode = "ratio";
+let sampleSrc = "gpu";
+
+const WCOLS = {
+  "100": "var(--c5)",
+  "500": "var(--c2)",
+  "1000": "var(--c3)",
+  "2000": "var(--c1)"
+};
+
+function critProfile(c) {
+  if (c < 1e-4) return 1.0;
+  return (2 / (c * c)) * Math.sinh((c * c) / 2);
+}
+
+function render() {
+  document.querySelectorAll('[data-scale]').forEach(b => b.setAttribute("aria-selected", b.dataset.scale === scaleMode));
+  document.querySelectorAll('.sample-btn').forEach(b => b.setAttribute("aria-selected", b.dataset.src === sampleSrc));
+
+  const ds = LR[sampleSrc];
+  if (sampleSrc === "gpu") {
+    document.getElementById("stats").innerHTML = `
+      <div class="stat"><div class="k">n=1000 at c=3.98</div><div class="v" style="color:var(--c3)">140.8 ± 7.5</div></div>
+      <div class="stat"><div class="k">Thm 2.1 vs Profile ψ(c)</div><div class="v">150.6 vs 176.5</div></div>
+      <div class="stat"><div class="k">z vs Thm / z vs Profile</div><div class="v">−1.31σ / −4.77σ</div></div>
+      <div class="stat"><div class="k">Top 1% Share (c≈4)</div><div class="v">60%–73% of mean</div></div>
+    `;
+  } else {
+    document.getElementById("stats").innerHTML = `
+      <div class="stat"><div class="k">n=1000 (5,000 draws)</div><div class="v" style="color:var(--c5)">z = −7.2σ vs Thm</div></div>
+      <div class="stat"><div class="k">Why 5k Fails</div><div class="v" style="font-family:var(--font);font-size:12px">Misses 10⁵–10⁶ spikes</div></div>
+      <div class="stat"><div class="k">n=500 Median vs Mean</div><div class="v">11.8 vs 161.0</div></div>
+      <div class="stat"><div class="k">Max Draw (n=500)</div><div class="v">3.90 × 10⁶</div></div>
+    `;
+  }
+
+  const W = 740, H = 285;
+  const pad = { l: 58, r: 26, t: 14, b: 44 };
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  const x = c => pad.l + (c / 4.2) * pw;
+  let out = "";
+
+  if (scaleMode === "log") {
+    const lMin = Math.log10(0.8), lMax = Math.log10(260);
+    const y = v => pad.t + ph - ((Math.log10(Math.max(0.8, v)) - lMin) / (lMax - lMin)) * ph;
+
+    [1, 2, 5, 10, 20, 50, 100, 200].forEach(tv => {
+      const yy = y(tv);
+      out += `<line x1="${pad.l}" y1="${yy}" x2="${W - pad.r}" y2="${yy}" stroke="var(--grid)"/>`;
+      out += `<text x="${pad.l - 8}" y="${yy + 4}" text-anchor="end" fill="var(--muted)" font-family="var(--mono)" font-size="11">${tv}</text>`;
+    });
+    [0, 1, 2, 3, 4].forEach(cv => {
+      const xx = x(cv);
+      out += `<line x1="${xx}" y1="${pad.t + ph}" x2="${xx}" y2="${pad.t + ph + 4}" stroke="var(--line)"/>`;
+      out += `<text x="${xx}" y="${pad.t + ph + 16}" text-anchor="middle" fill="var(--muted)" font-family="var(--mono)" font-size="11">${cv}</text>`;
+    });
+
+    // Infinite width Q=1
+    out += `<line x1="${pad.l}" y1="${y(1)}" x2="${W - pad.r}" y2="${y(1)}" stroke="var(--neutral)" stroke-dasharray="4,4"/>`;
+    // Asymptotic profile ψ(c)
+    let prof = [];
+    for (let i = 1; i <= 120; i++) {
+      const cc = (i / 120) * 4.15;
+      prof.push(`${x(cc).toFixed(1)},${y(critProfile(cc)).toFixed(1)}`);
+    }
+    out += `<polyline points="${prof.join(" ")}" fill="none" stroke="var(--ink)" stroke-width="2.4"/>`;
+
+    ["100", "500", "1000", "2000"].forEach(n => {
+      const w = ds[n], col = WCOLS[n];
+      let exPts = [];
+      for (let i = 0; i < w.c.length; i++) exPts.push(`${x(w.c[i]).toFixed(1)},${y(w.ex[i]).toFixed(1)}`);
+      out += `<polyline points="${exPts.join(" ")}" fill="none" stroke="${col}" stroke-width="1.3" opacity="0.75"/>`;
+      for (let i = 0; i < w.c.length; i++) {
+        out += `<circle cx="${x(w.c[i]).toFixed(1)}" cy="${y(w.mc[i]).toFixed(1)}" r="3" fill="${col}"/>`;
+      }
+    });
+
+    out += `<text x="14" y="${pad.t + ph / 2}" text-anchor="middle" fill="var(--muted)" font-size="11" transform="rotate(-90 14 ${pad.t + ph / 2})">Q_n,k (log scale)</text>`;
+  } else {
+    const rMin = 0.40, rMax = 1.15;
+    const y = r => pad.t + ph - ((Math.min(rMax, Math.max(rMin, r)) - rMin) / (rMax - rMin)) * ph;
+
+    [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1].forEach(tv => {
+      const yy = y(tv);
+      out += `<line x1="${pad.l}" y1="${yy}" x2="${W - pad.r}" y2="${yy}" stroke="${tv === 1.0 ? 'var(--ink)' : 'var(--grid)'}" stroke-width="${tv === 1.0 ? 1.6 : 1}" ${tv === 1.0 ? 'stroke-dasharray="6,4"' : ''}/>`;
+      out += `<text x="${pad.l - 8}" y="${yy + 4}" text-anchor="end" fill="var(--muted)" font-family="var(--mono)" font-size="11">${tv.toFixed(1)}</text>`;
+    });
+    out += `<text x="${W - pad.r - 4}" y="${y(1.0) - 5}" text-anchor="end" fill="var(--ink)" font-size="11" font-weight="600">Asymptotic critical profile ψ(c) = 1.00</text>`;
+
+    [0, 1, 2, 3, 4].forEach(cv => {
+      const xx = x(cv);
+      out += `<line x1="${xx}" y1="${pad.t + ph}" x2="${xx}" y2="${pad.t + ph + 4}" stroke="var(--line)"/>`;
+      out += `<text x="${xx}" y="${pad.t + ph + 16}" text-anchor="middle" fill="var(--muted)" font-family="var(--mono)" font-size="11">${cv}</text>`;
+    });
+
+    ["100", "500", "1000", "2000"].forEach(n => {
+      const w = ds[n], col = WCOLS[n];
+      let exPts = [];
+      for (let i = 0; i < w.c.length; i++) {
+        exPts.push(`${x(w.c[i]).toFixed(1)},${y(w.ex[i] / w.cr[i]).toFixed(1)}`);
+      }
+      out += `<polyline points="${exPts.join(" ")}" fill="none" stroke="${col}" stroke-width="1.8"/>`;
+      for (let i = 0; i < w.c.length; i++) {
+        const xx = x(w.c[i]);
+        const rMc = w.mc[i] / w.cr[i];
+        const rSe = w.se[i] / w.cr[i];
+        out += `<line x1="${xx.toFixed(1)}" y1="${y(rMc - rSe).toFixed(1)}" x2="${xx.toFixed(1)}" y2="${y(rMc + rSe).toFixed(1)}" stroke="${col}" stroke-width="1.1" opacity="0.7"/>`;
+        out += `<circle cx="${xx.toFixed(1)}" cy="${y(rMc).toFixed(1)}" r="3" fill="${col}"/>`;
+      }
+    });
+
+    out += `<text x="14" y="${pad.t + ph / 2}" text-anchor="middle" fill="var(--muted)" font-size="11" transform="rotate(-90 14 ${pad.t + ph / 2})">Ratio Q_n,k / ψ(c)</text>`;
+  }
+
+  out += `<text x="${pad.l + pw / 2}" y="${H - 4}" text-anchor="middle" fill="var(--muted)" font-size="11.5">Scaled depth c = k / √n</text>`;
+  document.getElementById("svg").innerHTML = out;
+
+  document.getElementById("legend").innerHTML = `
+    <span><i class="swatch" style="background:var(--c1)"></i>n = 2000</span>
+    <span><i class="swatch" style="background:var(--c3)"></i>n = 1000</span>
+    <span><i class="swatch" style="background:var(--c2)"></i>n = 500</span>
+    <span><i class="swatch" style="background:var(--c5)"></i>n = 100</span>
+    <span>Solid curves: exact finite-n Theorem 2.1 · Dots ± bars: Monte Carlo ± 1 SE</span>
+  `;
+}
+
+document.querySelectorAll('[data-scale]').forEach(btn => {
+  btn.addEventListener("click", () => { scaleMode = btn.dataset.scale; render(); });
+});
+document.querySelectorAll('.sample-btn').forEach(btn => {
+  btn.addEventListener("click", () => { sampleSrc = btn.dataset.src; render(); });
+});
+
+
+function syncTheme() {
+  let dark = false;
+  try {
+    const p = window.parent && window.parent.document && window.parent.document.documentElement;
+    if (p && p.dataset && p.dataset.theme) {
+      dark = p.dataset.theme === "dark";
+    } else {
+      dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    }
+  } catch (e) {
+    dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  document.documentElement.classList.toggle("dark", dark);
+}
+syncTheme();
+try {
+  const p = window.parent && window.parent.document && window.parent.document.documentElement;
+  if (p) {
+    new MutationObserver(() => { syncTheme(); render(); }).observe(p, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+} catch (e) {}
+if (window.matchMedia) {
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { syncTheme(); render(); });
+}
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Interactive Diffusion Dynamical Regimes Simulator</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f8fafc;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --blue: #2563eb;
+    --blue-hover: #1d4ed8;
+    --red: #e11d48;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    overflow: hidden;
+  }
+  .container {
+    width: 100%;
+    max-width: 1000px;
+    margin: 0 auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: linear-gradient(180deg, #ffffff 0%, #fcfdff 100%);
+    padding: 10px 14px 11px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 9px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--border);
+  }
+  .title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .title {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .subtitle {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    white-space: nowrap;
+  }
+  .badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .badge.spec { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+  .badge.coll { background: #fff1f2; color: #be123c; border-color: #fecdd3; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1.12fr 1fr;
+    gap: 10px;
+    align-items: stretch;
+  }
+  @media (max-width: 620px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    border-radius: 7px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+  }
+  #fieldCanvas {
+    height: 238px;
+    cursor: crosshair;
+  }
+  #timelineCanvas {
+    height: 162px;
+  }
+  .legend-bar {
+    margin-top: 6px;
+    padding: 4px 6px;
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 9px;
+    align-items: center;
+    font-size: 10px;
+    color: #334155;
+    line-height: 1.3;
+  }
+  .leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .sw-dot, .sw-diamond {
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .sw-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1.2px solid #ffffff;
+    box-shadow: 0 0 0 0.8px rgba(15, 23, 42, 0.25);
+  }
+  .sw-diamond {
+    width: 7px;
+    height: 7px;
+    transform: rotate(45deg);
+    border: 1px solid #ffffff;
+    box-shadow: 0 0 0 0.8px rgba(15, 23, 42, 0.25);
+  }
+  .hint {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 4px;
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .stats-box {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    margin-top: 7px;
+  }
+  .stat {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 8px;
+  }
+  .stat-k { font-size: 10px; color: var(--muted); }
+  .stat-v {
+    font-size: 12px;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    margin-top: 1px;
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr;
+    gap: 8px 12px;
+    margin-top: 9px;
+    padding: 8px 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    align-items: end;
+  }
+  @media (max-width: 700px) { .controls { grid-template-columns: 1fr; } }
+  .ctrl label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 4px;
+    gap: 4px;
+  }
+  .ctrl label span {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    color: var(--blue);
+    background: #eff6ff;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--blue);
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--blue);
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+    cursor: pointer;
+  }
+  .btn-row {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    padding-top: 2px;
+  }
+  button {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  button:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    transform: translateY(-0.5px);
+  }
+  button.primary {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #ffffff;
+    box-shadow: 0 1px 4px rgba(37, 99, 235, 0.28);
+  }
+  button.primary:hover { background: var(--blue-hover); }
+  button.warn {
+    background: #fff1f2;
+    border-color: #fecdd3;
+    color: #be123c;
+  }
+  button.warn:hover { background: #ffe4e6; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="title-wrap">
+      <div class="title">VP-OU Diffusion: Speciation, Generalization &amp; Collapse</div>
+      <div class="subtitle">Scrub time <i>t</i> or click canvas to replicate 16 stochastic reverse SDE paths</div>
+    </div>
+    <div id="regimeBadge" class="badge">Pure Noise Regime</div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <canvas id="fieldCanvas" width="430" height="238"></canvas>
+      <div class="legend-bar" aria-label="Visualization legend">
+        <span class="leg-item"><span class="sw-dot" style="background:#2563eb;"></span>Class A data (<i>e</i><sup>&minus;&tau;</sup><i>y</i><sub>&mu;</sub>)</span>
+        <span class="leg-item"><span class="sw-dot" style="background:#e11d48;"></span>Class B data (<i>e</i><sup>&minus;&tau;</sup><i>y</i><sub>&mu;</sub>)</span>
+        <span class="leg-item"><span class="sw-diamond" style="background:#06b6d4;"></span>Class A generalized</span>
+        <span class="leg-item"><span class="sw-diamond" style="background:#10b981;"></span>Class B generalized</span>
+        <span class="leg-item"><span class="sw-dot" style="background:#1e3a8a;border-color:#facc15;"></span>Memorized snap</span>
+        <span class="leg-item"><span class="sw-dot" style="background:#facc15;border-color:#0f172a;"></span>Seed (click plot)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <canvas id="timelineCanvas" width="380" height="162"></canvas>
+      <div class="stats-box">
+        <div class="stat">
+          <div class="stat-k">Thresholds (<i>T &minus; t</i><sub>S</sub> | <i>T &minus; t</i><sub>C</sub>)</div>
+          <div class="stat-v" id="threshStat">1.90 | 2.35</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Replicate Split (A / B)</div>
+          <div class="stat-v" id="splitStat">50% / 50%</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Distinct Samples Hit</div>
+          <div class="stat-v" id="hitsStat">--</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Endpoint Spread (Std)</div>
+          <div class="stat-v" id="spreadStat">--</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl">
+      <label>Denoising Time <i>t</i> (0 &rarr; <i>T</i> = 2.60) <span id="tVal">0.40</span></label>
+      <input id="tSlider" type="range" min="0.05" max="2.58" step="0.01" value="0.40" />
+    </div>
+    <div class="ctrl">
+      <label>Samples / Class <span id="nVal">3 (N=6)</span></label>
+      <input id="nSlider" type="range" min="2" max="8" step="1" value="3" />
+    </div>
+    <div class="ctrl">
+      <label>Eff. Dim (<i>d</i><sub>eff</sub>) <span id="dVal">2.4 (&alpha;=0.75)</span></label>
+      <input id="dSlider" type="range" min="1.20" max="4.00" step="0.10" value="2.40" />
+    </div>
+    <div class="btn-row">
+      <button class="primary" id="repBtn">Replicate 16&times;</button>
+      <button id="jumpNoiseBtn">1. Pure Noise</button>
+      <button id="jumpGenBtn">2. Generalization</button>
+      <button class="warn" id="jumpCollBtn">3. Collapse (Memorization)</button>
+      <button id="playBtn">Play / Pause</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const fc = document.getElementById("fieldCanvas");
+  const tc = document.getElementById("timelineCanvas");
+
+  const FW = 430, FH = 238;
+  const TW = 380, TH = 162;
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  function setupHiDPI(canvas, w, h) {
+    canvas.width = Math.round(w * DPR);
+    canvas.height = Math.round(h * DPR);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    return ctx;
+  }
+
+  const fctx = setupHiDPI(fc, FW, FH);
+  const tctx = setupHiDPI(tc, TW, TH);
+
+  const tSlider = document.getElementById("tSlider");
+  const nSlider = document.getElementById("nSlider");
+  const dSlider = document.getElementById("dSlider");
+  const tVal = document.getElementById("tVal");
+  const nVal = document.getElementById("nVal");
+  const dVal = document.getElementById("dVal");
+  const threshStat = document.getElementById("threshStat");
+  const splitStat = document.getElementById("splitStat");
+  const hitsStat = document.getElementById("hitsStat");
+  const spreadStat = document.getElementById("spreadStat");
+  const regimeBadge = document.getElementById("regimeBadge");
+
+  const TOTAL_T = 2.60;
+  const XLIM = 3.0;
+  const YLIM = 2.15;
+  const GRID_W = 88;
+  const GRID_H = 56;
+
+  let tCurr = parseFloat(tSlider.value);
+  let nPerClass = parseInt(nSlider.value, 10);
+  let dEff = parseFloat(dSlider.value);
+  let seedPt = [0.0, 0.0];
+  let playing = false;
+
+  let data = [];
+  let labels = [];
+  let replicates = [];
+  let tS = 0.70;
+  let tC = 0.25;
+
+  function buildDataset() {
+    data = [];
+    labels = [];
+    if (nPerClass === 3) {
+      const a = [[-2.05, 1.28], [-1.35, 0.0], [-2.05, -1.28]];
+      const b = [[2.05, 1.28], [1.35, 0.0], [2.05, -1.28]];
+      for (const p of a) { data.push(p); labels.push(0); }
+      for (const p of b) { data.push(p); labels.push(1); }
+    } else {
+      for (let i = 0; i < nPerClass; i++) {
+        const ang = -1.1 + (2.2 * i) / Math.max(1, nPerClass - 1);
+        const xOff = 1.35 + 0.75 * (1 - Math.cos(ang));
+        const yOff = 1.32 * Math.sin(ang);
+        data.push([-xOff, yOff]); labels.push(0);
+      }
+      for (let i = 0; i < nPerClass; i++) {
+        const ang = -1.1 + (2.2 * i) / Math.max(1, nPerClass - 1);
+        const xOff = 1.35 + 0.75 * (1 - Math.cos(ang));
+        const yOff = 1.32 * Math.sin(ang);
+        data.push([xOff, yOff]); labels.push(1);
+      }
+    }
+
+    let varX = 0;
+    for (const p of data) varX += p[0] * p[0];
+    varX /= data.length;
+    tS = 0.5 * Math.log(Math.max(1.1, varX));
+
+    const alpha = Math.log(data.length) / dEff;
+    tC = -0.5 * Math.log(Math.max(1e-4, 1.0 - Math.exp(-2.0 * alpha)));
+  }
+
+  function potentialAndScore(x, y, tau) {
+    const tt = Math.max(tau, 0.015);
+    const ms = Math.exp(-tt);
+    const v = Math.max(1.0 - Math.exp(-2.0 * tt), 1e-4);
+    const n = data.length;
+    const logits = new Array(n);
+    let maxL = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const dx = x - ms * data[i][0];
+      const dy = y - ms * data[i][1];
+      const l = -(dx * dx + dy * dy) / (2.0 * v);
+      logits[i] = l;
+      if (l > maxL) maxL = l;
+    }
+    let sumE = 0, mx = 0, my = 0;
+    for (let i = 0; i < n; i++) {
+      const w = Math.exp(logits[i] - maxL);
+      sumE += w;
+      mx += w * ms * data[i][0];
+      my += w * ms * data[i][1];
+    }
+    const u = -(maxL + Math.log(sumE) - Math.log(n));
+    return { u, sx: (mx / sumE - x) / v, sy: (my / sumE - y) / v };
+  }
+
+  function runReplicates() {
+    replicates = [];
+    const K = 16;
+    const dt = 0.018;
+    let countA = 0;
+    const hitSet = new Set();
+    const ends = [];
+
+    for (let k = 0; k < K; k++) {
+      const pts = [[seedPt[0], seedPt[1]]];
+      let x = seedPt[0], y = seedPt[1];
+      const rem = Math.max(0.02, TOTAL_T - tCurr);
+      const nSteps = Math.max(1, Math.round(rem / dt));
+      const stepDt = rem / nSteps;
+
+      for (let s = 0; s < nSteps; s++) {
+        const tNow = tCurr + s * stepDt;
+        const tau = Math.max(TOTAL_T - tNow, 0.015);
+        const { sx, sy } = potentialAndScore(x, y, tau);
+        const dx = (x + 2.0 * sx) * stepDt;
+        const dy = (y + 2.0 * sy) * stepDt;
+        const noiseScale = s < nSteps - 1 ? Math.sqrt(2.0 * stepDt) * 0.75 : 0;
+        const u1 = Math.max(1e-9, Math.random()), u2 = Math.random();
+        const z1 = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+        const z2 = Math.sqrt(-2 * Math.log(u1)) * Math.sin(2 * Math.PI * u2);
+        x += dx + noiseScale * z1;
+        y += dy + noiseScale * z2;
+        pts.push([x, y]);
+      }
+
+      if (x < 0) countA++;
+      let bestIdx = 0, bestD = Infinity;
+      for (let i = 0; i < data.length; i++) {
+        const d = Math.hypot(x - data[i][0], y - data[i][1]);
+        if (d < bestD) { bestD = d; bestIdx = i; }
+      }
+      hitSet.add(bestIdx);
+      ends.push([x, y]);
+      replicates.push({ pts, cls: x < 0 ? 0 : 1, memorized: false });
+    }
+    const allMemorized = hitSet.size === 1;
+    for (const rep of replicates) rep.memorized = allMemorized;
+
+    let meanX = 0, meanY = 0;
+    for (const [ex, ey] of ends) { meanX += ex; meanY += ey; }
+    meanX /= K; meanY /= K;
+    let varSum = 0;
+    for (const [ex, ey] of ends) {
+      varSum += (ex - meanX) ** 2 + (ey - meanY) ** 2;
+    }
+    const spread = Math.sqrt(varSum / K);
+
+    const pctA = Math.round((100 * countA) / K);
+    splitStat.textContent = `${pctA}% / ${100 - pctA}%`;
+    hitsStat.textContent = hitSet.size === 1
+      ? `1 / ${data.length} (MEMORIZED)`
+      : `${hitSet.size} / ${data.length}`;
+    hitsStat.style.color = hitSet.size === 1 ? "#be123c" : "#0f172a";
+    spreadStat.textContent = spread.toFixed(2);
+  }
+
+  function magmaR(t) {
+    t = Math.max(0, Math.min(1, t));
+    const stops = [
+      [252, 253, 191],
+      [254, 176, 120],
+      [216, 75, 108],
+      [114, 31, 129],
+      [20, 14, 54]
+    ];
+    const s = t * (stops.length - 1);
+    const i = Math.min(stops.length - 2, Math.floor(s));
+    const f = s - i;
+    return [
+      Math.round(stops[i][0] + f * (stops[i + 1][0] - stops[i][0])),
+      Math.round(stops[i][1] + f * (stops[i + 1][1] - stops[i][1])),
+      Math.round(stops[i][2] + f * (stops[i + 1][2] - stops[i][2]))
+    ];
+  }
+
+  function toPx(x, y) {
+    return [((x + XLIM) / (2 * XLIM)) * FW, ((YLIM - y) / (2 * YLIM)) * FH];
+  }
+  function toState(px, py) {
+    return [(px / FW) * 2 * XLIM - XLIM, YLIM - (py / FH) * 2 * YLIM];
+  }
+
+  function drawField() {
+    const tau = Math.max(TOTAL_T - tCurr, 0.015);
+    const vals = new Float64Array(GRID_W * GRID_H);
+    let minU = Infinity, maxU = -Infinity;
+    for (let j = 0; j < GRID_H; j++) {
+      const y = YLIM - (2 * YLIM * j) / (GRID_H - 1);
+      for (let i = 0; i < GRID_W; i++) {
+        const x = -XLIM + (2 * XLIM * i) / (GRID_W - 1);
+        const { u } = potentialAndScore(x, y, tau);
+        vals[j * GRID_W + i] = u;
+        if (u < minU) minU = u;
+        if (u > maxU) maxU = u;
+      }
+    }
+    const off = document.createElement("canvas");
+    off.width = GRID_W;
+    off.height = GRID_H;
+    const octx = off.getContext("2d");
+    const img = octx.createImageData(GRID_W, GRID_H);
+    const span = Math.max(Math.min(maxU - minU, 12.0), 1e-4);
+    for (let k = 0; k < GRID_W * GRID_H; k++) {
+      const nrm = Math.pow(Math.min(1.0, (vals[k] - minU) / span), 0.62);
+      const [r, g, b] = magmaR(nrm);
+      img.data[4 * k] = r;
+      img.data[4 * k + 1] = g;
+      img.data[4 * k + 2] = b;
+      img.data[4 * k + 3] = 232;
+    }
+    octx.putImageData(img, 0, 0);
+    fctx.clearRect(0, 0, FW, FH);
+    fctx.imageSmoothingEnabled = true;
+    fctx.drawImage(off, 0, 0, FW, FH);
+
+    fctx.strokeStyle = "rgba(15, 23, 42, 0.30)";
+    fctx.lineWidth = 0.9;
+    for (let j = 4; j < GRID_H; j += 7) {
+      for (let i = 5; i < GRID_W; i += 8) {
+        const x = -XLIM + (2 * XLIM * i) / (GRID_W - 1);
+        const y = YLIM - (2 * YLIM * j) / (GRID_H - 1);
+        const { sx, sy } = potentialAndScore(x, y, tau);
+        const mag = Math.hypot(sx, sy);
+        if (mag < 1e-5) continue;
+        const [px, py] = toPx(x, y);
+        fctx.beginPath();
+        fctx.moveTo(px, py);
+        fctx.lineTo(px + (sx / mag) * 9, py - (sy / mag) * 9);
+        fctx.stroke();
+      }
+    }
+
+    const ms = Math.exp(-tau);
+    for (let i = 0; i < data.length; i++) {
+      const [px, py] = toPx(ms * data[i][0], ms * data[i][1]);
+      fctx.fillStyle = labels[i] === 0 ? "#2563eb" : "#e11d48";
+      fctx.strokeStyle = "#ffffff";
+      fctx.lineWidth = 1.5;
+      fctx.beginPath();
+      fctx.arc(px, py, 4.6, 0, 2 * Math.PI);
+      fctx.fill();
+      fctx.stroke();
+    }
+
+    for (const rep of replicates) {
+      if (rep.memorized) {
+        fctx.strokeStyle = rep.cls === 0 ? "rgba(37, 99, 235, 0.78)" : "rgba(225, 29, 72, 0.78)";
+      } else {
+        fctx.strokeStyle = rep.cls === 0 ? "rgba(8, 145, 178, 0.72)" : "rgba(5, 150, 105, 0.72)";
+      }
+      fctx.lineWidth = 1.5;
+      fctx.lineJoin = "round";
+      fctx.beginPath();
+      rep.pts.forEach(([x, y], idx) => {
+        const [px, py] = toPx(x, y);
+        if (idx === 0) fctx.moveTo(px, py);
+        else fctx.lineTo(px, py);
+      });
+      fctx.stroke();
+      const last = rep.pts[rep.pts.length - 1];
+      const [ex, ey] = toPx(last[0], last[1]);
+      if (rep.memorized) {
+        fctx.fillStyle = rep.cls === 0 ? "#1e3a8a" : "#991b1b";
+        fctx.strokeStyle = "#facc15";
+        fctx.lineWidth = 1.6;
+        fctx.beginPath();
+        fctx.arc(ex, ey, 4.3, 0, 2 * Math.PI);
+        fctx.fill();
+        fctx.stroke();
+      } else {
+        const r = 4.2;
+        fctx.fillStyle = rep.cls === 0 ? "#06b6d4" : "#10b981";
+        fctx.strokeStyle = "#ffffff";
+        fctx.lineWidth = 1.1;
+        fctx.beginPath();
+        fctx.moveTo(ex, ey - r);
+        fctx.lineTo(ex + r, ey);
+        fctx.lineTo(ex, ey + r);
+        fctx.lineTo(ex - r, ey);
+        fctx.closePath();
+        fctx.fill();
+        fctx.stroke();
+      }
+    }
+
+    const [sx, sy] = toPx(seedPt[0], seedPt[1]);
+    fctx.fillStyle = "#facc15";
+    fctx.strokeStyle = "#0f172a";
+    fctx.lineWidth = 2.0;
+    fctx.beginPath();
+    fctx.arc(sx, sy, 5.6, 0, 2 * Math.PI);
+    fctx.fill();
+    fctx.stroke();
+  }
+
+  function getThresholds() {
+    const tSpec = Math.max(0.10, TOTAL_T - tS);
+    const tColl = Math.min(TOTAL_T - 0.05, Math.max(tSpec + 0.08, TOTAL_T - tC));
+    return { tSpec, tColl };
+  }
+
+  function drawTimeline() {
+    tctx.clearRect(0, 0, TW, TH);
+    const pad = { l: 30, r: 12, t: 22, b: 22 };
+    const W = TW - pad.l - pad.r;
+    const H = TH - pad.t - pad.b;
+
+    const { tSpec, tColl } = getThresholds();
+    const xSpec = pad.l + (tSpec / TOTAL_T) * W;
+    const xColl = pad.l + (tColl / TOTAL_T) * W;
+    const xCurr = pad.l + (tCurr / TOTAL_T) * W;
+
+    tctx.fillStyle = "#f1f5f9";
+    tctx.fillRect(pad.l, pad.t, xSpec - pad.l, H);
+    tctx.fillStyle = "#dbeafe";
+    tctx.fillRect(xSpec, pad.t, xColl - xSpec, H);
+    tctx.fillStyle = "#ffe4e6";
+    tctx.fillRect(xColl, pad.t, pad.l + W - xColl, H);
+
+    tctx.fillStyle = "#0f172a";
+    tctx.font = "600 11px -apple-system, BlinkMacSystemFont, sans-serif";
+    tctx.fillText("Dynamical Regimes Timeline (t = 0 → T)", pad.l, 14);
+
+    tctx.strokeStyle = "#94a3b8";
+    tctx.lineWidth = 1;
+    tctx.beginPath();
+    tctx.moveTo(pad.l, pad.t);
+    tctx.lineTo(pad.l, pad.t + H);
+    tctx.lineTo(pad.l + W, pad.t + H);
+    tctx.stroke();
+
+    tctx.strokeStyle = "#2563eb";
+    tctx.lineWidth = 2.0;
+    tctx.beginPath();
+    for (let i = 0; i <= 160; i++) {
+      const tv = (TOTAL_T * i) / 160;
+      const pCommit = 0.5 + 0.5 / (1.0 + Math.exp(-9.0 * (tv - tSpec)));
+      const x = pad.l + (W * i) / 160;
+      const y = pad.t + H - pCommit * (H - 8) - 3;
+      if (i === 0) tctx.moveTo(x, y);
+      else tctx.lineTo(x, y);
+    }
+    tctx.stroke();
+
+    tctx.strokeStyle = "#e11d48";
+    tctx.lineWidth = 2.0;
+    tctx.beginPath();
+    for (let i = 0; i <= 160; i++) {
+      const tv = (TOTAL_T * i) / 160;
+      const pMem = 1.0 / (1.0 + Math.exp(-12.0 * (tv - tColl)));
+      const x = pad.l + (W * i) / 160;
+      const y = pad.t + H - pMem * (H - 8) - 3;
+      if (i === 0) tctx.moveTo(x, y);
+      else tctx.lineTo(x, y);
+    }
+    tctx.stroke();
+
+    tctx.setLineDash([3, 3]);
+    tctx.strokeStyle = "#2563eb";
+    tctx.beginPath(); tctx.moveTo(xSpec, pad.t); tctx.lineTo(xSpec, pad.t + H); tctx.stroke();
+    tctx.strokeStyle = "#e11d48";
+    tctx.beginPath(); tctx.moveTo(xColl, pad.t); tctx.lineTo(xColl, pad.t + H); tctx.stroke();
+    tctx.setLineDash([]);
+
+    tctx.strokeStyle = "#0f172a";
+    tctx.lineWidth = 2.0;
+    tctx.beginPath();
+    tctx.moveTo(xCurr, pad.t);
+    tctx.lineTo(xCurr, pad.t + H);
+    tctx.stroke();
+
+    tctx.fillStyle = "#1d4ed8";
+    tctx.font = "700 9.5px ui-monospace, monospace";
+    tctx.fillText("T−tS", xSpec - 13, pad.t + 11);
+    tctx.fillStyle = "#be123c";
+    tctx.fillText("T−tC", xColl - 13, pad.t + 22);
+
+    tctx.fillStyle = "#475569";
+    tctx.font = "10px -apple-system, sans-serif";
+    tctx.fillText("Pure Noise", pad.l + 6, pad.t + H - 6);
+    tctx.fillStyle = "#1d4ed8";
+    tctx.fillText("Gen.", xSpec + 4, pad.t + H - 6);
+
+    tctx.fillStyle = "#64748b";
+    tctx.font = "10px ui-monospace, monospace";
+    tctx.fillText("0", pad.l, pad.t + H + 14);
+    tctx.fillText(`${TOTAL_T.toFixed(1)}`, pad.l + W - 20, pad.t + H + 14);
+  }
+
+  function updateStatus() {
+    const { tSpec, tColl } = getThresholds();
+    const alpha = Math.log(data.length) / dEff;
+    tVal.textContent = tCurr.toFixed(2);
+    nVal.textContent = `${nPerClass} (N=${data.length})`;
+    dVal.textContent = `${dEff.toFixed(1)} (α=${alpha.toFixed(2)})`;
+    threshStat.textContent = `${tSpec.toFixed(2)} | ${tColl.toFixed(2)}`;
+
+    if (tCurr < tSpec) {
+      regimeBadge.textContent = "Pure Noise (t < T − t_S)";
+      regimeBadge.className = "badge";
+    } else if (tCurr < tColl) {
+      regimeBadge.textContent = "Speciation & Generalization";
+      regimeBadge.className = "badge spec";
+    } else {
+      regimeBadge.textContent = "Collapse (t > T − t_C)";
+      regimeBadge.className = "badge coll";
+    }
+  }
+
+  function refresh(rerun = true) {
+    tCurr = parseFloat(tSlider.value);
+    nPerClass = parseInt(nSlider.value, 10);
+    dEff = parseFloat(dSlider.value);
+    buildDataset();
+    updateStatus();
+    if (rerun) runReplicates();
+    drawField();
+    drawTimeline();
+  }
+
+  tSlider.addEventListener("input", () => refresh(true));
+  nSlider.addEventListener("input", () => refresh(true));
+  dSlider.addEventListener("input", () => refresh(true));
+
+  fc.addEventListener("click", (e) => {
+    const rect = fc.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * FW;
+    const py = ((e.clientY - rect.top) / rect.height) * FH;
+    seedPt = toState(px, py);
+    runReplicates();
+    drawField();
+  });
+
+  document.getElementById("repBtn").addEventListener("click", () => {
+    runReplicates();
+    drawField();
+  });
+
+  document.getElementById("jumpNoiseBtn").addEventListener("click", () => {
+    playing = false;
+    tCurr = 0.40;
+    tSlider.value = tCurr.toFixed(2);
+    seedPt = [0.0, 0.0];
+    refresh(true);
+  });
+
+  document.getElementById("jumpGenBtn").addEventListener("click", () => {
+    playing = false;
+    const { tSpec, tColl } = getThresholds();
+    tCurr = Math.min(TOTAL_T - 0.10, 0.5 * (tSpec + tColl));
+    tSlider.value = tCurr.toFixed(2);
+    seedPt = [-1.45, 0.15];
+    refresh(true);
+  });
+
+  document.getElementById("jumpCollBtn").addEventListener("click", () => {
+    playing = false;
+    const { tColl } = getThresholds();
+    tCurr = Math.min(2.58, Math.max(tColl + 0.10, TOTAL_T - 0.04));
+    tSlider.value = tCurr.toFixed(2);
+    seedPt = [-1.95, 1.15];
+    refresh(true);
+  });
+
+  document.getElementById("playBtn").addEventListener("click", () => {
+    playing = !playing;
+  });
+
+  function animate() {
+    if (playing) {
+      tCurr += 0.012;
+      if (tCurr > 2.58) tCurr = 0.05;
+      tSlider.value = tCurr.toFixed(2);
+      updateStatus();
+      runReplicates();
+      drawField();
+      drawTimeline();
+    }
+    requestAnimationFrame(animate);
+  }
+
+  refresh(true);
+  animate();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; background: #fff; color: #222; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .row { display: flex; gap: 12px; justify-content: center; }
+  canvas { display: block; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: center; margin: 6px 4px; }
+  .seg button { font: inherit; padding: 3px 10px; border: 1px solid #bbb; background: #f6f6f6; cursor: pointer; margin-right: -1px; }
+  .seg button:first-child { border-radius: 4px 0 0 4px; } .seg button:last-child { border-radius: 0 4px 4px 0; }
+  .seg button.on { background: #2b4f81; color: #fff; border-color: #2b4f81; }
+  .act button { font: inherit; padding: 3px 12px; border: 1px solid #bbb; border-radius: 4px; background: #f6f6f6; cursor: pointer; }
+  .sl { display: flex; align-items: center; gap: 6px; }
+  .sl input { width: 110px; }
+  .sl span { font-variant-numeric: tabular-nums; min-width: 46px; }
+  .read { display: flex; flex-wrap: wrap; gap: 4px 22px; justify-content: center; margin: 2px 4px; font-variant-numeric: tabular-nums; }
+  .k { color: #666; }
+  #note { text-align: center; color: #555; margin: 2px 8px 0; min-height: 1.4em; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="seg" id="land">
+    <button data-k="regular">regular: a² + b²</button><button data-k="quartic">quartic: a⁴ + b⁴</button><button data-k="cross">singular: a²b²</button>
+  </div>
+  <div class="act"><button id="play">❚❚ pause</button> <button id="restart">↺ restart</button></div>
+</div>
+<div class="bar">
+  <label class="sl">nβ <input id="T" type="range" min="0.3" max="1.7" step="0.01" value="1"><span id="Tv"></span></label>
+  <label class="sl">γ (localization) <input id="g" type="range" min="-1" max="0.7" step="0.01" value="-0.3"><span id="gv"></span></label>
+  <label class="sl">step size η <input id="e" type="range" min="-3.5" max="-0.7" step="0.01" value="-2.7"><span id="ev"></span></label>
+</div>
+<div class="row"><canvas id="c1"></canvas><canvas id="c2"></canvas></div>
+<div class="read">
+  <span><span class="k">true LLC λ:</span> <b id="r_true"></b></span>
+  <span><span class="k">exact target for this nβ, γ (ε → 0):</span> <b id="r_tgt"></b></span>
+  <span><span class="k">SGLD estimate:</span> <b id="r_est"></b></span>
+  <span><span class="k">step:</span> <span id="r_step"></span></span>
+</div>
+<div id="note"></div>
+<script>
+const LAND = {
+  regular: { L: (a, b) => a * a + b * b, g: (a, b) => [2 * a, 2 * b], lam: "1  (= d/2)",
+             note: "Regular minimum: the Hessian has full rank, and every direction contributes ½." },
+  quartic: { L: (a, b) => a ** 4 + b ** 4, g: (a, b) => [4 * a ** 3, 4 * b ** 3], lam: "½  (¼ + ¼)",
+             note: "The Hessian is zero here, but the loss is not flat: each w⁴ direction contributes ¼." },
+  cross:   { L: (a, b) => a * a * b * b, g: (a, b) => [2 * a * b * b, 2 * a * a * b], lam: "½  (multiplicity m = 2)",
+             note: "The singular point of y = abx with true slope 0. The chains spread along the flat axes, and the estimate approaches ½ only logarithmically in nβ." },
+};
+const N = 400, R = 3, SPF = 40, MAXS = 30000, BURN = 6000;
+const $ = id => document.getElementById(id);
+const c1 = $("c1"), c2 = $("c2"), x1 = c1.getContext("2d"), x2 = c2.getContext("2d");
+const bg = document.createElement("canvas"); bg.width = bg.height = 200;
+let W = 360, H = 300, land = "cross", T, gam, eps, A, B, dead, step, trace, sumAll, nAll, perChain, running = true, anim = null, tgt = 0;
+
+const VIR = [[68,1,84],[72,40,120],[62,74,137],[49,104,142],[38,130,142],[31,158,137],[53,183,121],[109,205,89],[180,222,44],[253,231,37]];
+function viridis(t) { t = Math.min(1, Math.max(0, t)) * 9; const i = Math.min(8, Math.floor(t)), f = t - i; return VIR[i].map((v, k) => v + f * (VIR[i + 1][k] - v)); }
+let spare = null;
+function gauss() {
+  if (spare !== null) { const s = spare; spare = null; return s; }
+  let u = 0; while (u === 0) u = Math.random();
+  const r = Math.sqrt(-2 * Math.log(u)), th = 2 * Math.PI * Math.random();
+  spare = r * Math.sin(th); return r * Math.cos(th);
+}
+function setup(cv, ctx, w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = w + "px"; cv.style.height = h + "px";
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function layout() {
+  W = Math.max(220, Math.min(380, Math.floor((window.innerWidth - 24) / 2))); H = W;
+  setup(c1, x1, W, H); setup(c2, x2, W, H);
+}
+function integrate1d(f, lo, hi, M) { let s = 0; const h = (hi - lo) / M; for (let i = 0; i < M; i++) s += f(lo + (i + 0.5) * h) * h; return s; }
+function target() {
+  if (land === "regular") return 2 * T / (2 * T + gam);
+  const R2 = Math.min(40, 9 / Math.sqrt(gam) + 2);
+  if (land === "quartic") {
+    const w = a => Math.exp(-T * a ** 4 - gam * a * a / 2);
+    return 2 * integrate1d(a => T * a ** 4 * w(a), -R2, R2, 40000) / integrate1d(w, -R2, R2, 40000);
+  }
+  const w = a => Math.exp(-gam * a * a / 2) / Math.sqrt(2 * T * a * a + gam);
+  return integrate1d(a => w(a) * T * a * a / (2 * T * a * a + gam), -R2, R2, 40000) / integrate1d(w, -R2, R2, 40000);
+}
+function paintBg() {
+  const ctx = bg.getContext("2d"), G = bg.width, im = ctx.createImageData(G, G), f = LAND[land].L;
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    const a = -R + (i + 0.5) * 2 * R / G, b = R - (j + 0.5) * 2 * R / G;
+    const c = viridis((Math.log10(f(a, b) + 1e-3) + 3) / 5.3), p = 4 * (j * G + i);
+    im.data[p] = c[0] * 0.8; im.data[p + 1] = c[1] * 0.8; im.data[p + 2] = c[2] * 0.8; im.data[p + 3] = 255;
+  }
+  ctx.putImageData(im, 0, 0);
+}
+function readParams() {
+  T = 10 ** +$("T").value; gam = 10 ** +$("g").value; eps = 10 ** +$("e").value;
+  $("Tv").textContent = T.toFixed(1); $("gv").textContent = gam.toFixed(2); $("ev").textContent = eps.toExponential(1);
+}
+function restart() {
+  readParams();
+  A = new Float64Array(N); B = new Float64Array(N); dead = new Uint8Array(N); perChain = new Float64Array(N);
+  step = 0; trace = []; sumAll = 0; nAll = 0;
+  tgt = target();
+  $("r_true").textContent = LAND[land].lam; $("r_tgt").textContent = tgt.toFixed(3);
+  $("note").textContent = LAND[land].note;
+  if (!running) togglePlay();
+}
+function advance() {
+  const f = LAND[land].L, gr = LAND[land].g, se = Math.sqrt(eps);
+  for (let s = 0; s < SPF && step < MAXS; s++, step++) {
+    let m = 0, alive = 0;
+    for (let i = 0; i < N; i++) {
+      if (dead[i]) continue;
+      const g = gr(A[i], B[i]);
+      A[i] += -eps / 2 * (T * g[0] + gam * A[i]) + se * gauss();
+      B[i] += -eps / 2 * (T * g[1] + gam * B[i]) + se * gauss();
+      if (!isFinite(A[i]) || !isFinite(B[i]) || Math.abs(A[i]) > 1e3 || Math.abs(B[i]) > 1e3) { dead[i] = 1; continue; }
+      const v = T * f(A[i], B[i]); m += v; alive++;
+      if (step >= BURN) perChain[i] += v;
+    }
+    m /= Math.max(1, alive);
+    if (step >= BURN) { sumAll += m; nAll++; }
+    if (step % SPF === 0) trace.push([step, m, nAll ? sumAll / nAll : null]);
+  }
+}
+function drawLeft() {
+  const ctx = x1, P = 6, S = W - 2 * P, px = a => P + (a + R) / (2 * R) * S, py = b => P + (R - b) / (2 * R) * S;
+  ctx.clearRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(bg, P, P, S, S);
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  for (let i = 0; i < N; i++) if (!dead[i] && Math.abs(A[i]) < R && Math.abs(B[i]) < R) ctx.fillRect(px(A[i]) - 1.2, py(B[i]) - 1.2, 2.4, 2.4);
+  ctx.strokeStyle = "#e0262b"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(px(0) - 6, py(0)); ctx.lineTo(px(0) + 6, py(0)); ctx.moveTo(px(0), py(0) - 6); ctx.lineTo(px(0), py(0) + 6); ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "left";
+  ctx.fillText("400 SGLD chains, all started at w* (red cross)", P + 6, P + 15);
+}
+function drawRight() {
+  const ctx = x2, L = 34, Rm = 8, Tp = 8, Bm = 34, pw = W - L - Rm, ph = H - Tp - Bm;
+  let ymax = 1.5;
+  for (const t of trace) if (isFinite(t[1])) ymax = Math.max(ymax, Math.min(6, t[1] * 1.1));
+  const px = s => L + s / MAXS * pw, py = v => Tp + (1 - v / ymax) * ph;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#f2f2f2"; ctx.fillRect(L, Tp, px(BURN) - L, ph);
+  ctx.fillStyle = "#999"; ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("burn-in", (L + px(BURN)) / 2, Tp + 14);
+  ctx.strokeStyle = "#ddd"; ctx.strokeRect(L, Tp, pw, ph);
+  ctx.fillStyle = "#444"; ctx.textAlign = "right";
+  const tick = ymax > 3 ? 1 : 0.5;
+  for (let v = 0; v <= ymax + 1e-9; v += tick) ctx.fillText(v.toFixed(1), L - 4, py(v) + 4);
+  ctx.textAlign = "center";
+  for (const s of [0, 10000, 20000, 30000]) ctx.fillText(s / 1000 + "k", px(s), Tp + ph + 13);
+  ctx.fillText("SGLD step", L + pw / 2, H - 4);
+  const hline = (v, col, dash) => { ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(L, py(v)); ctx.lineTo(L + pw, py(v)); ctx.stroke(); ctx.setLineDash([]); };
+  hline({ regular: 1, quartic: 0.5, cross: 0.5 }[land], "#222", [6, 4]);
+  hline(tgt, "#ff7f0e", [2, 3]);
+  ctx.save(); ctx.beginPath(); ctx.rect(L, Tp, pw, ph); ctx.clip();
+  ctx.strokeStyle = "rgba(43,79,129,0.35)"; ctx.lineWidth = 1; ctx.beginPath();
+  trace.forEach((t, k) => k ? ctx.lineTo(px(t[0]), py(t[1])) : ctx.moveTo(px(t[0]), py(t[1]))); ctx.stroke();
+  ctx.strokeStyle = "#2b4f81"; ctx.lineWidth = 2.5; ctx.beginPath(); let first = true;
+  for (const t of trace) if (t[2] !== null) { first ? ctx.moveTo(px(t[0]), py(t[2])) : ctx.lineTo(px(t[0]), py(t[2])); first = false; }
+  ctx.stroke(); ctx.restore();
+  ctx.textAlign = "left"; ctx.font = "11px system-ui, sans-serif";
+  const ly = Tp + ph - 40;
+  [["#222", "true λ", [6, 4]], ["#ff7f0e", "target for this nβ, γ", [2, 3]], ["#2b4f81", "running estimate", []]].forEach(([c, s, d], i) => {
+    ctx.setLineDash(d); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(L + pw - 150, ly + i * 13); ctx.lineTo(L + pw - 128, ly + i * 13); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#333"; ctx.fillText(s, L + pw - 124, ly + i * 13 + 4);
+  });
+}
+function readout() {
+  const nd = dead.reduce((s, v) => s + v, 0);
+  $("r_step").textContent = step.toLocaleString();
+  if (nd > 0) { $("r_est").textContent = "diverged (" + nd + " chains): step size too large"; return; }
+  if (!nAll) { $("r_est").textContent = "burning in…"; return; }
+  const m = Array.from(perChain, v => v / nAll), mu = m.reduce((s, v) => s + v, 0) / N;
+  const se = Math.sqrt(m.reduce((s, v) => s + (v - mu) ** 2, 0) / (N - 1) / N);
+  $("r_est").textContent = mu.toFixed(3) + " ± " + se.toFixed(3);
+}
+function frame() {
+  if (running) advance();
+  drawLeft(); drawRight(); readout();
+  if (step >= MAXS && running) togglePlay();
+  anim = requestAnimationFrame(frame);
+}
+function togglePlay() { running = !running; $("play").textContent = running ? "❚❚ pause" : "▶ play"; }
+$("play").onclick = () => { if (step >= MAXS) restart(); else togglePlay(); };
+$("restart").onclick = restart;
+for (const id of ["T", "g", "e"]) $(id).oninput = restart;
+document.querySelectorAll("#land button").forEach(btn => btn.onclick = () => {
+  land = btn.dataset.k;
+  document.querySelectorAll("#land button").forEach(b => b.classList.toggle("on", b === btn));
+  paintBg(); restart();
+});
+window.onresize = layout;
+document.querySelector('#land button[data-k="cross"]').classList.add("on");
+layout(); paintBg(); restart(); frame();
+</script>
+</body>
+</html>
