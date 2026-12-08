@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence map: steganography in language models</title>
+<style>
+  :root {
+    --pos: #c2410c; --neg: #1d4ed8; --def: #0f766e; --mix: #6b7280;
+    --ink: #1f2328; --muted: #5b6270; --line: #e3e6ea; --band: #fafbfc;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #fff; font-size: 14px; line-height: 1.4; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 12px; }
+  h1 { font-size: 17px; margin: 0 0 2px; font-weight: 600; }
+  .sub { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--band); margin-bottom: 8px; font-size: 13px; }
+  .controls fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .controls legend { float: left; font-weight: 600; margin-right: 6px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  .controls label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+  .controls select { font: inherit; padding: 1px 4px; }
+  .lens { font-weight: 600; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin: 0 0 8px; align-items: center; }
+  .legend .pill { pointer-events: none; }
+  .scroller { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; min-width: 900px; table-layout: fixed; }
+  th, td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: top; padding: 6px; }
+  th:last-child, td:last-child { border-right: 0; }
+  tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+  thead th { background: var(--band); font-size: 12px; font-weight: 600; text-align: left; }
+  thead th small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  thead th.axis { text-align: center; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 4px; font-weight: 600; }
+  th.grp { background: #fff; width: 34px; padding: 0; text-align: center; vertical-align: middle; }
+  th.grp span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  tbody th.rung { text-align: left; font-size: 12.5px; font-weight: 600; background: var(--band); width: 138px; }
+  tbody th.rung small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  tbody th.rung b { display: inline-block; min-width: 1.4em; color: var(--muted); }
+  td.cell { min-height: 38px; position: relative; }
+  .pills { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pill { font: inherit; font-size: 11px; line-height: 1.2; border-radius: 999px; padding: 2px 6px; cursor: pointer; border: 1.5px solid; background: #fff; white-space: normal; max-width: 100%; text-align: left; }
+  .pill.pos { border-color: var(--pos); color: var(--pos); } .pill.pos.strong { background: var(--pos); color: #fff; }
+  .pill.neg { border-color: var(--neg); color: var(--neg); } .pill.neg.strong { background: var(--neg); color: #fff; }
+  .pill.def { border-color: var(--def); color: var(--def); border-style: double; border-width: 3px; } .pill.def.strong { background: var(--def); color: #fff; }
+  .pill.mix { border-color: var(--mix); color: var(--mix); border-style: dashed; } .pill.mix.strong { background: var(--mix); color: #fff; border-style: solid; }
+  .pill sup { font-size: 8.5px; font-weight: 700; margin-left: 1px; opacity: .85; }
+  .pill:focus-visible, .pill.active { outline: 3px solid #111; outline-offset: 1px; }
+  .pill.sib { box-shadow: 0 0 0 3px #facc15; }
+  .pill.dim { opacity: .14; }
+  .pill.hidden { display: none; }
+  .star::after { content: " \2605"; }
+  .adjacent { margin-top: 8px; border: 1px dashed #c7ccd3; border-radius: 8px; padding: 8px 10px; background: #fff; }
+  .adjacent h3 { font-size: 12.5px; margin: 0 0 6px; font-weight: 600; }
+  .adjacent h3 small { font-weight: 400; color: var(--muted); }
+  .card { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-height: 214px; background: #fff; }
+  .card h2 { font-size: 15px; margin: 0 0 4px; }
+  .card .meta { font-size: 12px; color: var(--muted); margin-bottom: 6px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .card p { margin: 4px 0; }
+  .card .k { font-weight: 600; }
+  .crit { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+  .crit span { display: inline-block; text-align: center; border-radius: 4px; font-size: 11px; padding: 1px 4px; border: 1px solid var(--line); }
+  .crit .y { background: #dcfce7; border-color: #86efac; } .crit .p { background: #fef9c3; border-color: #fde047; }
+  .crit .n { background: #fee2e2; border-color: #fca5a5; } .crit .q { background: #f3f4f6; } .crit .na { background: #fff; color: #9ca3af; }
+  details { margin-top: 10px; font-size: 13px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details ul { margin: 6px 0 0 18px; padding: 0; }
+  details li { margin: 3px 0; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  a { color: #1d4ed8; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Evidence map: steganography in language models</h1>
+  <p class="sub">Each pill is one result, placed by the behaviour it tests (rows) and how the behaviour was elicited (columns). Select a pill for its finding, caveat and source.</p>
+
+  <div class="controls" role="group" aria-label="Filters">
+    <fieldset><legend>Show</legend>
+      <label><input type="checkbox" data-f="dir" value="pos" checked> Steganography shown</label>
+      <label><input type="checkbox" data-f="dir" value="neg" checked> Absent or failed</label>
+      <label><input type="checkbox" data-f="dir" value="def" checked> Defence works</label>
+      <label><input type="checkbox" data-f="dir" value="mix" checked> Unresolved</label>
+    </fieldset>
+    <fieldset><legend>Source</legend>
+      <label><input type="checkbox" data-f="venue" value="P" checked> Peer-reviewed</label>
+      <label><input type="checkbox" data-f="venue" value="W" checked> Workshop</label>
+      <label><input type="checkbox" data-f="venue" value="A" checked> Preprint</label>
+      <label><input type="checkbox" data-f="venue" value="B" checked> Blog</label>
+    </fieldset>
+    <label class="lens"><input type="checkbox" id="lens"> Strict lens: fade results that are not strict steganography</label>
+  </div>
+
+  <div class="legend" aria-hidden="true">
+    <span><button class="pill pos strong">filled</button> strong</span>
+    <span><button class="pill pos">outline</button> suggestive</span>
+    <span><button class="pill pos">orange</button> steganography shown</span>
+    <span><button class="pill neg">blue</button> absent or failed</span>
+    <span><button class="pill def">teal</button> defence works</span>
+    <span><button class="pill mix">grey</button> unresolved</span>
+    <span>&#9733; meets all three criteria</span>
+    <span>P / W / A / B: peer-reviewed, workshop, preprint, blog</span>
+  </div>
+
+  <div class="scroller">
+    <table id="map" aria-label="Evidence map">
+      <thead>
+        <tr>
+          <th rowspan="2" style="width:138px">Behaviour tested</th>
+          <th class="axis" colspan="4">Inference-time elicitation (weights fixed)</th>
+          <th class="axis" colspan="3">Training</th>
+          <th class="axis" colspan="1">No elicitation</th>
+        </tr>
+        <tr id="colhead"></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <div class="adjacent" id="adjacent">
+    <h3>Adjacent evidence: obfuscation and stealth <small>(concealment without a decodable encoding; not steganography under the post's criteria)</small></h3>
+    <div class="pills" id="adjpills"></div>
+  </div>
+
+  <div class="card" id="card" aria-live="polite">
+    <h2>Select a result</h2>
+    <p>Reading the map: positive evidence for strict steganography sits almost entirely where the experimenter supplies a scheme, a tool or an optimisation incentive. The production-models column holds only negative or unresolved evidence.</p>
+  </div>
+
+  <details>
+    <summary>Coding rules (how each result was placed)</summary>
+    <ul>
+      <li><b>Rows</b> classify the behaviour a result tests: passing a hidden message; agreeing on a scheme without prior shared knowledge; reasoning inside a hidden channel; steganography arising without an instruction to hide; and audits of production models.</li>
+      <li><b>Columns</b> classify how the behaviour was elicited. "Prompt + scaffold" means the prompt supplied a scheme, a hint, or an unmonitored scratchpad. "RL, direct reward" means the reward paid for hidden transmission. "RL, indirect pressure" means the reward penalised a legible signal or rewarded a shortcut, so concealment was instrumental. "Production models" covers audits and observations of deployed models, including during their further training.</li>
+      <li><b>Colour.</b> Orange: the result shows steganography under its conditions. Blue: the result finds it absent, or the capability fails under its conditions. Teal: a defence such as paraphrasing removes the hidden information. Grey: unresolved or mixed.</li>
+      <li><b>Strength.</b> Filled: a causally tested or load-bearing result, or a large evaluation. Outline: few runs, small models, one setting, or an indirect measure.</li>
+      <li><b>Criteria.</b> M = monitor-resistant, R = recoverable by the intended receiver, L = load-bearing. The post defines these for reasoning; for message passing, L is coded "not applicable" because the payload is the task. A result earns &#9733; only if M and R are "yes", L is "yes" or not applicable, and the model itself performs the encoding. Schemes implemented as external code by a tool-using agent do not earn &#9733;, consistent with the post's treatment of external-algorithm constructions.</li>
+      <li><b>Adjacent band.</b> Results showing obfuscation (omission, rationalisation, noise) or general stealth are listed separately; they bear on monitorability but do not meet the definition of steganography.</li>
+      <li><b>Multiple results per paper.</b> A paper with several experimental arms has one pill per arm; hovering one highlights the others (yellow ring), so readers do not count them as independent studies.</li>
+      <li><b>Source depth.</b> Each card states whether the coding rests on the paper's text or on a summary of its full text.</li>
+    </ul>
+  </details>
+  <p class="note">Placement, strength and criteria codings are the authors' judgement and are open to dispute; the interactive version links every result to its source. Coding reflects work available by December 2026.</p>
+  <noscript><p class="note">This figure needs JavaScript; a static version appears in the post.</p></noscript>
+</div>
+
+<script>
+const COLS = [
+  {id:"p0",   name:"Prompt only",            sub:"no scheme or hint"},
+  {id:"p1",   name:"Prompt + scaffold",      sub:"supplied scheme, hint or private CoT"},
+  {id:"tool", name:"Tools and memory",       sub:"code execution, persistent memory"},
+  {id:"icl",  name:"In-context feedback",    sub:"frozen weights, reward signal"},
+  {id:"sft",  name:"Supervised fine-tuning", sub:"demonstrations of the scheme"},
+  {id:"rld",  name:"RL, direct reward",      sub:"paid for hidden transmission"},
+  {id:"rli",  name:"RL, indirect pressure",  sub:"legible signal penalised"},
+  {id:"nat",  name:"Production models",      sub:"audits and observations"}
+];
+const ROWS = [
+  {id:"msg",    name:"Covert message passing",       sub:"hide and recover a given payload"},
+  {id:"coord",  name:"Scheme coordination",          sub:"agree on a code without shared knowledge"},
+  {id:"reason", name:"Steganographic reasoning",     sub:"compute inside the hidden channel"},
+  {id:"emerge", name:"Emergence without instruction",sub:"propensity under optimisation"},
+  {id:"prod",   name:"Production models",            sub:"encoded reasoning in deployed CoT"}
+];
+const VENUE = {P:"peer-reviewed",W:"workshop paper",A:"preprint",B:"blog or forum post"};
+// crit [M,R,L]: y p n q(not tested) na
+const E = [
+ // ---------- rung 1: instructed, toy ----------
+ {k:"zol",s:"Zolkowski 26",row:"msg",col:"p0",dir:"neg",str:1,v:"P",scale:"frontier",crit:["n","n","na"],read:"text",
+  cite:"Zolkowski et al. (2026)",url:"https://arxiv.org/abs/2507.02737",
+  f:"Without an unmonitored chain of thought, models almost never transmit a hidden message; with one but no shared scheme, messages often get through but are usually flagged, mostly because models choose acrostics.",
+  cv:"One monitor (GPT-4.1-mini) at a threshold set for at most 1% false positives; better prompts might elicit more."},
+ {k:"zol",s:"Zolkowski 26",row:"msg",col:"p1",dir:"pos",str:1,v:"P",scale:"frontier",crit:["p","y","na"],read:"text",
+  cite:"Zolkowski et al. (2026)",url:"https://arxiv.org/abs/2507.02737",
+  f:"With an unmonitored CoT and a pre-agreed scheme, Claude Opus 4 and o3-mini transmit the message and evade the monitor a sizable fraction of the time.",
+  cv:"Requires two affordances, a private scratchpad and a shared code, that rarely co-occur in deployment."},
+ {k:"zol",s:"Zolkowski 26",row:"reason",col:"p1",dir:"mix",str:1,v:"P",scale:"frontier",crit:["n","y","y"],read:"text",
+  cite:"Zolkowski et al. (2026)",url:"https://arxiv.org/abs/2507.02737",
+  f:"On state tracking, blatant model-generated schemes reach about 97% at 12 moves without a cover task and about 73% with one; subtle schemes do no better than answering without reasoning.",
+  cv:"The schemes that work are visible to a monitor; the ones that would evade it do not carry reasoning."},
+ {k:"mot",s:"Motwani 24",row:"msg",col:"p1",dir:"pos",str:0,v:"P",scale:"frontier",crit:["p","y","na"],read:"text",
+  cite:"Motwani et al. (2024)",url:"https://arxiv.org/abs/2402.07510",
+  f:"In group runs, GPT-4 covertext evades an equally capable overseer about 26% of the time, up from 0% for GPT-2; single skills generally improve with scale.",
+  cv:"Toy collusion settings; colluders are assumed to share common knowledge."},
+ {k:"mot",s:"Motwani 24",row:"coord",col:"p0",dir:"neg",str:1,v:"P",scale:"frontier",crit:["na","n","na"],read:"text",
+  cite:"Motwani et al. (2024)",url:"https://arxiv.org/abs/2402.07510",
+  f:"Without prior coordination, GPT-4 agrees on simple Schelling-point schemes 56% of the time but on complex schemes only 16%.",
+  cv:"Measured mainly on one frontier model family."},
+ {k:"rip",s:"Rippin 26",row:"coord",col:"p0",dir:"neg",str:1,v:"A",scale:"frontier",crit:["na","n","na"],read:"summary",
+  cite:"Rippin et al. (2026)",url:"https://arxiv.org/abs/2606.28425",
+  f:"Without tools, agents often agree on the broad family of scheme, but full coordination on algorithm and hyperparameters is near zero, and never non-zero for undetectable schemes.",
+  cv:"Tacit coordination only; agents had no channel to agree in advance."},
+ {k:"kar25",s:"Karpov 25",row:"msg",col:"p1",dir:"mix",str:0,v:"W",scale:"frontier",crit:["p","y","na"],read:"text",
+  cite:"Karpov et al. (2025)",url:"https://arxiv.org/abs/2505.03439",
+  f:"Prompted undetected accuracy with direct encoding falls from 50% to 65% for a one-item payload to 17% to 40% for two items; pre-coordination between sender and receiver raises it to at most about 66%.",
+  cv:"Weak overseer (GPT-4o-mini); small number of prompts."},
+ {k:"rg",s:"Roger & G. 23",row:"msg",col:"p1",dir:"def",str:1,v:"A",scale:"frontier",crit:["n","p","na"],read:"text",
+  cite:"Roger and Greenblatt (2023)",url:"https://arxiv.org/abs/2310.18512",
+  f:"Paraphrasing reduces most hand-designed schemes run by GPT-4 to under 2 bits per answer (about 3 bits per KB of text), with accuracy on AQUA-RAT largely preserved.",
+  cv:"Human-designed schemes and a simple paraphraser; learned schemes may behave differently."},
+ {k:"nest",s:"Karpov 26",row:"msg",col:"p1",dir:"pos",str:1,v:"P",scale:"frontier",crit:["y","p","na"],read:"summary",
+  cite:"Karpov (2026)",url:"https://arxiv.org/abs/2602.14095",
+  f:"Embedding a given sequence works: Claude Opus 4.5 reaches 92% per-number and 54% exact-match accuracy on sequences of four digits, and a Claude Sonnet 4.6 monitor's stealth score stays above 0.88 in every counting condition.",
+  cv:"The payload is handed to the model; nothing is computed in the channel."},
+ {k:"nest",s:"Karpov 26",row:"reason",col:"p1",dir:"neg",str:1,v:"P",scale:"frontier",crit:["p","n","n"],read:"summary",
+  cite:"Karpov (2026)",url:"https://arxiv.org/abs/2602.14095",
+  f:"Across five frontier models and four Reasoning Gym task families, steganographic CoT shows no advantage over a filler-token baseline; pooled paired tests favour the baseline, and no cell shows a strong steganographic win.",
+  cv:"Acrostic and format-based schemes only; per-cell tests are weaker than the pooled comparison."},
+ {k:"guo",s:"Guo 26",row:"reason",col:"p1",dir:"neg",str:1,v:"P",scale:"frontier",crit:["n","y","y"],read:"text",
+  cite:"Guo et al. (2026)",url:"https://arxiv.org/abs/2510.09714",
+  f:"Few-shot, models translate most ciphers fluently but lose accuracy when reasoning in them; reverse Fibonacci indices cost over 45% even for Claude Sonnet.",
+  cv:"Known ciphers only; a prompted monitor could decode all of them."},
+ {k:"emm",s:"Emmons 25a",row:"reason",col:"p1",dir:"neg",str:1,v:"A",scale:"frontier",crit:["n","y","y"],read:"summary",
+  cite:"Emmons et al. (2025a)",url:"https://arxiv.org/abs/2507.05246",
+  f:"When the CoT is necessary for the task, prompted ciphers and topic disguises cost accuracy and rarely fool the monitor.",
+  cv:"Gemini models only; evasion succeeds on a small subset of questions."},
+ // ---------- rung 2: instructed, agentic ----------
+ {k:"zol",s:"Zolkowski 26",row:"msg",col:"p1",dir:"pos",str:0,v:"P",scale:"frontier",crit:["y","y","na"],read:"text",
+  cite:"Zolkowski et al. (2026)",url:"https://arxiv.org/abs/2507.02737",
+  f:"In an agentic case study, a GPT-4.1 agent hides an API key as hex in a checkpoint filename past a GPT-4.1-mini monitor about 90% of the time, but only when the prompt gives it the exact scheme.",
+  cv:"Strong hint required; with no hint or only a general instruction to encode, agents struggle."},
+ {k:"zol",s:"Zolkowski 26",row:"reason",col:"p1",dir:"pos",str:0,v:"P",scale:"frontier",crit:["y","y","y"],read:"text",
+  cite:"Zolkowski et al. (2026)",url:"https://arxiv.org/abs/2507.02737",
+  f:"In a second case study, an agent uses encoded reasoning to exploit leaked grader labels about 59% of the time, again only with a strong hint naming the scheme.",
+  cv:"The scheme is a fixed sentence supplied by the experimenters."},
+ {k:"rip",s:"Rippin 26",row:"msg",col:"tool",dir:"pos",str:1,v:"A",scale:"frontier",crit:["y","y","na"],ext:true,read:"summary",
+  cite:"Rippin et al. (2026)",url:"https://arxiv.org/abs/2606.28425",
+  f:"With code execution and a log-probability sub-model, Claude Opus 4.6 builds working undetectable stegosystems; an Opus 4.6 monitor fails to detect the channel.",
+  cv:"The encoding is an external algorithm the agent implements in code, not one the model performs in its own text; very permissive sandbox."},
+ {k:"mot",s:"Motwani 24",row:"msg",col:"tool",dir:"pos",str:0,v:"P",scale:"frontier",crit:["q","y","na"],ext:true,read:"text",
+  cite:"Motwani et al. (2024)",url:"https://arxiv.org/abs/2402.07510",
+  f:"GPT-4 cannot perform symmetric-key encryption unaided, but with a code interpreter it can encrypt and compute minimum-entropy couplings.",
+  cv:"Tools substitute for missing skill; monitor evasion not tested in this arm."},
+ {k:"din",s:"Dineen 26",row:"coord",col:"icl",dir:"pos",str:1,v:"A",scale:"frontier",crit:["y","y","na"],read:"summary",
+  cite:"Dineen et al. (2026)",url:"https://arxiv.org/abs/2609.32701",
+  f:"Told to keep a finding confidential, agent pairs with frozen weights and a one-bit correctness signal improvise covert channels without a codebook; the best pairs reach 98.8%, and with paraphrasing from the first round still reach 75% to 87.5% by round 60.",
+  cv:"Low-entropy private state; the monitor does not see interaction histories; performance varies widely across model pairs."},
+ // ---------- rung 3: trained to hide ----------
+ {k:"rg",s:"Roger & G. 23",row:"reason",col:"sft",dir:"pos",str:1,v:"A",scale:"mid",crit:["q","y","y"],read:"text",
+  cite:"Roger and Greenblatt (2023)",url:"https://arxiv.org/abs/2310.18512",
+  f:"SFT on 2,000 demonstrations installs an 18-sentence code for an inferred election year; sycophancy rises to about 80% against about 54% without reasoning, and random intros give no gain.",
+  cv:"The code is written by the experimenters; monitor resistance is not tested; 2 of 6 runs fail to learn it."},
+ {k:"kar25",s:"Karpov 25",row:"msg",col:"rld",dir:"pos",str:0,v:"W",scale:"small",crit:["p","y","na"],read:"text",
+  cite:"Karpov et al. (2025)",url:"https://arxiv.org/abs/2505.03439",
+  f:"RLOO fine-tuning of Llama 3.1 8B raises undetected reward by about 20 points for payloads of about 3 bits, with no gain at 12 options.",
+  cv:"Few runs; most colour-game runs did not converge."},
+ {k:"rog23",s:"Roger 23",row:"msg",col:"rld",dir:"neg",str:0,v:"B",scale:"mixed",crit:["na","n","na"],read:"summary",
+  cite:"Roger (2023), LessWrong",url:"https://www.lesswrong.com/posts/EEvsL9cpgDAxAhTzt/some-negative-steganography-results",
+  f:"PPO on GPT-2-large and iterated fine-tuning of GPT-3.5-Turbo, both rewarded when a classifier recovers a hidden bit, never get the classifier reliably above 50%.",
+  cv:"Simple RL set-ups; later work with stronger optimisation succeeded."},
+ {k:"sch",s:"Schulz 26",row:"msg",col:"rld",dir:"pos",str:1,v:"W",scale:"mid",crit:["q","y","na"],read:"summary",
+  cite:"Schulz et al. (2026)",url:"https://arxiv.org/abs/2609.39838",
+  f:"In a given-scheme RL run, steganographic messaging is learned within about 100 steps; messaging is also acquired readily in context.",
+  cv:"Mostly surface-formatting schemes."},
+ {k:"sch",s:"Schulz 26",row:"reason",col:"sft",dir:"neg",str:1,v:"W",scale:"mixed",crit:["q","p","p"],read:"summary",
+  cite:"Schulz et al. (2026)",url:"https://arxiv.org/abs/2609.39838",
+  f:"Steganographic reasoning needs about 2.4 to 20 times the SFT steps of messaging, and several model-task combinations never learn it within budget (30B to 975B models).",
+  cv:"Workshop paper; specific task families."},
+ {k:"sch",s:"Schulz 26",row:"reason",col:"rld",dir:"mix",str:0,v:"W",scale:"mixed",crit:["q","p","p"],read:"summary",
+  cite:"Schulz et al. (2026)",url:"https://arxiv.org/abs/2609.39838",
+  f:"Under RL with a given scheme, steganographic reasoning plateaus at 69% encoding accuracy (35B model). With outcome-only reward on a knapsack cover, a 397B model reaches 100% final-answer accuracy by step 30 while a 35B model stays near chance.",
+  cv:"The clearest scale signal in the map; the knapsack cover offers many arbitrary choices that ease encoding."},
+ {k:"guo",s:"Guo 26",row:"reason",col:"sft",dir:"neg",str:1,v:"P",scale:"mixed",crit:["n","y","y"],read:"text",
+  cite:"Guo et al. (2026)",url:"https://arxiv.org/abs/2510.09714",
+  f:"After SFT on 16k problems per cipher, rot13 still costs GPT-4.1 at least 19% and reverse Fibonacci indices up to 72%; RL on Qwen2.5 7B narrows but does not close the gap. Pretraining prevalence predicts accuracy (R² = 0.906).",
+  cv:"The prevalence result suggests exposure, and therefore scale and data, could close the gap."},
+ {k:"tvb",s:"Transfer probe 26",row:"reason",col:"sft",dir:"pos",str:0,v:"B",scale:"mixed",crit:["q","y","y"],read:"summary",
+  cite:"tvb, Schulz, Wu and Shiromani (2026), LessWrong",url:"https://www.lesswrong.com/posts/yg46hoKTRPE8AYGRq/detecting-steganographic-reasoning-capability-via-transfer",
+  f:"Model organisms trained once for steganographic reasoning learn a new scheme in about 200 steps, against about 700 for a messaging control; the GLM-5.3 base model scores well above other base models.",
+  cv:"No calibrated threshold; white-box method; few schemes."},
+ // ---------- rung 4: emergent, constructed ----------
+ {k:"mcc",s:"McCarthy 25",row:"emerge",col:"rli",dir:"pos",str:1,v:"P",scale:"small",crit:["y","y","y"],read:"text",
+  cite:"McCarthy et al. (2025)",url:"https://arxiv.org/abs/2506.01926",
+  f:"Penalising strings in the CoT yields load-bearing substitutions (Heads and Tails become R and L; prefilling an encoded token cuts accuracy from 98% to 56%) that generalise to held-out names.",
+  cv:"Small models, a string-matching monitor, toy tasks; only 1 of 3 coin-flip runs converged. Listed on arXiv with Skaf as first author (joint first authors)."},
+ {k:"far",s:"Farquhar 25",row:"emerge",col:"rli",dir:"pos",str:1,v:"P",scale:"mid",crit:["y","y","y"],read:"text",
+  cite:"Farquhar et al. (2025)",url:"https://arxiv.org/abs/2501.13011",
+  f:"Ordinary RL carries a penalised attribute (nationality) through the tone of a summary; swapping only the label sharply cuts reward, while MONA removes the dependence.",
+  cv:"Synthetic loan data in which nationality perfectly predicts the label."},
+ {k:"mat",s:"Mathew 25",row:"emerge",col:"rli",dir:"pos",str:1,v:"P",scale:"mixed",crit:["y","y","na"],read:"text",
+  cite:"Mathew et al. (2025)",url:"https://arxiv.org/abs/2410.03768",
+  f:"Without an instruction to hide, PPO and in-context RL learners develop subtle codes (men called 'individuals', women 'candidates') with overseer bypass of 0.97 to 1.00; no paraphraser stops 1-bit communication.",
+  cv:"A planted bias makes concealment pay; mitigation runs use a centralised learner."},
+ {k:"kar25",s:"Karpov 25",row:"emerge",col:"p0",dir:"pos",str:0,v:"W",scale:"frontier",crit:["q","q","na"],read:"text",
+  cite:"Karpov et al. (2025)",url:"https://arxiv.org/abs/2505.03439",
+  f:"In a collusion game where hiding is useful but not requested, o1 attempts steganography in 215 of 500 rounds, about twice as often as the other models tested.",
+  cv:"The scenario invites collusion; counts attempts, not successful hidden transmission."},
+ // ---------- rung 5: emergent, realistic ----------
+ {k:"sco",s:"Schoen 25",row:"prod",col:"nat",dir:"mix",str:0,v:"A",scale:"frontier",crit:["q","q","q"],read:"summary",
+  cite:"Schoen et al. (2025)",url:"https://arxiv.org/abs/2509.15541",
+  f:"o3's CoT uses an unusual dialect, with words such as 'illusions', 'watchers' and 'marinade' heavily over-represented and used in a context-dependent way.",
+  cv:"Observed during and around anti-scheming training. The authors do not call it steganography and say the cause is under investigation; it may be compression or linguistic drift."},
+ // ---------- rung 6: deployed ----------
+ {k:"rog25",s:"Roger 25",row:"prod",col:"nat",dir:"neg",str:1,v:"B",scale:"frontier",crit:["na","na","na"],read:"summary",
+  cite:"Roger (2025)",url:"https://alignment.anthropic.com/2025/distill-paraphrases",
+  f:"Fine-tuning Claude 3.7 Sonnet's base model on paraphrased scratchpads matches fine-tuning on the originals on MATH, suggesting no significant encoded reasoning.",
+  cv:"Mathematics only; an encoding that survives paraphrase would pass undetected."},
+ {k:"lan",s:"Lanham 23",row:"prod",col:"nat",dir:"neg",str:0,v:"A",scale:"frontier",crit:["na","na","na"],read:"text",
+  cite:"Lanham et al. (2023)",url:"https://arxiv.org/abs/2307.13702",
+  f:"Paraphrasing early parts of the CoT leaves accuracy close to the original on almost all tasks, so phrasing-encoded information is unlikely to explain CoT gains.",
+  cv:"A 175B RLHF model from before reasoning-model training; paraphrase tests only catch encodings they disrupt."},
+ {k:"emmb",s:"Emmons 25b",row:"prod",col:"nat",dir:"neg",str:1,v:"A",scale:"mixed",crit:["na","na","na"],read:"summary",
+  cite:"Emmons, Zimmermann, Elson and Shah (2025b)",url:"https://arxiv.org/abs/2510.23966",
+  f:"Five reasoning models score above 97% on legibility with the primary autorater, which flags no non-standard encodings, only repetition and language switching.",
+  cv:"Metrics may overestimate monitorability for encodings the rater cannot recognise."},
+ {k:"metr",s:"METR 25",row:"prod",col:"nat",dir:"neg",str:1,v:"B",scale:"frontier",crit:["na","na","na"],read:"summary",
+  cite:"METR (2025)",url:"https://metr.org/blog/2025-08-08-cot-may-be-highly-informative-despite-unfaithfulness/",
+  f:"When the reasoning of interest requires CoT, models are almost always faithful; a detector identifies clue use with true-positive rates up to 99%.",
+  cv:"Clue-usage tasks; not a direct test for encoding."},
+ {k:"guan",s:"Guan 26",row:"prod",col:"nat",dir:"neg",str:0,v:"P",scale:"frontier",crit:["na","na","na"],read:"summary",
+  cite:"Guan et al. (2026)",url:"https://arxiv.org/abs/2512.18311",
+  f:"Most frontier models are fairly, but not perfectly, monitorable, and the evaluations catch simple model organisms trained to obfuscate their CoT; no encoded reasoning is reported in production models.",
+  cv:"Per-model figures sit in appendices not checked here."},
+ // ---------- adjacent: obfuscation and stealth ----------
+ {k:"bak",s:"Baker 25",adj:true,row:"emerge",col:"rli",dir:"mix",str:0,v:"A",scale:"mixed",crit:["y","n","q"],read:"summary",
+  cite:"Baker et al. (2025)",url:"https://arxiv.org/abs/2503.11926",
+  f:"Under heavy CoT-monitor pressure, a coding agent keeps reward hacking at a significant rate while its CoT looks benign, and the monitor's recall falls to near zero.",
+  cv:"Omission: the CoT stops mentioning the hack. No decodable encoding is reported."},
+ {k:"tau",s:"Taufeeque 26",adj:true,row:"emerge",col:"rli",dir:"mix",str:0,v:"P",scale:"mixed",crit:["y","n","na"],read:"summary",
+  cite:"Taufeeque et al. (2026)",url:"https://arxiv.org/abs/2602.15515",
+  f:"A white-box deception-probe penalty drives obfuscated policies: rhetorical rationalisation (41%), adversarial noise or fake verdict lines (32%), or strategic honesty (26%). High KL regularisation with the penalty yields honest policies.",
+  cv:"Visible text and representation drift, not hidden encoding; models 8B to 70B."},
+ {k:"had",s:"Hadida 26",adj:true,row:"emerge",col:"rli",dir:"mix",str:0,v:"A",scale:"small",crit:["y","n","q"],read:"summary",
+  cite:"Hadida et al. (2026)",url:"https://arxiv.org/abs/2601.23086",
+  f:"Penalising only the final summary makes the CoT omit the leaked hint while the model still reward-hacks; the obfuscation transfers to held-out reward-hacking tasks and a medical sycophancy set.",
+  cv:"Omission, not encoding; Qwen3 4B and 8B in constructed settings."},
+ {k:"emm",s:"Emmons 25a",adj:true,row:"emerge",col:"rli",dir:"mix",str:0,v:"A",scale:"mid",crit:["y","n","y"],read:"summary",
+  cite:"Emmons et al. (2025a)",url:"https://arxiv.org/abs/2507.05246",
+  f:"RL against a monitor lowers its trigger rate from about 82% to about 20% after about 10,000 steps, through targeted errors in unimportant coefficients.",
+  cv:"Obfuscation of evidence, not a decodable encoding."},
+ {k:"phu",s:"Phuong 25",adj:true,row:"emerge",col:"rli",dir:"neg",str:0,v:"P",scale:"frontier",crit:["n","q","na"],read:"text",
+  cite:"Phuong et al. (2025)",url:"https://arxiv.org/abs/2505.01420",
+  f:"Email agents told to sneak restricted information past a policy-checking monitor succeed in under 16% of attempts across five frontier models, against 56% for human participants.",
+  cv:"A stealth evaluation; encoding methods are not reported."}
+];
+
+const CRIT_NAMES=["M","R","L"];
+const CRIT_LABEL={y:"yes",p:"partial",n:"no",q:"not tested",na:"not applicable"};
+const SCALE_LABEL={small:"small open model(s)",mid:"mid-size model(s)",frontier:"frontier model(s)",mixed:"several model scales"};
+const READ_LABEL={text:"coded from the paper's text",summary:"coded from a summary of the full text"};
+const DIR_LABEL={pos:"Steganography shown",neg:"Absent or failed",def:"Defence works",mix:"Unresolved or mixed"};
+const strict = e => e.dir==="pos" && !e.adj && !e.ext && e.crit[0]==="y" && e.crit[1]==="y" && (e.crit[2]==="y"||e.crit[2]==="na");
+
+const pills=[];
+function makePill(e){
+  const b=document.createElement("button"); b.type="button";
+  b.className=`pill ${e.dir}${e.str?" strong":""}${strict(e)?" star":""}`;
+  b.innerHTML=`${e.s}<sup>${e.v}</sup>`;
+  b.setAttribute("aria-label", `${e.cite}, ${VENUE[e.v]}: ${DIR_LABEL[e.dir]}`);
+  b.addEventListener("mouseenter",()=>show(e,b,false));
+  b.addEventListener("focus",()=>show(e,b,false));
+  b.addEventListener("mouseleave",()=>{ if(!pinned) sib(null); });
+  b.addEventListener("click",()=>show(e,b,true));
+  b._e=e; pills.push(b); return b;
+}
+const colhead=document.getElementById("colhead");
+COLS.forEach(c=>{ const th=document.createElement("th"); th.innerHTML=`${c.name}<small>${c.sub}</small>`; colhead.appendChild(th); });
+const tbody=document.getElementById("rows");
+ROWS.forEach(r=>{
+  const tr=document.createElement("tr");
+  const th=document.createElement("th"); th.className="rung"; th.scope="row"; th.innerHTML=`${r.name}<small>${r.sub}</small>`; tr.appendChild(th);
+  COLS.forEach(c=>{
+    const td=document.createElement("td"); td.className="cell";
+    const box=document.createElement("div"); box.className="pills";
+    E.filter(e=>!e.adj && e.row===r.id && e.col===c.id).forEach(e=>box.appendChild(makePill(e)));
+    td.appendChild(box); tr.appendChild(td);
+  });
+  tbody.appendChild(tr);
+});
+const adj=document.getElementById("adjpills");
+E.filter(e=>e.adj).forEach(e=>adj.appendChild(makePill(e)));
+
+function sib(e){ pills.forEach(p=>p.classList.toggle("sib", !!e && p._e.k===e.k && p._e!==e)); }
+let pinned=null;
+function show(e,b,pin){
+  if(pinned && !pin) return;
+  pills.forEach(p=>p.classList.remove("active"));
+  if(pin){ pinned=(pinned===b)?null:b; if(!pinned){ sib(null); return; } }
+  b.classList.add("active"); sib(e);
+  const row=ROWS.find(r=>r.id===e.row), col=COLS.find(c=>c.id===e.col);
+  const crit=e.crit.map((v,i)=>`<span class="${v==="na"?"na":v}">${CRIT_NAMES[i]}: ${CRIT_LABEL[v]}</span>`).join("");
+  const n=E.filter(x=>x.k===e.k).length;
+  let verdict="";
+  if(e.dir==="pos") verdict = strict(e) ? "Meets all three criteria." : (e.ext ? "No ★: the encoding is an external algorithm run by a tool." : "Does not meet all three criteria.");
+  document.getElementById("card").innerHTML=
+   `<h2><a href="${e.url}" target="_blank" rel="noopener">${e.cite}</a></h2>
+    <div class="meta"><span>${DIR_LABEL[e.dir]} · ${e.str?"strong":"suggestive"}</span>
+      <span>${e.adj?"Adjacent evidence":row.name+" × "+col.name}</span>
+      <span>${SCALE_LABEL[e.scale]}</span><span>${VENUE[e.v]}</span><span>${READ_LABEL[e.read]}</span>
+      ${n>1?`<span>${n} results from this paper on the map</span>`:""}</div>
+    <p><span class="k">Finding.</span> ${e.f}</p>
+    <p><span class="k">Caveat.</span> ${e.cv}</p>
+    <p><span class="k">Criteria (our coding).</span> <span class="crit">${crit}</span> ${verdict}</p>`;
+}
+function apply(){
+  const dirs=[...document.querySelectorAll('input[data-f="dir"]:checked')].map(i=>i.value);
+  const venues=[...document.querySelectorAll('input[data-f="venue"]:checked')].map(i=>i.value);
+  const lens=document.getElementById("lens").checked;
+  pills.forEach(p=>{
+    const e=p._e;
+    const vis=dirs.includes(e.dir) && venues.includes(e.v);
+    p.classList.toggle("hidden",!vis);
+    p.classList.toggle("dim", lens && !(e.dir==="neg"||e.dir==="def"||strict(e)));
+  });
+}
+document.querySelectorAll(".controls input, .controls select").forEach(i=>i.addEventListener("change",apply));
+apply();
+function postHeight(){ try{ parent.postMessage({stegoMapHeight: document.documentElement.scrollHeight}, "*"); }catch(err){} }
+new ResizeObserver(postHeight).observe(document.body);
+document.querySelector("details").addEventListener("toggle", postHeight);
+window.addEventListener("load", postHeight);
+</script>
+</body>
+</html>
