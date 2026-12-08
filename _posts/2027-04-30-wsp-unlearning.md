@@ -545,7 +545,13 @@ $$
 
 The interventions proposed by the Editor are applied to the diffusion model, and the resulting generations are evaluated by the Tester. To investigate whether unlearning extends beyond the explicit name of the target concept, the Tester evaluates the model using paraphrases, multilingual prompts, and implicit descriptions of the concept. It also examines whether semantically related and unrelated concepts are retained.
 
-Tester, using the vision capabilities of GPT-5, assesses the generated images during exploration, providing observations about concept erasure, retention, and visual coherence. To quantitatively compare the discovered interventions. Following, SurgUn <d-cite key="ranjan2026forgetting"></d-cite>, we measure Unlearning Accuracy (UA) and Retaining Accuracy (RA) and use their harmonic mean (HM) to quantify the balance between concept erasure and retention:
+The Tester, using the vision capabilities of GPT-5, assesses
+the generated images during exploration, providing observations
+about concept erasure, retention, and visual coherence.
+Following SurgUn <d-cite key="ranjan2026forgetting"></d-cite>,
+we measure Unlearning Accuracy (UA) and Retaining Accuracy (RA)
+and use their harmonic mean (HM) to quantify the balance
+between concept erasure and retention:
 
 $$
 \mathrm{HM}(\theta') =
@@ -558,10 +564,10 @@ However, a high harmonic mean alone may not adequately capture the quality of th
 $$
 S(\theta') =
 \frac{\mathrm{HM}(\theta')}
-{1+\mathrm{FID}(\theta')/\lambda},
+{1+\mathrm{FID}(\theta')}
 $$
 
-where $\lambda$ controls the contribution of FID to the overall score. This allows us to favour interventions that achieve balanced unlearning while minimizing degradation in the model's generative capabilities.
+This allows us to favour interventions that achieve balanced unlearning while minimizing degradation in the model's generative capabilities.
 
 ### Feedback-driven exploration
 
@@ -599,7 +605,9 @@ where $\theta_{b_t}$ represents a previously obtained weight state chosen by the
 Throughout the exploration, we retain the weight patches discovered by the Editor along with their corresponding evaluation scores. Once the exploration is complete, we compare these scores and select the intervention that achieves the best balance between concept erasure, retention, and image quality:
 
 $$
-\Delta\theta^{*} = \underset{\Delta\theta_i \in \mathcal{C}}{\arg\max}\; S(\Delta\theta_i)
+\Delta\theta^{*} =
+\underset{\Delta\theta_i \in \mathcal{C}}{\arg\max}\;
+S(\theta_0 + \Delta\theta_i)
 $$
 
 where $\mathcal{C}$ represents the collection of discovered weight patches and $S$ denotes the evaluation score assigned by the Tester. The selected patch is then applied to the original pretrained model to obtain the final unlearned model.
@@ -978,9 +986,10 @@ We conduct our experiments on Stable Diffusion v1.4 <d-cite key="rombach2022high
                 const metrics = cells.slice(methodIndex + 1);
 
                 metrics.forEach(cell => {
-                    cell.classList.remove("best");
-                    cell.classList.add("metric-cell");
-                });
+    cell.textContent = cell.textContent.trim();
+    cell.classList.remove("best");
+    cell.classList.add("metric-cell");
+});
 
                 if (!groups[currentDomain]) {
                     groups[currentDomain] = [];
@@ -1097,7 +1106,7 @@ Of all the discovered weight-space interventions, 26.3% exclusively modify the t
         style="width: 100%; height: auto;"
     >
     <figcaption style="text-align: justify;">
-        <strong>Figure 4. Where does WSP intervene?</strong>
+        <strong>Figure 4. Where does UnWSP intervene?</strong>
         Percentage of interventions that exclusively modify 
         the text encoder, exclusively modify the U-Net, 
         or jointly modify both components.
@@ -1385,7 +1394,7 @@ for name in attn2_to_v_names:
 </figure>
 ### 6. Exploring alternative hypotheses is as important as refining existing ones
 
-We observe that refining an intervention based on feedback from the Tester does not necessarily lead to better solutions. Further modifications often improve concept suppression at the expense of retention, limiting the overall effectiveness of the intervention. Interestingly, the majority of the selected interventions originate from independent hypotheses rather than successive refinements of existing ones. This suggests that the strength of WSP lies not merely in its ability to refine an intervention through feedback, but also in its ability to explore fundamentally different ways of manipulating the weight space (See Figure 6 and 7).
+We observe that refining an intervention based on feedback from the Tester does not necessarily lead to better solutions. Further modifications often improve concept suppression at the expense of retention, limiting the overall effectiveness of the intervention. Interestingly, the majority of the selected interventions originate from independent hypotheses rather than successive refinements of existing ones. This suggests that the strength of UnWSP lies not merely in its ability to refine an intervention through feedback, but also in its ability to explore fundamentally different ways of manipulating the weight space (See Figures 6 and 7).
 
 ## Future Scope
 
