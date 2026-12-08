@@ -723,4 +723,4 @@ This does not mean that all behavior-type information in the internal representa
 - [Repeated-generation code](https://github.com/technion-cs-nlp/LLMsKnow/blob/bee3ec5787e72f09ec1603e50e9b64c41fbc6f23/src/resampling.py#L80-L85)
 - [Behavior-type definition code](https://github.com/technion-cs-nlp/LLMsKnow/blob/bee3ec5787e72f09ec1603e50e9b64c41fbc6f23/src/resamples_utils.py)
 
-Code and data are available at [https://github.com/jjdkdsfnkjsd/hallucination-probe-measure](https://github.com/jjdkdsfnkjsd/hallucination-probe-measure).
+Code, preregistration history, and analysis outputs are available at [https://github.com/jjdkdsfnkjsd/hallucination-probe-measure](https://github.com/jjdkdsfnkjsd/hallucination-probe-measure). Large representation arrays (~5.6 GB) are not included.
