@@ -41,7 +41,7 @@
               ]
             }
           }
-    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>Why Genomics Can't Do Lean-Style RLVR (and Needs Multi-Fidelity Active Verification Instead)</h1> <p>Genomic sequence models achieve high correlations across genes on the human reference genome yet collapse near zero when predicting counterfactual variant effects across real people. We show why reference pretraining and confounded negative controls mask this gap, why wet-lab assays act as biased or noisy reward channels, and how multi-fidelity active verification with overoptimization guardrails can replace brute-force RL rollouts.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#1-why-lean-works-and-what-genomics-lacks">1. Why Lean Works, and What Genomics Lacks</a> </div> <div> <a href="#2-high-reference-scores-counterfactual-collapse">2. High Reference Scores, Counterfactual Collapse</a> </div> <div> <a href="#3-objective-mismatch-and-shortcut-learning">3. Objective Mismatch and Shortcut Learning</a> </div> <div> <a href="#4-imperfect-oracles-wet-lab-assays-as-noisy-reward-channels">4. Imperfect Oracles: Wet-Lab Assays as Noisy Reward Channels</a> </div> <div> <a href="#5-from-brute-force-rollouts-to-multi-fidelity-active-loops">5. From Brute-Force Rollouts to Multi-Fidelity Active Loops</a> </div> <div> <a href="#6-reward-overoptimization-and-assay-leakage-in-closed-loop-genomics">6. Reward Overoptimization and Assay Leakage in Closed-Loop Genomics</a> </div> <ul> <li> <a href="#four-guardrails-for-closed-loop-genomic-verification">Four Guardrails for Closed-Loop Genomic Verification</a> </li> </ul> <div> <a href="#7-open-ml-problems-and-closing-thoughts">7. Open ML Problems and Closing Thoughts</a> </div> </nav> </d-contents> <p><strong>TL;DR</strong></p> <ul> <li>Genomic sequence models reach \(R = 0.85\) across genes on the human reference genome, yet drop near \(R = 0\) (and often get the sign backwards) when predicting how single-base variants shift expression across real people.</li> <li>Reference training fits expression levels <em>between</em> genes \(f(x_i)\), leaving counterfactual edits <em>within</em> a locus \(\Delta_v f(x)\) unsupervised and easy to fake with locus-level shortcuts.</li> <li>Wet-lab assays and population genetics are not fast, exact Lean checkers; each readout carries domain shift, mixed-cell label noise, or variant collinearity, so verification has to run as a multi-fidelity active loop.</li> <li>Optimizing sequences against a learned predictor already leaves designed human elements more than twofold weaker in the wet lab than natural DNA given the same score, which is why closed loops need cross-assay validation on unseen loci, allele-blind shortcut controls, and disagreement-driven queries.</li> </ul> <hr> <h2 id="1-why-lean-works-and-what-genomics-lacks">1. Why Lean Works, and What Genomics Lacks</h2> <p>If you follow reasoning models, you know why post-training suddenly started working so well. In reinforcement learning with verifiable rewards (RLVR <d-cite key="lambert2024tulu3,deepseek2025r1"></d-cite>) and formal theorem provers like AlphaProof <d-cite key="hubert2025alphaproof"></d-cite>, a compiler or Lean kernel checks each step in milliseconds and returns an exact pass/fail signal. No matter how polished a proof looks, if it fails the checker, it gets zero reward.</p> <p>Genomics is the exact opposite. Give a frontier LLM a disease-associated genomic region with twenty correlated DNA variants and ask why variant #7 drives disease, and it will happily write three paragraphs of textbook-sounding regulatory biology. Ask it about variant #14 in the same region, and it will write an equally convincing story. When a genomic sequence model claims that flipping one nucleotide raises or lowers a gene’s expression in a human cell type, we have no millisecond checker to call its bluff. Editing DNA inside living human cells takes weeks per batch, while observational population genetics entangles nearby variants inherited together. Because real interventions are slow and expensive, genomic ML has mostly trained and evaluated models on a proxy we <em>can</em> score cheaply at scale: predicting experimental signal tracks along the single human reference genome.</p> <hr> <h2 id="2-high-reference-scores-counterfactual-collapse">2. High Reference Scores, Counterfactual Collapse</h2> <p>Modern long-context architectures such as Enformer <d-cite key="avsec2021enformer"></d-cite>, Borzoi <d-cite key="linder2025borzoi"></d-cite>, and AlphaGenome <d-cite key="avsec2026alphagenome"></d-cite> read hundred-kilobase to megabase DNA windows and predict thousands of biochemical tracks on the reference genome. When you first see Enformer’s headline number (a mean Pearson correlation of \(0.85\) across human protein-coding genes on held-out chromosomes <d-cite key="avsec2021enformer"></d-cite>), it is tempting to assume sequence-to-expression modeling is almost solved.</p> <p>Then you look at the personal-genome tests. Sasse et al. <d-cite key="sasse2023benchmarking"></d-cite> ran real personal genomes from 839 brain donors through Enformer and compared its predicted expression shifts at each gene against matched RNA-seq measurements. Across 1,570 heritable genes, mean cross-individual correlation collapsed to \(R = 0.02\). At roughly \(40\%\) of genes, Enformer’s predictions correlated <em>negatively</em> with observed expression, flipping the direction of the genetic effect. Huang et al. <d-cite key="huang2023personal"></d-cite> saw the same near-zero correlations and frequent sign flips across four sequence models on 421 immune cell lines. Meanwhile, a simple linear genetics model fit by in-cohort cross-validation (PrediXcan) reached \(R = 0.26\) on those same genes, proving that real genetic signal was sitting right there in the data.</p> <p>Even giving a deep sequence model that same personal-genome supervision does not automatically produce general causal rules. Variformer <d-cite key="drusinsky2026variformer"></d-cite> fine-tunes a sequence-to-expression backbone directly on paired donor genomes and RNA levels. Accuracy jumps across held-out people on the <em>training genes</em>, then falls back toward baseline zero-shot on <em>unseen genes</em>. In effect, fine-tuning acts like a per-gene regression: it memorizes locus-specific variant weights without learning a general rule for how sequence edits alter transcription. Telling a highly expressed housekeeping gene apart from a silenced developmental gene on the reference genome is simply a different problem from predicting how one base change shifts a single gene. Knowing which skyscrapers in a city are tall does not tell you which one collapses if you knock out a single load-bearing column.</p> <hr> <h2 id="3-objective-mismatch-and-shortcut-learning">3. Objective Mismatch and Shortcut Learning</h2> <p>Formally, variant interpretation asks for a counterfactual finite difference at a fixed locus \(x\) and cellular context \(c\),</p> \[\Delta_v f(x, c) = f(x \oplus v, c) - f(x, c),\] <p>where \(x \oplus v\) substitutes variant \(v\) into background \(x\). Reference-genome pretraining instead minimizes prediction error on \(f(x_i, c)\) across different genomic windows \(i = 1, \dots, G\). Models do pick up some local motif sensitivity indirectly because the same transcription-factor motifs recur across the genome, but the training loss never directly penalizes mistakes in \(\Delta_v f\). Unaligned DNA language models run into a similar problem: without multispecies alignments to anchor evolutionary constraint, sequence likelihoods mix genuine regulatory motifs with background mutation-rate biases <d-cite key="tang2025evaluating,benegas2025gpnmsa"></d-cite>.</p> <p>In ML terms, this is textbook <strong>shortcut learning</strong> <d-cite key="geirhos2020shortcut"></d-cite>. Even if you ignore distal enhancers completely, coarse window features like promoter proximity, distance to the transcription start site (TSS), and baseline chromatin accessibility already explain much of the gene-to-gene variance on the reference genome <d-cite key="karollus2023promoters,schreiber2020pitfall"></d-cite>.</p> <p>A related shortcut creeps into binary variant classification tasks. If positive variants come from active regulatory elements and negative controls are drawn from random background DNA, an <strong>allele-blind baseline</strong> (a classifier given only reference accessibility and TSS distance, with the variant allele masked out) can post a high AUROC simply by spotting open regulatory regions. Once we match negative controls on TSS distance and reference accessibility, that allele-blind baseline drops to \(0.50\) and only genuine allele-level skill remains.</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-genomics-active-verification/widget-shortcut-auroc.html" frameborder="0" scrolling="no" height="645px" width="100%"></iframe> </div> <p>Try dragging the slider from 0% to 100%. Something counterintuitive happens: raw model AUROC drops from \(0.90\) down to \(0.62\), yet the <em>net gain</em> over the allele-blind baseline jumps twelvefold, from \(+0.01\) to \(+0.12\). Unmatched negatives flatter weak models while hiding genuine improvements in a tiny gap near the top of the curve. Sequence models certainly pick up real motif footprints in <em>in silico</em> mutagenesis, so the problem is not that they learn nothing. The problem is that reference correlations and unmatched AUROCs cannot tell us how much of a score comes from reading \(\Delta_v f\) versus recognizing the neighborhood.</p> <hr> <h2 id="4-imperfect-oracles-wet-lab-assays-as-noisy-reward-channels">4. Imperfect Oracles: Wet-Lab Assays as Noisy Reward Channels</h2> <p>If reference tracks are the wrong objective, we have to evaluate or post-train on \(\Delta_v f\) using experimental perturbations or human genetics. In practice, every biological readout forces an ugly trade-off between <strong>domain shift</strong>, <strong>mixed-cell label noise</strong>, <strong>variant collinearity</strong>, and <strong>cost</strong> <em>(Table 1)</em>.</p> <table> <thead> <tr> <th style="text-align: left">Verifier family</th> <th style="text-align: left">Signal type</th> <th style="text-align: left">Typical scale</th> <th style="text-align: left">Cost &amp; latency</th> <th style="text-align: left">ML supervision / reward failure mode</th> </tr> </thead> <tbody> <tr> <td style="text-align: left"> <strong>Synthetic reporter assays (MPRA)</strong> <d-cite key="kircher2019saturation,agarwal2025lentimpra"></d-cite> </td> <td style="text-align: left">Interventional (short DNA insert)</td> <td style="text-align: left">\(10^4\)–\(10^5\) variants</td> <td style="text-align: left">Low per variant; weeks per pool</td> <td style="text-align: left"> <strong>Domain shift:</strong> tests 150–300 bp fragments detached from native 3D chromosomal context and target genes</td> </tr> <tr> <td style="text-align: left"> <strong>Pooled CRISPR / base-edit screens (guide readout)</strong> <d-cite key="dixit2016perturbseq,morris2023stingseq"></d-cite> </td> <td style="text-align: left">Interventional (native genome)</td> <td style="text-align: left">\(10^2\)–\(10^4\) guides</td> <td style="text-align: left">Moderate to high; weeks</td> <td style="text-align: left"> <strong>Mixed-cell label noise:</strong> guide ID averages over an unknown mix of unedited, heterozygous, homozygous, and bystander cells</td> </tr> <tr> <td style="text-align: left"> <strong>Single-cell base editing + direct DNA/RNA readout</strong> <d-cite key="kim2024tisccseq,cooper2024scsnvseq,baglaenko2025craftseq,lindenhofer2025sdrseq,liu2025stagseq"></d-cite> </td> <td style="text-align: left">Interventional (native genome)</td> <td style="text-align: left">\(10^1\)–\(10^2\) loci</td> <td style="text-align: left">High per locus; weeks</td> <td style="text-align: left"> <strong>Tiny query budget:</strong> reads exact per-cell zygosity (0/1/2 alleles) paired with RNA, at steep per-variant cost</td> </tr> <tr> <td style="text-align: left"> <strong>Allelic imbalance in heterozygotes (ASE / ASCA)</strong> <d-cite key="castel2015ase"></d-cite> </td> <td style="text-align: left">Observational (within-cell)</td> <td style="text-align: left">\(10^3\)–\(10^5\) sites</td> <td style="text-align: left">Low (reuses cohort sequencing)</td> <td style="text-align: left"> <strong>Haplotype confounding:</strong> cancels cell-state noise inside one nucleus, but sums all linked variants on the same chromosome copy</td> </tr> <tr> <td style="text-align: left"> <strong>Fine-mapped population QTLs</strong> <d-cite key="wang2020susie,zou2022susierss"></d-cite> </td> <td style="text-align: left">Observational (cross-donor)</td> <td style="text-align: left">Genome-wide (common SNPs)</td> <td style="text-align: left">Low marginal compute</td> <td style="text-align: left"> <strong>Feature collinearity:</strong> linkage disequilibrium (LD) leaves blocks of correlated variants statistically indistinguishable</td> </tr> </tbody> </table> <p><em>Table 1: Five families of functional genomic evidence viewed as supervision and verification channels for \(\Delta_v f\). (For coding survival phenotypes in haploid lines, saturation genome editing achieves both native context and high scale <d-cite key="findlay2018sge"></d-cite>.)</em></p> <p>Every row in Table 1 trades <strong>clean labels</strong> against <strong>scale</strong>. Synthetic reporter assays (MPRAs) give ML plenty of training examples, but they pull 150–300 bp fragments out of the native genome and strip away the long-range chromosomal interactions that control real genes. Pooled CRISPR and base-editing screens put the edit back into native chromatin, yet introduce a multiple-instance noise problem: editing in primary human cells is incomplete, so cells carrying the same guide RNA are an unknown mixture of wild-type (\(0\)), heterozygous (\(1\)), and homozygous (\(2\)) genotypes. Averaging across that mixture shrinks measured effect sizes toward zero and flattens nonlinear dosage responses.</p> <p>Newer single-cell protocols solve that mixture problem by reading both the edited DNA locus and the transcriptome inside the same cell <d-cite key="kim2024tisccseq,cooper2024scsnvseq,baglaenko2025craftseq,lindenhofer2025sdrseq,liu2025stagseq"></d-cite>. You get clean per-cell \((0, 1, 2)\) genotypes paired with RNA counts, but only for tens to low hundreds of variants per experiment. Observational population genetics sits at the opposite corner: QTL cohorts cover the entire genome once sequencing is done, yet linkage disequilibrium leaves blocks of correlated variants tightly collinear. Not a single row in Table 1 looks anything like a fast, noiseless Lean kernel.</p> <hr> <h2 id="5-from-brute-force-rollouts-to-multi-fidelity-active-loops">5. From Brute-Force Rollouts to Multi-Fidelity Active Loops</h2> <p>Lean’s core lesson still applies to genomics: judge models by interventional outcomes, not plausible explanations. What breaks completely is the rollout budget. A Lean kernel checks a proof step in milliseconds for fractions of a cent, so you can run millions of on-policy RL rollouts. When a single genotype-resolved wet-lab batch takes weeks, costs tens of thousands of dollars, and returns noisy cell counts, brute-force RL is off the table.</p> <p>That cost gap turns genomic verification into <strong>active learning</strong> <d-cite key="settles2009active"></d-cite> and <strong>multi-fidelity Bayesian optimization</strong>, where cheap proxies are both noisy and systematically biased relative to native cellular edits <d-cite key="kandasamy2017mfbo,poloczek2017miso,huang2024iterpert"></d-cite> <em>(Figure 1)</em>.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-genomics-active-verification/fig-active-verification-loop.svg" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-genomics-active-verification/fig-active-verification-loop.svg" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <p><em>Figure 1: Lean 4 and software testing allow millions of rollouts against a fast, deterministic checker (left). Functional genomics requires a multi-fidelity active loop where cheap proxies propose candidates, scarce endogenous assays test high-uncertainty queries, and verified causal contrasts feed back into post-training (right).</em></p> <p>In this multi-fidelity loop, sequence models, reporter assays, single-cell enhancer-gene priors <d-cite key="fulco2019abc,sakaue2024scent"></d-cite>, and fine-mapped QTL statistics act as a fast <strong>proposal layer</strong> that narrows collinear SNP blocks down to concrete <code class="language-plaintext highlighter-rouge">(variant, element, gene, cell state)</code> hypotheses. Rather than burning scarce native edits to reconfirm easy promoter hits where every model already agrees, <strong>query-by-committee acquisition</strong> <d-cite key="seung1992qbc"></d-cite> points wet-lab capacity at loci where models clash on effect sign or LD blocks stay tangled. Each verified mistake then feeds back as an informative causal example \(\Delta_v y\) to calibrate and fine-tune the model.</p> <hr> <h2 id="6-reward-overoptimization-and-assay-leakage-in-closed-loop-genomics">6. Reward Overoptimization and Assay Leakage in Closed-Loop Genomics</h2> <p>Anyone who has worked on RLHF recognizes what happens when you optimize hard against an imperfect verifier: <strong>reward overoptimization</strong> <d-cite key="gao2023overoptimization"></d-cite>. Because high-throughput proxies in Table 1 (like plasmid MPRAs or guide-level pooled screens) are orders of magnitude cheaper than genotype-resolved native edits, a post-training loop naturally feeds mostly on proxy labels. If you optimize too far on that proxy, proxy scores keep climbing while true native-genome accuracy starts to drop. The model begins fitting plasmid promoter quirks, cloning biases, or guide cutting efficiency instead of real endogenous regulation.</p> <p>You do not even have to jump from plasmids to native chromatin to watch this happen. Gosai et al. <d-cite key="gosai2024coda"></d-cite> trained a sequence model (Malinois) on human MPRA data, used three optimization algorithms to design \(200\text{ bp}\) regulatory elements with high predicted activity, and tested \(59,122\) natural and designed sequences side by side in the same MPRA across three human cell lines <em>(Figure 2)</em>.</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-genomics-active-verification/widget-coda-goodhart.html" frameborder="0" scrolling="no" height="655px" width="100%"></iframe> </div> <p>In Figure 2, as predicted activity rises, natural human sequences keep climbing in the wet lab while optimizer-designed sequences flatten out at a ceiling. For sequences given the exact same predicted score, designed elements produce less than half as much RNA on average as natural DNA. That gap appears under all three optimizers, and the model’s correlation with the wet-lab readout drops from \(r = 0.77\) on unselected natural sites to \(r = 0.30\) on its own designs. Assay saturation is not the reason: replicate agreement on the designed set is \(0.95\), and restricting natural sequences to the same measured range changes \(r\) by under \(1\%\). Even inside the exact plasmid assay the model was trained to predict, optimizing hard into the tails finds sequence patterns that fool the predictor. Moving from plasmids to native chromatin adds a second domain-shift gap on top.</p> <p>A second trap is <strong>locus leakage</strong>. Just as personal-genome fine-tuning can memorize per-gene weights across held-out donors while failing on unseen genes <d-cite key="drusinsky2026variformer"></d-cite>, an active loop tested on held-out variants <em>inside regulatory elements it already trained on</em> can look artificially strong without learning transferable rules. To know whether a closed-loop update fixed a real biological error instead of fitting the assay, we have to hold out whole chromosomes and paralogous gene families <d-cite key="whalen2022pitfalls"></d-cite> and check performance on an orthogonal assay.</p> <h3 id="four-guardrails-for-closed-loop-genomic-verification">Four Guardrails for Closed-Loop Genomic Verification</h3> <ol> <li> <strong>Cross-assay validation:</strong> Test models fine-tuned on cheap proxies (like plasmid MPRAs) against an orthogonal native-genome assay, not random held-out splits of the same proxy.</li> <li> <strong>Unseen-locus splits:</strong> Hold out whole chromosomes and paralogous gene families <d-cite key="whalen2022pitfalls"></d-cite>, so models must generalize to unseen genes rather than unseen donors or edits inside seen loci.</li> <li> <strong>Allele-blind shortcut controls:</strong> Always report an allele-blind baseline trained on matched locus context alongside the sequence model, verifying that context shortcuts sit near chance.</li> <li> <strong>Disagreement-driven queries:</strong> Spend scarce native-cell editing capacity on loci where models disagree or LD is tight, instead of confirming easy promoter hits.</li> </ol> <hr> <h2 id="7-open-ml-problems-and-closing-thoughts">7. Open ML Problems and Closing Thoughts</h2> <p>Even with better assays and guardrails, three core ML problems remain wide open:</p> <ul> <li> <strong>Cell-state conditioning without baseline shortcuts.</strong> Two cell types from the same person share identical DNA yet respond differently to the same variant because different regulatory proteins are active <d-cite key="yazar2022onek1k"></d-cite>. How do we condition a sequence model on cell-state embeddings without letting it cheat via baseline gene expression?</li> <li> <strong>Combinatorial edits across haplotypes.</strong> Real personal genomes carry multiple nearby variants whose joint effect is not always additive <d-cite key="abell2022multiple"></d-cite>, which turns single-base <em>in silico</em> mutagenesis into a combinatorial experimental-design problem.</li> <li> <strong>Batched multi-fidelity bandits under biased rewards.</strong> How should an active loop split a fixed wet-lab budget between cheap biased proxies (MPRA) and scarce native edits so that calibration improves without triggering the reward overoptimization in Figure 2?</li> </ul> <p>Maybe sheer pretraining scale across genomes and single-cell atlases will eventually generalize to \(\Delta_v f\) zero-shot without active wet-lab loops. So far, first-generation personal-genome fine-tuning suggests observational data runs out of steam well before that point. Either way, we will only know once evaluations test counterfactual edits on unseen loci against orthogonal native assays, with allele-blind baselines sitting right next to the models. Human biology will never give us a millisecond Lean checker, so the real ML challenge is learning how to make a few hundred expensive, noisy experiments count.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-genomics-active-verification.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-short-helps-long/">Why do short windows help at long contexts? A mechanistic perspective</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-watches-the-watcher/">Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-b-is-correct/">When B Is Correct</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>Why Genomics Can't Do Lean-Style RLVR (and Needs Multi-Fidelity Active Verification Instead)</h1> <p>Genomic sequence models achieve high correlations across genes on the human reference genome yet collapse near zero when predicting counterfactual variant effects across real people. We show why reference pretraining and confounded negative controls mask this gap, why wet-lab assays act as biased or noisy reward channels, and how multi-fidelity active verification with overoptimization guardrails can replace brute-force RL rollouts.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#1-why-lean-works-and-what-genomics-lacks">1. Why Lean Works, and What Genomics Lacks</a> </div> <div> <a href="#2-high-reference-scores-counterfactual-collapse">2. High Reference Scores, Counterfactual Collapse</a> </div> <div> <a href="#3-objective-mismatch-and-shortcut-learning">3. Objective Mismatch and Shortcut Learning</a> </div> <div> <a href="#4-imperfect-oracles-wet-lab-assays-as-noisy-reward-channels">4. Imperfect Oracles: Wet-Lab Assays as Noisy Reward Channels</a> </div> <div> <a href="#5-from-brute-force-rollouts-to-multi-fidelity-active-loops">5. From Brute-Force Rollouts to Multi-Fidelity Active Loops</a> </div> <div> <a href="#6-reward-overoptimization-and-assay-leakage-in-closed-loop-genomics">6. Reward Overoptimization and Assay Leakage in Closed-Loop Genomics</a> </div> <ul> <li> <a href="#four-guardrails-for-closed-loop-genomic-verification">Four Guardrails for Closed-Loop Genomic Verification</a> </li> </ul> <div> <a href="#7-open-ml-problems-and-closing-thoughts">7. Open ML Problems and Closing Thoughts</a> </div> </nav> </d-contents> <p><strong>TL;DR</strong></p> <ul> <li>Genomic sequence models reach \(R = 0.85\) across genes on the human reference genome, yet drop near \(R = 0\) (and often get the sign backwards) when predicting how single-base variants shift expression across real people.</li> <li>Reference training fits expression levels <em>between</em> genes \(f(x_i)\), leaving counterfactual edits <em>within</em> a locus \(\Delta_v f(x)\) unsupervised and easy to fake with locus-level shortcuts.</li> <li>Wet-lab assays and population genetics are not fast, exact Lean checkers; each readout carries domain shift, mixed-cell label noise, or variant collinearity, so verification has to run as a multi-fidelity active loop.</li> <li>Optimizing sequences against a learned predictor already leaves designed human elements more than twofold weaker in the wet lab than natural DNA given the same score, which is why closed loops need cross-assay validation on unseen loci, allele-blind shortcut controls, and disagreement-driven queries.</li> </ul> <hr> <h2 id="1-why-lean-works-and-what-genomics-lacks">1. Why Lean Works, and What Genomics Lacks</h2> <p>If you follow reasoning models, you know why post-training suddenly started working so well. In reinforcement learning with verifiable rewards (RLVR <d-cite key="lambert2024tulu3,deepseek2025r1"></d-cite>) and formal theorem provers like AlphaProof <d-cite key="hubert2025alphaproof"></d-cite>, a compiler or Lean kernel checks each step in milliseconds and returns an exact pass/fail signal. No matter how polished a proof looks, if it fails the checker, it gets zero reward.</p> <p>Genomics is the exact opposite. Give a frontier LLM a disease-associated genomic region with twenty correlated DNA variants and ask why variant #7 drives disease, and it will happily write three paragraphs of textbook-sounding regulatory biology. Ask it about variant #14 in the same region, and it will write an equally convincing story. When a genomic sequence model claims that flipping one nucleotide raises or lowers a gene’s expression in a human cell type, we have no millisecond checker to call its bluff. Editing DNA inside living human cells takes weeks per batch, while observational population genetics entangles nearby variants inherited together. Because real interventions are slow and expensive, genomic ML has mostly trained and evaluated models on a proxy we <em>can</em> score cheaply at scale: predicting experimental signal tracks along the single human reference genome.</p> <hr> <h2 id="2-high-reference-scores-counterfactual-collapse">2. High Reference Scores, Counterfactual Collapse</h2> <p>Modern long-context architectures such as Enformer <d-cite key="avsec2021enformer"></d-cite>, Borzoi <d-cite key="linder2025borzoi"></d-cite>, and AlphaGenome <d-cite key="avsec2026alphagenome"></d-cite> read hundred-kilobase to megabase DNA windows and predict thousands of biochemical tracks on the reference genome. When you first see Enformer’s headline number (a mean Pearson correlation of \(0.85\) across human protein-coding genes on held-out chromosomes <d-cite key="avsec2021enformer"></d-cite>), it is tempting to assume sequence-to-expression modeling is almost solved.</p> <p>Then you look at the personal-genome tests. Sasse et al. <d-cite key="sasse2023benchmarking"></d-cite> ran real personal genomes from 839 brain donors through Enformer and compared its predicted expression shifts at each gene against matched RNA-seq measurements. Across 1,570 heritable genes, mean cross-individual correlation collapsed to \(R = 0.02\). At roughly \(40\%\) of genes, Enformer’s predictions correlated <em>negatively</em> with observed expression, flipping the direction of the genetic effect. Huang et al. <d-cite key="huang2023personal"></d-cite> saw the same near-zero correlations and frequent sign flips across four sequence models on 421 immune cell lines. Meanwhile, a simple linear genetics model fit by in-cohort cross-validation (PrediXcan) reached \(R = 0.26\) on those same genes, proving that real genetic signal was sitting right there in the data.</p> <p>Even giving a deep sequence model that same personal-genome supervision does not automatically produce general causal rules. Variformer <d-cite key="drusinsky2026variformer"></d-cite> fine-tunes a sequence-to-expression backbone directly on paired donor genomes and RNA levels. Accuracy jumps across held-out people on the <em>training genes</em>, then falls back toward baseline zero-shot on <em>unseen genes</em>. In effect, fine-tuning acts like a per-gene regression: it memorizes locus-specific variant weights without learning a general rule for how sequence edits alter transcription. Telling a highly expressed housekeeping gene apart from a silenced developmental gene on the reference genome is simply a different problem from predicting how one base change shifts a single gene. Knowing which skyscrapers in a city are tall does not tell you which one collapses if you knock out a single load-bearing column.</p> <hr> <h2 id="3-objective-mismatch-and-shortcut-learning">3. Objective Mismatch and Shortcut Learning</h2> <p>Formally, variant interpretation asks for a counterfactual finite difference at a fixed locus \(x\) and cellular context \(c\),</p> \[\Delta_v f(x, c) = f(x \oplus v, c) - f(x, c),\] <p>where \(x \oplus v\) substitutes variant \(v\) into background \(x\). Reference-genome pretraining instead minimizes prediction error on \(f(x_i, c)\) across different genomic windows \(i = 1, \dots, G\). Models do pick up some local motif sensitivity indirectly because the same transcription-factor motifs recur across the genome, but the training loss never directly penalizes mistakes in \(\Delta_v f\). Unaligned DNA language models run into a similar problem: without multispecies alignments to anchor evolutionary constraint, sequence likelihoods mix genuine regulatory motifs with background mutation-rate biases <d-cite key="tang2025evaluating,benegas2025gpnmsa"></d-cite>.</p> <p>In ML terms, this is textbook <strong>shortcut learning</strong> <d-cite key="geirhos2020shortcut"></d-cite>. Even if you ignore distal enhancers completely, coarse window features like promoter proximity, distance to the transcription start site (TSS), and baseline chromatin accessibility already explain much of the gene-to-gene variance on the reference genome <d-cite key="karollus2023promoters,schreiber2020pitfall"></d-cite>.</p> <p>A related shortcut creeps into binary variant classification tasks. If positive variants come from active regulatory elements and negative controls are drawn from random background DNA, an <strong>allele-blind baseline</strong> (a classifier given only reference accessibility and TSS distance, with the variant allele masked out) can post a high AUROC simply by spotting open regulatory regions. Once we match negative controls on TSS distance and reference accessibility, that allele-blind baseline drops to \(0.50\) and only genuine allele-level skill remains.</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-genomics-active-verification/widget-shortcut-auroc.html" frameborder="0" scrolling="no" height="645px" width="100%"></iframe> </div> <p>Try dragging the slider from 0% to 100%. Something counterintuitive happens: raw model AUROC drops from \(0.90\) down to \(0.62\), yet the <em>net gain</em> over the allele-blind baseline jumps twelvefold, from \(+0.01\) to \(+0.12\). Unmatched negatives flatter weak models while hiding genuine improvements in a tiny gap near the top of the curve. Sequence models certainly pick up real motif footprints in <em>in silico</em> mutagenesis, so the problem is not that they learn nothing. The problem is that reference correlations and unmatched AUROCs cannot tell us how much of a score comes from reading \(\Delta_v f\) versus recognizing the neighborhood.</p> <hr> <h2 id="4-imperfect-oracles-wet-lab-assays-as-noisy-reward-channels">4. Imperfect Oracles: Wet-Lab Assays as Noisy Reward Channels</h2> <p>If reference tracks are the wrong objective, we have to evaluate or post-train on \(\Delta_v f\) using experimental perturbations or human genetics. In practice, every biological readout forces an ugly trade-off between <strong>domain shift</strong>, <strong>mixed-cell label noise</strong>, <strong>variant collinearity</strong>, and <strong>cost</strong> <em>(Table 1)</em>.</p> <table> <thead> <tr> <th style="text-align: left">Verifier family</th> <th style="text-align: left">Signal type</th> <th style="text-align: left">Typical scale</th> <th style="text-align: left">Cost &amp; latency</th> <th style="text-align: left">ML supervision / reward failure mode</th> </tr> </thead> <tbody> <tr> <td style="text-align: left"> <strong>Synthetic reporter assays (MPRA)</strong> <d-cite key="kircher2019saturation,agarwal2025lentimpra"></d-cite> </td> <td style="text-align: left">Interventional (short DNA insert)</td> <td style="text-align: left">\(10^4\)–\(10^5\) variants</td> <td style="text-align: left">Low per variant; weeks per pool</td> <td style="text-align: left"> <strong>Domain shift:</strong> tests 150–300 bp fragments detached from native 3D chromosomal context and target genes</td> </tr> <tr> <td style="text-align: left"> <strong>Pooled CRISPR / base-edit screens (guide readout)</strong> <d-cite key="dixit2016perturbseq,morris2023stingseq"></d-cite> </td> <td style="text-align: left">Interventional (native genome)</td> <td style="text-align: left">\(10^2\)–\(10^4\) guides</td> <td style="text-align: left">Moderate to high; weeks</td> <td style="text-align: left"> <strong>Mixed-cell label noise:</strong> guide ID averages over an unknown mix of unedited, heterozygous, homozygous, and bystander cells</td> </tr> <tr> <td style="text-align: left"> <strong>Single-cell base editing + direct DNA/RNA readout</strong> <d-cite key="kim2024tisccseq,cooper2024scsnvseq,baglaenko2025craftseq,lindenhofer2025sdrseq,liu2025stagseq"></d-cite> </td> <td style="text-align: left">Interventional (native genome)</td> <td style="text-align: left">\(10^1\)–\(10^2\) loci</td> <td style="text-align: left">High per locus; weeks</td> <td style="text-align: left"> <strong>Tiny query budget:</strong> reads exact per-cell zygosity (0/1/2 alleles) paired with RNA, at steep per-variant cost</td> </tr> <tr> <td style="text-align: left"> <strong>Allelic imbalance in heterozygotes (ASE / ASCA)</strong> <d-cite key="castel2015ase"></d-cite> </td> <td style="text-align: left">Observational (within-cell)</td> <td style="text-align: left">\(10^3\)–\(10^5\) sites</td> <td style="text-align: left">Low (reuses cohort sequencing)</td> <td style="text-align: left"> <strong>Haplotype confounding:</strong> cancels cell-state noise inside one nucleus, but sums all linked variants on the same chromosome copy</td> </tr> <tr> <td style="text-align: left"> <strong>Fine-mapped population QTLs</strong> <d-cite key="wang2020susie,zou2022susierss"></d-cite> </td> <td style="text-align: left">Observational (cross-donor)</td> <td style="text-align: left">Genome-wide (common SNPs)</td> <td style="text-align: left">Low marginal compute</td> <td style="text-align: left"> <strong>Feature collinearity:</strong> linkage disequilibrium (LD) leaves blocks of correlated variants statistically indistinguishable</td> </tr> </tbody> </table> <p><em>Table 1: Five families of functional genomic evidence viewed as supervision and verification channels for \(\Delta_v f\). (For coding survival phenotypes in haploid lines, saturation genome editing achieves both native context and high scale <d-cite key="findlay2018sge"></d-cite>.)</em></p> <p>Every row in Table 1 trades <strong>clean labels</strong> against <strong>scale</strong>. Synthetic reporter assays (MPRAs) give ML plenty of training examples, but they pull 150–300 bp fragments out of the native genome and strip away the long-range chromosomal interactions that control real genes. Pooled CRISPR and base-editing screens put the edit back into native chromatin, yet introduce a multiple-instance noise problem: editing in primary human cells is incomplete, so cells carrying the same guide RNA are an unknown mixture of wild-type (\(0\)), heterozygous (\(1\)), and homozygous (\(2\)) genotypes. Averaging across that mixture shrinks measured effect sizes toward zero and flattens nonlinear dosage responses.</p> <p>Newer single-cell protocols solve that mixture problem by reading both the edited DNA locus and the transcriptome inside the same cell <d-cite key="kim2024tisccseq,cooper2024scsnvseq,baglaenko2025craftseq,lindenhofer2025sdrseq,liu2025stagseq"></d-cite>. You get clean per-cell \((0, 1, 2)\) genotypes paired with RNA counts, but only for tens to low hundreds of variants per experiment. Observational population genetics sits at the opposite corner: QTL cohorts cover the entire genome once sequencing is done, yet linkage disequilibrium leaves blocks of correlated variants tightly collinear. Not a single row in Table 1 looks anything like a fast, noiseless Lean kernel.</p> <hr> <h2 id="5-from-brute-force-rollouts-to-multi-fidelity-active-loops">5. From Brute-Force Rollouts to Multi-Fidelity Active Loops</h2> <p>Lean’s core lesson still applies to genomics: judge models by interventional outcomes, not plausible explanations. What breaks completely is the rollout budget. A Lean kernel checks a proof step in milliseconds for fractions of a cent, so you can run millions of on-policy RL rollouts. When a single genotype-resolved wet-lab batch takes weeks, costs tens of thousands of dollars, and returns noisy cell counts, brute-force RL is off the table.</p> <p>That cost gap turns genomic verification into <strong>active learning</strong> <d-cite key="settles2009active"></d-cite> and <strong>multi-fidelity Bayesian optimization</strong>, where cheap proxies are both noisy and systematically biased relative to native cellular edits <d-cite key="kandasamy2017mfbo,poloczek2017miso,huang2024iterpert"></d-cite> <em>(Figure 1)</em>.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-genomics-active-verification/fig-active-verification-loop.svg" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-genomics-active-verification/fig-active-verification-loop.svg" class="img-fluid" width="100%" height="auto" loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <p><em>Figure 1: Lean 4 and software testing allow millions of rollouts against a fast, deterministic checker (left). Functional genomics requires a multi-fidelity active loop where cheap proxies propose candidates, scarce endogenous assays test high-uncertainty queries, and verified causal contrasts feed back into post-training (right).</em></p> <p>In this multi-fidelity loop, sequence models, reporter assays, single-cell enhancer-gene priors <d-cite key="fulco2019abc,sakaue2024scent"></d-cite>, and fine-mapped QTL statistics act as a fast <strong>proposal layer</strong> that narrows collinear SNP blocks down to concrete <code class="language-plaintext highlighter-rouge">(variant, element, gene, cell state)</code> hypotheses. Rather than burning scarce native edits to reconfirm easy promoter hits where every model already agrees, <strong>query-by-committee acquisition</strong> <d-cite key="seung1992qbc"></d-cite> points wet-lab capacity at loci where models clash on effect sign or LD blocks stay tangled. Each verified mistake then feeds back as an informative causal example \(\Delta_v y\) to calibrate and fine-tune the model.</p> <hr> <h2 id="6-reward-overoptimization-and-assay-leakage-in-closed-loop-genomics">6. Reward Overoptimization and Assay Leakage in Closed-Loop Genomics</h2> <p>Anyone who has worked on RLHF recognizes what happens when you optimize hard against an imperfect verifier: <strong>reward overoptimization</strong> <d-cite key="gao2023overoptimization"></d-cite>. Because high-throughput proxies in Table 1 (like plasmid MPRAs or guide-level pooled screens) are orders of magnitude cheaper than genotype-resolved native edits, a post-training loop naturally feeds mostly on proxy labels. If you optimize too far on that proxy, proxy scores keep climbing while true native-genome accuracy starts to drop. The model begins fitting plasmid promoter quirks, cloning biases, or guide cutting efficiency instead of real endogenous regulation.</p> <p>You do not even have to jump from plasmids to native chromatin to watch this happen. Gosai et al. <d-cite key="gosai2024coda"></d-cite> trained a sequence model (Malinois) on human MPRA data, used three optimization algorithms to design \(200\text{ bp}\) regulatory elements with high predicted activity, and tested \(59,122\) natural and designed sequences side by side in the same MPRA across three human cell lines <em>(Figure 2)</em>.</p> <div class="l-page"> <iframe src="/2027/assets/html/2027-04-30-genomics-active-verification/widget-coda-goodhart.html" frameborder="0" scrolling="no" height="655px" width="100%"></iframe> </div> <p>In Figure 2, as predicted activity rises, natural human sequences keep climbing in the wet lab while optimizer-designed sequences flatten out at a ceiling. For sequences given the exact same predicted score, designed elements produce less than half as much RNA on average as natural DNA. That gap appears under all three optimizers, and the model’s correlation with the wet-lab readout drops from \(r = 0.77\) on unselected natural sites to \(r = 0.30\) on its own designs. Assay saturation is not the reason: replicate agreement on the designed set is \(0.95\), and restricting natural sequences to the same measured range changes \(r\) by under \(1\%\). Even inside the exact plasmid assay the model was trained to predict, optimizing hard into the tails finds sequence patterns that fool the predictor. Moving from plasmids to native chromatin adds a second domain-shift gap on top.</p> <p>A second trap is <strong>locus leakage</strong>. Just as personal-genome fine-tuning can memorize per-gene weights across held-out donors while failing on unseen genes <d-cite key="drusinsky2026variformer"></d-cite>, an active loop tested on held-out variants <em>inside regulatory elements it already trained on</em> can look artificially strong without learning transferable rules. To know whether a closed-loop update fixed a real biological error instead of fitting the assay, we have to hold out whole chromosomes and paralogous gene families <d-cite key="whalen2022pitfalls"></d-cite> and check performance on an orthogonal assay.</p> <h3 id="four-guardrails-for-closed-loop-genomic-verification">Four Guardrails for Closed-Loop Genomic Verification</h3> <ol> <li> <strong>Cross-assay validation:</strong> Test models fine-tuned on cheap proxies (like plasmid MPRAs) against an orthogonal native-genome assay, not random held-out splits of the same proxy.</li> <li> <strong>Unseen-locus splits:</strong> Hold out whole chromosomes and paralogous gene families <d-cite key="whalen2022pitfalls"></d-cite>, so models must generalize to unseen genes rather than unseen donors or edits inside seen loci.</li> <li> <strong>Allele-blind shortcut controls:</strong> Always report an allele-blind baseline trained on matched locus context alongside the sequence model, verifying that context shortcuts sit near chance.</li> <li> <strong>Disagreement-driven queries:</strong> Spend scarce native-cell editing capacity on loci where models disagree or LD is tight, instead of confirming easy promoter hits.</li> </ol> <hr> <h2 id="7-open-ml-problems-and-closing-thoughts">7. Open ML Problems and Closing Thoughts</h2> <p>Even with better assays and guardrails, three core ML problems remain wide open:</p> <ul> <li> <strong>Cell-state conditioning without baseline shortcuts.</strong> Two cell types from the same person share identical DNA yet respond differently to the same variant because different regulatory proteins are active <d-cite key="yazar2022onek1k"></d-cite>. How do we condition a sequence model on cell-state embeddings without letting it cheat via baseline gene expression?</li> <li> <strong>Combinatorial edits across haplotypes.</strong> Real personal genomes carry multiple nearby variants whose joint effect is not always additive <d-cite key="abell2022multiple"></d-cite>, which turns single-base <em>in silico</em> mutagenesis into a combinatorial experimental-design problem.</li> <li> <strong>Batched multi-fidelity bandits under biased rewards.</strong> How should an active loop split a fixed wet-lab budget between cheap biased proxies (MPRA) and scarce native edits so that calibration improves without triggering the reward overoptimization in Figure 2?</li> </ul> <p>Maybe sheer pretraining scale across genomes and single-cell atlases will eventually generalize to \(\Delta_v f\) zero-shot without active wet-lab loops. So far, first-generation personal-genome fine-tuning suggests observational data runs out of steam well before that point. Either way, we will only know once evaluations test counterfactual edits on unseen loci against orthogonal native assays, with allele-blind baselines sitting right next to the models. Human biology will never give us a millisecond Lean checker, so the real ML challenge is learning how to make a few hundred expensive, noisy experiments count.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-genomics-active-verification.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/whisper-stuttering-probes/">Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-fewer-messages-leak-more/">When Fewer Messages Leak More: Pitfalls of Per-Message Scoring in Multi-Agent Systems</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-kronecker-preconditioners-cannot-see/">What Kronecker Preconditioners Cannot See</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-grpo-dapo-gspo-change/">What GRPO, Dr. GRPO, DAPO, and GSPO Actually Change</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/vlm-benchmark-copies/">How VLM Benchmarks Copy Each Other</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
   window.alFolio = {
     compatBootstrap: false
   };
@@ -140,28 +140,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/world-models-need-experiments/";
           
         },
-      },{id: "post-why-do-short-windows-help-at-long-contexts-a-mechanistic-perspective",
-        
-          title: "Why do short windows help at long contexts? A mechanistic perspective",
-        
-        description: "Counterintuitively, shorter sliding windows lead to better long-context performance in hybrids of sliding window and full attention. We try to understand this phenomenon mechanistically, by looking at where attention heads, responsible for a crucial long-context modeling ability (i.e. in-context recall), emerge during pretraining.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/why-short-helps-long/";
-          
-        },
-      },{id: "post-who-watches-the-watcher-lessons-learned-from-evaluating-agent-monitors-and-auditors",
-        
-          title: "Who Watches the Watcher? Lessons Learned from Evaluating Agent Monitors and Auditors",
-        
-        description: "Agentic runs require monitoring systems as a precursor to intervention. We evaluate online monitors, offline auditors and cascades of both across multiple agent benchmarks, and show that the baseline, the label view and the operating point change what a single number means. Before trusting a monitor to watch agents, practitioners should check it against a simple but strong baseline, on trustworthy labels with a validated alert threshold; our lessons show how critical these considerations are.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/who-watches-the-watcher/";
-          
-        },
       },{id: "post-who-39-s-wrong-when-the-model-disagrees-evaluating-llm-label-sets",
         
           title: "Who's wrong when the model disagrees? Evaluating LLM label sets",
@@ -204,17 +182,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/when-fewer-messages-leak-more/";
-          
-        },
-      },{id: "post-when-b-is-correct",
-        
-          title: "When B Is Correct",
-        
-        description: "On 72 multiple-choice questions, simply reversing the order of two answer lines changed whether activation steering helped either of two small language models. With the correct letters held fixed and 144 responses per layout, steering gave Qwen 11 more correct answers when A appeared first and 19 fewer when B appeared first. SmolLM2 showed the same reversal, yet all 16 of its changed answers went to the first printed line, compared with 13 of 34 for Qwen.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/when-b-is-correct/";
           
         },
       },{id: "post-when-an-llm-hesitates-should-you-intervene",
@@ -261,17 +228,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/what-grpo-dapo-gspo-change/";
           
         },
-      },{id: "post-wrong-clips-right-categories-what-cross-modal-alignment-actually-learns",
-        
-          title: "Wrong Clips, Right Categories: What Cross-Modal Alignment Actually Learns",
-        
-        description: "Rotating audio and video embeddings into alignment boosts cross-modal event recognition from 36.7% to 90.5%. Yet shuffling almost every audio-video pair within its category gives nearly the same score (90.1%), while holding out categories breaks transfer completely.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/what-did-the-alignment-learn/";
-          
-        },
       },{id: "post-how-vlm-benchmarks-copy-each-other",
         
           title: "How VLM Benchmarks Copy Each Other",
@@ -305,17 +261,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/vector-hessian-vector-products/";
           
         },
-      },{id: "post-the-fundamental-role-of-schur-convexity-in-uncertainty-estimation",
-        
-          title: "The Fundamental Role of Schur-Convexity in Uncertainty Estimation",
-        
-        description: "We discuss how Schur convexity is a fundamental property of many confidences scores used for selective prediction in deep learning. We provide an intuitive introduction centred around the idea that confidence should decrease after a “Robin Hood” transfer that decreases inequality between softmax probabilities. We then discuss the quiet prevalence of Schur convexity in the confidence score literature, as well as the limits of the extent to which it characterises confidence score behaviour.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/uncertainty-schur-convexity/";
-          
-        },
       },{id: "post-two-roads-to-no-refusal-neuron-vs-refusal-direction",
         
           title: "Two Roads to No: Refusal Neuron vs Refusal Direction",
@@ -325,17 +270,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/two-roads-to-no/";
-          
-        },
-      },{id: "post-two-fragments-or-silence",
-        
-          title: "Two Fragments, or Silence",
-        
-        description: "A personal agent that already holds memories a person chose to share should default to silence. The only other action returns two original fragments and one gap or causal constraint already written in those texts. Semantic nearness is not a trigger, a feeling of insight is not evidence, and whether an interruption is worth making is left open.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/two-fragments-or-silence/";
           
         },
       },{id: "post-trust-that-moves-agents-that-don-39-t-why-dynamic-personas-don-39-t-make-simulated-conversations-derail",
@@ -369,17 +303,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/transition-points/";
-          
-        },
-      },{id: "post-toward-observability-in-physical-ai-offline-diagnostics-for-imitation-learning-policies-in-robotics",
-        
-          title: "Toward Observability in Physical AI: Offline Diagnostics for Imitation-Learning Policies in Robotics",
-        
-        description: "When an imitation-learning policy fails on a robot, the failure looks the same whatever its cause. We turn the terms of the objective behind the Action Chunking Transformer into ten metrics that are computed from recorded demonstrations and saved policies, without a robot, each with a reference value and a place in a fixed order of checks. On two datasets from a low-cost arm they expose a policy that had been trained for 2 steps instead of 20,000, policies that take 98 to 100% of their output from the cameras and almost none from the joint readings, and a measure of the demonstrations alone that anticipates the error after training.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/toward-observability-in-physical-ai/";
           
         },
       },{id: "post-why-adding-a-thermal-camera-makes-vlms-worse",
@@ -481,28 +404,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/spatial-consistency-pixels-3d-code/";
           
         },
-      },{id: "post-slide-then-match-backpropagation-by-hand-without-chasing-indices",
-        
-          title: "Slide, then Match: Backpropagation by Hand Without Chasing Indices",
-        
-        description: "Autograd lets you train a network without ever deriving a gradient, but it cannot tell you what a custom backward pass should look like, or why yours is wrong. We distill matrix differential calculus into a procedure that lets a student, with only single-variable calculus and a first course in linear algebra, derive gradients by hand without the index tracking that modern layers make unmanageable. The procedure covers every layer of seven modern open-weight LLMs, including Llama, Gemma 3, and DeepSeek-V3, and we propose it as the way to teach backpropagation.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/slide-then-match/";
-          
-        },
-      },{id: "post-can-a-3d-virtual-try-on-reproduce-the-change-in-t-shirt-hem-position-across-sizes",
-        
-          title: "Can a 3D Virtual Try-On Reproduce the Change in T-Shirt Hem Position Across...",
-        
-        description: "This one-person feasibility study compared a fixed-pose 3D try-on with worn photographs of measured L and XL T-shirt samples. The front photos left the direction of hem movement unresolved. In the back view, the rendered hem rose from L to XL while the photographed hem fell.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/size-aware-virtual-fitting/";
-          
-        },
       },{id: "post-what-a-high-simpletom-score-can-39-t-tell-you",
         
           title: "What a High SimpleToM Score Can't Tell You",
@@ -547,17 +448,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/scaling-laws-for-marketing-ai/";
           
         },
-      },{id: "post-what-a-scaling-curve-leaves-out-inside-a-harness",
-        
-          title: "What a Scaling Curve Leaves Out Inside a Harness",
-        
-        description: "Language models today rarely run alone; they operate inside agent harnesses with verifiers, retries, feedback loops, and context compaction. Combining three recent studies with paired reanalyses of public evaluation records, we show that decisions guided by model-only scaling curves can become suboptimal once a harness is in the loop, and that repeated failure under one protocol does not establish incapability. Moving toward compute-optimal scaling laws for harnesses first requires explicit protocol discipline and a clearer separation between model capacity and elicitation.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/scaling-curve-leaves-out/";
-          
-        },
       },{id: "post-a-path-towards-scalable-ai-control",
         
           title: "A Path Towards Scalable AI Control",
@@ -580,28 +470,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/same-predictions-opposite-treatment-effects/";
           
         },
-      },{id: "post-same-collision-different-prediction-a-lesson-in-jepa-masking",
-        
-          title: "Same Collision, Different Prediction: A Lesson in JEPA Masking",
-        
-        description: "We use a collision simulation to ask which cues a predictor learns when part of an object's history is hidden. Flipping a lamp while holding the collision fixed changed the predicted motion more after masked training, even when the lamp was an imperfect cue. The experiment illustrates how masking and the training data together shape what a predictor relies on.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/same-collision-different-prediction/";
-          
-        },
-      },{id: "post-getting-sac-to-work-on-a-massively-parallel-simulator-an-rl-journey-with-off-policy-algorithms",
-        
-          title: "Getting SAC to Work on a Massively Parallel Simulator: An RL Journey With...",
-        
-        description: "This post details how to get the Soft Actor-Critic (SAC) and other off-policy reinforcement learning algorithms to work on massively parallel simulators (e.g., Isaac Sim with thousands of robots simulated in parallel) for locomotion tasks. In addition to tuning SAC for speed, the post also explores why SAC fails where PPO succeeds, highlighting a common problem in task design that many codebases share.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/sac-massive-sim/";
-          
-        },
       },{id: "post-run-the-zero-control-first",
         
           title: "Run the Zero Control First",
@@ -611,17 +479,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/run-the-zero-control-first/";
-          
-        },
-      },{id: "post-beyond-correctness-can-rubrics-expand-the-reasoning-frontier",
-        
-          title: "Beyond Correctness: Can Rubrics Expand the Reasoning Frontier?",
-        
-        description: "Rubrics offer fine-grained feedback beyond final-answer correctness, making them a promising source of rewards for reinforcement learning. But can rubric-based rewards expand the reasoning frontier of a base model? In this blog post, we explore this question across four mathematical reasoning benchmarks, examining the effects of rubric generators, judges, and reward design. Through comparisons with supervised and on-policy distillation, we further investigate where the gains from rubric-based learning come from.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/rubrics-and-rl/";
           
         },
       },{id: "post-right-about-the-patient-wrong-about-what-to-do",
@@ -679,39 +536,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/reproducing-interpretability/";
           
         },
-      },{id: "post-reproducible-is-not-verified-lessons-from-pyod-39-s-pca-detector",
-        
-          title: "Reproducible Is Not Verified: Lessons from PyOD's PCA Detector",
-        
-        description: "Reproducibility in scientific practice typically means that published code produces the same numbers when fed the same input, not that it implements the method it cites. We illustrate this gap with PyOD’s PCA detector. Its documentation references Shyu et al., but the anomaly score depends on the arbitrary sign of the eigenvectors and largely ignores the correlation structure. Because of this sign dependence, even ADBench’s published PCA numbers turn out to be reproducible only with a scikit-learn version the benchmark never pinned. Although the deviation has been public since 2019, the detector has nonetheless remained a common baseline, reported under a method it does not implement. Inspired by how security vulnerabilities are tracked, we sketch correctness advisories that link known deviations to the results they affect.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/reproducible-is-not-verified/";
-          
-        },
-      },{id: "post-how-many-tasks-make-an-ai-evaluation-decision-repeatable",
-        
-          title: "How Many Tasks Make an AI Evaluation Decision Repeatable?",
-        
-        description: "On SWE-bench Verified, 43 tasks make scores dependable (Φ ≥ 0.90), but with the pass mark at the median score it takes 66 before two random task sets give the same pass/fail verdict 90% of the time on average. Across seven benchmarks, again at the median, the count for 90% agreement runs from about a fifth fewer than the Φ count to almost ten times it, so decide which target you need before choosing how many tasks to run.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/repeatable-evaluation-decisions/";
-          
-        },
-      },{id: "post-why-llms-can-t-let-go",
-        
-          title: "Why LLMs Can’t Let Go",
-        
-        description: "Large Language Models now have access to more context than ever before. A natural concern in this setting has been their ability to retrieve information from that context. We shed light on other problems that arise with larger context windows, not because the model cannot locate the relevant context, but because it cannot ignore the irrelevant context. Through this blog, we aim to motivate the community to think beyond scaling the context window and retrieving the right context, toward the model's ability to ignore what it does not need.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/remembering-everything/";
-          
-        },
       },{id: "post-what-changes-the-reliability-exponent",
         
           title: "What Changes the Reliability Exponent",
@@ -754,28 +578,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/price-of-patience/";
-          
-        },
-      },{id: "post-preserving-the-tail-how-probabilistic-optimization-alignment-and-architectural-balancing-erode-epistemic-exceptions",
-        
-          title: "Preserving the Tail: How Probabilistic Optimization, Alignment, and Architectural Balancing Erode Epistemic Exceptions...",
-        
-        description: "AI systems are optimized to learn statistical regularities, allocate computational resources efficiently, and produce outputs that satisfy learned preference criteria. This post examines three representative mechanisms—maximum likelihood estimation, sparse routing in Mixture-of-Experts models, and preference-based alignment—through which structural disadvantages for low-probability epistemic exceptions may arise, and explores how human adaptation can create recursive convergence.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/preserving-the-tail/";
-          
-        },
-      },{id: "post-what-are-we-actually-evolving-four-flaws-in-darwin-gödel-machine-s-polyglot-environment",
-        
-          title: "What Are We Actually Evolving? Four Flaws in Darwin Gödel Machine’s Polyglot Environment...",
-        
-        description: "Self-evolving coding agents such as Darwin Gödel Machine (DGM) use their scores on a coding benchmark to guide changes to their own harnesses, such as their tools and workflows. We find four flaws in DGM’s adaptation of Aider’s Polyglot benchmark that make these scores an unreliable signal of which harness changes improve a coding agent. Later systems such as Huxley-Gödel Machine reuse the same evaluation setup and inherit these flaws. In this misconfigured Polyglot environment, agents can access hidden tests and solutions, task contracts and supporting files are missing, and most Java tests are skipped. Repairing the environment shifts the score of the same gpt-5.4-mini agent by up to 12 percentage points. This sensitivity to the evaluation setup warrants revisiting DGM’s reported gains on Polyglot, and it shows that a correct environment is a precondition for reliable self-evolving systems.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/polyglot-dgm/";
           
         },
       },{id: "post-policy-ratio-clipping-in-llm-rlvr-from-ppo-grpo-and-dapo-to-verl",
@@ -822,28 +624,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/one-step-objective/";
           
         },
-      },{id: "post-one-recipe-for-the-geometries-of-flow-matching-from-densities-to-amplitudes",
-        
-          title: "One recipe for the geometries of flow matching: from densities to amplitudes",
-        
-        description: "Flow matching assumes your data lives in Euclidean space, but when each data point is a distribution, the straight line and the L2 norm need replacing, and Wasserstein, the linear mixture and Fisher-Rao are the usual choices. We show that all three come from one recipe with three ingredients, a state, a rule for how it may change and a price for each change. Made with complex amplitudes as the state, the same recipe gives a fourth geometry, Fubini-Study; samples cannot see its phase, and a signed amplitude lets a network represent zeros of a density that survive small errors.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/one-recipe-for-flow-matching-geometries/";
-          
-        },
-      },{id: "post-on-the-threats-and-prospects-of-ai-agent-swarms",
-        
-          title: "On the Threats and Prospects of AI Agent Swarms",
-        
-        description: "Frontier AI agents are increasingly deployed in interacting groups, or agent swarms, whose collective capabilities and risks are under-explored. In this blogpost, we review the core mechanisms that define agent swarms, categorize the threat models they pose, and explore their application prospects across science, engineering, and social systems. Drawing from existing work, we identify gaps in current evaluation practices and outline open challenges for future work.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/on-the-threats-and-prospects-of-agent-swarms/";
-          
-        },
       },{id: "post-what-offline-policy-replay-can-and-cannot-tell-us",
         
           title: "What Offline Policy Replay Can—and Cannot—Tell Us",
@@ -853,28 +633,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/offline-policy-replay-bounds/";
-          
-        },
-      },{id: "post-the-many-homes-of-multidisciplinary-ai-the-publication-dilemma-and-scientific-exchange",
-        
-          title: "The Many Homes of Multidisciplinary AI: The Publication Dilemma and Scientific Exchange",
-        
-        description: "As AI becomes increasingly intertwined with other sciences, multidisciplinary researchers face choices about where to publish and which scientific communities to reach. Analyzing approximately 312,000 papers across 42 venues (2017–2025), we find growing AI representation in scientific journals but a declining share of AI research linked to other disciplines within traditional AI venues; an exploratory survey also reveals a gap between researchers' sense of belonging to the AI community and their sense that its conferences value their work. We discuss the trade-offs involved in publication choices, ways researchers can maintain connections across communities and extend the reach of their findings beyond their publication venue, and how publication venues can foster scientific exchange in both directions.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/multidisciplinary-ai/";
-          
-        },
-      },{id: "post-does-a-verlet-like-orbit-transformer-respect-the-mirror",
-        
-          title: "Does a Verlet-Like Orbit Transformer Respect the Mirror?",
-        
-        description: "Small transformers trained only on counter-clockwise planetary orbits have been described as close to Verlet, a textbook integration rule. Reflecting held-out orbits about their major axes leaves the physics intact, yet all five noise-free baseline models, trained on counter-clockwise orbits only, fail the mirror test while their rotation-equivariance error stays small. Adding mirrored orbits at the same training budget narrows the gap in steps, and for the recipe with input noise the outcome at 50% mirrored data is undetermined by the criterion set in advance.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/mirror-test/";
           
         },
       },{id: "post-memory-and-creativity",
@@ -888,17 +646,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/memory-and-creativity/";
           
         },
-      },{id: "post-reusing-a-text-llm-megakernel-for-streaming-tts-what-transferred-and-what-broke",
-        
-          title: "Reusing a Text-LLM Megakernel for Streaming TTS: What Transferred and What Broke",
-        
-        description: "Persistent megakernels make batch-one LLM decoding fast by removing launch overhead. I took one written for a 0.6B text model and ran both transformer stages of a streaming codec-language-model TTS system through it, with a 20-line kernel diff. The latency numbers mostly landed, but quality did not: every clip gains a spurious syllable, and the model never stops on its own.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/megakernel-reuse-streaming-tts/";
-          
-        },
       },{id: "post-when-medicine-stops-being-a-language-problem",
         
           title: "When Medicine Stops Being a Language Problem",
@@ -908,39 +655,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/medical-ai-benchmarks/";
-          
-        },
-      },{id: "post-mathematical-intuitions-behind-long-context-attention",
-        
-          title: "Mathematical Intuitions Behind Long-Context Attention",
-        
-        description: "Long-context transformers must preserve useful information from the past and read it efficiently. This article uses attention as an expectation and the cache as a memory representation to explain the costs and failure modes of representative approaches.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/mathematical-intuitions-behind-long-context-attention/";
-          
-        },
-      },{id: "post-mamba-as-a-hierarchy-of-input-driven-linear-systems",
-        
-          title: "Mamba as a Hierarchy of Input-Driven Linear Systems",
-        
-        description: "Mamba's building block is a data-driven linear dynamical system. This post presents an interactive guide to these basic units through small hand-set demonstrations. We start with a single real and complex pole, continue through latches, a gyroscope–compass filter, path integration and a rhythm grammar and end up with the full Mamba-3 block.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/mamba-input-driven/";
-          
-        },
-      },{id: "post-loopuno-a-free-lunch-for-speculating-looped-transformers",
-        
-          title: "LoopUno: A Free Lunch for Speculating Looped Transformers",
-        
-        description: "Looped Transformers have become popular this year because they keep the ability of a larger model with fewer parameters, at the cost of more computation on each token. We find that a simple LoRA adapter lets a looped Transformer use diffusion generation for self-speculative decoding and gives a speedup of up to 2× after one hour of training, and in this blog we study how the method works and what advantages and trade-offs it has against traditional speculative decoding.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/loopuno/";
           
         },
       },{id: "post-do-more-loops-mean-better-reasoning",
@@ -965,17 +679,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/loop-reasoning-attractors/";
           
         },
-      },{id: "post-scaling-small-llms-to-128k-reasoning-with-a-critic",
-        
-          title: "Scaling Small LLMs to 128K Reasoning with a Critic",
-        
-        description: "A practical recipe for scaling small LLMs to 128K long-CoT RL by pairing a learned critic with GRPO-style grouped rollouts and calibrated training data. We detail the design choices, ablations, and diagnostics that keep critic-based RL improving past the GRPO plateau and transfer the same recipe across domains.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/long-cot-with-a-critic/";
-          
-        },
       },{id: "post-lessons-from-wildchat-a-practical-guide-for-working-with-user-chatbot-conversation-data",
         
           title: "Lessons from WildChat: A Practical Guide for Working with User-Chatbot Conversation Data",
@@ -985,17 +688,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/lessons-from-wildchat/";
-          
-        },
-      },{id: "post-learning-local-universes-neural-cellular-automata-as-decentralized-world-models",
-        
-          title: "Learning Local Universes: Neural Cellular Automata as decentralized world models",
-        
-        description: "Can a world model simulate complex environments using decentralized, repeated, and mostly local rules? We investigate Neural Cellular Automata (NCA) as a foundation for world modeling (W-NCA), achieving lightweight and generalizable simulations across diverse environments. To do that, W-NCA uses only 40k–140k parameters, making it runnable directly in the browser.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/learning-local-universes/";
           
         },
       },{id: "post-why-the-laws-of-physics-matter-to-kolmogorov-complexity",
@@ -1064,17 +756,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/in-scaling-we-trust/";
           
         },
-      },{id: "post-when-an-llm-gets-it-wrong-what-actually-went-wrong-revisiting-the-imperfective-paradox-in-large-language-models",
-        
-          title: "When an LLM Gets It Wrong, What Actually Went Wrong? Revisiting the Imperfective...",
-        
-        description: "An ACL 2026 Best Paper reports a Teleological Bias toward inferring event completion and a Calibration Crisis, where prompting reduces completion errors but disrupts valid entailments. We identify three recurring benchmark validity concerns and show that characteristic NLI errors often occur without corresponding culmination errors, undermining their reliability as evidence of Teleological Bias. We further examine how prompting shifts answers without reliably improving semantic judgments, show that aspectual classification remains a persistent bottleneck, and also reassess the representational evidence.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/imperfective-paradox/";
-          
-        },
       },{id: "post-humotar-retargeting-through-reasoning-for-humanoid-object-interaction",
         
           title: "HuMoTAR: Retargeting Through Reasoning for Humanoid–Object Interaction",
@@ -1084,28 +765,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/humotar/";
-          
-        },
-      },{id: "post-unlearning-forgets-the-sentence-not-the-fact-a-code-mixing-stress-test-in-hinglish",
-        
-          title: "Unlearning forgets the sentence, not the fact: a code-mixing stress test in Hinglish...",
-        
-        description: "When a language model forgets a fact, does it forget the knowledge or just the language used to erase it? I study this through 2,000 TOFU questions in seven forms, ranging from English to increasingly code-mixed Roman-script Hindi. I find that forgetting is largely language-dependent and fades as the input shifts along the code-mixing dial, that the choice of retain list strongly affects measured forgetting, and that unlearning across all forms offers a way to reduce cross-lingual leakage.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/hinglish-unlearning/";
-          
-        },
-      },{id: "post-halpern-iteration-accelerates-solving-high-order-monotone-variational-inequalities",
-        
-          title: "Halpern Iteration Accelerates Solving High-Order Monotone Variational Inequalities",
-        
-        description: "In this blog post, we revisit the classical Halpern iteration in 1967 and show its new applications in designing second- and higher-order methods for solving smooth monotone variational inequalities (MVI).  By using a large-step inexact Halpern iteration, we propose a novel pth-order method Halpern-ATM, that achieves a fast convergence rate of Õ(T⁻ᵖ). This improves the best-known results for p ≥ 2 since 2012 and matches the classical extragradient method for p = 1.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/halpern-npe/";
           
         },
       },{id: "post-h3-video-editing-through-qk-fusion",
@@ -1119,17 +778,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/h3-video-editing/";
           
         },
-      },{id: "post-guidance-is-becoming-a-cheat-code-for-llms-with-loooop",
-        
-          title: "Guidance is becoming a cheat code for LLMs (with Loooop)",
-        
-        description: "Guidance can dramatically improve generation. Looped models offer a way to reduce the normalization gap between token-level guidance and the guided joint distribution over a full sequence.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/guidance-in-looped-models/";
-          
-        },
       },{id: "post-even-gpt-2-passes-most-functional-global-workspace-tests",
         
           title: "Even GPT-2 passes most functional global workspace tests",
@@ -1139,17 +787,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/gpt2-global-workspace/";
-          
-        },
-      },{id: "post-designing-agents-for-language-based-economic-games-lessons-from-the-glee-competition",
-        
-          title: "Designing Agents for Language-based Economic Games: Lessons from the GLEE Competition",
-        
-        description: "How can we build an autonomous agent that operates in a strategic environment and communicates with humans and other agents in natural language? To study this question, we organized the GLEE competition. Participants could play bargaining, negotiation, and persuasion games themselves or build their own agents and refine them between games. During the 29 days of the competition, 542 agents and 315 human players played a total of 8.6 million games. We analyze 35 papers submitted by participants to understand how teams built their agents.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/glee-competition-lessons/";
           
         },
       },{id: "post-why-genomics-can-39-t-do-lean-style-rlvr-and-needs-multi-fidelity-active-verification-instead",
@@ -1183,17 +820,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/fno-ruler/";
-          
-        },
-      },{id: "post-why-are-ai-assisted-ml-papers-so-hard-to-follow",
-        
-          title: "Why Are AI-Assisted ML Papers So Hard to Follow?",
-        
-        description: "We examine three recurring patterns in AI-assisted scientific writing across complete manuscripts, controlled drafting experiments, and ten years of ICLR submissions (2018–2027). We also test whether targeted writing instructions can mitigate them.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/fluent-yet-hard-to-follow/";
           
         },
       },{id: "post-flow-matching-a-particle-perspective",
@@ -1240,26 +866,15 @@ ninja.data = [{
             window.location.href = "/2027/blog/ephemeral-models/";
           
         },
-      },{id: "post-telling-a-small-misaligned-model-it-39-s-being-evaluated-barely-moves-its-misalignment",
+      },{id: "post-the-eos-paradox-which-slot-should-a-masked-diffusion-model-fill-first",
         
-          title: "Telling a small misaligned model it's being evaluated barely moves its misalignment",
+          title: "The EOS Paradox: Which Slot Should a Masked Diffusion Model Fill First?",
         
-        description: "We trained a small open model on bad medical advice, then told it that it was being evaluated. Its answers stayed about as misaligned as before. The AI judge that scores those answers made a far bigger difference, which affects anyone measuring emergent misalignment or comparing results across papers.",
+        description: "Fixing the canvas, the weights and the number of forward passes, we find that delaying the end-of-sequence token helps long reasoning by 21 points, costs short answers 22 points, and changes nothing at all when a code suffix already closes the span. The same instruction produces opposite effects in the three regimes.",
         section: "Posts",
         handler: () => {
           
-            window.location.href = "/2027/blog/emergent-misalignment-evaluation-cue/";
-          
-        },
-      },{id: "post-ema-a-quiet-hyperparameter-that-moves-diffusion-leaderboards",
-        
-          title: "EMA: A Quiet Hyperparameter That Moves Diffusion Leaderboards",
-        
-        description: "Diffusion transformers are increasingly compared by convergence speed: who can reach a target FID in the fewest training epochs. But before changing the model architecture, loss, or input space, one quiet hyperparameter can already move the number: EMA decay.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/ema-in-diffusion-training/";
+            window.location.href = "/2027/blog/eos-paradox-unmasking/";
           
         },
       },{id: "post-interpretability-explainability-and-the-role-of-training",
@@ -1273,39 +888,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/eft/";
           
         },
-      },{id: "post-the-linear-algebra-of-long-context-what-recurrent-sequence-models-remember-forget-and-overwrite",
-        
-          title: "The Linear Algebra of Long Context: What Recurrent Sequence Models Remember, Forget, and...",
-        
-        description: "This post examines scalar forgetting, directional memory updates, and simplified linear test-time training through a common matrix-state framework. Controlled associative-recall experiments illustrate why an exact local overwrite does not guarantee better aggregate retrieval.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/duality-of-sequence-models/";
-          
-        },
-      },{id: "post-does-recursion-depth-mean-difficulty-a-token-level-test-of-mixture-of-recursions",
-        
-          title: "Does Recursion Depth Mean Difficulty? A Token-Level Test of Mixture-of-Recursions",
-        
-        description: "Mixture-of-Recursions gives each token a recursion depth, and the original paper reads depth as a sign of how easily the next token can be predicted. We test that reading on the released 360M checkpoints. Depth is low for easy tokens and stops rising near the median token, the hardest tokens gain least from depth, and token-choice depth is almost a fixed function of the token.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/does-recursion-depth-mean-difficulty/";
-          
-        },
-      },{id: "post-don-39-t-overthink-your-distributed-training",
-        
-          title: "Don't Overthink Your Distributed Training",
-        
-        description: "Communication is often described as the bottleneck of distributed training, and many methods aim to reduce it. We measure how large it actually is. With PyTorch's DDP on up to 32 GPUs, communication takes at most 6.5% of training time across transformer and CNN architectures. For models that fit on one GPU, on a well-connected cluster, plain DDP is hard to beat.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/distributed-training/";
-          
-        },
       },{id: "post-sample-blog-post",
         
           title: "Sample Blog Post",
@@ -1315,39 +897,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/distill-example/";
-          
-        },
-      },{id: "post-from-strongly-adaptive-regret-to-discounted-regret",
-        
-          title: "From Strongly Adaptive Regret to Discounted Regret",
-        
-        description: "Discounted regret against a fixed comparator equals a convex combination of regrets over suffixes of the horizon. This post derives the identity, uses it to transfer strongly adaptive regret bounds to all nonincreasing discount sequences at once, and collects the resulting uniform bounds for convex, strongly convex, and exp-concave losses.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/discounted-regret-suffix-mixture/";
-          
-        },
-      },{id: "post-what-do-we-actually-mean-by-frequency-bias-in-neural-forecasting",
-        
-          title: "What Do We Actually Mean by Frequency Bias in Neural Forecasting?",
-        
-        description: "Neural forecasting papers routinely blame frequency bias for high-frequency errors, often citing classical spectral bias. Holding a Transformer fixed and manipulating only the data-generating process, we separate signal power, broadband noise, and latent map complexity to show why these mechanisms should not share one label.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/disambiguating-freq-bias-in-tsfm/";
-          
-        },
-      },{id: "post-what-makes-a-good-toy-example-for-diffusion-models",
-        
-          title: "What Makes a Good Toy Example for Diffusion Models?",
-        
-        description: "Toys help us see diffusion algorithms at the level of distributions—but the moment we design a toy, we may also (without noticing) choose a side by baking in preferences. Using guidance in diffusion models, we examine how class separation and within-class branching shape what we conclude from a toy.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/diffusion-toy-design/";
           
         },
       },{id: "post-delegating-work-without-surrendering-understanding",
@@ -1381,28 +930,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/dark-scaling/";
-          
-        },
-      },{id: "post-on-curiosity-predictive-inference-and-open-ended-discovery",
-        
-          title: "On curiosity, predictive inference, and open-ended discovery",
-        
-        description: "Even a sequence model capable of Bayes-optimal in-context prediction cannot drive open-ended epistemic exploration in general sequential environments. Drawing on Karl Popper's critique of pure induction, we examine why explicitly represented and falsifiable models remain essential, and how modern reasoning models and agent harnesses offer a path toward AI systems that conjecture, test, and refine world models.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/curiosity-predictive-inference/";
-          
-        },
-      },{id: "post-consequence-persistence-admission-control-for-open-agent-meshes",
-        
-          title: "Consequence Persistence: Admission Control for Open Agent Meshes",
-        
-        description: "Open agent meshes can fail while every request stays valid. A consequence persistence layer checks a signed header before the payload, keeps a subjective viability score by identity and task, and makes viability fall much faster than it recovers. The price of a fresh identity, false isolation of long tasks, and the receiver's cost of holding a delay are left open.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/consequence-persistence/";
           
         },
       },{id: "post-can-a-coding-agent-judge-its-own-patch",
@@ -1460,17 +987,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/can-llms-beat-a-ludo-bot/";
           
         },
-      },{id: "post-the-calculus-of-inference-time-scaling-unifying-process-verification-group-relative-policy-optimization-grpo-and-search-based-reasoning",
-        
-          title: "The Calculus of Inference-Time Scaling: Unifying Process Verification, Group Relative Policy Optimization (GRPO),...",
-        
-        description: "An investigation of training signals, verification reliability, and budgeted inference in reasoning systems. Interactive exhibits examine group-relative gradients, process aggregation, synthetic search, and verifier selection risk.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/calculus-of-inference-time-scaling/";
-          
-        },
       },{id: "post-a-blog-post-about-blog-posts-what-five-years-of-the-iclr-blogpost-track-published",
         
           title: "A blog post about blog posts: what five years of the ICLR Blogpost...",
@@ -1480,17 +996,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/blogposts-about-blogposts/";
-          
-        },
-      },{id: "post-beyond-surface-alignment-belief-as-the-gateway-to-deep-alignment-in-llms",
-        
-          title: "Beyond Surface Alignment: Belief as the Gateway to Deep Alignment in LLMs",
-        
-        description: "Surface alignment changes what a model says, but whether the internal beliefs of a model are aligned with the real world still lacks effective, unified means of observation and intervention. On this basis, we argue that alignment research needs to attend more closely to the belief layer.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/beyond-surface-alignment/";
           
         },
       },{id: "post-the-assistant-axis-is-mostly-a-register-axis",
@@ -1526,17 +1031,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/amortized-solvers-to-world-substrates/";
           
         },
-      },{id: "post-aligning-vdms-and-mdms-through-maths-and-code",
-        
-          title: "Aligning VDMs and MDMs through Maths and Code",
-        
-        description: "Masked and Variational Diffusion Models (MDMs and VDMs) are typically applied to either text or image generation tasks respectively, and so can look quite different at a first glance. We organise both model families into common components, in both their maths and code, so that it becomes clear where their similarities and differences lie, and demonstrate this across image generation, text generation and Sudoku solving, where swapping one component at a time reveals their effect on the model. In doing so, we hope readers leave with a stronger mental model of diffusion and focus on the modelling choices that matter, instead of getting caught up in implementation details that do not.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/aligning-vdm-and-mdm/";
-          
-        },
       },{id: "post-ai-science-vs-human-science",
         
           title: "AI Science vs. Human Science",
@@ -1546,17 +1040,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/ai-science-vs-human-science/";
-          
-        },
-      },{id: "post-do-ai-generated-reviews-miss-obvious-red-flags",
-        
-          title: "Do AI-generated reviews miss obvious red flags?",
-        
-        description: "An introduction to AI as a reviewer. We conduct review experiments using the latest models on 200 ICLR 2027 submissions, and compare the results to both human reviews and AI-detection scores. We include a breakdown of paper features preferred by AI against those preferred by humans, and conclude with review experiments using a well-written but absurd paper.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/ai-reviewers/";
           
         },
       },{id: "post-is-holm-correction-the-new-delve-tracing-ai-influence-on-research-design-in-iclr-submissions",
@@ -1625,17 +1108,6 @@ ninja.data = [{
             window.location.href = "/2027/blog/activation-plateaus/";
           
         },
-      },{id: "post-show-me-the-incentive-and-i-ll-show-you-the-outcome-accuracy-is-not-automation-readiness",
-        
-          title: "Show Me the Incentive and I’ll Show You the Outcome: Accuracy Is Not...",
-        
-        description: "Accuracy tells us how often an LLM is right, but automating a task without a human depends on whether the model knows when it is wrong and on what a mistake costs. We introduce automation readiness, adapted from net benefit in clinical decision science, and find that across 28 open-weight models released over three years, accuracy rose steadily while models did not get better at flagging their own wrong answers. We argue this follows from how models are rewarded, since post-training and benchmarks score whether an answer is right, not whether a model knows when it is wrong.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/accuracy-is-not-automation-readiness/";
-          
-        },
       },{id: "post-a-two-lane-road-to-flow-matching",
         
           title: "A Two-Lane Road to Flow Matching",
@@ -1656,17 +1128,6 @@ ninja.data = [{
         handler: () => {
           
             window.location.href = "/2027/blog/a-pass-is-not-a-guard/";
-          
-        },
-      },{id: "post-a-filesystem-with-history-is-a-world-model",
-        
-          title: "A filesystem with history is a world model",
-        
-        description: "Can a folder under version control serve as a world model for an agent? I store simulated cities and forests and eight real California reservoirs as git repositories and test what agents get from the history and a bundled simulator. Frontier agents repaired a slightly wrong simulator from the recorded history, while a smaller model gained much less.",
-        section: "Posts",
-        handler: () => {
-          
-            window.location.href = "/2027/blog/a-filesystem-with-history-is-a-world-model/";
           
         },
       },{id: "post-a-defense-of-academic-gatekeeping",
