@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research Task Workflow</title>
+<style>
+  /* Light by default; dark follows the blog's theme toggle (see the script below), or the system when viewed alone. */
+  :root {
+    --bg: #ffffff; --ink: #1f2937; --muted: #4b5563; --faint: #6b7280; --line: #374151;
+    --box: #ffffff; --blue: #2f5f98; --orange: #c4501a; --orange-fill: #fbe7dc;
+    --panel-a: #eef2f7; --panel-b: #f5f1e8;
+    --badge-fixed: #2f5f98; --badge-agent: #c4501a; --on-badge: #ffffff;
+    --green: #2e7d4f; --green-fill: #e3f2e8; --red: #b42318; --red-fill: #fde8e7;
+    --button-bg: #ffffff; --button-border: #d1d5db;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+    --bg: #1c1c1d; --ink: #e8e8e8; --muted: #b9bec7; --faint: #8f96a3; --line: #c3c8d0;
+    --box: #232527; --blue: #7aa7e0; --orange: #e0814f; --orange-fill: #3a2219;
+    --panel-a: #262c35; --panel-b: #2e2b25;
+    --badge-fixed: #3e6fad; --badge-agent: #c4501a; --on-badge: #ffffff;
+    --green: #6cc58e; --green-fill: #17301f; --red: #f0857a; --red-fill: #3b1a17;
+    --button-bg: #232527; --button-border: #424246;
+    color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1c1c1d; --ink: #e8e8e8; --muted: #b9bec7; --faint: #8f96a3; --line: #c3c8d0;
+    --box: #232527; --blue: #7aa7e0; --orange: #e0814f; --orange-fill: #3a2219;
+    --panel-a: #262c35; --panel-b: #2e2b25;
+    --badge-fixed: #3e6fad; --badge-agent: #c4501a; --on-badge: #ffffff;
+    --green: #6cc58e; --green-fill: #17301f; --red: #f0857a; --red-fill: #3b1a17;
+    --button-bg: #232527; --button-border: #424246;
+    color-scheme: dark;
+  }
+  html, body { margin: 0; background: var(--bg); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+  }
+  svg { display: block; width: 100%; height: auto; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+
+  /* Panels, badges, icons */
+  .panel-a { fill: var(--panel-a); }
+  .panel-b { fill: var(--panel-b); }
+  .heading { font-size: 21px; font-weight: 700; letter-spacing: 2.5px; fill: var(--ink); }
+  .badge-fixed { fill: var(--badge-fixed); }
+  .badge-agent { fill: var(--badge-agent); }
+  .on-badge { fill: var(--on-badge); }
+  .badge-text { font-size: 18px; font-weight: 700; fill: var(--on-badge); }
+  .eye { fill: var(--badge-agent); }
+  .head { fill: var(--line); }
+  .lock-shackle { fill: none; stroke: var(--faint); stroke-width: 2.4; }
+  .lock-body { fill: var(--faint); }
+
+  /* Boxes */
+  .box { stroke-width: 3; transition: fill .4s, stroke .4s; }
+  .fixed .box { fill: var(--box); stroke: var(--blue); }
+  .agent .box { fill: var(--orange-fill); stroke: var(--orange); }
+  .title { font-size: 28px; font-weight: 700; fill: var(--ink); }
+  .desc { font-size: 20px; fill: var(--muted); transition: opacity .4s; }
+  .placeholder { font-size: 20px; font-style: italic; fill: var(--faint); opacity: 0; transition: opacity .4s; }
+  .ver { font-size: 17px; font-weight: 700; fill: var(--faint); transition: opacity .4s; }
+  .lock { opacity: 0; transition: opacity .4s; }
+  .fixed .ver { opacity: 0; }
+  .locked .lock, .locked .fixed .ver { opacity: 1; }
+  .overview .ver, .overview .lock { opacity: 0 !important; }
+
+  /* Agent parts not written yet */
+  .empty .agent .box { fill: var(--box); stroke-dasharray: 9 7; }
+  .empty .agent .desc, .empty .agent .ver { opacity: 0; }
+  .empty .agent .placeholder { opacity: 1; }
+
+  /* Arrows */
+  .arrow { stroke: var(--line); stroke-width: 3; }
+  .arrow-label { font-size: 20px; fill: var(--muted); transition: opacity .2s; }
+  .arrow-label.covered { opacity: 0; }
+
+  /* Proof status */
+  #status { opacity: 0; transition: opacity .3s; }
+  #status.pass, #status.fail { opacity: 1; }
+  #status .pass, #status .fail { display: none; }
+  #status.pass .pass, #status.fail .fail { display: inline; }
+  #status rect { stroke-width: 2; }
+  #status text { font-size: 17px; font-weight: 700; text-anchor: middle; }
+  #status .fail rect { fill: var(--red-fill); stroke: var(--red); }
+  #status .fail text { fill: var(--red); }
+  #status .pass rect { fill: var(--green-fill); stroke: var(--green); }
+  #status .pass text { fill: var(--green); }
+
+  /* Scores */
+  .score-label { font-size: 16px; fill: var(--faint); opacity: 0; transition: opacity .4s; }
+  .scored .score-label { opacity: 1; }
+  .bar { fill: var(--blue); opacity: 0; transition: opacity .4s; }
+  .bar-label { font-size: 13px; fill: var(--faint); opacity: 0; transition: opacity .4s; }
+  .bar.on, .bar-label.on { opacity: 1; }
+
+  /* Travelling messages */
+  .msg rect { fill: var(--box); stroke-width: 2; }
+  .msg text { font-size: 19px; font-weight: 700; text-anchor: middle; }
+  .msg.data rect { stroke: var(--blue); }
+  .msg.data text { fill: var(--blue); }
+  .msg.check rect { stroke: var(--green); }
+  .msg.check text { fill: var(--green); }
+
+  /* Narrow screens: the parts are stacked, in a centred column */
+  #fig.narrow { max-width: 440px; margin: 0 auto; }
+
+  /* Controls */
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; }
+  .steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  button {
+    font: inherit; font-size: 13px; color: var(--ink); background: var(--button-bg);
+    border: 1px solid var(--button-border); border-radius: 999px; padding: 4px 11px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--line); }
+  button:disabled { opacity: .4; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .steps button[aria-current="step"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  #next { background: var(--badge-agent); border-color: var(--badge-agent); color: #fff; font-weight: 600; }
+  .caption { margin: 8px 2px 4px; font-size: 14px; line-height: 1.45; color: var(--muted); min-height: 4.35em; }
+</style>
+<script>
+  // Follow the blog's light/dark toggle (data-theme on the embedding page) when embedded.
+  (() => {
+    let host = null;
+    try { host = window.parent !== window ? window.parent.document.documentElement : null; } catch (e) { host = null; }
+    if (!host) return;
+    const root = document.documentElement;
+    const sync = () => {
+      const t = host.getAttribute('data-theme');
+      if (t === 'dark' || t === 'light') root.setAttribute('data-theme', t);
+      else root.removeAttribute('data-theme');
+    };
+    sync();
+    new MutationObserver(sync).observe(host, { attributes: true, attributeFilter: ['data-theme'] });
+  })();
+</script>
+</head>
+<body>
+<div id="fig" class="overview">
+<svg id="svg" viewBox="0 0 1740 360" role="img" aria-labelledby="svg-title svg-desc">
+  <title id="svg-title">The four parts of a research task, step by step</title>
+  <desc id="svg-desc">Two panels. Runs in the experiment: the Experiment (fixed by a human) and the Method (written by the agent), which runs in the experiment. Checked, never runs: the Specification (fixed by a human), which is about the method, and the Proof (written by the agent), which proves the specification. The steps show a human fixing the experiment and the specification, the agent writing and revising the method and the proof, Lean checking the proof, and the experiment running the method and scoring it.</desc>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="head" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+    <g id="person-icon" class="on-badge"><circle cx="0" cy="-6.5" r="4.6"/><path d="M-8.5,7 a8.5,8 0 0 1 17,0 z"/></g>
+    <g id="robot-icon">
+      <g class="on-badge"><rect x="-8" y="-6" width="16" height="12" rx="3"/><rect x="-1" y="-11" width="2" height="5"/><circle cx="0" cy="-12" r="2"/></g>
+      <circle class="eye" cx="-3.5" cy="0" r="1.8"/><circle class="eye" cx="3.5" cy="0" r="1.8"/>
+    </g>
+    <g id="lock-icon">
+      <path class="lock-shackle" d="M-4.5,-3 v-3.5 a4.5,4.5 0 0 1 9,0 v3.5"/>
+      <rect class="lock-body" x="-7.5" y="-3" width="15" height="11" rx="2"/>
+    </g>
+  </defs>
+
+  <g id="scene"></g>
+</svg>
+
+<div class="controls">
+  <ol class="steps" id="steps"></ol>
+  <button id="next">Next →</button>
+</div>
+<p class="caption" id="caption" aria-live="polite"></p>
+</div>
+
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const $ = (id) => document.getElementById(id);
+  const fig = $('fig');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const STEPS = [
+    { label: 'Overview', caption: 'The four parts of a research task. The experiment calls the method, the specification is a statement about the method, and the proof proves the specification. A human fixes the experiment and the specification, and the agent changes the method and the proof.' },
+    { label: '1 Set up', caption: 'A human writes the experiment and the specification. Both stay fixed from now on.' },
+    { label: '2 Propose', caption: 'The agent writes a first version of the method and a proof that it meets the specification.' },
+    { label: '3 Check', caption: 'Lean checks the proof against the specification. If the check fails, the agent revises the method, the proof, or both.' },
+    { label: '4 Run', caption: 'Once the proof checks, the experiment runs the method and scores it.' },
+    { label: '5 Iterate', caption: 'The agent keeps iterating. The method and the proof change with each version, while the experiment and the specification stay as the human wrote them.' },
+  ];
+
+  // Two layouts of the same parts: side by side on wide screens, stacked on narrow ones.
+  // Each gives the box positions, the arrows, where the proof status and the scores go,
+  // and the paths the travelling messages take.
+  const LAYOUTS = {
+    wide: {
+      w: 1740, h: 360,
+      panels: [[20, 10, 840, 340, 'panel-a'], [880, 10, 840, 340, 'panel-b']],
+      headings: [[440, 60, 'RUNS IN THE EXPERIMENT'], [1300, 60, 'CHECKED, NEVER RUNS']],
+      box: { w: 280, h: 140 },
+      at: { experiment: [60, 100], method: [540, 100], spec: [920, 100], proof: [1400, 100] },
+      arrows: [
+        [[540, 170], [344, 170], 'runs in', [442, 144], 'middle'],
+        [[920, 170], [824, 170], 'is about', [872, 144], 'middle'],
+        [[1400, 170], [1204, 170], 'proves', [1302, 144], 'middle'],
+      ],
+      status: [1540, 282],
+      score: { label: [86, 318], x0: 150, base: 324, labelY: 342 },
+      run: [[550, 170], [330, 170]],
+      check: [[1390, 170], [1210, 170]],
+    },
+    narrow: {
+      w: 520, h: 930,
+      panels: [[10, 10, 500, 440, 'panel-a'], [10, 480, 500, 440, 'panel-b']],
+      headings: [[260, 52, 'RUNS IN THE EXPERIMENT'], [260, 522, 'CHECKED, NEVER RUNS']],
+      box: { w: 300, h: 140 },
+      at: { experiment: [30, 80], method: [30, 290], spec: [30, 550], proof: [30, 760] },
+      arrows: [
+        [[90, 290], [90, 224], 'runs in', [104, 262], 'start'],
+        [[90, 550], [90, 434], 'is about', [104, 471], 'start'],
+        [[90, 760], [90, 694], 'proves', [104, 732], 'start'],
+      ],
+      status: [422, 830],
+      score: { label: [362, 128], x0: 362, base: 196, labelY: 214 },
+      run: [[90, 300], [90, 214]],
+      check: [[90, 770], [90, 684]],
+      coversLabels: true,
+    },
+  };
+  const NARROW_BELOW = 860; // px of available width
+  const wanted = () => LAYOUTS[document.documentElement.clientWidth < NARROW_BELOW ? 'narrow' : 'wide'];
+
+  const PARTS = [
+    { id: 'experiment', kind: 'fixed', title: 'Experiment', desc: ['Empirical', 'benchmark'] },
+    { id: 'method', kind: 'agent', title: 'Method', desc: ['Algorithm', 'under development'] },
+    { id: 'spec', kind: 'fixed', title: 'Specification', desc: ['Desired properties', 'of the method'] },
+    { id: 'proof', kind: 'agent', title: 'Proof', desc: ['Machine-checkable proof', 'of the specification'] },
+  ];
+
+  // Illustrative scores for the versions whose proof checks (v4 fails).
+  const SCORES = [{ v: 2, s: 0.45 }, { v: 3, s: 0.58 }, { v: 5, s: 0.70 }, { v: 6, s: 0.82 }];
+
+  function partMarkup(part, [x, y], { w, h }) {
+    const r = x + w;
+    const badge = part.kind === 'fixed'
+      ? `<rect x="${r - 126}" y="${y - 17}" width="104" height="34" rx="17" class="badge-fixed"/>` +
+        `<use href="#person-icon" x="${r - 104}" y="${y}"/><text x="${r - 89}" y="${y + 6.5}" class="badge-text">fixed</text>`
+      : `<rect x="${r - 126}" y="${y - 17}" width="104" height="34" rx="17" class="badge-agent"/>` +
+        `<use href="#robot-icon" x="${r - 104}" y="${y}"/><text x="${r - 89}" y="${y + 6.5}" class="badge-text">agent</text>`;
+    const corner = part.kind === 'fixed'
+      ? `<use class="lock" href="#lock-icon" x="${r - 58}" y="${y + 122}"/>` +
+        `<text class="ver" x="${r - 16}" y="${y + 128}" text-anchor="end">v1</text>`
+      : `<text class="placeholder" x="${x + 26}" y="${y + 90}">not written yet</text>` +
+        `<text class="ver" id="ver-${part.id}" x="${r - 16}" y="${y + 128}" text-anchor="end">v1</text>`;
+    return `<g id="${part.id}" class="${part.kind}">` +
+      `<rect class="box" x="${x}" y="${y}" width="${w}" height="${h}" rx="16"/>` +
+      `<text class="title" x="${x + 26}" y="${y + 48}">${part.title}</text>` +
+      part.desc.map((d, i) => `<text class="desc" x="${x + 26}" y="${y + 90 + 28 * i}">${d}</text>`).join('') +
+      badge + corner + '</g>';
+  }
+
+  function sceneMarkup(L) {
+    const { label, x0, base, labelY } = L.score;
+    return L.panels.map(([x, y, w, h, cls]) => `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="22"/>`).join('') +
+      L.headings.map(([x, y, t]) => `<text class="heading" x="${x}" y="${y}" text-anchor="middle">${t}</text>`).join('') +
+      // Arrows go before the boxes so the heads meet the edges.
+      L.arrows.map(([[x1, y1], [x2, y2], t, [lx, ly], anchor], i) =>
+        `<line class="arrow" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" marker-end="url(#head)"/>` +
+        `<text class="arrow-label" data-arrow="${i}" x="${lx}" y="${ly}" text-anchor="${anchor}">${t}</text>`).join('') +
+      PARTS.map((part) => partMarkup(part, L.at[part.id], L.box)).join('') +
+      `<g id="status" transform="translate(${L.status[0]} ${L.status[1]})">` +
+        '<g class="fail"><rect x="-82" y="-17" width="164" height="34" rx="17"/><text x="0" y="6">✗ proof fails</text></g>' +
+        '<g class="pass"><rect x="-82" y="-17" width="164" height="34" rx="17"/><text x="0" y="6">✓ proof checks</text></g>' +
+      '</g>' +
+      `<g id="scores"><text class="score-label" x="${label[0]}" y="${label[1]}">score</text><g id="bars">` +
+      SCORES.map(({ v, s }, i) => {
+        const x = x0 + i * 34, h = s * 56;
+        return `<rect class="bar" x="${x}" y="${base - h}" width="24" height="${h}" rx="3"/>` +
+          `<text class="bar-label" x="${x + 12}" y="${labelY}" text-anchor="middle">v${v}</text>`;
+      }).join('') + '</g></g>' +
+      '<g id="layer"></g>';
+  }
+
+  let L = null;
+  let layer = null;
+  function applyLayout() {
+    L = wanted();
+    fig.classList.toggle('narrow', L === LAYOUTS.narrow);
+    $('svg').setAttribute('viewBox', `0 0 ${L.w} ${L.h}`);
+    $('scene').innerHTML = sceneMarkup(L);
+    layer = $('layer');
+  }
+  applyLayout();
+
+  const BASE = { overview: false, locked: false, written: false, ver: 1, status: null, bars: 0 };
+  const END = [
+    { ...BASE, overview: true, written: true },
+    { ...BASE, locked: true },
+    { ...BASE, locked: true, written: true },
+    { ...BASE, locked: true, written: true, ver: 2 },
+    { ...BASE, locked: true, written: true, ver: 2, status: 'pass', bars: 1 },
+    { ...BASE, locked: true, written: true, ver: 6, status: 'pass', bars: 4 },
+  ];
+  const START = [END[0], BASE, END[1], END[2], END[3], END[4]];
+
+  let state = { ...BASE };
+  function render(next) {
+    state = { ...state, ...next };
+    fig.classList.toggle('overview', state.overview);
+    fig.classList.toggle('locked', state.locked);
+    fig.classList.toggle('empty', !state.written);
+    fig.classList.toggle('scored', state.bars > 0);
+    $('ver-method').textContent = $('ver-proof').textContent = 'v' + state.ver;
+    $('status').setAttribute('class', state.status || '');
+    $('bars').querySelectorAll('.bar').forEach((b, i) => b.classList.toggle('on', i < state.bars));
+    $('bars').querySelectorAll('.bar-label').forEach((b, i) => b.classList.toggle('on', i < state.bars));
+  }
+
+  // Animation helpers. Changing step cancels everything still running.
+  class Cancelled extends Error {}
+  let token = 0, live = [];
+  function anim(el, frames, opts) {
+    const my = token;
+    const a = el.animate(frames, opts);
+    live.push(a);
+    return a.finished.then(
+      () => { if (my !== token) throw new Cancelled(); },
+      () => { throw new Cancelled(); });
+  }
+  function wait(ms) {
+    const my = token;
+    return new Promise((res, rej) => setTimeout(() => (my === token ? res() : rej(new Cancelled())), ms));
+  }
+  function cancelAll() {
+    token++;
+    live.forEach((a) => a.cancel());
+    live = [];
+    layer.replaceChildren();
+  }
+
+  const fixedBoxes = () => [...document.querySelectorAll('.fixed .box')];
+  const agentParts = () => [$('method'), $('proof')];
+
+  function glow(els) {
+    return Promise.all(els.map((e) => anim(e, [{ strokeWidth: 3 }, { strokeWidth: 9 }, { strokeWidth: 3 }], { duration: 650, iterations: 2 })));
+  }
+  function flash(els) {
+    return Promise.all(els.map((e) => anim(e, [{ opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }], { duration: 450 })));
+  }
+
+  // A labelled message that travels from one point to another, along arrow number `arrow`.
+  async function send(text, kind, [x0, y0], [x1, y1], dur, arrow) {
+    const w = 26 + text.length * 11;
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'msg ' + kind);
+    g.style.opacity = 0;
+    g.innerHTML = `<rect x="${-w / 2}" y="-16" width="${w}" height="32" rx="16"/><text x="0" y="6.5">${text}</text>`;
+    layer.append(g);
+    const label = L.coversLabels ? document.querySelector(`.arrow-label[data-arrow="${arrow}"]`) : null;
+    label?.classList.add('covered');
+    try {
+      await anim(g, [
+        { transform: `translate(${x0}px, ${y0}px)`, opacity: 0 },
+        { opacity: 1, offset: 0.2 },
+        { opacity: 1, offset: 0.8 },
+        { transform: `translate(${x1}px, ${y1}px)`, opacity: 0 },
+      ], { duration: dur, easing: 'ease-in-out' });
+    } finally {
+      g.remove();
+      label?.classList.remove('covered');
+    }
+  }
+  const run = (dur = 900) => send('running', 'data', ...L.run, dur, 0);
+  const check = () => send('checking', 'check', ...L.check, 900, 2);
+
+  async function bump(v) {
+    render({ ver: v, status: null });
+    await flash(agentParts());
+  }
+
+  const PLAY = [
+    null,
+    async () => {
+      await wait(300);
+      await glow(fixedBoxes());
+      render({ locked: true });
+    },
+    async () => {
+      await wait(300);
+      render({ written: true });
+      await flash(agentParts());
+    },
+    async () => {
+      await wait(300);
+      await check();
+      render({ status: 'fail' });
+      await wait(1300);
+      await bump(2);
+    },
+    async () => {
+      await wait(300);
+      await check();
+      render({ status: 'pass' });
+      await wait(500);
+      await run();
+      render({ bars: 1 });
+    },
+    async () => {
+      for (const v of [3, 4, 5, 6]) {
+        await wait(450);
+        await bump(v);
+        await check();
+        if (v === 4) {
+          render({ status: 'fail' });
+          await wait(1000);
+          continue;
+        }
+        render({ status: 'pass' });
+        await wait(250);
+        await run(700);
+        render({ bars: state.bars + 1 });
+      }
+    },
+  ];
+
+  // Navigation
+  const stepList = $('steps');
+  STEPS.forEach((s, i) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.textContent = s.label;
+    b.addEventListener('click', () => go(i));
+    li.append(b);
+    stepList.append(li);
+  });
+
+  let cur = 0;
+  function go(i, animate = true) {
+    cancelAll();
+    cur = i;
+    stepList.querySelectorAll('button').forEach((b, j) => {
+      if (j === i) b.setAttribute('aria-current', 'step');
+      else b.removeAttribute('aria-current');
+    });
+    $('next').disabled = i === STEPS.length - 1;
+    $('caption').textContent = STEPS[i].caption;
+    if (!animate || reduce || !PLAY[i]) {
+      render(END[i]);
+      return;
+    }
+    render(START[i]);
+    PLAY[i]().then(() => render(END[i]), (e) => { if (!(e instanceof Cancelled)) throw e; });
+  }
+
+  $('next').addEventListener('click', () => go(cur + 1));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' && cur < STEPS.length - 1) go(cur + 1);
+    if (e.key === 'ArrowLeft' && cur > 0) go(cur - 1);
+  });
+
+  // ?step=N shows the end of step N without animating (for stills); &play=1 plays it.
+  const q = new URLSearchParams(location.search);
+  const start = Math.min(STEPS.length - 1, Math.max(0, parseInt(q.get('step') || '0', 10) || 0));
+  go(start, q.get('play') === '1');
+
+  // Redraw only when the width crosses the threshold (the frame also resizes its own height).
+  addEventListener('resize', () => {
+    if (wanted() === L) return;
+    cancelAll();
+    applyLayout();
+    go(cur, false);
+  });
+
+  // Size the embedding iframe to the content.
+  function fit() {
+    if (window.frameElement) window.frameElement.style.height = document.documentElement.scrollHeight + 'px';
+  }
+  addEventListener('load', fit);
+  new ResizeObserver(fit).observe(document.body);
+})();
+</script>
+</body>
+</html>
