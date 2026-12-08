@@ -184,8 +184,8 @@ _styles: |
 <p>There is a growing focus on treating swarms as a new axis of capability scaling. Similar to earlier approaches to scaling model size and test-time reasoning, swarms offer an intuitive way to put more compute to good use on a task (<a href="#fig-scaling-axes">Figure 2</a>).</p>
 
 <figure id="fig-scaling-axes" class="ss-interactive">
-<figcaption><span class="ss-figure-title"><strong class="ss-figure-number">Figure 2</strong> · Three axes of scaling</span></figcaption>
-<iframe src="{{ '/assets/html/2027-04-30-on-the-threats-and-prospects-of-agent-swarms/scaling-axes.html' | relative_url }}" title="Figure 2 · Three axes of scaling" width="100%" height="280" loading="lazy"></iframe>
+<figcaption><span class="ss-figure-title"><strong class="ss-figure-number">Figure 2</strong> · Three types of scaling</span></figcaption>
+<iframe src="{{ '/assets/html/2027-04-30-on-the-threats-and-prospects-of-agent-swarms/scaling-axes.html' | relative_url }}" title="Figure 2 · Three types of scaling" width="100%" height="280" loading="lazy"></iframe>
 </figure>
 
 <p>Akin to test-time scaling, the gains from scaling swarms depend on the nature of the task objective and the interaction paradigm, among other factors. This includes understanding how readily the task can be parallelized across agents and how effectively the agents can coordinate and collaborate.</p>
