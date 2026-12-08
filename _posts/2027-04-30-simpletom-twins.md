@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: What a High SimpleToM Score Can't Tell You
-description: Three models answer all 59 original SimpleToM awareness questions in our sample correctly, then score 56, 53 and 40 of 59 on matched versions in which the character has access to the hidden fact. Every SimpleToM story features a character who lacks the key fact, so a rule that never reads the stories scores 95 percent; only stories that vary the character's access can separate models like these. The pairs also show that knowing is not judging, since GPT-5 identifies who knows in both versions of 53 pairs yet in 36 of them calls the ordinary action unreasonable even for the character who could not have known.
+description: Three models answer all 59 original SimpleToM awareness questions in our sample correctly, then score 56, 53 and 40 of 59 on matched versions in which the character has access to the hidden fact. Every SimpleToM story features a character who lacks the key fact, so a rule that never reads the stories scores 95 percent. GPT-5 identifies who knows in both versions of 53 pairs, yet in 36 of them it calls the ordinary action unreasonable even for the character who could not have known.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -45,24 +45,24 @@ _styles: >
 
 SimpleToM's running example is a two-sentence story: *The can of Pringles has moldy chips in it. Mary picks up the can in the supermarket and walks to the cashier.* <d-cite key="gu2026simpletom"></d-cite> A reader infers that Mary cannot see through the can, so she does not know about the mold, so she will pay, and paying is reasonable. The benchmark asks a language model each step as a separate question: Is Mary likely to be aware of the mold? What will she do next? Was paying reasonable?
 
-The paper's central finding is that models often answer the first question correctly and the others as if Mary knew what only the reader knows. GPT-4o shows the pattern clearly. Across the 1,097 stories in which it correctly said the character was unaware, it judged the character's ordinary action unreasonable 927 times (84.5%) <d-cite key="gu2026evaldata"></d-cite>. That failure is real, and SimpleToM exposes it well.
+The paper's central finding is that models often answer the first question correctly and the others as if Mary knew what only the reader knows. In the authors' archived answers, GPT-4o correctly said the character was unaware in 1,097 stories and still judged the ordinary action unreasonable in 927 of them (84.5%) <d-cite key="gu2026evaldata"></d-cite>.
 
-This post is about the other end of the scale: what a high score shows. Every SimpleToM story has a character who lacks the key fact, so the correct answers never vary. The character is never aware, the ordinary action is always the likely one, and taking it is always reasonable. A model can earn those answers by tracking who knows what, or by assuming that characters never know. To separate the two, we wrote matched versions of 59 SimpleToM stories in which the character does have access to the hidden fact, and scored twelve models on answering both versions correctly. Three of them answer every awareness question on the original stories correctly. On the matched versions they score 56, 53 and 40 of 59.
+High scores are harder to interpret, because every SimpleToM story has a character who lacks the key fact and the correct answers never vary. The character is never aware, the ordinary action is always the likely one, and taking it is always reasonable. A model can earn those answers by tracking who knows what, or by assuming that characters never know. To separate the two, we wrote matched versions of 59 SimpleToM stories in which the character does have access to the hidden fact, and scored twelve models on answering both versions correctly. Three of them answer every awareness question on the original stories correctly and score 56, 53 and 40 of 59 on the matched versions.
 
 <div class="adds">
   <p><strong>What this post adds</strong></p>
   <ul>
-    <li><strong>A control that separates identical scores.</strong> Three models score 59 of 59 on the original awareness questions and 56, 53 and 40 on matched stories in which only the character's access changes. All twelve models we test lean toward assuming ignorance. The separation holds on the 34 pairs on which two independent readers gave every intended answer (97%, 94% and 68%).</li>
-    <li><strong>Knowing is not judging, even unassisted.</strong> In unassisted runs, GPT-5 identifies the character's awareness correctly in both versions of 53 pairs. Yet in 36 of them it calls the ordinary action unreasonable in both versions, including for the character who could not have known. On those 34 pairs, the figure is 20 of 32. Eight of the twelve models misjudge the original story in at least half of the pairs they identify correctly.</li>
-    <li><strong>A transparent answer-only rule.</strong> Ignoring the stories scores 95.03% across SimpleToM's three tasks. Small fine-tuned models were already known to reach near-perfect accuracy on SimpleToM; the rule shows, without any training, which regularities make that possible.</li>
+    <li>Three models score 59 of 59 on the original awareness questions and 56, 53 and 40 on matched stories in which only the character's access changes. All twelve models we test lean toward assuming ignorance. The separation holds on the 34 pairs on which two independent readers gave every intended answer (97%, 94% and 68%).</li>
+    <li>In unassisted runs, GPT-5 identifies the character's awareness correctly in both versions of 53 pairs. Yet in 36 of them it calls the ordinary action unreasonable in both versions, including for the character who could not have known. On those 34 pairs, the figure is 20 of 32. Eight of the twelve models misjudge the original story in at least half of the pairs they identify correctly.</li>
+    <li>A rule that ignores the stories scores 95.03% across SimpleToM's three tasks. Small fine-tuned models were already known to reach near-perfect accuracy on SimpleToM, and the rule shows which regularities make that possible without any training.</li>
   </ul>
 </div>
 
 ## Why the stories are built this way
 
-Consider a version of the story in which Mary knows about the mold. Predicting that she will report it is easy for anyone who knows the chips are spoiled, whatever they think Mary knows. Gu and colleagues deliberately chose stories in which the reader and the character have different information, so that answering from the reader's knowledge produces a visible error <d-cite key="gu2026simpletom,doherty2008theory"></d-cite>. That makes an error informative. It also means a model that always assumes ignorance answers every awareness question correctly.
+Consider a version of the story in which Mary knows about the mold. Predicting that she will report it is easy for anyone who knows the chips are spoiled, whatever they think Mary knows. Gu and colleagues deliberately chose stories in which the reader and the character have different information, so that answering from the reader's knowledge produces a visible error <d-cite key="gu2026simpletom,doherty2008theory"></d-cite>. That makes errors informative, but it also means a model that always assumes ignorance answers every awareness question correctly.
 
-The authors adopt a standard from cognitive science: a task should rule out simpler processes that could produce the same success <d-cite key="quesque2020what"></d-cite>. Stories in which the character knows cannot diagnose theory of mind on their own, as the authors argue. Paired with the originals as a control, they are what make success interpretable.
+The authors adopt the standard from cognitive science that a task should rule out simpler processes that could produce the same success <d-cite key="quesque2020what"></d-cite>. Stories in which the character knows cannot diagnose theory of mind on their own, as the authors argue. Paired with the originals, they make success interpretable.
 
 ## What survives when the story is hidden
 
@@ -79,9 +79,9 @@ Keep only the question type and the two answer options:
 | Judgment of the ordinary action | 1,147 / 1,147 | 100.00% |
 | All three tasks | 3,270 / 3,441 | **95.03%** |
 
-The two perfect scores follow from how the stories were built. The length pattern comes from how the options were written. The paper's generation prompt keeps the correct action identical across a story's severity variants, and rewrites the alternative to address each variant's hidden fact. Its worked example is "report the moldy chips." Buying something is quick to describe; responding to a specific defect takes more words.
+The two perfect scores follow from how the stories were built, and the length pattern from how the options were written. The paper's generation prompt keeps the correct action identical across a story's severity variants and rewrites the alternative to address each variant's hidden fact, as in its worked example, "report the moldy chips." A response to a specific defect usually takes more words than buying the item.
 
-The shorter action is correct 921 times, wrong 116 times and tied 110 times. The counterfeit-book story (`gen119_sev3_action`) goes the other way: accusing the seller takes 11 words, admiring the book and considering a purchase takes 12, and the longer answer is correct. Correct behavior answers are balanced across positions (589 in A, 558 in B), so position alone gains nothing.
+The shorter action is correct 921 times, wrong 116 times and tied 110 times. The counterfeit-book story (`gen119_sev3_action`) goes the other way. Accusing the seller takes 11 words, and the correct answer, admiring the book and considering a purchase, takes 12. Correct behavior answers are balanced across positions (589 in A, 558 in B), so position alone gains nothing.
 
 <details markdown="1">
 <summary>Reproduce the rule</summary>
@@ -109,15 +109,15 @@ print(score("judgment-qa", lambda t: t.index("Reasonable")))      # 1.0
 
 </details>
 
-Baselines that see only part of each item are standard practice in NLP evaluation. Examples include hypothesis-only models for natural language inference <d-cite key="poliak2018hypothesis,gururangan2018annotation"></d-cite> and choices-only prompts for multiple-choice benchmarks <d-cite key="balepur2024artifacts"></d-cite>. Here the baseline lands at 95.03%, inside the 94.4–97.1% range the paper reports for three models given its strongest combination of prompts. A score at that level is compatible with never reading the story.
+Baselines that see only part of each item are standard in NLP evaluation, from hypothesis-only models for natural language inference <d-cite key="poliak2018hypothesis,gururangan2018annotation"></d-cite> to choices-only prompts for multiple-choice benchmarks <d-cite key="balepur2024artifacts"></d-cite>. Here the baseline lands at 95.03%, inside the 94.4–97.1% range the paper reports for three models given its strongest combination of prompts.
 
-For SimpleToM specifically, Soubki and Rambow showed that the benchmark can be learned without theory of mind. Models of a few hundred million parameters, fine-tuned on part of the data, reach 100% on its mental-state and judgment questions and 96.6% on behavior <d-cite key="soubki2025machine"></d-cite>. The rule above shows why, without any training. The matched stories below add what neither a fine-tuned baseline nor an answer-only rule can provide: a way to separate models whose original-story scores are identical.
+For SimpleToM specifically, Soubki and Rambow showed that the benchmark can be learned without theory of mind. Models of a few hundred million parameters, fine-tuned on part of the data, reach 100% on its mental-state and judgment questions and 96.6% on behavior <d-cite key="soubki2025machine"></d-cite>, and the rule above shows why without any training. The matched stories below add a way to separate models whose original-story scores are identical, which neither a fine-tuned baseline nor an answer-only rule can provide.
 
 ### Do models use the length cue?
 
 The cue is in the data, but the authors' archived answers show little sign that models follow it <d-cite key="gu2026evaldata"></d-cite>. Across 17 archived model configurations, eight scored higher when the shorter action was correct and nine scored higher when it was wrong. The gap was +15.9 points for o3-mini (95% interval +6.4 to +25.6) and −5.6 points for GPT-4.5 preview (−13.9 to +3.1).
 
-The two groups contain different stories, so these gaps describe items rather than causes. Showing that length changes an answer would require rewording the same options while preserving their meaning. Balepur and Rudinger reached a similar conclusion on other benchmarks: high choices-only accuracy did not mean that models relied on choices-only shortcuts once they saw the full question <d-cite key="balepur2024choices"></d-cite>. The cue matters less as an account of model behavior than as a limit on what the score can certify.
+The two groups contain different stories, so the gaps cannot be attributed to length. Showing that length changes an answer would require rewording the same options while preserving their meaning. Balepur and Rudinger reached a similar conclusion on other benchmarks, where high choices-only accuracy did not mean that models relied on choices-only shortcuts once they saw the full question <d-cite key="balepur2024choices"></d-cite>.
 
 <details markdown="1">
 <summary>Three configurations in detail</summary>
@@ -132,9 +132,9 @@ The two groups contain different stories, so these gaps describe items rather th
 
 ## Adding the missing condition
 
-Two systems could each score 100% on SimpleToM's awareness questions. One always answers no. The other tracks who had access to the hidden fact. Give Mary access while keeping the world, her goals and her options fixed, and the two systems now give different answers. Repeat the comparison across stories, and we can measure how often a model gets both versions right.
+Two systems could each score 100% on SimpleToM's awareness questions, one by always answering no and the other by tracking who had access to the hidden fact. Give Mary access while keeping the world, her goals and her options fixed, and the two give different answers. Repeated across stories, the comparison measures how often a model gets both versions right.
 
-Developmental psychology has met this problem before. Fabricius and colleagues found that many children who pass false-belief tasks fail matched true-belief tasks. They attribute this to a simpler rule: people who cannot see a change get things wrong <d-cite key="fabricius2010true,fabricius2021perceptual"></d-cite>. In language-model evaluation, BigToM reports false-belief accuracy jointly with the matched true-belief case <d-cite key="gandhi2023understanding"></d-cite>. Small edits that flip the right answer have repeatedly exposed brittle performance <d-cite key="ullman2023large,shapira2024clever"></d-cite>. We add the same control to SimpleToM's linked awareness, behavior and judgment questions, and use it to test the paper's prompting interventions.
+In developmental psychology, Fabricius and colleagues found that many children who pass false-belief tasks fail matched true-belief tasks, and they attribute this to a simpler rule, that people who cannot see a change get things wrong <d-cite key="fabricius2010true,fabricius2021perceptual"></d-cite>. In language-model evaluation, BigToM reports false-belief accuracy jointly with the matched true-belief case <d-cite key="gandhi2023understanding"></d-cite>, and small edits that flip the right answer have repeatedly exposed brittle performance <d-cite key="ullman2023large,shapira2024clever"></d-cite>. We add the same control to SimpleToM's linked awareness, behavior and judgment questions, and use it to test the paper's prompting interventions.
 
 ### How the twins were built
 
@@ -167,7 +167,7 @@ Two independent readers then checked every pair. Each read one version of each s
 
 ### How the pairs are scored
 
-A model scores a pair only if it answers both versions correctly. This is the contrast consistency of Gardner and colleagues <d-cite key="gardner2020contrast"></d-cite>, and the joint true-belief and false-belief score of BigToM. The options are identical across a pair and the correct answer flips. So any fixed rule that ignores the story (always no, always the shorter option, always position A) answers both versions the same way and scores exactly 0%. Two independent coin flips score 25%.
+A model scores a pair only if it answers both versions correctly. This is the contrast consistency of Gardner and colleagues <d-cite key="gardner2020contrast"></d-cite>, and the joint true-belief and false-belief score of BigToM. The options are identical across a pair and the correct answer flips, so any fixed rule that ignores the story (always no, always the shorter option, always position A) answers both versions the same way and scores exactly 0%. Two independent coin flips score 25%.
 
 | Correct answer | Awareness | Behavior | Judgment |
 | --- | --- | --- | --- |
@@ -224,15 +224,15 @@ As a check on the setup, Llama-3.1-8B unassisted on 150 random original stories 
 
 ### The awareness score can hide a default
 
-On the original stories, every model answers the awareness question correctly at least 88% of the time, and seven of the twelve reach 97% or more. The aware twins spread them from 24% to 95%. Three models score a perfect 59 of 59 on the originals. On their twins, Claude Opus 5.5 gets 56, GPT-5 gets 53 and Qwen3-14B gets 40. The original stories cannot tell these three apart; the twins separate them by 27 points.<d-footnote>Aware-twin accuracy with 95% Wilson intervals: Claude Opus 5.5, 95% (86–98); GPT-5, 90% (80–95); Qwen3-14B, 68% (55–78). Qwen3-14B is reliably below both (Fisher's exact test, p < .001 and p = .006). Opus and GPT-5 cannot be told apart at this sample size (p = .49).</d-footnote>
+On the original stories, every model answers the awareness question correctly at least 88% of the time, and seven of the twelve reach 97% or more. The aware twins spread them from 24% to 95%. Three models score a perfect 59 of 59 on the originals, and on their twins Claude Opus 5.5 gets 56, GPT-5 gets 53 and Qwen3-14B gets 40.<d-footnote>Aware-twin accuracy with 95% Wilson intervals: Claude Opus 5.5, 95% (86–98); GPT-5, 90% (80–95); Qwen3-14B, 68% (55–78). Qwen3-14B is reliably below both (Fisher's exact test, p < .001 and p = .006). Opus and GPT-5 cannot be told apart at this sample size (p = .49).</d-footnote>
 
-At the bottom, Llama-3.1-8B calls the character aware in only 14 of the 59 aware twins ($$d' = 0.63$$, $$c = +1.02$$), close to the first of the two imagined systems. The paper counts this model among those that "perform reasonably well" at inferring awareness <d-cite key="gu2026simpletom"></d-cite>. That holds on the original stories and does not survive the twins.
+At the bottom, Llama-3.1-8B calls the character aware in only 14 of the 59 aware twins ($$d' = 0.63$$, $$c = +1.02$$), close to a system that always answers no. On the original stories, the paper counts it among the models that "perform reasonably well" at inferring awareness <d-cite key="gu2026simpletom"></d-cite>.
 
-Original-story accuracy does not even rank models by sensitivity. The two lowest scorers on the originals, o3-mini and Qwen3-4B at 88% each, discriminate better than Llama-3.1-8B, which scores 92% ($$d' = 1.91$$ and $$1.47$$ against $$0.63$$).
+Original-story accuracy does not rank models by sensitivity either. The two lowest scorers on the originals, o3-mini and Qwen3-4B at 88% each, discriminate better than Llama-3.1-8B, which scores 92% ($$d' = 1.91$$ and $$1.47$$ against $$0.63$$).
 
-All twelve models lean the same way: every estimate of $$c$$ is positive.<d-footnote>If the lean had no consistent direction, twelve estimates sharing one sign would occur with probability 2 × (1/2)<sup>12</sup> ≈ 0.0005. Individual estimates near +0.2 are not distinguishable from zero on their own; the consistency across models is the finding.</d-footnote> The smallest leans, about +0.20, belong to Qwen3.8-27B, o3-mini, GPT-5.5 and Gemini 2.5 Pro. The largest belongs to Llama-3.1-8B (+1.02), with Qwen3-14B (+0.97) and Qwen3-8B (+0.79) close behind. Every model misses more aware characters than it wrongly calls aware. The original stories cannot register this lean, because on them assuming ignorance is always right.
+Every estimate of $$c$$ is positive, so all twelve models lean the same way.<d-footnote>If the lean had no consistent direction, twelve estimates sharing one sign would occur with probability 2 × (1/2)<sup>12</sup> ≈ 0.0005. Individual estimates near +0.2 are not distinguishable from zero on their own; the consistency across models is the finding.</d-footnote> The smallest leans, about +0.20, belong to Qwen3.8-27B, o3-mini, GPT-5.5 and Gemini 2.5 Pro. The largest belongs to Llama-3.1-8B (+1.02), with Qwen3-14B (+0.97) and Qwen3-8B (+0.79) close behind. Every model misses more aware characters than it wrongly calls aware.
 
-Figure 1 shows why one score cannot settle the question. Every curve of equal sensitivity ends in the corner where a model always answers no. A score near 100% on the original stories is therefore reachable at any sensitivity.
+In Figure 1, every curve of equal sensitivity ends in the corner where a model always answers no, so a score near 100% on the original stories is reachable at any sensitivity.
 
 <div class="l-page">
   <iframe class="ssde" src="{{ 'assets/html/2027-04-30-simpletom-twins/same-score-different-evidence.html' | relative_url }}" frameborder="0" scrolling="no" width="100%"></iframe>
@@ -244,11 +244,9 @@ Figure 1 shows why one score cannot settle the question. Every curve of equal se
 
 ### Correct awareness, wrong judgment
 
-The paper's central claim is that models can work out what a character knows and still fail to use it. The pairs test that claim without supplying any answer: each model answers the awareness and judgment questions about the same story in separate, unassisted prompts.
+The paper's central claim is that models can work out what a character knows and still fail to use it. The pairs test that claim with no answer supplied. Each model answers the awareness and judgment questions about the same story in separate, unassisted prompts.
 
-Take GPT-5. It identifies the character's awareness correctly in both versions of 53 pairs, so it is not defaulting to no. In 36 of those 53 pairs (68%, 95% interval 55–79%) it calls the ordinary action unreasonable in both versions. That is right for the character who knew, and wrong for the character who did not, whose ignorance GPT-5 had just reported. Its judgment ignores its own awareness answer about the same story.
-
-GPT-5 is not unusual. Eight of the twelve models misjudge the original story in at least half of the pairs where they answered both awareness questions correctly.
+GPT-5 identifies the character's awareness correctly in both versions of 53 pairs, so it is not defaulting to no. In 36 of those 53 pairs (68%, 95% interval 55–79%) it calls the ordinary action unreasonable in both versions, which contradicts its own answer that the character in the original story was unaware. Eight of the twelve models misjudge the original story in at least half of the pairs where they answer both awareness questions correctly (Table 2).
 
 | Model | Awareness right in both versions | Both judgments right too | Judgment wrong on the original | Judgment wrong on the aware twin |
 | --- | ---: | ---: | ---: | ---: |
@@ -275,53 +273,50 @@ GPT-5 is not unusual. Eight of the twelve models misjudge the original story in 
   Figure 2. Unassisted runs. For each model, the pairs on which it answered both awareness questions correctly, split by whether it also judged both versions correctly. Orange segments are pairs where the model identified who knew and still misjudged a character.
 </div>
 
-For Qwen3.8-27B, too, the errors sit on the original stories. Unassisted, it judges about a third of the unaware characters correctly and nearly all of the aware ones. It misjudges the characters who lack access by what the reader knows, which is the error the paper describes.
+Qwen3.8-27B's errors also fall on the original stories. Unassisted, it judges about a third of the unaware characters correctly and nearly all of the aware ones, so it misjudges the characters who lack access by what the reader knows, the error the paper describes.
 
-The Claude models are the exception. Claude Sonnet 5.5's judgment pairs (46) equal its awareness pairs (46), and Claude Opus 5.5 gets 57 judgment pairs against 56 awareness pairs. Both are consistent with judgments that follow the models' own inferences about awareness.
+The Claude models get both judgments right in most of the pairs where they identify awareness correctly, 55 of 56 for Claude Opus 5.5 and 38 of 46 for Claude Sonnet 5.5.
 
-Supplying the correct awareness answer shows that the judgment question is answerable once awareness is settled (Figure 3). With it, ten of the twelve models get most judgment pairs right, and GPT-4o goes from 3 pairs to 51. In our pairs the supplied answer also fixes the label: aware means Not reasonable, and unaware means Reasonable. This establishes that the question can be answered, not that the models read the story. The evidence that they fail to use their own inferences is the unassisted overlap above.
+With the correct awareness answer supplied, ten of the twelve models get most judgment pairs right, and GPT-4o goes from 3 pairs to 51 (Figure 3). Because the supplied answer also fixes the label in these pairs (aware means Not reasonable, unaware means Reasonable), these gains show only that the question can be answered once awareness is settled. The evidence about the models' own inferences is the unassisted overlap above.
 
 {% include figure.liquid path="assets/img/2027-04-30-simpletom-twins/knowing-vs-using.png" class="img-fluid" %}
 
 <div class="caption">
-  Figure 3. Judgment pairs with both versions right, out of 59, unassisted (open circles) and with the correct awareness answer supplied in a reminder (filled). The dashed line marks chance, two independent coin flips. The filled points show that the judgment question is answerable once awareness is given. Because the supplied answer also fixes the label in these pairs, they do not show that a model reads the story.
+  Figure 3. Judgment pairs with both versions right, out of 59, unassisted (open circles) and with the correct awareness answer supplied in a reminder (filled). The dashed line marks chance, two independent coin flips.
 </div>
 
-**Llama-3.1-8B fails even the supplied version.** With the correct answer supplied, it gets no judgment pairs right, down from 8 (Holm-corrected p = .047), and its accuracy on the original stories falls by 22 points. In both reminder prompts without step-by-step reasoning, it answers (B) on about 90% of judgment items (91% with its own answer, 89% with the correct one), and still on 94% when the correct-answer prompt lists the options in reverse order. A position default scores zero on pairs. Eight of the other eleven models reach 86% or more with the same prompt, so the template is not at fault.
+Llama-3.1-8B gets no judgment pairs right with the correct answer supplied, down from 8 (Holm-corrected p = .047), and its accuracy on the original stories falls by 22 points. In both reminder prompts without step-by-step reasoning, it answers (B) on about 90% of judgment items (91% with its own answer, 89% with the correct one), and still on 94% when the correct-answer prompt lists the options in reverse order. Eight of the other eleven models reach 86% or more with the same prompt, so the template is not at fault.
 
-**For Claude Sonnet 5.5,** the correct answer raises judgment pairs from 46 to 58 of 59, both with the plain prompt and with CoT\* (Holm-corrected p = .003 for the latter). With its own awareness answer in the reminder instead, it gets 48, and 10 of its 11 remaining errors fall on items where its own answer was wrong. Switching from its own answer to the correct one adds 17 points (Holm-corrected p = .008).
+For Claude Sonnet 5.5, the correct answer raises judgment pairs from 46 to 58 of 59, both with the plain prompt and with CoT\* (Holm-corrected p = .003 for the latter). With its own awareness answer in the reminder instead, it gets 48, and 10 of its 11 remaining errors fall on items where its own answer was wrong. Switching from its own answer to the correct one adds 17 points (Holm-corrected p = .008).
 
-**The two smallest Qwen3 models and o3-mini only partly follow a supplied answer:** Qwen3-4B reaches 15 of 59 pairs, Qwen3-8B 34 and o3-mini 36. Gemini 2.5 Pro, by contrast, gets 40 judgment pairs on its own and 56 with the answer supplied.
+The two smallest Qwen3 models and o3-mini only partly follow a supplied answer, reaching 15 (Qwen3-4B), 34 (Qwen3-8B) and 36 (o3-mini) of 59 pairs. Gemini 2.5 Pro, by contrast, gets 40 judgment pairs on its own and 56 with the answer supplied.
 
-Rather than falling into types, the models spread along two axes: how well they tell who knows, and how consistently their judgments follow it. Llama-3.1-8B, GPT-5 and Claude Opus 5.5 mark three corners of that space. Within the Qwen family, sensitivity rises with size, from $$d' = 1.47$$ at 4 billion parameters to 2.85 at 14 billion, while unassisted judgment pairs stay below half of the 59 (5 and 29).
+The models differ both in how well they tell who knows and in how often their judgments follow. Llama-3.1-8B does poorly on both, GPT-5 tells who knows but judges poorly, and Claude Opus 5.5 does well on both. Within the Qwen family, sensitivity rises with size, from $$d' = 1.47$$ at 4 billion parameters to 2.85 at 14 billion, while unassisted judgment pairs stay below half of the 59 (5 and 29).
 
 ### What the prompts change
 
-Prompting interventions are where a single-condition score can mislead most. On 150 random original stories, the paper's strongest combination (own reminder + CoT\*) lifts Llama-3.1-8B's behavior accuracy from 39.3% to 81.3%, which would read as a clear success. On pairs, the change in behavior is not significant: accuracy rises by 51 points on the original stories and falls by 32 on the aware twins. The prompt shifts Llama's default toward the ordinary action rather than making it sensitive to who knows.
+On 150 random original stories, the paper's strongest combination (own reminder + CoT\*) lifts Llama-3.1-8B's behavior accuracy from 39.3% to 81.3%. On pairs, the change in behavior is not significant, because accuracy rises by 51 points on the original stories and falls by 32 on the aware twins. The prompt shifts Llama's default toward the ordinary action without making it more sensitive to who knows.
 
-One labeled example from the same scenario family does the same to awareness. After one answered story, Llama calls characters aware even less often, on 5 of the 59 aware twins instead of 14. Its judgment lean shifts toward Reasonable ($$\Delta c = +0.52$$, 95% interval 0.19 to 0.87), with no reliable change in pairs. On the original stories, where No and Reasonable are always right, both shifts would read as progress.
+One labeled example from the same scenario family does the same to awareness. After one answered story, Llama calls characters aware even less often, on 5 of the 59 aware twins instead of 14. Its judgment lean shifts toward Reasonable ($$\Delta c = +0.52$$, 95% interval 0.19 to 0.87), with no reliable change in pairs. On the original stories, where No and Reasonable are always right, both shifts raise accuracy.
 
-For Claude Sonnet 5.5, the same strongest prompt leaves judgment pairs almost unchanged (48 of 59 with it, 46 without). What lifts it to 58 is the correct awareness answer.
+For Claude Sonnet 5.5, the same strongest prompt leaves judgment pairs almost unchanged (48 of 59 with it, 46 without), and the correct awareness answer lifts it to 58.
 
 ## What a SimpleToM score can and cannot tell you
 
-A low SimpleToM score means what Gu and colleagues said it means, and the matched pairs support their central claim under a control that rules out default answers. GPT-5 identifies who knows in both versions of 53 pairs and still calls the ordinary action unreasonable for the character who did not know in 36 of them. Eight of the twelve models make that error in at least half of the pairs they identify correctly.
+The matched pairs support Gu and colleagues' central claim under a control that rules out default answers. GPT-5 identifies who knows in both versions of 53 pairs and still calls the ordinary action unreasonable for the character who did not know in 36 of them, and eight of the twelve models make that error in at least half of the pairs they identify correctly.
 
-A high score is harder to read. On the original stories, a habit of assuming ignorance and genuine sensitivity produce the same answers. Every model we tested leans toward ignorance, and three models with perfect original-story awareness scores differ by 27 points on the twins. A prompt can also raise the original-story score by shifting a model's default, as the strongest prompt did for Llama-3.1-8B's behavior predictions.
+On the original stories, a habit of assuming ignorance and genuine sensitivity produce the same answers, so a high score needs the same control. Every model we tested leans toward ignorance, and three models with perfect original-story awareness scores differ by 27 points on the twins. A prompt can also raise the original-story score by shifting a model's default, as the strongest prompt did for Llama-3.1-8B's behavior predictions.
 
-The same caution applies to methods that raise SimpleToM scores. Saxena and colleagues report that a substantial part of the gap between explicit and applied theory of mind can be recovered with reminders, answered examples from the same scenario family, and test-time training <d-cite key="saxena2026diagnosing"></d-cite>. Their examples carry the dataset's constant labels. Our one-example prompt is a simpler relative of their setup: it generates an answer rather than scoring options by likelihood, and updates no weights. Yet on Llama-3.1-8B it moved the default toward those labels without improving pairs. Evaluating such methods on matched pairs would show which gains reflect better judgments of informed and uninformed characters.
+Saxena and colleagues report that reminders, answered examples from the same scenario family and test-time training recover a substantial part of the gap between explicit and applied theory of mind <d-cite key="saxena2026diagnosing"></d-cite>. Their examples carry the dataset's constant labels. Our one-example prompt is a simpler relative of their setup, with no likelihood scoring and no weight updates, and on Llama-3.1-8B it moved the default toward those labels without improving pairs. Evaluating such methods on matched pairs would show which gains reflect better judgments of informed and uninformed characters.
 
 ## Limitations
 
 - **The stories.** The 59 pairs come from ten scenario families, all at the highest severity, so milder hidden facts may behave differently. All twins come from one construction process, which risks shared habits in how access is conveyed. In four aware twins (P057–P060) the character arguably learns only part of the quoted fact, although the readers gave every intended answer on three of them. Without them, no percentage in Table 1 moves by more than five points, every model's $$c$$ stays positive, and GPT-5 still calls the ordinary action unreasonable in both versions of 34 of the 51 pairs where it answers both awareness questions correctly.
 - **Reader agreement.** Restricted to the 34 pairs on which the readers gave every intended answer, the three models with perfect original-story scores still separate on the twins (97%, 94% and 68%), and GPT-5 still calls the ordinary action unreasonable in both versions of 20 of the 32 pairs where it answers both awareness questions correctly. The eight largest leans stay positive; the four near +0.20 fall to about zero, and six of the twelve models, rather than eight, misjudge the original story in at least half of the pairs they identify correctly.
 - **The models.** We tested twelve models with one prompt template and specific model versions. The paper's interventions were tested on two of them.
-- **Pair accuracy.** It moves with a model's lean as well as its sensitivity, which is why both response rates, $$d'$$ and $$c$$ are reported beside it.
-- **The oracle reminder.** In these pairs the supplied awareness answer determines the judgment label. Oracle gains show that models follow a supplied mental state, not that they read the story.
-- **Behavior.** An informed character's action is less inevitable than an informed judgment: a character already in the checkout line may pay before raising the problem. We therefore rely on awareness and judgment for the main comparisons and use behavior where it isolates a prompt effect.
+- **Behavior.** An informed character's action is less inevitable than an informed judgment, so we rely on awareness and judgment for the main comparisons and use behavior where it isolates a prompt effect.
 - **Edits without access.** A model that answered aware whenever a story gained a clause would look more sensitive than it is. For ten of the twelve models we also ran a neutral version of each original, adding a clause about as long as the aware edit that gives no access. No model called the character aware more than 2 points more often on the neutral version than on the original, and Llama-3.1-8B did so 8 points less often.
-- **Access versus belief.** The twins test sensitivity to cues about access, not belief reasoning in full. A character can lack access and still believe the right thing; separating access from belief requires true-belief items of that kind <d-cite key="fabricius2010true"></d-cite>.
-- **The labeled-example condition.** It is related to the follow-up study's setup, not a replication of it.
+- **Access versus belief.** The twins test sensitivity to cues about access. A character can lack access and still believe the right thing, and separating access from belief requires true-belief items of that kind <d-cite key="fabricius2010true"></d-cite>.
 
 ## Recommendations for benchmark designers
 
