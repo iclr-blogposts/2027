@@ -331,10 +331,10 @@ Besides OLMoE, the two models without harmful super experts, Moonlight and Kimi-
 
 - **The calibration data matters more than the scoring rule.** "Rarely used" only means rarely used on the data you measured. Counting tokens and summing router weight both delete the code experts when calibrated on web text.
 - **Use a balanced calibration set, and prefer REAP.** With REAP, 1% to 5% code in the calibration data already removes most of the damage. Token counting needs about 25%.
-- **Never prune by usage alone.** Usage-based rules remove super experts first, which breaks the model. Use an output-aware score like REAP, or always keep experts whose largest output is far above their layer's median.
+- **Never prune by usage alone.** Usage-based rules remove super experts first, which breaks the model. Use an output-aware score like REAP, or switch to a threshold-based scheme where we always keep experts whose largest output is far above their layer's median.
 - **Evaluate on code and math, not only web text and English benchmarks.** Least-used pruning can look free on web text and benchmarks while tripling code perplexity.
 - **Prune the middle layers first.** Domain specialists sit late in the network and super experts sit early. For our models that means layers 5 to 9 of OLMoE, 16 to 31 of Qwen3 and 8 to 15 of Qwen1.5.
-- **Find super experts before pruning and never test them one at a time.** Their removal only shows up in combination, and a partial removal can be worse than a full one. Check shared experts too.
+- **Find super experts before pruning and never test them one at a time.** Their removal only shows up in combination, and a partial removal can be worse than a full one.
 - **Without retraining, about half the experts is the floor** for a general-purpose model. Single-domain models can go much further.
 
 ## Conclusion
