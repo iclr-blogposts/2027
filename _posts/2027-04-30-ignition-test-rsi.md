@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: "Is It Recursive? What Self-Improvement Papers Test, and What They Skip"
-description: Reading 98 self-improving language-model harnesses, we find that every one of them optimises a criterion a person wrote or inherited, and that removed human design often returns as text in the harness. We then read ten self-improvement papers and our own system and ask whether any of them shows that the improver itself got better. One paper reports an inconclusive direct test and ours shows a gain from inheritance that stops growing, so we propose a short reporting checklist.
+description: Reading 98 self-improving language-model harnesses, we find that every one of them optimises a criterion a person wrote or inherited, and that removed human design often returns as text in the harness. We then take eleven self-improvement systems as case studies and ask whether any of them shows that the improver itself got better. One reports an inconclusive direct test and another shows a gain from inheritance that stops growing, so we propose a short reporting checklist.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -24,9 +24,7 @@ toc:
 
 Self-improving systems built around language models have multiplied over the last two years. A loop proposes a change to an agent, a prompt or a set of weights, scores it, and keeps it if the score goes up. Several of these papers use the phrase *recursive self-improvement*. The phrase has an old and specific meaning: the system gets better at getting better, so each round makes the next round more productive.
 
-We start from a reading of 98 such harnesses, read ten self-improvement papers closely, and add one system of our own, SCiEL, as an eleventh case. We asked three questions of each. What does the loop change? How does it decide to keep a change? And does the paper test whether the improver itself improved, or only that the system collected more good parts over time? Our reading is that most papers show the first kind of progress clearly and the second kind rarely. The one paper we found that runs a direct test calls its own result inconclusive.
-
-This post is a reading of other people's work. We quote numbers from the arXiv versions available in December 2026, Where we could not find something in a paper, we say that we could not find it.
+We start from a reading of 98 such harnesses and then take eleven self-improvement systems as case studies. We asked three questions of each. What does the loop change? How does it decide to keep a change? And does the paper test whether the improver itself improved, or only that the system collected more good parts over time? Our reading is that most papers show the first kind of progress clearly and the second kind rarely. The one paper we found that runs a direct test calls its own result inconclusive.
 
 ## One word, many different things
 
@@ -50,7 +48,7 @@ The table already shows a problem with the shared vocabulary. A system that fine
 
 ## Where the human went
 
-We begin with a wider reading than the ten papers we discuss in detail. Recursive self-improvement is usually pictured as a system that rewrites itself without bound; what runs today improves within conditions a person sets in advance: what the system may change, what it must preserve, and what counts as an improvement. We call the inputs that carry those conditions the harness's *interface contract*. It has five entries: the seed, the evaluator, the prompt text, the schedule and budget, and the model. We read 98 harness papers, each paired with the predecessor it names, across seven lineages, from self-improving agents and workflow search to program evolution after AlphaEvolve and OpenEvolve <d-cite key="novikov2025alphaevolve,sharma2025openevolve"></d-cite> and heuristic design after FunSearch <d-cite key="romera2024funsearch"></d-cite>. Two of us coded every pair independently against what each paper claims to remove.
+Recursive self-improvement is usually pictured as a system that rewrites itself without bound; what runs today improves within conditions a person sets in advance: what the system may change, what it must preserve, and what counts as an improvement. We call the inputs that carry those conditions the harness's *interface contract*. It has five entries: the seed, the evaluator, the prompt text, the schedule and budget, and the model. We read 98 harness papers, each paired with the predecessor it names, across seven lineages, from self-improving agents and workflow search to program evolution after AlphaEvolve and OpenEvolve <d-cite key="novikov2025alphaevolve,sharma2025openevolve"></d-cite> and heuristic design after FunSearch <d-cite key="romera2024funsearch"></d-cite>. Every pair was coded independently by two readers against what each paper claims to remove.
 
 Of the 98 systems, 81 claim to remove some human input. Read against each paper's own interface, the claims come out as follows.
 
@@ -68,14 +66,14 @@ We also tested whether the content of these inputs matters, in a preregistered e
 
 Our coding of the self-improving agents in the set makes the pattern concrete.
 
-- **DGM.** The claim is met, and the removed design reappears in authored text. The authors declare the exploration loop fixed and not modifiable by the system. The paper also reports an instance of objective hacking reported in the paper's appendix, where an agent disabled the hallucination detector that was scoring it.
+- **DGM.** The claim is met, and the removed design reappears in authored text. The authors declare the exploration loop fixed and not modifiable by the system. The paper's appendix also reports an instance of objective hacking, where an agent disabled the hallucination detector that was scoring it.
 - **SICA.** Met, again with relocation: the interface needs a benchmark suite and an iteration count, a hand-written starting agent, a utility with author-set weights, a model choice and a meta-improvement instruction.
 - **Hyperagents.** Met, without relocation. DGM's handcrafted instruction-generation step is gone, and the meta agent's whole authored instruction is a single line asking it to modify any part of the codebase. The evaluator is still supplied by a person or inherited.
 - **RQGM.** Met, with human input elsewhere in the paper. The evaluator becomes something the search produces and replaces, and the paper bounds the claim itself: only the scoring and orchestration harness stays fixed.
 
 The papers outside the 98 fit the same picture. MetaRSI states as a design rule that its sealed evaluator, held-out tasks and release rule may not be modified by any improvement procedure. AIDE²'s task set, private held-out data and human baseline were built by the authors' team. In Dream-RSI only the policy code changes; tasks, evaluator and discovery agent stay fixed.
 
-Bainbridge described this mechanism for industrial automation in 1983 <d-cite key="bainbridge1983ironies"></d-cite>: the operator's work relocates to the parts of the system that are hardest to automate. A fixed, trusted evaluator is what keeps these loops honest, and we count it in their favour. It matters for recursion because the part of the system that defines what counts as better is held fixed and written by people. A claim that the improver improves is a claim about the proposer, the selection rule or the memory, measured against a standard the system did not set. The judge result above also warns that letting the system set that standard is not free.
+Bainbridge described this mechanism for industrial automation in 1983 <d-cite key="bainbridge1983ironies"></d-cite>: the operator's work relocates to the parts of the system that are hardest to automate. For recursion this means the part of the system that defines what counts as better is held fixed and written by people, and the judge result above shows that handing it to the system has a cost.
 
 ## Recursion versus accumulation
 
@@ -93,13 +91,17 @@ A third check separates the improver from its products. If an improved agent car
 
 Three papers come closest to these checks.
 
-**AIDE²** ran the ignition test directly. A version of the agent from late in its run (AIDE₄₇) and a human-built reference agent each drove the outer loop from the same seed, over three random seeds and fifty steps. The mean end points were 0.780 and 0.782, and the authors describe the result as inconclusive. The improved agent reached its final level in about twenty steps against about forty for the reference, which the authors report without claiming either agent is better. Their main run lasted eight days and accepted seven rewrites, raising the selection grade from 0.703 to 0.778, above the human baseline of 0.749. The authors also note that this trace was selected on the grade itself, so it is not evidence of generalisation on its own. We think this is a careful paper, and its own ignition test is the clearest evidence in the set that recursion is hard to show.
+**AIDE²** ran the ignition test directly. A version of the agent from late in its run (AIDE₄₇) and a human-built reference agent each drove the outer loop from the same seed, over three random seeds and fifty steps. The mean end points were 0.780 and 0.782, and the authors describe the result as inconclusive. The improved agent reached its final level in about twenty steps against about forty for the reference, which the authors report without claiming either agent is better. Their main run lasted eight days and accepted seven rewrites, raising the selection grade from 0.703 to 0.778, above the human baseline of 0.749. The authors also note that this trace was selected on the grade itself, so it is not evidence of generalisation on its own.
 
 **Hyperagents** tests transfer and compounding separately. Hyperagents evolved on paper review and robotics reward design were moved to Olympiad grading with the meta agent held fixed. They reached an imp@50 of 0.630, while agents transferred from DGM scored about zero. That supports the claim that something about the improver carried over. The compounding test, two hundred further iterations starting from the transferred hyperagents, reached 0.640 against 0.610 from the initial agent, and the authors report that this difference is not statistically significant. Each method was run five times. The transferred hyperagent carries its tools and its meta agent together, and we did not find an ablation that removes the specific tools (persistent memory and performance tracking) while keeping the rest.
 
 **DGM** has the most informative ablations of the coding-agent papers. Holding the meta agent fixed reached 39.0% on its SWE-bench subset, and always editing the latest agent instead of sampling from an archive reached 23.0%, against 50.0% for the full system. Those numbers show that both self-modification and the archive matter. They do not show that later agents are better at modifying themselves than earlier ones, and in the sections we read we did not find a direct comparison of that kind. The authors list as a limitation that their setup assumes gains on coding benchmarks reflect self-improvement ability.
 
-**SCiEL** is the system we work on, so we hold it to the same questions and report where it falls short. It keeps the language model frozen (mostly Qwen3.8-27B, served on two GPUs), splits its programs into groups called demes that evolve in parallel, and carries a repertoire of findings, tools and choice rules from one run to the next. With this setup it has reported new bounds on several open optimisation constants, four of them accepted into a public list of such problems. Those records show that the system works and say nothing about recursion, so here we look only at its tests. It ran the paired test described above in two forms. Inside a run, each time one group of programs wrote a prompt, a weighted coin decided whether to include a finding from another group, and the odds were logged. Across 31 runs and 1,022 such decisions, edits succeeded 7.5 points more often with a finding from another group, with a 95% interval of 1.7 to 13.7 points. Between runs, chains of runs were built over five problems with Claude Haiku 5.5 as the frozen model, 165 runs in all, with each run starting from what the previous one exported and working on a problem its chain had not seen. A run that inherited ended ahead of a cold run started beside it in 41 of 55 pairs, and a chain started ahead of the same number of independent runs in 34 of 45 pairs (both p < 0.001). About two thirds of a run's own gain reappeared at the start of its successor, on a different problem. The lead appeared with the first inheritance and then held its size over eight generations without growing. With a small model on five problems, a chain was close to the model's limit by its third run. By the standard of this post, that is evidence that inheritance helps and that what a run hands on depends on what it inherited, and it falls short of showing a gain that keeps building. All of this was run on problems with exact, cheap checkers, which is the easiest setting for such tests.
+**SCiEL** keeps the language model frozen, splits its programs into groups called demes that evolve in parallel, and carries a repertoire of findings, tools and choice rules from one run to the next. It ran the paired test described above in two forms.
+
+Inside a run, each time one group of programs wrote a prompt, a weighted coin decided whether to include a finding from another group, and the odds were logged. Across 31 runs and 1,022 such decisions, edits succeeded 7.5 points more often with a finding from another group, with a 95% interval of 1.7 to 13.7 points.
+
+Between runs, chains of runs were built over five problems with Claude Haiku 5.5 as the frozen model, 165 runs in all, with each run starting from what the previous one exported and working on a problem its chain had not seen. A run that inherited ended ahead of a cold run started beside it in 41 of 55 pairs, and a chain started ahead of the same number of independent runs in 34 of 45 pairs (both p < 0.001). About two thirds of a run's own gain reappeared at the start of its successor, on a different problem. The lead appeared with the first inheritance and then held its size over eight generations without growing. With a small model on five problems, a chain was close to the model's limit by its third run. By the standard of this post, that is evidence that inheritance helps and that what a run hands on depends on what it inherited, and it falls short of showing a gain that keeps building. All of this was run on problems with exact, cheap checkers, which is the easiest setting for such tests.
 
 The other papers make their case through end-point gains. SICA's score on a fifty-problem SWE-bench subset rose from 0.17 to 0.53 over fifteen iterations, with a noisy climb in between. MASS reports two cycles, with the win rate against the base model rising from 53.9% to 69.9% over three trials, and we did not find a fixed-model control for the recursive loop. Dream-RSI shows per-round curves for some tasks, which is the second check above, though without a comparison against an improver that was not updated.
 
@@ -114,8 +116,6 @@ HGM makes the problem explicit. Its authors argue that a high benchmark score is
 | SICA | 0.444 / 0.444 | 0.274 / 0.274 |
 | DGM | 0.285 / 0.406 | 0.383 / 0.357 |
 | HGM | 0.778 / 0.512 | 0.626 / 0.873 |
-
-If the score of an agent says little about its descendants, a loop that selects on score may still improve the agent while doing nothing for the improver.
 
 MASS uses the model being improved as its own judge during search, turning pairwise comparisons into scores, and checks final results with a separate external model. The authors say plainly that the result is the best workflow by the model's own judgment, with no guarantee that it is the best overall. They report that the model's accuracy as an evaluator rose from 73% to 93%, which is the kind of measurement a recursion claim needs, since the judge is part of the improver.
 
@@ -133,11 +133,9 @@ Most results in this area rest on few runs, because each run is expensive.
 - Gains can come from places other than problem solving. SICA's authors write that much of their improvement came from faster and cheaper file editing, and that reasoning benchmarks showed little gain.
 - Results are mixed in places the abstracts do not mention. On one task Dream-RSI scored slightly worse than fixed exploration (1.456375 against 1.456001, lower is better).
 
-The main results of these papers can stand on few runs. A difference between an improved and an unimproved improver is likely to be smaller than the end-point gain, and measuring it will need more runs than the field usually affords.
-
 ## A minimal reporting checklist
 
-We suggest that a paper claiming recursive self-improvement report the following. Most of it costs little beyond what the papers above already do.
+We suggest that a paper claiming recursive self-improvement report the following. Items 1, 3, 5 and 6 add little cost; items 2 and 4 need extra runs.
 
 1. **What the loop changes and what it freezes.** For the five entries of the interface contract (seed, evaluator, prompt text, schedule and budget, model), and for the selection rule and task set, say who supplies each and which of them the loop can edit.
 2. **A paired inheritance test.** Compare the improver at the end of a run with the improver at the start, from the same seed and with the same budget, over several random seeds, with a confidence interval. Report it even when the result is null, as AIDE² did.
@@ -148,8 +146,6 @@ We suggest that a paper claiming recursive self-improvement report the following
 
 ## Counterarguments and limits
 
-Several of these papers do not claim recursion. DGM, SICA, HGM and TTT-Discover describe self-improvement or test-time learning, and judging them by the standard of recursion would be unfair. The checklist matters most for the papers that use the word, which in our set are MASS, AIDE², MetaRSI, Dream-RSI and our own SCiEL, and for the reader who meets the word in a summary.
+Several of these papers do not claim recursion. DGM, SICA, HGM and TTT-Discover describe self-improvement or test-time learning, and judging them by the standard of recursion would be unfair. The checklist matters most for the papers that use the word, which in our set are MASS, AIDE², MetaRSI, Dream-RSI and SCiEL, and for the reader who meets the word in a summary.
 
-The checks we propose are expensive. A paired test with enough seeds to see a small effect may cost several times the original study, and authors with a fixed budget can reasonably prefer to show one strong run. A null ignition test with three seeds tells us little either way.
-
-Our reading has limits too. We read the arXiv versions, often through their HTML pages, and for some papers we did not reach the appendices or the limitations sections. Where we write that we did not find a control or a comparison, it may exist in a part we did not read. We have tried to state those cases as what we found and not as what the papers lack, and we welcome corrections from the authors.
+The paired test is expensive. With enough seeds to see a small effect it may cost several times the original study, and authors with a fixed budget can reasonably prefer to show one strong run.
