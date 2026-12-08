@@ -106,6 +106,7 @@ Our first question was which counting rule to trust. Here is what each rule does
 
 {% include figure.liquid path="assets/img/2027-04-30-moe-expert-pruning/rules_web_vs_code.png" class="img-fluid" %}
 <div class="caption">Perplexity after pruning, relative to the unpruned model, on web text and on code. Scores were computed on web text only.</div>
+
 | OLMoE, 50% of experts removed | Web perplexity | Code perplexity | Web vs unpruned | Code vs unpruned |
 | ----------------------------- | -------------- | --------------- | --------------- | ---------------- |
 | unpruned                      | 10.6           | 2.51            | 1.0x            | 1.0x             |
@@ -183,6 +184,7 @@ The same pattern holds across whole layers. Below, every dot is one expert, plac
 
 {% include figure.liquid path="assets/img/2027-04-30-moe-expert-pruning/usage_web_vs_code.png" class="img-fluid" %}
 <div class="caption">Each expert's share of routing on web text and on code, for one middle layer. Red experts are removed when pruning 50% of experts by tokens routed on web text.</div>
+
 Qwen3's experts are strongly specialized. In a typical layer, 22 of its 128 experts handle half of all routing on web text, and 46 experts get less than a quarter of an even share. Many of those are among the busiest experts on code. Counting across layers, the share of bottom-quarter experts on web text that are top-quarter experts on code is:
 
 | Model         | Rare on web, busy on code | Rare on web, busy on math |
@@ -211,6 +213,7 @@ If the problem is that the calibration data has no code, the fix is to add some.
 
 {% include figure.liquid path="assets/img/2027-04-30-moe-expert-pruning/calibration_code_share.png" class="img-fluid" %}
 <div class="caption">Code (solid) and web (dashed) perplexity after removing 50% of experts, as the share of code in the calibration data grows.</div>
+
 | Code perplexity increase, 50% removed | 0% code   | 1%        | 2%        | 5%       | 10%     | 25%   | 50%   |
 | ------------------------------------- | --------- | --------- | --------- | -------- | ------- | ----- | ----- |
 | OLMoE, tokens routed                  | +130,572% | +132,482% | +132,462% | +92,248% | +2,281% | +60%  | +28%  |
@@ -272,6 +275,7 @@ The surprising part is what happens when super experts are removed one at a time
 
 {% include figure.liquid path="assets/img/2027-04-30-moe-expert-pruning/super_expert_removal.png" class="img-fluid" %}
 <div class="caption">Web perplexity after removing single super experts, all of them, or all but one, in Qwen1.5-MoE and Qwen3-30B-A3B. We remove experts in two ways: delete and re-route, or skip, where the router is unchanged and only the expert's output is dropped (the method of Su et al.).</div>
+
 | Qwen3-30B-A3B, web perplexity | Delete and re-route | Skip |
 | ----------------------------- | ------------------- | ---- |
 | nothing removed               | 7.04                | 7.04 |
@@ -323,6 +327,7 @@ OLMoE publishes its intermediate pre-training checkpoints, so we could check whe
 
 {% include figure.liquid path="assets/img/2027-04-30-moe-expert-pruning/olmoe_pretraining_outliers.png" class="img-fluid" %}
 <div class="caption">Outlier expert outputs in OLMoE across 17 pre-training checkpoints, from 20B to 5.1T tokens.</div>
+
 Large outliers appear early: by 20B tokens, the largest expert output is already about 100 times the typical one, rising to about 200 to 250 times and staying there. But the outlier experts keep changing identity (expert 17 in layer 5 at 83B tokens, expert 27 in layer 4 from 167B to 419B, then experts in layers 6, 2 and 8), and removing them never costs more than 0.23 perplexity at any checkpoint. OLMoE never develops the kind of super expert whose removal eventually breaks the model.
 
 Besides OLMoE, the two models without harmful super experts, Moonlight and Kimi-Linear, were both trained with the Muon optimizer <d-cite key="liu2025muon"></d-cite> rather than AdamW. In Moonlight the first-token value builds up gradually over more than 20 layers instead of jumping in one, and only spikes in the final layer.
