@@ -63,8 +63,7 @@ Suppose we think we have identified the algorithm a network uses, including the 
 </figure>
 
 We see MI as a worthwhile scientific endeavour with practical uses. Goodfire and Rakuten used model activations to [detect personally identifiable information in messages to Rakuten’s AI agent](https://www.goodfire.com/research/rakuten-sae-probes-for-pii-detection) <d-cite key="nguyen2025rakuten"></d-cite>. The Qwen team compared the features activated by different benchmarks to [look for overlap and gaps in what they test](https://qwen.ai/blog?id=qwen-scope#evaluation-addressing-redundancy-and-gaps-in-test-samples) <d-cite key="qwen2026scope"></d-cite>. MI’s role in AI safety is more contested. Hendrycks and Hiscott [question how much reverse-engineering models can contribute to safety](https://ai-frontiers.org/articles/the-misguided-quest-for-mechanistic-ai-interpretability) <d-cite key="frontiers2025misguided"></d-cite>. Dario Amodei [argues that inspecting models could reveal risks before deployment](https://darioamodei.com/post/the-urgency-of-interpretability) <d-cite key="amodei2025urgency"></d-cite>, and Anthropic’s interpretability team reports [using model activations to look for signs of misalignment during training](https://transformer-circuits.pub/2026/priorities-update/index.html) <d-cite key="anthropic2026priorities"></d-cite>.
-
-MI looks for explanations in the algorithms a model uses, and we draw on physics and biology to ask what that approach can miss and how else we might explain the model’s behavior.
+Our goal is to highlight some potentially fundamental problems with MI, point out that it is only one possible approach within the computational paradigm, and discuss alternative explanatory paradigms by drawing parallels to other sciences.
 
 ## 2. Is Reconstructing Computation Enough?
 
