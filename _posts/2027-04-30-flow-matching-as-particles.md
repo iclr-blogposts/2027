@@ -34,6 +34,7 @@ toc:
   - name: Understanding the Issue
   - name: "Engineering the Fix: Flow and Flux"
   - name: How Can We Speed It Up?
+  - name: Conclusion
 
 # Styling for the disclaimer at the end of the post.
 _styles: >
@@ -381,17 +382,49 @@ Tracking the trajectory of a single particle requires stepping through the model
 Notice that the straighter a trajectory is, the fewer steps we need to trace it accurately: a perfectly straight trajectory traveled at constant speed can be traced exactly in a single step.
 Thus, we can speed up sampling by making each walker's velocity change as little as possible along its path.
 
+<!-- placeholder: (create diagram of curved vs straight path for a particle) -->
+<div class="l-page">{% include figure.liquid path="assets/img/2027-04-30-flow-matching-as-particles/figF1_curved_vs_straight.png" class="img-fluid" %}</div>
+<div class="caption">One walker traced through two trained models: (a) the time-conditioned model trained on random pairs, and (b) the same model trained on optimal-transport pairs, introduced below. Black: the walker's path with 100 small steps. Coloured: the same walker with 1, 2 and 4 Euler steps; the numbers in the corner give how far each lands from the 100-step endpoint. The curved path is missed badly even with 4 steps, while the straight path is traced almost exactly with 1.</div>
+
 Note that we modeled each particle's velocity as constant anyway, so how did the trajectories become so curved?
 Recall that our network learns the average velocity of all the training particles passing through a cell at time $$t$$.
 Thus, each particle in a cell pulls the cell's velocity towards it.
-The larger the disagreement between velocities in a cell, the greater the curvature for all walkers passing through the cell.
-Observe that we can try to reduce the variance in velocity by reducing the number of particles that collide together at any point in time $$t$$.
+This means that in cells where particles disagree about where to go, the average velocity matches none of them, so at generation time, walkers following it get pulled off of any straight line.
+If we could ensure that the particles passing through a cell at any given time had nearly the same velocity, we could increase the straightness of any sampled walker's trajectory.
 
-Optimal transport algorithms can guarantee that two particles with different velocities cannot collide at the same location:
+An intuitive resolution might then be to select matchings in a way that minimizes the total variance in velocity across the whole map.
+Mathematically, we want pairings $$(x_0^i, x_1^i)$$, where $$x_0^i$$ is a particle in the prior swarm and $$x_1^i$$ is its partner in the target swarm, such that the variance of the velocities $$v^i = x_1^i - x_0^i$$ is minimized.
+Using the identity $$\mathrm{Var}(X) = \mathbb{E}[X^2] - \mathbb{E}[X]^2$$, we can rewrite this as
 
-OT finds the matching that minimizes the total squared distance traveled.
+$$
+\mathrm{Var}(v) = \mathbb{E}\left[\lvert v \rvert^2\right] - \left\lvert \mathbb{E}[v] \right\rvert^2
+$$
+
+Since every particle is used exactly once, the average velocity is the same for every matching: it is just the mean of the target distribution minus the mean of the prior,
+
+$$
+\mathbb{E}[v] = \frac{1}{N} \sum_{i=1}^{N} \left(x_1^i - x_0^i\right) = \mu_1 - \mu_0
+$$
+
+As this is a fixed quantity, minimizing the variance in velocity is equivalent to minimizing
+
+$$
+\mathbb{E}\left[\lvert v \rvert^2\right] = \frac{1}{N} \sum_{i=1}^{N} \left\lvert x_1^i - x_0^i \right\rvert^2
+$$
+
+This simply minimizes the total squared distance between prior particles and their target matches.
+This problem is well known as optimal transport, and can be readily solved with an algorithm!
+
+<!-- placeholder: (diagram showing how optimal transport pairings have lower variance, some substantial number of particles and their partner should be displayed, with time as a visualized axis, shift the spiral distribution to the right, should be seen next to random distribution) -->
+<div class="l-page">{% include figure.liquid path="assets/img/2027-04-30-flow-matching-as-particles/figF2_pairing_variance.png" class="img-fluid" %}</div>
+<div class="caption">The same 4,000 Gaussian particles and 4,000 spiral particles, paired at random (top) and by an exact optimal-transport solve (bottom). The spiral is drawn shifted to the right, so each orange line runs from a particle at t = 0 to its partner at t = 1; 160 of the pairs are shown. Right: the velocity x₁ − x₀ of every pair. Both clouds have the same mean μ₁ − μ₀, but the optimal-transport velocities are far less spread out (variance 1.12 against 7.37).</div>
+
+You might notice that reducing the global velocity variance does not necessarily mean that the velocity is consistent within any single cell.
+In fact, optimal transport actually allows us to bound the difference in velocity between two nearby particles as a function of their distance, for times not very close to 0 or 1.
+We prove this claim below, but the proof may be skipped.
+
+Note that OT finds the matching that minimizes the total squared distance traveled.
 As a consequence, no single swap of partners can lower that total.
-This is because all pairings are optimal, so switching pairings must mean that the total distance between the start and end points stays the same or increases.
 That is, given two pairs $$(a, b)$$ and $$(c, d)$$, where $$a$$ and $$c$$ are distinct particles from the prior swarm and $$b$$ and $$d$$ are their partners in the target swarm, treating distance as the squared $$\ell_2$$-norm, we have that:
 
 $$
@@ -410,35 +443,15 @@ $$
 g(t) = (1 - t) \, g_0 + t \, g_1
 $$
 
-and the distance between the particles is $$\lvert g(t) \rvert$$.
-Suppose the particles meet at some time $$t^*$$ in $$(0, 1)$$.
-Then:
-
-$$
-(1 - t^*) \, g_0 + t^* g_1 = 0 \implies g_1 = -\frac{1 - t^*}{t^*} \, g_0
-$$
-
-Dotting both sides with $$g_0$$:
-
-$$
-g_0 \cdot g_1 = -\frac{1 - t^*}{t^*} \lvert g_0 \rvert^2
-$$
-
-Since $$a \neq c$$, $$\lvert g_0 \rvert^2 > 0$$, and since $$t^*$$ is in $$(0, 1)$$, $$(1 - t^*)/t^* > 0$$.
-So the right side is strictly negative.
-But we showed above that $$g_0 \cdot g_1 \ge 0$$.
-Therefore, two distinct particles can never be at the same point at the same time.
-(Their lines can still cross in space, just never at the same moment.)
-
-Notice that this does not guarantee that particles sharing a cell move alike.
-In fact, near $$t = 0$$ and $$t = 1$$, particles in the same small cell can move with very different velocities.
-However, away from the endpoints, we can extend the above proof to show that the velocity difference between any two particles in a cell is at most a multiple of their distance away from each other.
+<!-- placeholder: (Visualization of this occurring between two particles, with the gap vector changing linearly, and a - c, b - d illustrated, these can be points chosen to make this point more clear) -->
+<div class="l-page">{% include figure.liquid path="assets/img/2027-04-30-flow-matching-as-particles/figF3_gap_vector.png" class="img-fluid" %}</div>
+<div class="caption">Two particles moving a → b and c → d at constant speed, chosen so that (a − c) · (b − d) ≥ 0. (a) The gap g(t) between them at t = 0, 1/3, 2/3 and 1. (b) The same gap vectors drawn from one origin: their tips slide along the straight line from g₀ to g₁.</div>
 
 $$
 \lvert g(t) \rvert^2 = (1 - t)^2 \lvert g_0 \rvert^2 + t^2 \lvert g_1 \rvert^2 + 2 (1 - t) \, t \, g_0 \cdot g_1
 $$
 
-Since the cross term is $$\ge 0$$, as $$g_0 \cdot g_1 \ge 0$$
+Since the cross term is $$\ge 0$$, as $$g_0 \cdot g_1 \ge 0$$:
 
 $$
 \begin{aligned}
@@ -449,19 +462,22 @@ $$
 \end{aligned}
 $$
 
-Now the difference between velocities:
+Recall that we are searching for a bound on the difference between the velocities of particles $$a$$ and $$c$$.
+Writing out this difference:
 
 $$
-(b - a) - (d - c) = (b - d) - (a - c) = g_1 - g_0
+(b - a) - (d - c) = b - a - d + c = (b - d) - (a - c) = g_1 - g_0
 $$
 
-By the triangle inequality
+The difference in the particles' velocities is just the difference between their ending gap and their starting gap!
+By the triangle inequality:
 
 $$
 \lvert g_1 - g_0 \rvert \le \lvert g_0 \rvert + \lvert g_1 \rvert \le \frac{\lvert g(t) \rvert}{1 - t} + \frac{\lvert g(t) \rvert}{t} = \lvert g(t) \rvert \cdot \frac{1}{t (1 - t)}
 $$
 
-Suppose we consider $$t \in [0.1, 0.9]$$, then the maximum difference of velocity between any two particles that are distance $$h = \lvert g(t) \rvert$$ away from each other is $$\lvert g_1 - g_0 \rvert \le \tfrac{100}{9} h \approx 11.1 h$$.
+Suppose we consider $$t \in [0.1, 0.9]$$.
+Then the maximum difference of velocity between any two particles that are a distance $$h = \lvert g(t) \rvert$$ away from each other is $$\lvert g_1 - g_0 \rvert \le \tfrac{100}{9} h \approx 11.1 h$$.
 Thus, optimal transport pairings give us a bound on the velocity difference that two nearby particles can have, for time not close to 0 or 1!
 This gives us a Lipschitz-like bound on the difference in velocity within a cell, thus we should expect learned velocities for $$t \in [0.1, 0.9]$$ to be significantly straighter.
 This will allow us to take larger step sizes.
@@ -479,6 +495,14 @@ Thus, matching large datasets can be intractable.
 Tong et al. (2024)<d-cite key="tong2024improving"></d-cite> and Pooladian et al. (2023)<d-cite key="pooladian2023multisample"></d-cite> sidestep this by sampling batches and computing non-crossing velocities for those batches.
 With large enough batches, this greatly reduces the number of particle collisions within a cell and the number of steps needed to generate a new data point.
 Pushing this to its limit, generating in a single step, is an active frontier; consistency models (Song et al., 2023)<d-cite key="song2023consistency"></d-cite> and MeanFlow (Geng et al., 2025)<d-cite key="geng2025mean"></d-cite> are good starting points.
+
+## Conclusion
+
+And with that, our tour of flow matching concludes.
+To summarize what we have accomplished: we first illustrated how a moving swarm of particles can transform one probability distribution into another.
+Then, by showing that the evolution of a distribution can be tracked through the densities of small cells, and that the average velocity of the particles within each cell is all we need to track those densities, we explained why flow matching can learn averaged velocities.
+Finally, we showed that to increase sampling speed, we can generate straighter paths with optimal transport.
+All this without touching a single Jacobian… Nice!
 
 <div class="disclaimer" markdown="1">
 
