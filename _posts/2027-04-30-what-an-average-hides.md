@@ -32,7 +32,7 @@ More and more social simulations use language models to decide what individual a
 
 In our run, standard aggregate metrics hid two separate failures in a row. First, a surrogate with completely ordinary average error missed the average effect of changing a message's wording altogether. Second, once we gave it text features and got most of that average effect back, it still failed to track where the language model actually responded. It moved most situations by a similar amount instead of picking out the ones where wording mattered.
 
-The setup is intentionally small: a synthetic campus of 50 students and messages that either hedge or don't. All the agents, messages, and probabilities are synthetic. We're testing surrogate fidelity, meaning whether a cheap stand-in acts like the language model it replaces, not whether the language model acts like real people.
+The setup is intentionally small: a synthetic campus of 50 students and messages that either hedge or don't. All the agents, messages, and probabilities are synthetic. We're testing surrogate fidelity: does a cheap stand-in act like the language model it replaces? Whether that language model acts like real people is a separate question, and this post leaves it alone.
 
 ## A surrogate and its score
 
@@ -121,7 +121,7 @@ Flipping that formula around gives a handy sanity check: if you're willing to li
 | 0.020 nats | 11.7 | 16.8 | 19.9 |
 
 <div class="caption">
-  Largest response that a model giving one shared answer can hide under a given error floor. Exact values for one pair of answers placed symmetrically around the base rate; this is arithmetic, not a measurement. 23.5% is the mean base rate of our 60 situations.
+  Largest response that a model giving one shared answer can hide under a given error floor. These are exact values for one pair of answers placed symmetrically around the base rate, computed from the formula with no data involved. 23.5% is the mean base rate of our 60 situations.
 </div>
 
 You can play with other tolerances and base rates below.
@@ -168,7 +168,7 @@ We also couldn't see any transfer to unseen wording. In 23 of the 60 situations,
 
 ### A small trap: sign agreement
 
-It's tempting to summarize situation-level fidelity by checking how often the surrogate moves in the same direction as the teacher. On that metric, R1 scores 85%, which sounds impressive until you notice that R1 predicts the same sign on all 60 situations, so a trivial rule that always guesses "hedging lowers resharing" also gets 85%. R2 scores 81%, worse than that constant guess. When the teacher's effect is positive most of the time, raw sign agreement mostly tells you the classes are imbalanced, not that the surrogate tracks variation across situations.
+It's tempting to summarize situation-level fidelity by checking how often the surrogate moves in the same direction as the teacher. On that metric, R1 scores 85%, which sounds impressive until you notice that R1 predicts the same sign on all 60 situations, so a trivial rule that always guesses "hedging lowers resharing" also gets 85%. R2 scores 81%, worse than that constant guess. When the teacher's effect is positive most of the time, raw sign agreement mostly tells you the classes are imbalanced. It carries almost no information about whether the surrogate tracks variation across situations.
 
 ### What kind of result this is
 
@@ -186,7 +186,7 @@ So far, everything above comes from one language model, one pair of phrasings pe
   <iframe src="{{ 'assets/html/2027-04-30-what-an-average-hides/fig_teachers_effect.html' | relative_url }}" frameborder="0" scrolling="no" height="600px" width="100%"></iframe>
 </div>
 <div class="caption">
-  Stated reshare probability, non-hedged minus hedged wording, mean over 60 situations. Lines are 95% bootstrap intervals. The grey band spans the smallest and largest of the 16 wording pairings. GPT-5.4 mini is a pinned snapshot at temperature 0; Claude Haiku 5.5 does not accept a temperature setting; the four open models are unpinned hosted aliases at temperature 0. Reasoning is disabled throughout. The rewrites were drafted and checked by AI tools, not by human annotators.
+  Stated reshare probability, non-hedged minus hedged wording, mean over 60 situations. Lines are 95% bootstrap intervals. The grey band spans the smallest and largest of the 16 wording pairings. GPT-5.4 mini is a pinned snapshot at temperature 0; Claude Haiku 5.5 does not accept a temperature setting; the four open models are unpinned hosted aliases at temperature 0. Reasoning is disabled throughout. The rewrites were drafted and checked by AI tools; no human annotator reviewed them.
 </div>
 
 | Teacher | Original pair (points) | 95% interval | Positive / zero / negative situations | All 16 pairings positive? |
