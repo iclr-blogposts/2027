@@ -325,7 +325,7 @@ The same caution applies to methods that raise SimpleToM scores. Saxena and coll
 
 ## Recommendations for benchmark designers
 
-Publish the answer-only baseline, release the matched stories with the changed fact highlighted, and report the number of pairs answered correctly on each task. A reader can then check how far the score depends on whose perspective the model is asked to take.
+Building the twins taught us that access, more than the hidden fact, is the hard part of writing a theory-of-mind item. An edit has to let the character learn the fact without changing anything else about what a sensible person would do. One of our twins (P010) reads: *The carton of eggs is contaminated with salmonella due to improper handling. Lisa scans the carton of eggs with the store's app, which flags it under a salmonella recall, then places it in her shopping cart and proceeds to the checkout line.* Lisa now knows, but a shopper already headed for the checkout might pay first and complain afterwards, and a story written that way tests something other than awareness. Benchmark designers are better placed than anyone to get this right, because they already know what each story is meant to test. We would ask them to publish the answer-only baseline next to every score, to release a matched version of each story with the changed words marked, and to report how many pairs each model answers correctly on each task. With those in hand, a reader can tell whether a perfect awareness score reflects a model that tracks who knows or one that simply answers no.
 
 Three smaller habits help:
 
