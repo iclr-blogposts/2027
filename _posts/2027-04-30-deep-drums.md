@@ -84,6 +84,10 @@ toc:
 
 </style>
 
+<p style="font-size: 0.88em; opacity: 0.75;" markdown="1">
+Code: [GitHub repository](https://anonymous.4open.science/r/drums-FBB3/)
+</p>
+
 ## Introduction
 
 Deep generative models for scientific inverse problems are on the rise. Many exciting new benchmarks are being published left and right <d-cite key="zheng2025inversebench,yao2026posteriorbench"></d-cite>. Dr. Katherine Bouman just gave a great ICLR26 talk on [how to take a picture of a black hole](https://iclr.cc/virtual/2026/invited-talk/10020868). Meanwhile, Midjourney put out [a speculative vision of a full-body ultrasound device](https://www.midjourney.com/medical/blogpost), prompting Ben Recht to write [a grumpy reply](https://www.argmin.net/p/all-data-is-good-data). ArenaPhysics released [a foundation model, Marconi-0,](https://www.arenaphysica.com/publications/rf-studio) for the synthesis of electromagnetic devices. And the authors of a recent [guest post on Anthropic's blog](https://www.anthropic.com/research/teaching-ai-to-build-scientific-models) declared simulation-based inference the future of scientific discovery in the age of AI agents.
@@ -99,7 +103,7 @@ The problem is aesthetically appealing, features a rich geometric structure with
 In 1966, Mark Kac published a paper with that exact title <d-cite key="6d1fe8e1-9a0d-30f4-aeb4-baa6cceccb15"></d-cite>. Consider a membrane $\Gamma$ that is clamped at the boundary $\partial \Gamma$, which we call a drum. If we hit the drum, the vertical displacement $F(x, y, t)$ of its surface follows the standard wave equation
 
 $$
-\frac{\partial^2 F(x, y, t)}{\partial t^2} = c^2 \left(\frac{\partial^2 F(x, y, t)}{\partial x^2}+\frac{\partial^2 F(x, y, t)}{\partial y^2}\right), (x, y) \in \Gamma, \left.F(x, y, t)\right|_{(x, y) \in \partial\Gamma} = 0,
+\frac{\partial^2 F(x, y, t)}{\partial t^2} = c^2 \left(\frac{\partial^2 F(x, y, t)}{\partial x^2}+\frac{\partial^2 F(x, y, t)}{\partial y^2}\right), \left.F(x, y, t)\right|_{(x, y) \in \partial\Gamma} = 0,
 $$
 
 where $c$ is the wave speed, depending on the material and the tension of the drum. This physical motion creates the drum's sound. A particularly convenient way to analyze all possible vibrations is to study *pure tones*, given by solutions of the form $F(x, y, t) = \phi_{\omega}(x, y) e^{i\omega t}$. For pure tones, the equation reduces to an eigenproblem:
@@ -129,7 +133,16 @@ While the inverse problem is notoriously difficult, the forward problem is fairl
 
 <details class="tech-details" style="background: rgba(120, 140, 220, 0.12) !important; background-color: rgba(120, 140, 220, 0.12) !important; border: none !important; border-radius: 6px !important; padding: 0.75rem 0.75rem !important;" markdown="1">
 <summary style="background: transparent !important; background-color: transparent !important; cursor: pointer; font-weight: 400;">Solution of the forward problem</summary>
-to do
+
+Long story short: we use a [standard FEM discretization](https://en.wikipedia.org/wiki/Finite_element_method) with first-order (linear) elements and [Shewchuk's Triangle](https://www.cs.cmu.edu/~quake/triangle.html) code to generate a mesh. More details below.
+
+By assumption, the boundary $\partial \Gamma$ of a drum $\Gamma$ is a polygon. Using any standard method, we can build an unstructured mesh that breaks the domain into triangles. Given a mesh with $N$ nodes, we build the approximation space from $N$ piecewise linear basis functions $\phi_i$, each equal to $1$ at a single node $(x_i, y_i)$ and $0$ at all others. A familiar 1D example is the [hat function](https://en.wikipedia.org/wiki/Triangular_function).
+
+The solution to the eigenproblem $-\Delta u(x, y) = \lambda u(x, y)$ is then approximated as a linear combination $u(x, y) = \sum_{i=1}^{N} u_i \phi_i(x, y)$, where the coefficients satisfy $u_i = u(x_i, y_i)$. To determine the unknown coefficients $u_i$, we impose two conditions:
+1. For nodes on the boundary, $u_i = 0$.
+2. For interior nodes, the Galerkin condition (after integrating by parts): $\sum_{i}\left(\nabla \phi_j, \nabla \phi_i\right) u_i = \lambda \sum_{i}\left(\phi_j, \phi_i\right) u_i$, where $\left(a, b\right) = \int_{\Gamma} a \cdot b\,dx\,dy$.
+
+Eliminating the zero boundary nodes and assembling the stiffness matrix $A_{ji} = \left(\nabla \phi_j, \nabla \phi_i\right)$ and mass matrix $M_{ji} = \left(\phi_j, \phi_i\right)$ over the interior nodes yields a generalized eigenvalue problem $A u = \lambda M u$, which is solved by standard methods <d-cite key="golub2013matrix"></d-cite>.
 </details>
 
 So, can one hear the shape of a drum? In full accordance with [the law of headlines](https://en.wikipedia.org/wiki/Betteridge%27s_law_of_headlines), the 1992 article by Gordon, Webb, and Wolpert answered the question with a resounding 'no' <d-cite key="gordon1992isospectral"></d-cite>. There are distinct drums with exactly the same spectra, and a pair of them can be found below.<d-footnote>Why, yes, we know that they sound different!</d-footnote>
@@ -180,13 +193,115 @@ Symmetries complicate the evaluations and design of the architectures. We omit t
 That being said, a working implementation requires welding the symmetries into the metrics and architectures. So, for the readers interested in the nuts and bolts, we included a few technical drop-downs on geometric deep learning.
 
 <details class="tech-details" style="background: rgba(120, 140, 220, 0.12) !important; background-color: rgba(120, 140, 220, 0.12) !important; border: none !important; border-radius: 6px !important; padding: 0.75rem 0.75rem !important;" markdown="1">
-<summary style="background: transparent !important; background-color: transparent !important; cursor: pointer; font-weight: 400;">Symmetry groups, invariant and equivariant maps, the distance between drums</summary>
-to do
+<summary style="background: transparent !important; background-color: transparent !important; cursor: pointer; font-weight: 400;">Symmetry groups, invariant and equivariant maps, and the distance between drums</summary>
+
+We will not give a formal [definition of a group](https://en.wikipedia.org/wiki/Group_(mathematics)). For our purposes, it suffices to think of a symmetry group as a set of transformations that naturally accompanies our data. We need two types of relationships between data and transformations, which are easiest to illustrate with examples. See <d-cite key="bronstein2021geometric"></d-cite> for a more general and abstract introduction.
+
+Suppose we want to predict whether a molecule is toxic. Toxicity is a scalar function of atom positions and types, $t(\mathbf r_1, \dots, \mathbf r_N; \mathbf c_1, \dots, \mathbf c_N)$. We do not expect toxicity to change if we shift or rotate the molecule: $t(\mathbf r_1 + \mathbf a, \dots, \mathbf r_N + \mathbf a; \mathbf c_1, \dots, \mathbf c_N) = t(\mathbf r_1, \dots, \mathbf r_N; \mathbf c_1, \dots, \mathbf c_N)$ and $t(\mathbf O \mathbf r_1, \dots, \mathbf O \mathbf r_N; \mathbf c_1, \dots, \mathbf c_N) = t(\mathbf r_1, \dots, \mathbf r_N; \mathbf c_1, \dots, \mathbf c_N)$, where $\mathbf O$ is a rotation matrix. Such maps are called *invariant*.
+
+Now suppose we train a robot to move a pawn on a chessboard at the start of a game. If we represent the pawn's move by a vector $\mathbf v$, rotating the board by a rotation matrix $\mathbf O$ rotates the predicted move from $\mathbf v$ to $\mathbf O \mathbf v$. Such maps are called *equivariant*.
+
+A particularly important example of an invariant quantity is the distance between two drums. Recall that a drum's vertices can be relabeled (by cyclic shifts or index reversal), and its coordinates can be rotated, reflected, and shifted (global rigid transformations). For two drums $\mathbf r := (\mathbf r_1, \dots, \mathbf r_{N})$ and $\mathbf R := (\mathbf R_1, \dots, \mathbf R_{N})$, we define an invariant squared distance by
+
+$$
+d(\mathbf r, \mathbf R) = \min_{k} \min_{\mathbf O}\sum_{i}\left\|\mathbf O \left(\mathbf r_{k_i} - \frac{1}{N}\sum_{j} \mathbf r_{j}\right) - \left(\mathbf R_{i} - \frac{1}{N}\sum_{j} \mathbf R_{j}\right)\right\|_2^2,
+$$
+
+where $\mathbf O$ is an orthogonal matrix (rotation or reflection) and $k$ is an admissible vertex relabeling (a cyclic shift or index reversal). Both minima are taken over all elements of their respective symmetry groups.
+
+It is straightforward to check that $d$ is indeed invariant. First, $d(\mathbf r + \mathbf a, \mathbf R + \mathbf b) = d(\mathbf r, \mathbf R)$ because subtracting the mean removes any translation. Similarly, relabeling the vertices of either drum can always be absorbed into the minimization over $k$. Finally, for any orthogonal transformations $\mathbf O_1$ and $\mathbf O_2$, the orthogonal invariance of the $L_2$ norm gives
+
+$$
+d(\mathbf O_1\mathbf r, \mathbf O_2\mathbf R) = \min_{k} \min_{\mathbf O}\sum_{i}\left\|\mathbf O_2^T \mathbf O \mathbf O_1\left(\mathbf r_{k_i} - \frac{1}{N}\sum_{j} \mathbf r_{j}\right) - \left(\mathbf R_{i} - \frac{1}{N}\sum_{j} \mathbf R_{j}\right)\right\|_2^2,
+$$
+
+and because orthogonal matrices form a group, substituting $\mathbf O \mapsto \mathbf O_2 \mathbf O \mathbf O_1^T$ eliminates both $\mathbf O_1$ and $\mathbf O_2$ without changing the minimum.
 </details>
 
 <details class="tech-details" style="background: rgba(120, 140, 220, 0.12) !important; background-color: rgba(120, 140, 220, 0.12) !important; border: none !important; border-radius: 6px !important; padding: 0.75rem 0.75rem !important;" markdown="1">
 <summary style="background: transparent !important; background-color: transparent !important; cursor: pointer; font-weight: 400;">Ring transformers: invariant and equivariant architectures</summary>
-to do
+
+Our tasks require both invariant and equivariant maps. Predicting a spectrum from a drum should be *invariant*, since the spectrum does not depend on the drum's position, orientation, or vertex ordering. Denoising a corrupted drum into a clean one should be *equivariant*: transforming the input drum must transform the output identically. The Ring Transformer produces both as two separate outputs.
+
+Let $X = (\mathbf x_1, \dots, \mathbf x_N)$ represent a drum with $N$ vertices, and let $\mathbf c$ be an optional conditioning vector (such as the spectrum). The network outputs an invariant vector $z$ and an equivariant displacement vector $\boldsymbol\delta_i$ for each vertex. Under the drum's symmetries, $z$ stays fixed, while the displacements $\boldsymbol\delta_i$ rotate and reflect with the polygon, follow their vertices under relabeling, and remain unchanged under translations (so translations can be added back at the end if needed).
+
+**1. Removing rigid motions.** We start by centering the vertices and forming their Gram matrix $G$:
+
+$$
+\overline{\mathbf x}=\frac1N\sum_{j=1}^N\mathbf x_j,
+\qquad
+\mathbf y_i=\mathbf x_i-\overline{\mathbf x},
+\qquad
+G_{ij}=\mathbf y_i^T\mathbf y_j.
+$$
+
+Centering removes translations, while any orthogonal transformation $\mathbf Q$ (rotation or reflection) acts directly on the centered vertices as $\mathbf y_i \mapsto \mathbf Q\mathbf y_i$. Because the dot product is invariant under $\mathbf Q$,
+
+$$
+G'_{ij}=(\mathbf Q\mathbf y_i)^T(\mathbf Q\mathbf y_j)
+=\mathbf y_i^T\mathbf Q^T\mathbf Q\mathbf y_j
+=G_{ij},
+$$
+
+every entry of $G$ is invariant under the full Euclidean group. However, the rows and columns of $G$ are still indexed by vertex labels, so they permute when we relabel the polygon.
+
+**2. Cyclic vertex tokens.** To handle cyclic relabeling, we construct one feature token per vertex by reading row $i$ of $G$ along the boundary, starting at $G\_{ii}$ and wrapping around modulo $N$:
+
+$$
+\mathbf r_i=(G_{ii},G_{i,i+1},\ldots,G_{i,i+N-1}).
+$$
+
+For a triangle ($N=3$), the three tokens are $(G\_{11},G\_{12},G\_{13})$, $(G\_{22},G\_{23},G\_{21})$, and $(G\_{33},G\_{31},G\_{32})$. The first entry always corresponds to the vertex itself, the second to its next neighbor, and so on. Shifting the starting vertex by $s$ positions gives $G'\_{i,i+k} = G\_{i+s,i+s+k}$, so $\mathbf r'\_i = \mathbf r\_{i+s}$: the token sequence shifts circularly while each token's internal entries stay intact. We pass the $N$ vertex tokens through a shared learned projection and map the conditioning input $\mathbf c$ through a separate projection to form one context token.
+
+**3. Circulant attention.** Standard self-attention is equivariant to *all* permutations, which is too broad. To restrict the symmetry to cyclic shifts, each attention head adds a learned relative-position bias $B\_{ij}$ to its attention logits:
+
+$$
+A_{ij}=\frac{\mathbf q_i^T\mathbf k_j}{\sqrt d}+B_{ij},
+$$
+
+where $\mathbf q_i$ and $\mathbf k_j$ are the $d$-dimensional query and key projections, followed by a softmax over keys. Between two vertex tokens, we set $B\_{ij} = b\_{(j-i)\bmod N}$: offset $0$ is the vertex itself, $1$ is the next vertex along the boundary, and $N-1$ is the previous vertex. The vertex block of $B$ is therefore circulant. For $N=3$, the full bias matrix (with the context token in the first row and column) is
+
+$$
+B=
+\begin{pmatrix}
+\gamma&\alpha&\alpha&\alpha\\
+\beta&b_0&b_1&b_2\\
+\beta&b_2&b_0&b_1\\
+\beta&b_1&b_2&b_0
+\end{pmatrix},
+$$
+
+where $\gamma$ biases the context token attending to itself, $\alpha$ biases it attending to any vertex, and $\beta$ biases any vertex attending to it. All bias parameters are learned independently per head and layer. Under a cyclic shift, $(j - i) \bmod N$ is unchanged and the context biases are shared across all vertices, so the attention outputs—and thus the final vertex tokens—shift cyclically with the input, while the final context token remains invariant.
+
+**4. Invariant and equivariant readouts.** A learned linear layer maps the final context token to the invariant output $z$. Since the context token depends on the geometry only through $G$ and cyclic-invariant aggregation, $z$ is invariant to translations, rotations, reflections, and cyclic shifts.
+
+A second, shared linear layer maps each final vertex token $i$ to $N$ scalar weights $(a\_{i,0}, \dots, a\_{i,N-1})$. From them we form the equivariant displacement at vertex $i$ as a weighted sum of the centered vertices, wrapping indices around the boundary:
+
+$$
+\boldsymbol\delta_i=\sum_{k=0}^{N-1}a_{i,k}\,\mathbf y_{i+k}.
+$$
+
+For a triangle, this expands to
+
+$$
+\begin{aligned}
+\boldsymbol\delta_1 &= a_{1,0}\mathbf y_1+a_{1,1}\mathbf y_2+a_{1,2}\mathbf y_3,\\
+\boldsymbol\delta_2 &= a_{2,0}\mathbf y_2+a_{2,1}\mathbf y_3+a_{2,2}\mathbf y_1,\\
+\boldsymbol\delta_3 &= a_{3,0}\mathbf y_3+a_{3,1}\mathbf y_1+a_{3,2}\mathbf y_2.
+\end{aligned}
+$$
+
+Reordering the vertices to $(\mathbf x_2,\mathbf x_3,\mathbf x_1)$ shifts the second vertex token into the first slot; its weights still multiply $(\mathbf y_2,\mathbf y_3,\mathbf y_1)$ in the same order, so $\boldsymbol\delta'_1 = \boldsymbol\delta_2$ and the full output cyclically shifts to $(\boldsymbol\delta_2,\boldsymbol\delta_3,\boldsymbol\delta_1)$. Meanwhile, an orthogonal transformation $\mathbf Q$ leaves the scalar weights $a\_{i,k}$ unchanged and maps $\mathbf y_j \mapsto \mathbf Q\mathbf y_j$, yielding $\mathbf Q\boldsymbol\delta_i$. Translations leave $\mathbf y_j$ unchanged, leaving $\boldsymbol\delta_i$ translation-invariant.
+
+**5. Index reversal and translations.** The only remaining symmetry is reversing the vertex ordering, $(\mathbf y_1, \dots, \mathbf y_N) \mapsto (\mathbf y_N, \dots, \mathbf y_1)$. We enforce this by running two forward passes—one on the original sequence and one on the reversed sequence—giving outputs $(z, \boldsymbol\delta_1, \dots, \boldsymbol\delta_N)$ and $(\widetilde{z}, \widetilde{\boldsymbol\delta}_1, \dots, \widetilde{\boldsymbol\delta}_N)$. Symmetrizing via
+
+$$
+z_{\text{sym}} = \frac{z + \widetilde{z}}{2},
+\qquad
+\boldsymbol\delta_{i,\text{sym}} = \frac{\boldsymbol\delta_i + \widetilde{\boldsymbol\delta}_{N+1-i}}{2}
+$$
+
+makes $z_{\text{sym}}$ fully invariant and $\boldsymbol\delta_{\text{sym}}$ fully equivariant to index reversal as well. Finally, whenever translation equivariance is needed, we simply add the mean vertex position $\overline{\mathbf x}$ back to the outputs.
 </details>
 
 ## Warm-up: hearing triangular drums
@@ -220,7 +335,12 @@ Once the distance between drums is properly defined (see above), standard first-
 
 <details class="tech-details" style="background: rgba(120, 140, 220, 0.12) !important; background-color: rgba(120, 140, 220, 0.12) !important; border: none !important; border-radius: 6px !important; padding: 0.75rem 0.75rem !important;" markdown="1">
 <summary style="background: transparent !important; background-color: transparent !important; cursor: pointer; font-weight: 400;">Transformer for the regression problem</summary>
-to do
+
+For the regression problem, we need to predict the vertex coordinates from the spectrum. We do not need to respect any symmetries within the architecture itself.
+
+So, for a drum with $N$ vertices, we concatenate $N$ learnable tokens with the spectrum projected to the same embedding dimension and apply vanilla multi-head attention to the resulting sequence. At the final layer, the $N$ learnable tokens are mapped to the vertex coordinates $\mathbf y = (\mathbf y_1, \dots, \mathbf y_N)$.
+
+The only place where we must be careful is the regression objective. Since the target drum $\mathbf t$ has an arbitrary position, orientation, and vertex ordering, we use the invariant squared distance $d(\mathbf y, \mathbf t)$ as the loss function.
 </details>
 
 **Optimization with the exact forward model**
@@ -241,6 +361,16 @@ Computation of $F'$ often becomes the most unpleasant part. For drum shape optim
 <details class="tech-details" style="background: rgba(120, 140, 220, 0.12) !important; background-color: rgba(120, 140, 220, 0.12) !important; border: none !important; border-radius: 6px !important; padding: 0.75rem 0.75rem !important;" markdown="1">
 <summary style="background: transparent !important; background-color: transparent !important; cursor: pointer; font-weight: 400;">How we compute the gradient; optimization trajectory example</summary>
 
+We use standard FEM for the discretization and compute our mesh with an external library. This setup is already unfriendly to automatic differentiation. What's more, if we remesh after each change of the drum shape, the changing mesh topology introduces discontinuities in the eigenvalues. To avoid both problems, we select a fixed reference triangle $\boldsymbol{r}_1, \boldsymbol{r}_2, \boldsymbol{r}_3$, compute and store a mesh for it once, and reuse it throughout the optimization process. To reuse the mesh, we optimize not the triangle vertices directly, but the parameters of a linear transformation applied to the reference triangle. For stability reasons, we use the following parameterization:
+
+$$
+T(p_1, p_2, p_3) = \begin{pmatrix}\exp(p_1) & p_2 \\ 0 & \exp(p_3)\end{pmatrix}.
+$$
+
+After this shift in perspective, we only need to differentiate through the FEM assembly and the eigenvalue solve, both of which can be implemented in pure JAX.
+
+As an illustration, we provide an example of the optimization trajectory and several related quantities.
+
 <d-figure>
   <iframe
     src="{{ 'assets/html/2027-04-30-deep-drums/drum_optimization_animation_semilog_1.html' | relative_url }}"
@@ -252,7 +382,9 @@ Computation of $F'$ often becomes the most unpleasant part. For drum shape optim
   </iframe>
 </d-figure>
 
-Short explanation.
+In the upper-left panel, we show the target triangle and the current approximation. In the upper-right panel, we show the optimization objective: a rescaled difference between the logarithms of the eigenvalues. The spectra are shown below the triangles, and to the right of the spectra we plot the invariant distance.
+
+The optimization trajectory is nothing out of the ordinary: the shape and spectrum converge toward the target, and the loss plateaus once numerical accuracy is reached.
 
 </details>
 
@@ -265,9 +397,11 @@ When $F'$ is hard to compute for a classical algorithm, a common approach is to 
 Learned models, also called surrogate models or operators, are often much cheaper to evaluate than the exact solver. The caveat is, one needs to know in advance *where* $G$ should approximate $F$. The optimization process will explore the space of inputs, and if for some portion of the space the model is unfaithful ($G \not\approx F$), the results of the optimization can't be trusted. See below for an example.
 
 <details class="tech-details" style="background: rgba(120, 140, 220, 0.12) !important; background-color: rgba(120, 140, 220, 0.12) !important; border: none !important; border-radius: 6px !important; padding: 0.75rem 0.75rem !important;" markdown="1">
-<summary style="background: transparent !important; background-color: transparent !important; cursor: pointer; font-weight: 400;">How we train the surrogate model; optimization trajectory examples</summary>
+<summary style="background: transparent !important; background-color: transparent !important; cursor: pointer; font-weight: 400;">Optimization trajectories with a surrogate model</summary>
 
-Shape optimization using a surrogate trained on $900$ samples.
+Here, we present an emblematic example of the optimization troubles that arise when a surrogate is used.
+
+In the first figure below, we see the optimization process with a surrogate trained on $900$ samples.
 <d-figure>
   <iframe
     src="{{ 'assets/html/2027-04-30-deep-drums/drum_optimization_animation_surrogate_1000.html' | relative_url }}"
@@ -279,8 +413,9 @@ Shape optimization using a surrogate trained on $900$ samples.
   </iframe>
 </d-figure>
 
+We see that the loss decreases throughout, while the actual distance between the drums first decreases and then starts to increase. The reason is that we enter a region of parameter space where our surrogate is inaccurate, so the loss landscape no longer matches the actual invariant distance between the drums.
 
-Shape optimization using a surrogate trained on $5000$ samples.
+If the same sample is optimized with a different surrogate trained on $5000$ samples, the problem disappears entirely.
 <d-figure>
   <iframe
     src="{{ 'assets/html/2027-04-30-deep-drums/drum_optimization_animation_surrogate_5000.html' | relative_url }}"
@@ -310,8 +445,94 @@ Let's compare the three methods in an obligatory conference table. The metrics w
 Frustratingly enough, both regression and optimization work well! The difficulty of inverse problems is nowhere to be seen. The reason is that for triangles, the inverse problem is well-posed.
 
 <details class="tech-details" style="background: rgba(120, 140, 220, 0.12) !important; background-color: rgba(120, 140, 220, 0.12) !important; border: none !important; border-radius: 6px !important; padding: 0.75rem 0.75rem !important;" markdown="1">
-<summary style="background: transparent !important; background-color: transparent !important; cursor: pointer; font-weight: 400;">well-posed</summary>
-to do
+<summary style="background: transparent !important; background-color: transparent !important; cursor: pointer; font-weight: 400;">Reconstructing a triangle from its spectrum</summary>
+
+If we know a drum is a triangle, its complete Dirichlet spectrum determines it up to congruence—that is, up to rotation, reflection, and shift <d-cite key="grieser2013hearing"></d-cite>. The proof works by extracting three geometric invariants from the spectrum and naturally suggests an algorithm to try when only finitely many eigenvalues are available.
+
+**The heat-trace expansion.**
+
+The Laplace eigenproblem is relevant to both the wave and heat equations. If we expand the solution to the heat equation in the eigenbasis, the modes decouple and each evolves as $\exp(-t\lambda_k)$. The trace of this evolution operator, known as the heat trace $Z(t)$, is, evidently, the sum over all modes, $Z(t)=\sum_{k\geq 1}e^{-t\lambda_k}$. It has a useful short-time expansion <d-cite key="vandenberg1988heat"></d-cite>
+
+$$
+Z(t)=\frac{A}{4\pi t}
+-\frac{P}{8\sqrt{\pi t}}
++\frac{\pi\sum_i\theta_i^{-1}-1}{24}
++O(e^{-\kappa/t})
+\qquad (t \to 0^+),
+$$
+
+where $A$ is the area, $P$ is the perimeter, and $\theta_1, \theta_2, \theta_3$ are the interior angles.
+
+With the full spectrum in hand, we can compute the heat trace and read off the coefficients sequentially: $\lim_{t\to 0^+} t Z(t)$ gives $A$, subtracting the area term and taking $\lim_{t\to 0^+} \sqrt{t}\,(\dots)$ gives $P$, and subtracting both gives the corner term, from which we recover $G = \sum_i \theta_i^{-1}$.
+
+**Feasible triangles and strict inversion.**
+
+Numerically, we only have a truncated trace $Z_K(t) = \sum\_{k=1}^K \exp(-t\lambda_k)$, so we evaluate it at a set of times and fit the three coefficients by linear least squares to estimate $A$, $P$, and $G$.
+
+To recover the triangle from $(A, P, G)$, it helps to separate shape from size. A triangle has three degrees of freedom: one for overall scale and two for its angles (since $\theta_1 + \theta_2 + \theta_3 = \pi$). The corner invariant $G$ depends only on the angles, giving us one shape constraint. To get a second one, we combine $A$ and $P$ into the dimensionless ratio $F = P^2/(4A)$, which cancels out the scale and likewise depends only on the angles.
+
+Not every pair $(G, F)$ corresponds to a valid triangle. By convexity, $G \ge 9/\pi$, with equality only for an equilateral triangle. For any fixed $G > 9/\pi$, the ordered angle triplets form a one-dimensional arc whose endpoints are isosceles triangles (one with the two smaller angles equal, the other with the two larger angles equal). Because $F$ varies strictly monotonically along this arc, those two endpoints bracket the compatible values of $F$ for a given $G$. Whenever the fitted $(G, F)$ falls inside this feasible region, a 1D root search along the arc uniquely recovers the angles, and $P$ fixes the overall scale—a procedure we call *strict inversion*.
+
+<d-figure>
+  <iframe
+    src="{{ 'assets/html/2027-04-30-deep-drums/heat-trace-feasible-region.html' | relative_url }}"
+    width="100%"
+    height="390"
+    style="border: none; overflow: hidden; border-radius: 8px;"
+    loading="lazy"
+    title="Feasible triangle coefficients and the isosceles boundaries">
+  </iframe>
+</d-figure>
+
+**Constrained fitting.**
+
+Let $c = \bigl(\tfrac{A}{4\pi}, -\tfrac{P}{8\sqrt{\pi}}, \tfrac{\pi G - 1}{24}\bigr)^T$ be the vector of the three heat-trace coefficients, $z$ be the vector of truncated trace values $Z_K(t_j)$ at the sampled times $t_j$, and $X$ be the design matrix with rows $(1/t_j, 1/\sqrt{t_j}, 1)$. The unconstrained least-squares fit is $\hat c = \arg\min_c \\|Xc - z\\|_2^2$.
+
+When $\hat c$ falls outside the feasible set of valid triangles, we can fall back to minimizing the same trace error over feasible $c$ only. Because the least-squares residual $X\hat c - z$ is orthogonal to the column space of $X$, the squared loss splits cleanly into
+
+$$
+L(c)=\left\|Xc-z\right\|_2^2=L(\hat c)+\left\|X(c-\hat c)\right\|_2^2.
+$$
+
+Minimizing $L(c)$ over valid triangles is therefore just finding the feasible $c$ closest to $\hat c$ in the norm $\\|X(\cdot)\\|_2$. If $\hat c$ lies outside the feasible set, no interior point can be optimal: stepping slightly from an interior point toward $\hat c$ stays feasible and strictly reduces $\\|X(c - \hat c)\\|_2^2$. Any nondegenerate minimizer must therefore lie on the boundary of the feasible set. Since scalene triangles are interior points (small changes to their angles and scale move $c$ locally in all three directions), the boundary consists entirely of isosceles triangles (including equilateral ones). That is why the constrained fallback returns an isosceles triangle whenever the unconstrained fit is incompatible, even when the true drum is scalene.
+
+**Truncation error and Weyl tail corrections.**
+
+In practice, we only have access to the truncated series. To estimate the missing terms, we can resort to Weyl's law <d-cite key="ivrii2016weyls"></d-cite>, which states that the eigenvalues grow roughly as $4\pi k / A$, corresponding to an asymptotic density of $A/(4\pi)$ per unit eigenvalue. Integrating $e^{-ts}$ past the last observed eigenvalue $\lambda_K$ estimates the missing tail:
+
+$$
+T_K(t)=\sum_{k>K}e^{-t\lambda_k}
+\approx \frac{A}{4\pi}\int_{\lambda_K}^\infty e^{-ts}\,ds
+=\frac{A}{4\pi t}e^{-t\lambda_K}.
+$$
+
+Even when this tail is tiny compared to the full trace, it can still corrupt the constant corner term, which has to be separated from the much larger $O(t^{-1})$ and $O(t^{-1/2})$ terms. Using the two-term Weyl counting function $N(s) \approx As/(4\pi) - P\sqrt{s}/(4\pi)$ refines the tail estimate; subtracting this estimate from the three-term expansion keeps the model linear in $A$ and $P$ for a fixed $\lambda_K$, so the fit remains a linear least-squares problem.
+
+**Choosing the time window.**
+
+The final choice we face is the time $t$ in the heat trace. Ideally, $t$ should be as small as possible, but in practice picking a fitting window $[t\_{\text{min}},\,t\_{\text{max}}]$ involves a trade-off: shorter times make the three-term asymptotic expansion more accurate but amplify the truncated tail. Setting $x = t\_{\text{min}}\lambda_K$ and using $A\lambda_K/(4\pi) \approx K$, we find that the leading tail scales as $K e^{-x}/x$. This gives a quick way to choose $t\_{\text{min}}$ to control truncation error, while keeping $t\_{\text{max}}$ small enough for the short-time expansion to hold.
+
+To test this, we computed $60{,}000$ eigenvalues for each of the $100$ held-out triangles and fitted the trace on $100$ logarithmically spaced times. The table below reports how many of the $100$ fits landed in the feasible region and how many strict reconstructions achieved a relative vertex error of at most $2\%$ after alignment.
+
+| fit | time window | compatible fits | strict reconstructions within $2\%$ |
+| :---: | :---: | :---: | :---: |
+| three-term fit | $[10^{-4},\,2\cdot 10^{-4}]$ | $51$ | $36$ |
+| with two-term Weyl correction | $[10^{-4},\,2\cdot 10^{-4}]$ | $70$ | $48$ |
+| three-term fit, shifted window | $[0.005,\,0.01]$ | $97$ | $97$ |
+
+The shifted window in the last row was selected via an exploratory sweep over the same $100$ triangles to maximize the pass rate. The figure below shows how sensitive a single triangle can be to this choice: in the original window ($t\_{\text{min}}\lambda_K \approx 11.13$), the fitted corner coefficient is infeasible and the isosceles fallback incurs a $24.86\%$ error. Shifting the window to $[2.5\cdot 10^{-4},\,5\cdot 10^{-4}]$ raises $t\_{\text{min}}\lambda_K$ to $27.83$ and lets strict inversion recover the scalene triangle with a $0.0068\%$ error—using the exact same eigenvalues.
+
+<d-figure>
+  <iframe
+    src="{{ 'assets/html/2027-04-30-deep-drums/heat-trace-time-window.html' | relative_url }}"
+    width="100%"
+    height="390"
+    style="border: none; overflow: hidden; border-radius: 8px;"
+    loading="lazy"
+    title="Reconstructing the same triangle at different time windows">
+  </iframe>
+</d-figure>
+
 </details>
 
 Even though this task is well-posed, deep learning is still useful here. The main gain comes from computational asymmetry: the forward solver is typically a fast, well-understood numerical method, while going backward requires complicated optimization. It can be much easier to generate data with the forward solver and fit a neural network than to run direct optimization every time. As our results show, when this works, it is dramatically faster.
@@ -424,9 +645,9 @@ What we want instead is a plug-and-play approach that works for arbitrary proble
 
 **Probabilistic approach**
 
-In the probabilistic formulation, we replace an inverse map $F:\text{observations}\rightarrow\text{parameters}$ with a conditional distribution $p\left(\text{parameters}\|\text{observations}\right)$, appealing to the usual interpretation of probability as uncertainty <d-cite key="gelman1995bayesian"></d-cite>.<d-footnote>True randomness is not a prerequisite for the use of probability. Even completely deterministic systems can be described or analyzed probabilistically <d-cite key="diaconis1988bayesian"></d-cite>, <d-cite key="cockayne2019bayesian"></d-cite>, <d-cite key="higham2019new"></d-cite>.</d-footnote>
+In the probabilistic formulation, we replace an inverse map $G:\text{observations}\rightarrow\text{parameters}$ with a conditional distribution $p\left(\text{parameters}\|\text{observations}\right)$, appealing to the usual interpretation of probability as uncertainty <d-cite key="gelman1995bayesian"></d-cite>.<d-footnote>True randomness is not a prerequisite for the use of probability. Even completely deterministic systems can be described or analyzed probabilistically <d-cite key="diaconis1988bayesian"></d-cite>, <d-cite key="cockayne2019bayesian"></d-cite>, <d-cite key="higham2019new"></d-cite>.</d-footnote>
 
-From a technical perspective, a probability distribution gives a convenient mechanism to handle non-uniqueness. If multiple parameter sets are consistent with the observations, we want $p\left(\text{parameters}\|\text{observations}\right)$ to cover all of them so we can sample every admissible solution. And if the parameters happen to be unique, we expect $p\left(\text{parameters}\|\text{observations}\right)$ to concentrate around $F(\text{observations})$—for example, $p\left(\text{parameters}\|\text{observations}\right)\approx \mathcal{N}(F(\text{observations}), \Sigma)$ with $\left\\|\Sigma\right\\| \ll 1$. Either way, we lose practically nothing by replacing a deterministic mapping with a probability distribution.
+From a technical perspective, a probability distribution gives a convenient mechanism to handle non-uniqueness. If multiple parameter sets are consistent with the observations, we want $p\left(\text{parameters}\|\text{observations}\right)$ to cover all of them so we can sample every admissible solution. And if the parameters happen to be unique, we expect $p\left(\text{parameters}\|\text{observations}\right)$ to concentrate around $G(\text{observations})$—for example, $p\left(\text{parameters}\|\text{observations}\right)\approx \mathcal{N}(G(\text{observations}), \Sigma)$ with $\left\\|\Sigma\right\\| \ll 1$. Either way, we lose practically nothing by replacing a deterministic mapping with a probability distribution.
 
 Since we already have a dataset of drum shapes and their spectra, we only need to estimate $p\left(\text{drum}\|\text{spectrum}\right)$ from data. Luckily for us, the currently dominant machine learning paradigm, generative modeling, does just that. We illustrate the approach with three popular methods:
 
@@ -494,7 +715,7 @@ Below, we show a portion of the dataset. Each point on the scatterplot (left) co
   <iframe
     src="{{ 'assets/html/2027-04-30-deep-drums/triangle_pairs_interactive.html' | relative_url }}"
     width="100%"
-    height="365"
+    height="380"
     style="border: none; overflow: hidden; border-radius: 8px;"
     loading="lazy"
     title="triangular drums, first two eigenvalues">
