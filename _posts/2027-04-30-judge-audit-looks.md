@@ -59,6 +59,13 @@ The excess does not go away when the judge is clearly worse than the bar. At a t
 
 Clopper-Pearson is not broken. It is calibrated for a single sample size fixed in advance. Every extra look is one more chance for a noisy running estimate to dip under the bar, and a rule that stops at the first dip converts those chances into passes. Figure 1B shows the usual shape: the bound hovers just above 0.10, touches it once, and that one touch ends the audit.
 
+<div class="l-page">
+  <iframe src="{{ 'assets/html/2027-04-30-judge-audit-looks/looks-slider.html' | relative_url }}" frameborder='0' scrolling='no' height="600px" width="100%" title="How the number of looks changes the audit"></iframe>
+</div>
+<div class="caption">
+Figure 2. Interactive. Choose the judge's true error and how many times the bound is checked. A: one simulated audit, with the point where each bound first clears the bar. B: pass rates over all 5,000 audits. At the bar, fixed-sample wrong passes rise from 4.5% with one look to 17.6% with 20 and 27.4% when checked after every label; the betting bound stays at 2.8% for every schedule. A table view is below the figure.
+</div>
+
 ## Why a betting bound does not care how often you look
 
 The betting bound works differently. For each candidate error level $$\theta'$$, picture a gambler who bets, one label at a time, that the error is below $$\theta'$$. Their wealth after $$t$$ labels is
@@ -95,7 +102,7 @@ Mean labels count audits that never pass as 1,000. For the betting bounds, the n
 
 {% include figure.liquid path="assets/img/2027-04-30-judge-audit-looks/fig2_cost_of_validity.png" class="img-fluid" %}
 <div class="caption">
-Figure 2. A: how often each valid method passes a judge that truly meets the bar, within 1,000 labels. B: mean labels collected when checking every 50 labels. Checking once always uses 1,000.
+Figure 3. A: how often each valid method passes a judge that truly meets the bar, within 1,000 labels. B: mean labels collected when checking every 50 labels. Checking once always uses 1,000.
 </div>
 
 Three results stand out.
