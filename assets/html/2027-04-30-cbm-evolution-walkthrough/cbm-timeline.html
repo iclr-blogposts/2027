@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CBM Timeline</title>
+<style>
+  :root {
+    --bg:#ffffff; --surface:#f6f7f9; --line:#e3e5ea; --text:#191919; --muted:#5f6368; --lane:#fafbfc;
+    --accent:#257de0; --accent-soft:#e3effc; --chip:#eef0f3; --warn:#8a5a00; --warn-bg:#fff4d6; --crit:#d93a3a;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg:#191919; --surface:#222326; --line:#34363b; --text:#efefef; --muted:#a0a4ab; --lane:#1e1f22;
+    --accent:#338ced; --accent-soft:#1f3550; --chip:#2a2c30; --warn:#f2c066; --warn-bg:#3a3016; --crit:#eb6263; } }
+  :root[data-theme="dark"] {
+    --bg:#191919; --surface:#222326; --line:#34363b; --text:#efefef; --muted:#a0a4ab; --lane:#1e1f22;
+    --accent:#338ced; --accent-soft:#1f3550; --chip:#2a2c30; --warn:#f2c066; --warn-bg:#3a3016; --crit:#eb6263; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--text);
+    font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  .wrap { padding:10px 16px 14px; }
+  .bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:8px; }
+  .bar .lbl { font-size:12px; color:var(--muted); margin-right:2px; }
+  button.chip, button.play { border:1px solid var(--line); background:var(--chip); color:var(--text);
+    border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer; }
+  button.chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.play { border-radius:8px; font-weight:600; border-color:var(--accent); color:var(--accent); background:transparent; margin-left:auto; }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .chart { position:relative; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+  .scroller { overflow-x:auto; padding:6px 10px 4px 0; }
+  .inner { min-width:660px; }
+  .search { border:1px solid var(--line); background:var(--bg); color:var(--text); border-radius:8px; padding:4px 9px; font-size:12px; width:150px; }
+  .search:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  button.lname { background:none; border:0; font:inherit; font-size:11px; color:var(--muted); text-align:right; padding:0 10px 0 0; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%; }
+  button.lname:hover { color:var(--accent); }
+  .lane > button.lname, .axis > div:first-child { position:sticky; left:0; z-index:5; background:var(--surface); height:100%; }
+  .lane > button.lname { display:flex; align-items:center; justify-content:flex-end; }
+  .lane.active button.lname { color:var(--text); font-weight:600; }
+  .lane.active .track { box-shadow: inset 0 0 0 1px var(--accent-soft); }
+  .lane { display:grid; grid-template-columns:178px 1fr; align-items:center; height:28px; }
+  .lane:nth-child(odd) .track { background:var(--lane); }
+  .track { position:relative; height:100%; border-left:1px solid var(--line); }
+  .dot { position:absolute; top:50%; width:14px; height:14px; margin:-7px 0 0 -7px; border-radius:50%;
+    border:2px solid var(--bg); background:var(--accent); cursor:pointer; padding:0; transition:transform .15s, opacity .2s; }
+  .dot.crit { background:var(--crit); }
+  .dot:hover { transform:scale(1.35); z-index:3; }
+  .dot.dim { opacity:.18; }
+  .dot[aria-current="true"] { transform:scale(1.5); box-shadow:0 0 0 3px var(--accent-soft); z-index:4; }
+  .axis { display:grid; grid-template-columns:178px 1fr; margin-top:2px; }
+  .ticks { position:relative; height:18px; border-top:1px solid var(--line); }
+  .tick { position:absolute; top:2px; transform:translateX(-50%); font-size:11px; color:var(--muted); }
+  .grid-line { position:absolute; top:0; bottom:18px; width:1px; background:var(--line); opacity:.6; pointer-events:none; }
+  .tip { position:absolute; pointer-events:none; background:var(--text); color:var(--bg); font-size:12px; padding:3px 8px; border-radius:6px; white-space:nowrap; transform:translate(-50%,-130%); opacity:0; transition:opacity .1s; z-index:9; }
+  .detail { margin-top:10px; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .card h3 { margin:0 0 2px; font-size:16px; }
+  .meta { color:var(--muted); font-size:12px; margin-bottom:6px; }
+  .card h5 { margin:8px 0 2px; font-size:11px; text-transform:uppercase; color:var(--muted); letter-spacing:.03em; }
+  .card p { margin:0; }
+  .tags { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .tag { font-size:11px; padding:2px 7px; border-radius:999px; background:var(--chip); color:var(--muted); border:1px solid var(--line); }
+  .bird { background:var(--warn-bg); color:var(--warn); border-radius:6px; padding:6px 8px; margin-top:8px; font-size:12.5px; }
+  .nav { display:flex; gap:6px; margin-top:8px; }
+  .nav button { border:1px solid var(--line); background:var(--chip); color:var(--text); border-radius:8px; padding:3px 10px; cursor:pointer; font-size:12px; }
+  .note { color:var(--muted); font-size:11.5px; margin-top:8px; }
+  .figcard { grid-column:1 / -1; }
+  .figcard img { display:block; max-width:100%; max-height:340px; margin:4px auto 0; border-radius:6px; background:#fff; }
+  .figcard figure { margin:0; } .figcard figcaption { font-size:11.5px; color:var(--muted); text-align:center; margin-top:4px; }
+  .legend { display:flex; gap:12px; font-size:11.5px; color:var(--muted); align-items:center; margin-left:4px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:-1px; }
+  @media (max-width:680px) { .detail { grid-template-columns:1fr; } .lane, .axis { grid-template-columns:120px 1fr; } .search { width:120px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar" role="group" aria-label="Highlight milestones by what they change">
+    <span class="lbl">Highlight:</span>
+    <button class="chip" data-axis="all" aria-pressed="true">All</button>
+    <button class="chip" data-axis="source" aria-pressed="false">Concept source</button>
+    <button class="chip" data-axis="repr" aria-pressed="false">What's inside c</button>
+    <button class="chip" data-axis="train" aria-pressed="false">Training</button>
+    <button class="chip" data-axis="head" aria-pressed="false">c → y</button>
+    <button class="chip" data-axis="interv" aria-pressed="false">Human role</button>
+    <button class="chip" data-axis="critique" aria-pressed="false">Critiques</button>
+    <input class="search" id="search" type="search" placeholder="Find a model…" aria-label="Find a model">
+    <button class="play" id="play" aria-pressed="false">▶ Play history</button>
+  </div>
+  <div class="chart" id="chart"><div class="scroller"><div class="inner"><div id="lanes"></div>
+    <div class="axis"><div></div><div class="ticks" id="ticks"></div></div></div></div>
+    <div class="tip" id="tip"></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--accent)"></i>method</span><span><i style="background:var(--crit)"></i>critique / diagnosis</span><span>· click a dot, or use ← →</span></div>
+  <div class="detail" id="detail" aria-live="polite"></div>
+  <div class="note">Venues as published (workshop, journal and TMLR papers included; "arXiv" where no venue is stated). Bird notes are illustrative; the only published per-bird numbers are SCBM's Fig. 1. A note that begins with the review uses CEBaB's published example or our small experiment, and says which.</div>
+</div>
+<script>
+const AXES = { source:"Concept source", repr:"What's inside c", train:"Training", head:"c → y", interv:"Human role", critique:"Critique" };
+const ERAS = [
+  ["Era 0 · Before the bottleneck", [
+    ["TCAV", 2018, "ICML 2018", ["source"], "Linear probes for human concepts on a trained network's activations.", "Gives concept-level explanations without retraining.", "Post hoc: the concepts don't drive the prediction, so they can't be corrected.", "TCAV can say 'yellow' correlates with Warbler; you can't set it."],
+    ["Sanity Checks for Saliency Maps", 2018, "NeurIPS 2018", ["critique"], "Randomizes the model's weights or the training labels and checks whether saliency maps change.", "Shows that some saliency methods are independent of both the model and the data: their maps look like an edge detector's.", "Diagnosis, not a fix.", "A map can outline the whole bird and still say nothing about why it is a Warbler."],
+    ["Stop Explaining Black Boxes", 2019, "Nature Machine Intelligence 2019", ["critique"], "Argues that high-stakes decisions should use models that are interpretable by design, not black boxes explained afterwards.", "Shows the maps for 'Siberian husky' and 'transverse flute' on one photo look essentially the same: saliency shows where the network looks, not what it does.", "An argument, not a method: it asks for interpretable models.", "The map for 'Warbler' and for 'Blackbird' could both highlight the crown."],
+    ["Concept Whitening", 2020, "Nature Machine Intelligence 2020", ["repr"], "Whitens and rotates a latent layer so axes align with chosen concepts.", "Concepts become readable axes inside the network.", "The axes are aligned, not a bottleneck: the label still uses everything.", "One axis lights up for 'yellow', but the decision isn't made from it alone."],
+  ]],
+  ["Era 1 · The classic bottleneck", [
+    ["Concept Bottleneck Models", 2020, "ICML 2020", ["repr","train","interv"], "x → ĉ (112 concepts on CUB) → y; independent, sequential and joint training; test-time intervention.", "The prediction is made only from named concepts that a human can inspect and correct.", "Soft joint concepts can carry extra information (leakage); concepts are corrected one at a time, independently; every image needs labels.", "A shadow makes 'brown wing' high; a birder sets 'primary color: yellow' = 1 and the label is re-predicted."],
+  ]],
+  ["Era 2 · Leakage", [
+    ["Promises and Pitfalls", 2021, "arXiv 2021", ["critique"], "Shows soft concept scores encode label information beyond the concepts.", "Names the leakage problem.", "Diagnosis, not a fix.", "0.82 vs 0.87 for 'brown wing' can tell the head more than 'brown or not'."],
+    ["Do CBMs Learn as Intended?", 2021, "ICLR 2021 workshop", ["critique"], "Asks whether concept predictors use the right image regions.", "Questions what concepts really encode.", "Diagnosis, not a fix.", "The 'wing' concept may look at the branch."],
+    ["Addressing Leakage in CBMs", 2022, "NeurIPS 2022", ["repr","head"], "Side-channel of latent concepts plus an autoregressive concept predictor.", "Separates unannotated signal from concepts; concepts can inform each other.", "The side-channel is itself uninterpretable.", "Background cues go to the side-channel; 'yellow primary' can inform 'yellow crown'."],
+    ["Reasoning Shortcuts", 2025, "NeurIPS 2025", ["critique"], "Concept models can fit the labels with low-quality concepts; identifiability conditions for when they can't.", "Explains when learned concepts can be trusted.", "Common mitigations often fail.", "The model can be right about the Warbler for the wrong concepts."],
+    ["Leakage Poisoning", 2025, "ICML 2025", ["critique","repr"], "Interventions on residual / bypass models fail on out-of-distribution inputs; MixCEM gates leakage by concept confidence.", "Interventions that still work under distribution shift.", "Needs calibrated concept confidence.", "On an unusual photo, correcting the crown helps only if the leak is gated."],
+  ]],
+  ["Era 3 · Embeddings & interventions", [
+    ["Concept Embedding Models", 2022, "NeurIPS 2022", ["repr","interv"], "Each concept = two learned embeddings (on/off) mixed by its probability; random training-time interventions.", "Closes the accuracy gap: 77.11% on CUB vs 67.11% for a Boolean CBM (Table 1).", "Wider embeddings, wider leak surface; still needs concept labels.", "'Yellow primary' is a vector; intervening snaps it to the 'on' embedding."],
+    ["Closer Look at Interventions", 2023, "ICML 2023", ["interv"], "Studies how to choose which concepts to intervene on.", "Better intervention order uses human effort better.", "Selection only; the model itself is unchanged.", "Ask the birder about the most uncertain concept first."],
+    ["IntCEM", 2023, "NeurIPS 2023", ["train","interv"], "Trains with simulated interventions and learns which concept to ask about next.", "Models respond strongly when corrected.", "Still needs concept labels at training time.", "The model learns to ask 'is the crown yellow?' first."],
+    ["Adaptive TTI", 2025, "ICLR 2025 workshop", ["interv"], "Distils the concept → label part into a tree model that ranks which concepts to intervene on.", "Fewer, better-chosen interventions.", "Ranking quality depends on the tree.", "Ask about primary color before wing pattern."],
+  ]],
+  ["Era 4 · Escaping the annotation wall", [
+    ["Post-hoc CBM", 2023, "ICLR 2023", ["source","head"], "Projects a frozen backbone onto concept vectors (CAVs or CLIP text); sparse linear head, optional residual.", "Any trained model, no retraining of the backbone; global edits by zeroing concept weights.", "Concepts come from a probe or text, not grounded in the image.", "Concept vectors for 'yellow plumage' come from examples or text."],
+    ["Label-free CBM", 2023, "ICLR 2023", ["source"], "An LLM proposes concepts, CLIP scores them, a projection layer is fitted, then a sparse head.", "No concept annotations at all.", "Global image–text scores don't say where; top-5 explanations change 49.21% of decisions (VLG-CBM Table 4).", "'Bright yellow plumage' is scored on the whole image, not the bird's breast."],
+    ["LaBo", 2023, "CVPR 2023", ["source"], "LLM-generated concepts, submodular selection, CLIP scoring.", "Compact, discriminative concept sets from language.", "Top-5 explanations change 81.40% of decisions (VLG-CBM Table 4).", "Many generated phrases, few that the decision really rests on."],
+    ["Beyond CBMs", 2024, "NeurIPS 2024", ["interv","train"], "Makes a black box intervenable using a small concept-labelled set.", "Interventions without building a CBM from scratch.", "Concepts are probed, so faithfulness depends on the probe.", "A trained bird classifier gains an 'is the crown yellow?' control."],
+    ["HybridCBM", 2025, "CVPR 2025", ["source"], "A static LLM concept bank plus learned dynamic concepts.", "Concepts beyond what the LLM listed.", "Learned concepts need interpreting.", "'Yellow plumage' from the LLM, plus a learned extra cue."],
+    ["SpLiCE", 2024, "NeurIPS 2024", ["source","repr"], "Writes a CLIP embedding as a sparse, non-negative mix of text concepts, without training.", "Interprets CLIP itself.", "Depends on the concept vocabulary.", "The image ≈ yellow + bird + branch."],
+    ["Semi-supervised CBM", 2025, "ICCV 2025", ["source","train"], "Trains with few concept labels: KNN pseudo-labels and concept–saliency alignment.", "Far fewer annotations.", "Pseudo-labels can be wrong.", "Only a few warblers need labelled attributes."],
+    ["Explanation Bottleneck Models", 2025, "AAAI 2025", ["source","repr"], "A generated text explanation is the bottleneck; the label is predicted from it.", "No predefined concepts.", "Free text is harder to intervene on precisely.", "A short description of the bird, then the species."],
+  ]],
+  ["Era 5 · Grounding & discovery", [
+    ["VLG-CBM", 2024, "NeurIPS 2024", ["source","head"], "Concept labels from an open-vocabulary detector; controls the number of effective concepts (NEC).", "Grounded concepts; top-5 explanations change only 0.12% of decisions (Table 4).", "Point estimates; no uncertainty or correlation between concepts.", "Boxes on the crown and breast; 5 concepts decide 'Yellow Warbler'."],
+    ["Coarse-to-Fine CBM", 2024, "NeurIPS 2024", ["source","repr"], "Two-level concept discovery over the image and its regions.", "Concepts at whole-image and part level.", "Still deterministic.", "'Yellow bird' at the top, 'yellow crown patch' below."],
+    ["Discover-then-Name", 2024, "ECCV 2024", ["source"], "Discovers concepts in the backbone, then names them.", "Concepts the backbone actually uses.", "Names are attached after the fact.", "A discovered direction is named 'yellow feathers'."],
+    ["UCBM", 2025, "TMLR 2025", ["source","head"], "Discovers concepts from the backbone and selects a sparse subset per input.", "No predefined concepts; sparse per-image explanations.", "Concept meaning depends on the discovery.", "Only a handful of discovered concepts are active for this bird."],
+    ["DCBM", 2025, "ICML 2025", ["source"], "Segmentation regions (e.g. SAM2) matched with CLIP.", "Data-efficient, region-grounded concepts; 81.8% on CUB (Table 1).", "Depends on the segmenter and CLIP's biases.", "The crown region becomes its own concept."],
+    ["Show and Tell", 2025, "CVPR 2025", ["source","repr"], "Label-free, spatially aware concept maps for any backbone.", "Shows where each concept is in the image.", "Maps are only as good as the backbone.", "A yellow-crown map lights up the head."],
+    ["Object-Centric CBs", 2025, "NeurIPS 2025", ["repr"], "Object proposals with per-object concept encodings.", "Concepts per object in cluttered scenes.", "Needs good object proposals.", "Concepts for the bird, separately from the branch."],
+    ["CB-SAE", 2026, "CVPR 2026", ["source"], "Prunes low-utility sparse-autoencoder neurons and adds a concept bottleneck for user-defined concepts.", "Interpretable and steerable concepts.", "SAE concepts still need naming and selection.", "A user adds yellow crown as a steerable concept."],
+  ]],
+  ["Era 6 · Uncertainty & correlation", [
+    ["ProbCBM", 2023, "ICML 2023", ["repr"], "Probabilistic concept embeddings capture ambiguity.", "Uncertainty for ambiguous concepts.", "Concepts still corrected independently.", "'Brown wing' becomes 'uncertain' in the shadow."],
+    ["ECBM", 2024, "ICLR 2024", ["repr","head","interv"], "One energy function over input, concepts and label.", "Prediction, concept inference and intervention in one model.", "Correlation, not causation.", "Setting 'yellow primary' lowers the energy of 'yellow crown'."],
+    ["SCBM", 2024, "NeurIPS 2024", ["repr","interv"], "A multivariate normal over concept logits; one intervention updates correlated concepts.", "Interventions propagate. Published example (Fig. 1): yellow crown 0.39 → 0.93, brown wing 0.82 → 0.11, P(Yellow Warbler) 0.32 → 0.73.", "Learned correlation is not causal direction.", "Setting 'yellow primary' = 1 fixes crown and wing too (published numbers)."],
+    ["Post-hoc SCBM", 2026, "ICLR 2026 workshop", ["repr","interv"], "Adds SCBM-style covariance to an already-trained CBM.", "Correlated interventions without retraining.", "Inherits the base CBM's concepts.", "An existing bird CBM gains correlated corrections."],
+  ]],
+  ["Era 7 · Causality, prototypes & beyond", [
+    ["Counterfactual CBM", 2025, "ICLR 2025", ["interv"], "Generates concept-space counterfactuals (what / how / why-not).", "Answers 'what would have to change?'", "Counterfactuals live in concept space, not the image.", "To be a Kentucky Warbler: crown yellow → black."],
+    ["C²BM", 2025, "NeurIPS 2025", ["head","interv"], "A causal graph over concepts (with LLM priors) so interventions are causal.", "Interventions follow cause → effect.", "Needs a correct graph.", "do(primary = yellow) flows to the crown, not back."],
+    ["Deferring CBM", 2025, "NeurIPS 2025", ["interv"], "Abstains per concept and defers to a (possibly inaccurate) human.", "Human effort only where needed.", "Depends on the human's accuracy model.", "Abstains on 'wing color' in the shadowed photo and asks."],
+    ["Editable CBM", 2025, "ICML 2025", ["interv"], "Removes or edits concepts or data without retraining.", "Cheap model edits.", "Approximate edits.", "Drop a mislabelled concept for all birds at once."],
+    ["HiCEM", 2026, "ICLR 2026", ["repr","source"], "Concept hierarchies; sub-concepts discovered by Concept Splitting.", "Finer concepts without extra labels.", "Discovered sub-concepts need naming.", "'Yellow wing' splits into finer parts."],
+    ["PGCM", 2026, "ICML 2026", ["repr","interv"], "Grounds concepts in visual prototypes that can be inspected.", "Verify what a concept means; intervene on prototypes.", "Prototype quality bounds trust.", "The 'yellow crown' prototype is a real crown patch, not a flower."],
+    ["Concept Memory Reasoning", 2024, "NeurIPS 2024", ["head"], "Picks a logic rule from a learned memory and evaluates it on the concepts.", "Rules that can be verified before deployment.", "Rule coverage is bounded by the memory.", "Rule: yellow primary ∧ yellow crown → Yellow Warbler."],
+    ["Relational CBMs", 2024, "NeurIPS 2024", ["head","repr"], "Concepts over relations between entities, generalising CBMs and GNN message passing.", "Interpretable predictions on relational data.", "Beyond single-image tasks.", "(Relational data rather than a single bird photo.)"],
+    ["CONDA", 2024, "ICML 2024 workshop", ["train"], "Adapts a foundation model's concept bottleneck under distribution shift.", "Keeps concepts useful after a shift.", "Unlabelled adaptation is hard to verify.", "Concepts stay valid on photos from a new region."],
+  ]],
+  ["Beyond birds", [
+    ["CBGM", 2024, "ICLR 2024", ["repr"], "A concept bottleneck inside generative models.", "Steer generation through concepts.", "Generation quality vs concept control.", "Generate a bird and set its crown colour."],
+    ["CB-AE", 2025, "CVPR 2025", ["repr"], "Post-hoc concept bottleneck for already-trained generative models.", "No retraining of the generator.", "Concept coverage of the add-on.", "Edit the crown colour of a generated bird."],
+    ["TabCBM", 2023, "TMLR 2023", ["source"], "Concept-based models for tabular data, discovering concepts from features.", "CBMs without images.", "Discovered concepts need naming.", "(Tabular features instead of a photo.)"],
+    ["CB-LLM", 2025, "ICLR 2025", ["source"], "Concept bottlenecks in language models for classification and generation.", "Interpretable, steerable text models.", "Concept quality depends on the generated set.", "(Text instead of images.)"],
+    ["Text Bottleneck Models", 2023, "arXiv 2023", ["source"], "An LLM generates the concepts and scores each text on them; a sparse linear layer predicts the label.", "Text CBMs without human concept labels.", "The LLM's concepts and scores are unchecked.", "Review: a CEBaB restaurant review, scored on LLM concepts such as 'Food Quality' and 'Atmosphere' (Fig. 2)."],
+    ["C³M", 2024, "PAKDD 2024", ["source", "interv"], "Concept bottlenecks for pretrained language models, mixing human-annotated and ChatGPT-generated concepts; tested with concept interventions.", "Human aspect concepts (food, ambiance, service) on text.", "Needs some human concept labels.", "Review: 'Excellent lobster and decor, but rude waiter.' (CEBaB's Table 1 review) is its Fig. 1."],
+    ["CB-pLM", 2025, "ICLR 2025", ["interv"], "Protein language model with a concept bottleneck layer.", "Concept interventions for controllable protein design.", "Concepts limited to annotated properties.", "(Proteins instead of birds.)"],
+    ["SCoBots", 2024, "NeurIPS 2024", ["interv","head"], "Object, relation and decision-tree concept bottlenecks for RL agents.", "Inspect and correct an agent's reasoning.", "Needs object extraction.", "(An Atari agent instead of a bird classifier.)"],
+  ]],
+  ["2025–26 · The reckoning", [
+    ["Respect Localities?", 2025, "TMLR 2025", ["critique"], "Concept predictors use features outside the concept's region.", "Shows a locality failure.", "Open problem.", "Changing the background can change 'wing color'."],
+    ["SUB", 2025, "ICCV 2025", ["critique"], "38,400 synthetic CUB images with substituted attributes.", "Tests novel combinations of known concepts.", "CBMs generalise poorly to them.", "A warbler given another bird's crown colour."],
+    ["Noisy annotations", 2025, "NeurIPS 2025", ["critique","train"], "Measures how concept-label noise hurts CBMs; a susceptible subset drives it.", "Fix: sharpness-aware training plus entropy-ranked correction.", "Needs to know which concepts are noisy.", "A few mislabelled attributes hurt the most."],
+    ["Rethinking CBMs", 2026, "CVPR 2026", ["critique","head"], "The 'linearity problem': linear CBMs can bypass the bottleneck.", "With random strings as concepts, a linear CBM still reaches 85+% on ImageNet100 (not shown on CUB). Proposes fixes.", "Concept sets must be checked before training.", "Illustration only: the post's bird is not part of that result."],
+    ["There Was Never a Bottleneck", 2026, "ICLR 2026", ["critique","repr","train"], "Standard CBMs don't impose a true bottleneck; adds a variational information-bottleneck term.", "Concept representations carry only the concept.", "Trades some information for faithfulness.", "'Yellow crown' stops encoding the background."],
+    ["Concepts' IB Models", 2026, "ICLR 2026", ["critique","train"], "Penalises I(X;C) while keeping I(C;Y); two variants; six CBM families.", "A training fix across CBM families.", "Adds a regulariser to tune.", "Less nuisance information in the bird's concepts."],
+  ]],
+];
+const IMG = "../../img/2027-04-30-cbm-evolution-walkthrough/";
+const FIG = {
+  "TCAV":["tl_tcav","Kim et al. (2018), Fig. 1"],
+  "Sanity Checks for Saliency Maps":["tl_sanitychecks","Adebayo et al. (2018), Fig. 1"],
+  "Stop Explaining Black Boxes":["tl_stopexplaining","Rudin (2019), Fig. 2"],
+  "Concept Whitening":["tl_conceptwhitening","Chen et al. (2020), Fig. 1"],
+  "Concept Bottleneck Models":["koh2020_fig1","Koh et al. (2020), Fig. 1"],
+  "Promises and Pitfalls":["tl_promisesandpitfalls","Mahinpei et al. (2021), Fig. 1"],
+  "Do CBMs Learn as Intended?":["tl_docbmslearnasintended","Margeloiu et al. (2021), Fig. 1"],
+  "Addressing Leakage in CBMs":["tl_addressingleakageincbms","Havasi et al. (2022), Fig. 1"],
+  "Reasoning Shortcuts":["tl_reasoningshortcuts","Bortolotti et al. (2025), Fig. 1"],
+  "Leakage Poisoning":["tl_leakagepoisoning","Espinosa Zarlenga et al. (2025), Fig. 1"],
+  "Concept Embedding Models":["cem2022_fig2","Espinosa Zarlenga et al. (2022), Fig. 2"],
+  "Closer Look at Interventions":["tl_closerlookatinterventions","Shin et al. (2023), Fig. 1"],
+  "IntCEM":["tl_intcem","Espinosa Zarlenga et al. (2023), Fig. 1"],
+  "Adaptive TTI":["tl_adaptivetti","Shen et al. (2025), Fig. 1"],
+  "Post-hoc CBM":["tl_posthoccbm","Yuksekgonul et al. (2023), Fig. 1"],
+  "Label-free CBM":["tl_labelfreecbm","Oikarinen et al. (2023), Fig. 1"],
+  "LaBo":["tl_labo","Yang et al. (2023), Fig. 1"],
+  "Beyond CBMs":["tl_beyondcbms","Laguna et al. (2024), Fig. 1"],
+  "HybridCBM":["tl_hybridcbm","Liu et al. (2025), Fig. 1"],
+  "SpLiCE":["tl_splice","Bhalla et al. (2024), Fig. 1"],
+  "Semi-supervised CBM":["tl_semisupervisedcbm","Hu et al. (2025), Fig. 1"],
+  "Explanation Bottleneck Models":["tl_explanationbottleneckmodels","Yamaguchi et al. (2025), Fig. 1"],
+  "VLG-CBM":["vlgcbm2024_fig2","Srivastava et al. (2024), Fig. 2"],
+  "Coarse-to-Fine CBM":["tl_coarsetofinecbm","Panousis et al. (2024), Fig. 1"],
+  "Discover-then-Name":["tl_discoverthenname","Rao et al. (2024), Fig. 1"],
+  "UCBM":["tl_ucbm","Schrodi et al. (2025), Fig. 1"],
+  "DCBM":["tl_dcbm","Prasse et al. (2025), Fig. 1"],
+  "Show and Tell":["tl_showandtell","Benou et al. (2025), Fig. 1"],
+  "Object-Centric CBs":["tl_objectcentriccbs","Steinmann et al. (2025), Fig. 1"],
+  "CB-SAE":["tl_cbsae","Kulkarni et al. (2026), Fig. 1"],
+  "ProbCBM":["tl_probcbm","Kim et al. (2023), Fig. 1"],
+  "ECBM":["tl_ecbm","Xu et al. (2024), Fig. 1"],
+  "SCBM":["scbm2024_fig1","Vandenhirtz et al. (2024), Fig. 1"],
+  "Post-hoc SCBM":["tl_posthocscbm","Hoffmann et al. (2026), Fig. 1"],
+  "Counterfactual CBM":["tl_counterfactualcbm","Dominici et al. (2025), Fig. 1"],
+  "C²BM":["tl_c2bm","De Felice et al. (2025), Fig. 1"],
+  "Deferring CBM":["tl_deferringcbm","Pugnana et al. (2025), Fig. 1"],
+  "Editable CBM":["tl_editablecbm","Hu et al. (2025), Fig. 1"],
+  "HiCEM":["tl_hicem","Hill et al. (2026), Fig. 1"],
+  "PGCM":["pgcm2026_fig1","Colamonaco et al. (2026), Fig. 1"],
+  "Concept Memory Reasoning":["tl_conceptmemoryreasoning","Debot et al. (2024), Fig. 1"],
+  "Relational CBMs":["tl_relationalcbms","Barbiero et al. (2024), Fig. 1"],
+  "CONDA":["tl_conda","Choi et al. (2024), Fig. 1"],
+  "CBGM":["tl_cbgm","Ismail et al. (2024), Fig. 1"],
+  "CB-AE":["tl_cbae","Kulkarni et al. (2025), Fig. 1"],
+  "TabCBM":["tl_tabcbm","Espinosa Zarlenga et al. (2023), Fig. 1"],
+  "CB-LLM":["tl_cbllm","Sun et al. (2025), Fig. 1"],
+  "Text Bottleneck Models":["tbm2023_fig2","Ludan et al. (2023), Fig. 2"],
+  "C³M":["c3m2024_fig1","Tan et al. (2024), Fig. 1"],
+  "CB-pLM":["tl_cbplm","Ismail et al. (2025), Fig. 1"],
+  "SCoBots":["tl_scobots","Delfosse et al. (2024), Fig. 1"],
+  "Respect Localities?":["locality2025_fig1","Raman et al. (2025), Fig. 1"],
+  "SUB":["sub2025_fig1","Bader et al. (2025), Fig. 1"],
+  "Noisy annotations":["noisy2025_fig1","Park et al. (2025), Fig. 1"],
+  "Rethinking CBMs":["cbmsuite2026_fig2","Tapli et al. (2026), Fig. 2"],
+  "There Was Never a Bottleneck":["mcbm2026_fig1","Almudévar et al. (2026), Fig. 1"],
+  "Concepts' IB Models":["tl_conceptsibmodels","Galliamov et al. (2026), Fig. 1"]
+};
+const Y0 = 2017.6, Y1 = 2026.6, pct = y => ((y - Y0) / (Y1 - Y0)) * 100;
+const lanes = document.getElementById("lanes"), ticks = document.getElementById("ticks"), tip = document.getElementById("tip"), detail = document.getElementById("detail");
+const flat = [];
+for (let y = 2018; y <= 2026; y++) {
+  ticks.insertAdjacentHTML("beforeend", `<span class="tick" style="left:${pct(y)}%">${y}</span>`);
+}
+ERAS.forEach(([eraName, items]) => {
+  const lane = document.createElement("div"); lane.className = "lane";
+  const short = eraName.replace(/^Era \d · /, "");
+  lane.innerHTML = `<button class="lname" title="${eraName}: jump to its first milestone">${short}</button><div class="track"></div>`;
+  lane.dataset.era = eraName;
+  const track = lane.querySelector(".track");
+  const perYear = {};
+  items.forEach(it => { perYear[it[1]] = (perYear[it[1]] || 0) + 1; });
+  const seen = {};
+  items.forEach(it => {
+    const [name, year, venue, axes, mech, fixed, leak, bird] = it;
+    const k = seen[year] = (seen[year] || 0) + 1, n = perYear[year];
+    const x = year - 0.45 + (k / (n + 1)) * 0.9;           // spread same-year dots within the year
+    const idx = flat.length; flat.push({ era: eraName, name, year, venue, axes, mech, fixed, leak, bird, x });
+    const b = document.createElement("button");
+    b.className = "dot" + (axes.includes("critique") ? " crit" : ""); b.dataset.idx = idx; b.dataset.axes = axes.join(" ");
+    b.style.left = pct(x) + "%"; b.setAttribute("aria-label", `${name}, ${year}, ${venue}`);
+    b.addEventListener("click", () => { stopPlay(); select(idx); });
+    b.addEventListener("mouseenter", e => showTip(b, `${name} · ${year}`));
+    b.addEventListener("mouseleave", () => tip.style.opacity = 0);
+    b.addEventListener("focus", () => showTip(b, `${name} · ${year}`));
+    track.appendChild(b);
+  });
+  lanes.appendChild(lane);
+});
+document.querySelectorAll("button.lname").forEach(b => b.addEventListener("click", () => {
+  const era = b.parentElement.dataset.era; stopPlay();
+  const first = order.find(i => flat[i].era === era); if (first !== undefined) select(first);
+}));
+const order = flat.map((m, i) => i).sort((a, b) => flat[a].x - flat[b].x || a - b);
+let cur = flat.findIndex(m => m.name === "Concept Bottleneck Models");
+function showTip(el, text) {
+  const r = el.getBoundingClientRect(), c = document.getElementById("chart").getBoundingClientRect();
+  tip.textContent = text; tip.style.left = (r.left + r.width / 2 - c.left) + "px"; tip.style.top = (r.top - c.top) + "px"; tip.style.opacity = 1;
+}
+function select(idx) {
+  cur = idx; const m = flat[idx];
+  document.querySelectorAll(".dot").forEach(d => d.setAttribute("aria-current", d.dataset.idx == idx ? "true" : "false"));
+  document.querySelectorAll(".lane").forEach(l => l.classList.toggle("active", l.dataset.era === m.era));
+  const dot = document.querySelector(`.dot[data-idx="${idx}"]`), sc = document.querySelector(".scroller");
+  if (dot && sc.scrollWidth > sc.clientWidth) { const r = dot.getBoundingClientRect(), c = sc.getBoundingClientRect(); if (r.left < c.left + 40 || r.right > c.right - 40) sc.scrollLeft += r.left - c.left - c.width / 2; }
+  const pos = order.indexOf(idx);
+  detail.innerHTML = `
+    <div class="card"><h3>${m.name}</h3><div class="meta">${m.year} · ${m.venue} · ${m.era}</div>
+      <h5>Mechanism</h5><p>${m.mech}</p>
+      <div class="tags">${m.axes.map(a => `<span class="tag">${AXES[a]}</span>`).join("")}</div>
+      <div class="nav"><button id="pv">← earlier</button><button id="nx">later →</button><span class="meta" style="margin:4px 0 0 4px">${pos + 1} / ${flat.length}</span></div></div>
+    <div class="card"><h5>What it fixed</h5><p>${m.fixed}</p>
+      <h5>What it left open</h5><p>${m.leak}</p>
+      <div class="bird">${m.bird.startsWith("Review: ") ? `<b>The review (CEBaB):</b> ${m.bird.slice(8)}` : `<b>${m.name === "SCBM" ? "Published example (SCBM Fig. 1):" : "The bird (illustrative):"}</b> ${m.bird}`}</div></div>
+    ${FIG[m.name] ? `<div class="card figcard"><h5>From the paper</h5><figure><img src="${IMG + FIG[m.name][0]}.png" onerror="this.onerror=null;this.src='img/${FIG[m.name][0]}.png'" alt="Figure from ${m.name}" loading="lazy"><figcaption>Image credit: ${FIG[m.name][1]}.</figcaption></figure></div>` : ""}`;
+  document.getElementById("pv").onclick = () => { stopPlay(); step(-1); };
+  document.getElementById("nx").onclick = () => { stopPlay(); step(1); };
+}
+function step(d) { const p = order.indexOf(cur); select(order[(p + d + order.length) % order.length]); }
+document.addEventListener("keydown", e => { if (e.key === "ArrowRight") { stopPlay(); step(1); } if (e.key === "ArrowLeft") { stopPlay(); step(-1); } });
+document.querySelectorAll("button.chip").forEach(c => c.addEventListener("click", () => {
+  document.querySelectorAll("button.chip").forEach(x => x.setAttribute("aria-pressed", x === c ? "true" : "false"));
+  const ax = c.dataset.axis;
+  document.querySelectorAll(".dot").forEach(n => n.classList.toggle("dim", ax !== "all" && !n.dataset.axes.split(" ").includes(ax)));
+}));
+const search = document.getElementById("search");
+const matchesSearch = m => {
+  const q = search.value.trim().toLowerCase();
+  return m.name.toLowerCase().includes(q) || m.venue.toLowerCase().includes(q);
+};
+search.addEventListener("input", () => {
+  document.querySelectorAll("button.chip").forEach(x => x.setAttribute("aria-pressed", x.dataset.axis === "all" ? "true" : "false"));
+  document.querySelectorAll(".dot").forEach(d => d.classList.toggle("dim", !matchesSearch(flat[d.dataset.idx])));
+});
+search.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") { const hit = order.find(i => matchesSearch(flat[i])); if (hit !== undefined) { stopPlay(); select(hit); } } });
+let timer = null; const playBtn = document.getElementById("play");
+function stopPlay() { if (timer) { clearInterval(timer); timer = null; } playBtn.setAttribute("aria-pressed", "false"); playBtn.textContent = "▶ Play history"; }
+playBtn.addEventListener("click", () => {
+  if (timer) { stopPlay(); return; }
+  select(order[0]);
+  playBtn.setAttribute("aria-pressed", "true"); playBtn.textContent = `❚❚ Pause · 1/${flat.length}`;
+  timer = setInterval(() => { if (order.indexOf(cur) === order.length - 1) { stopPlay(); return; } step(1); playBtn.textContent = `❚❚ Pause · ${order.indexOf(cur) + 1}/${flat.length}`; }, 2200);
+});
+(function(){ const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("theme")) document.documentElement.dataset.theme = h.get("theme");
+  const sel = h.get("sel"); if (sel !== null) { const i = flat.findIndex(m => m.name === sel); if (i >= 0) cur = i; }
+  const f = h.get("filter"); if (f) { const b = document.querySelector(`button.chip[data-axis="${f}"]`); if (b) b.click(); }
+})();
+select(cur);
+// Fit the embedding <iframe> to this page's content (same-origin on the blog site; no-op elsewhere).
+(function fitFrame() {
+  let f; try { f = window.frameElement; } catch (e) { return; }
+  if (!f) return;
+  const fit = () => { f.style.height = Math.ceil(document.body.getBoundingClientRect().height) + 2 + "px"; };
+  if ("ResizeObserver" in window) new ResizeObserver(fit).observe(document.body);
+  window.addEventListener("load", fit); fit();
+})();
+
+/* Follow the blog's light/dark toggle. An iframe does not inherit the parent's theme, and
+   prefers-color-scheme reflects the OS, not the toggle. Same-origin, so read the parent's
+   data-theme and watch it for changes; a #theme= hash (used for screenshots) wins. */
+(function () {
+  if (new URLSearchParams(location.hash.slice(1)).get("theme")) return;
+  let root;
+  try { root = window.parent !== window && window.parent.document.documentElement; } catch (e) { return; }
+  if (!root) return;
+  const apply = () => {
+    const t = root.getAttribute("data-theme");
+    if (t !== "dark" && t !== "light") return;
+    if (document.documentElement.dataset.theme === t) return;
+    document.documentElement.dataset.theme = t;
+    if (typeof render === "function") render();
+  };
+  apply();
+  new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+})();
+</script>
+</body>
+</html>
