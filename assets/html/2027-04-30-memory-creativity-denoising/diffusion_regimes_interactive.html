@@ -105,16 +105,54 @@
     border: 1px solid #e2e8f0;
   }
   #fieldCanvas {
-    height: 266px;
+    height: 238px;
     cursor: crosshair;
   }
   #timelineCanvas {
     height: 162px;
   }
+  .legend-bar {
+    margin-top: 6px;
+    padding: 4px 6px;
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 9px;
+    align-items: center;
+    font-size: 10px;
+    color: #334155;
+    line-height: 1.3;
+  }
+  .leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .sw-dot, .sw-diamond {
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .sw-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1.2px solid #ffffff;
+    box-shadow: 0 0 0 0.8px rgba(15, 23, 42, 0.25);
+  }
+  .sw-diamond {
+    width: 7px;
+    height: 7px;
+    transform: rotate(45deg);
+    border: 1px solid #ffffff;
+    box-shadow: 0 0 0 0.8px rgba(15, 23, 42, 0.25);
+  }
   .hint {
-    font-size: 10.5px;
+    font-size: 10px;
     color: var(--muted);
-    margin-top: 5px;
+    margin-top: 4px;
     display: flex;
     justify-content: space-between;
     gap: 6px;
@@ -249,10 +287,14 @@
 
   <div class="grid">
     <div class="card">
-      <canvas id="fieldCanvas" width="430" height="266"></canvas>
-      <div class="hint">
-        <span>Blue/Red dots: scaled data <i>e</i><sup>&minus;&tau;</sup><i>y</i><sub>&mu;</sub></span>
-        <span>Click canvas: move yellow seed &amp; replicate 16&times;</span>
+      <canvas id="fieldCanvas" width="430" height="238"></canvas>
+      <div class="legend-bar" aria-label="Visualization legend">
+        <span class="leg-item"><span class="sw-dot" style="background:#2563eb;"></span>Class A data (<i>e</i><sup>&minus;&tau;</sup><i>y</i><sub>&mu;</sub>)</span>
+        <span class="leg-item"><span class="sw-dot" style="background:#e11d48;"></span>Class B data (<i>e</i><sup>&minus;&tau;</sup><i>y</i><sub>&mu;</sub>)</span>
+        <span class="leg-item"><span class="sw-diamond" style="background:#06b6d4;"></span>Class A generalized</span>
+        <span class="leg-item"><span class="sw-diamond" style="background:#10b981;"></span>Class B generalized</span>
+        <span class="leg-item"><span class="sw-dot" style="background:#1e3a8a;border-color:#facc15;"></span>Memorized snap</span>
+        <span class="leg-item"><span class="sw-dot" style="background:#facc15;border-color:#0f172a;"></span>Seed (click plot)</span>
       </div>
     </div>
 
@@ -285,7 +327,7 @@
       <input id="tSlider" type="range" min="0.05" max="2.58" step="0.01" value="0.40" />
     </div>
     <div class="ctrl">
-      <label>Samples / Class <span id="nVal">3 (n=6)</span></label>
+      <label>Samples / Class <span id="nVal">3 (N=6)</span></label>
       <input id="nSlider" type="range" min="2" max="8" step="1" value="3" />
     </div>
     <div class="ctrl">
@@ -307,7 +349,7 @@
   const fc = document.getElementById("fieldCanvas");
   const tc = document.getElementById("timelineCanvas");
 
-  const FW = 430, FH = 266;
+  const FW = 430, FH = 238;
   const TW = 380, TH = 162;
   const DPR = Math.min(window.devicePixelRatio || 1, 2);
 
@@ -447,8 +489,10 @@
       }
       hitSet.add(bestIdx);
       ends.push([x, y]);
-      replicates.push({ pts, cls: x < 0 ? 0 : 1 });
+      replicates.push({ pts, cls: x < 0 ? 0 : 1, memorized: false });
     }
+    const allMemorized = hitSet.size === 1;
+    for (const rep of replicates) rep.memorized = allMemorized;
 
     let meanX = 0, meanY = 0;
     for (const [ex, ey] of ends) { meanX += ex; meanY += ey; }
@@ -557,7 +601,11 @@
     }
 
     for (const rep of replicates) {
-      fctx.strokeStyle = rep.cls === 0 ? "rgba(37, 99, 235, 0.72)" : "rgba(225, 29, 72, 0.72)";
+      if (rep.memorized) {
+        fctx.strokeStyle = rep.cls === 0 ? "rgba(37, 99, 235, 0.78)" : "rgba(225, 29, 72, 0.78)";
+      } else {
+        fctx.strokeStyle = rep.cls === 0 ? "rgba(8, 145, 178, 0.72)" : "rgba(5, 150, 105, 0.72)";
+      }
       fctx.lineWidth = 1.5;
       fctx.lineJoin = "round";
       fctx.beginPath();
@@ -569,13 +617,28 @@
       fctx.stroke();
       const last = rep.pts[rep.pts.length - 1];
       const [ex, ey] = toPx(last[0], last[1]);
-      fctx.fillStyle = rep.cls === 0 ? "#1d4ed8" : "#be123c";
-      fctx.strokeStyle = "#ffffff";
-      fctx.lineWidth = 1.1;
-      fctx.beginPath();
-      fctx.arc(ex, ey, 3.8, 0, 2 * Math.PI);
-      fctx.fill();
-      fctx.stroke();
+      if (rep.memorized) {
+        fctx.fillStyle = rep.cls === 0 ? "#1e3a8a" : "#991b1b";
+        fctx.strokeStyle = "#facc15";
+        fctx.lineWidth = 1.6;
+        fctx.beginPath();
+        fctx.arc(ex, ey, 4.3, 0, 2 * Math.PI);
+        fctx.fill();
+        fctx.stroke();
+      } else {
+        const r = 4.2;
+        fctx.fillStyle = rep.cls === 0 ? "#06b6d4" : "#10b981";
+        fctx.strokeStyle = "#ffffff";
+        fctx.lineWidth = 1.1;
+        fctx.beginPath();
+        fctx.moveTo(ex, ey - r);
+        fctx.lineTo(ex + r, ey);
+        fctx.lineTo(ex, ey + r);
+        fctx.lineTo(ex - r, ey);
+        fctx.closePath();
+        fctx.fill();
+        fctx.stroke();
+      }
     }
 
     const [sx, sy] = toPx(seedPt[0], seedPt[1]);
@@ -686,7 +749,7 @@
     const { tSpec, tColl } = getThresholds();
     const alpha = Math.log(data.length) / dEff;
     tVal.textContent = tCurr.toFixed(2);
-    nVal.textContent = `${nPerClass} (n=${data.length})`;
+    nVal.textContent = `${nPerClass} (N=${data.length})`;
     dVal.textContent = `${dEff.toFixed(1)} (α=${alpha.toFixed(2)})`;
     threshStat.textContent = `${tSpec.toFixed(2)} | ${tColl.toFixed(2)}`;
 
