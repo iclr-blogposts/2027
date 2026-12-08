@@ -603,7 +603,7 @@ Traditional CoT employs an autoregressive cross-entropy (CE) loss on the reasoni
 
 The latents are directly supervised using oracle visual embeddings: encodings of intermediate visual states that the model should be thinking about, such as a zoomed crop of the input image, or an auxiliary image like a sketch or a transformed version of the input image. The other option is to first train a teacher model that has access to the helper or auxiliary images in its context, and reasons on top of it. The latents of this teacher model is closer to the "reasoning state" representation in Coconut and is used to distill into the final model's latent (which doesn't have access to the helper images)<d-cite key="wang2026monet"></d-cite>.
 
-All methods fix the length of the latent span at inference, and \cite{} explores ways to adaptively ascertain the optimal number of latents for each input but find the methods fail to perform well. Most methods use Qwen-2.5VL 7B as the backbone for further LVR training.
+All methods fix the length of the latent span at inference, and <!-- TODO: \cite{} --> explores ways to adaptively ascertain the optimal number of latents for each input but find the methods fail to perform well. Most methods use Qwen-2.5VL 7B as the backbone for further LVR training.
 
 Overall, the LVR training strategy can be described as a 2-stage paradigm: a supervised fine-tuning stage to align the latents to the supervision signal, and an optional Reinforcement Learning (RL) stage. Different methods differ in their supervision signals, SFT training-curriculum and more recent methods focus on improving the RL contribution.
 
@@ -621,7 +621,7 @@ Since Coconut and a discrete "perception token"-based visual precursor to LVR, A
 \* CoVT: The latents are not fed back as input<br>
 \*\* During SFT, all methods also use the autoregressive CE loss on text throughout. 'Kept to end' = whether the latent loss is still active in the final SFT steps. When it isn't (no), for the remaining steps, the latents are free to drift from the target and encode whatever helps the text loss.
 
-_See also_: Methods that vary the supervision target such as external encoder features (VaLR), teacher attention and semantics (LaViT), latent sketches (SkiLa), rendered text-and-image canvases (UniVLR), future reasoning semantics (Laser), or no explicit target (CrystaL, LIVR); and methods that focus on RL over latents (HyLaR, ReaLVR).
+_See also_: Methods that vary the supervision target such as external encoder features (VaLR<d-cite key="jeon2026vision"></d-cite>), teacher attention and semantics (LaViT), latent sketches (SkiLa), rendered text-and-image canvases (UniVLR<d-cite key="jiang2026univlr"></d-cite>), future reasoning semantics (Laser<d-cite key="wang2026forest"></d-cite>), or no explicit target (CrystaL<d-cite key="zhang2026crystal"></d-cite>, LIVR); and methods that focus on RL over latents (HyLaR, ReaLVR).
 
 ### A need for community consensus on benchmarks and comparison checkpoints
 
@@ -788,7 +788,7 @@ Finally, we revisit the two motivations for LVR we started with and ask the foll
 - Multiple papers carry out perturbations on Z to see its effect on Y. One of the major observations the majority of the analysis papers make is that perturbing the latents shows no effect on the output.
 - The second biggest common observation made across the works is that the latents are homogeneous / low-rank.
 - Counter claim 1: ReaLVR [7] reports Z affecting Y after its fix, and [3] finds diverse latents in MVH/ILVR-s1.
-- Counter claim 2: Even if the latents are not useful at inference, they act as training time scaffolds, leading to changes in model behaviour \cite{}
+- Counter claim 2: Even if the latents are not useful at inference, they act as training time scaffolds, leading to changes in model behaviour <!-- TODO: \cite{} -->
   - "In Silence" reports that RL reduces latent generation, going as far as to suggest using them only during training and dropping them at inference.
 
 **Q2. Do these models behave as alternatives to thinking with images?**
@@ -814,7 +814,7 @@ Broadly, No.
 
 - "What's holding back lvr" main claim is that LVR suffers because oracle latents which re-encode the input (e.g., crops) carry nothing beyond it. Hence the models have little incentive to use these latents other than for some form of attention rerouting to ROI<d-cite key="guo2026beyond"></d-cite>.
 - Mentis Oculi argues that mental imagination should be more about "reasoning visually" than "reasoning about visual information". In the technical reports we reviewed (Qwen2.5-VL, Qwen3-VL, Gemma, and the available closed-model reports), we found no mention of training data targeting such problems.
-- ..concludes that imagination helps, only not in the latent but in the textual space. This is reinforced by mentis oculi (section 4.3 in<d-cite key="zeller2026mentisoculi"></d-cite>). This exposes these underlying model's tendency to fall back on "linguistics" as the preferred reasoning channel. Qwen2.5VL<d-cite key="bai2025qwen25vl"></d-cite> reports explicitly note that reasoning is treated predominantly as a linguistic task as opposed to perception. We think there is evidence that these models have such a textual bias due its training data and objectives.
+- [Imagination Helps Visual Reasoning, But Not Yet in Latent Space](https://arxiv.org/abs/2602.22766)<d-cite key="li2026imagination"></d-cite> concludes that imagination helps, only not in the latent but in the textual space. This is reinforced by mentis oculi (section 4.3 in<d-cite key="zeller2026mentisoculi"></d-cite>). This exposes these underlying model's tendency to fall back on "linguistics" as the preferred reasoning channel. Qwen2.5VL<d-cite key="bai2025qwen25vl"></d-cite> reports explicitly note that reasoning is treated predominantly as a linguistic task as opposed to perception. We think there is evidence that these models have such a textual bias due its training data and objectives.
 - Do latents resemble visual tokens? Mirage's t-SNE shows them near the visual cluster but outside it (UniVLR's RQ2 asks the same question).
 
 To summarize, while the LVR methods have positioned themselves as promising alternatives to the highly capable but complex and expensive thinking with images paradigm, they are still far from imitating real-world human imagination. There remains a need for agreement on benchmarks, divided into "reasoning visually" vs "reasoning about visual information" abilities, a need to check generalisability across backbones and model families, and deeper qualitative analysis of what changes when there is a quantitative change in accuracy.
