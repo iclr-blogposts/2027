@@ -187,7 +187,7 @@ Replacing AdamW with Newton-Schulz Muon <d-cite key="jordan2024muon"></d-cite> i
 
 <h3 id="5-2-stochastic-stopping-horizons-stoch-bod">5.2 Stochastic stopping horizons (Stoch-BoD)</h3>
 
-Following Kuo et al., <d-cite key="kuo2026stochastic"></d-cite> we varied the number of loops in training, $$d_{\mathrm{step}}$$, sampled from a uniform distribution over 8 to 24. On 10 vertex 3 coloring this increased the `Conf` exit accuracy of BoD to 92.7%-96.6%. On N-Queens $$d^\star$$ is at most 8, therefore varying $$d_{\mathrm{step}}$$ in this range still leaves loops beyond $$d^\star$$ unsupervised and final accuracy again decreases (48.5% at depth 32). Adding 0.5 of each of Mean-Depth and BoD losses together during training, `Hybrid`, improved final accuracy on N-Queens to 77.8% and on dense 16 vertex 3 coloring kept 94.4% compared to 77.5%.
+Kuo et al. <d-cite key="kuo2026stochastic"></d-cite> found that random loop counts in training help to stabilize extrapolation. We tried the simple version, sampling the number of loops, $$d_{\mathrm{step}}$$, uniformly from 8 to 24. On 10 vertex 3 coloring this increased the `Conf` exit accuracy of BoD to 92.7%-96.6%. On N-Queens $$d^\star$$ is at most 8, therefore varying $$d_{\mathrm{step}}$$ in this range still leaves loops beyond $$d^\star$$ unsupervised and final accuracy again decreases (48.5% at depth 32). Adding 0.5 of each of Mean-Depth and BoD losses together during training, `Hybrid`, improved final accuracy on N-Queens to 77.8% and on dense 16 vertex 3 coloring kept 94.4% compared to 77.5%.
 
 
 <div class="row mt-3">
