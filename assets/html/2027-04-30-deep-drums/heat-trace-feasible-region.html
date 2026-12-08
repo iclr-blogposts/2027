@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feasible triangle invariants</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fcfcfa;
+    --card-bg: #fff;
+    --border: #e5e4de;
+    --text: #222220;
+    --muted: #6e6d68;
+    --rim: #1f1f1d;
+    --accent: #dc2626;
+    --fill: #f8e4e1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615;
+      --card-bg: #1e1e1c;
+      --border: #333330;
+      --text: #ededeb;
+      --muted: #9a9992;
+      --rim: #e6e5e0;
+      --accent: #f87171;
+      --fill: #492825;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    padding: 12px;
+  }
+  main { max-width: 780px; margin: 0 auto; }
+  .controls,
+  .drums-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; }
+  .controls { margin-bottom: 12px; }
+  .control-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-weight: 600; }
+  output, .value { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  input[type="range"] {
+    display: block;
+    width: 100%;
+    margin-top: 3px;
+    min-height: 24px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  input[type="range"]:disabled { cursor: default; }
+  .bounds { display: flex; justify-content: space-between; padding: 0 8%; }
+  .bounds button {
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    cursor: pointer;
+    font: inherit;
+    font-size: .76rem;
+    padding: 2px 0;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .bounds button:disabled { cursor: default; opacity: .55; }
+  .drum-card {
+    min-width: 0;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    text-align: center;
+  }
+  svg { display: block; width: 100%; height: 218px; }
+  svg text { fill: var(--text); font: 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .tick-label { fill: var(--muted); font-size: 11px; }
+  .axis-label { font-size: 13px; font-weight: 600; }
+  .grid { stroke: var(--border); }
+  .axis { stroke: var(--rim); }
+  .lower { stroke: var(--rim); }
+  .upper { stroke: var(--accent); }
+  .sample { fill: var(--accent); stroke: var(--card-bg); stroke-width: 1.5; }
+  .selection { stroke: var(--muted); stroke-dasharray: 3 3; }
+  .arc-at-g { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
+  .triangle { fill: var(--fill); stroke: var(--rim); stroke-width: 2.5; stroke-linejoin: round; }
+  .vertex { fill: var(--rim); }
+  .angle { font-size: 14px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+  .legend, .triangle-type { font-size: .78rem; }
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px 12px; color: var(--muted); }
+  .legend span { white-space: nowrap; }
+  .legend span::before { content: ""; display: inline-block; width: 12px; border-top: 2px solid var(--rim); vertical-align: middle; margin-right: 5px; }
+  .legend span:last-child::before { border-color: var(--accent); }
+  .triangle-type { font-weight: 600; min-height: 1.4em; }
+  .hint { margin-top: 10px; color: var(--muted); font-size: .78rem; text-align: center; }
+  @media (max-width: 535px) {
+    .drums-grid { grid-template-columns: 1fr; }
+    svg { height: 194px; }
+  }
+  @media (max-width: 360px) {
+    .controls { grid-template-columns: 1fr; gap: 4px; }
+    .drum-card { padding-inline: 8px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="controls">
+    <div>
+      <label class="control-label" for="sum-slider">
+        <span>Reciprocal-angle sum <i>G</i></span>
+        <output id="sum-value" for="sum-slider"></output>
+      </label>
+      <input id="sum-slider" type="range" min="9" max="22" step="0.01" value="10" aria-describedby="instructions">
+    </div>
+    <div>
+      <label class="control-label" for="shape-slider">
+        <span>Shape invariant <i>F</i></span>
+        <output id="shape-value" for="shape-slider"></output>
+      </label>
+      <input id="shape-slider" type="range" min="-15" max="115" step="1" value="50" aria-describedby="instructions">
+      <div class="bounds">
+        <button type="button" id="lower-bound">Lower bound</button>
+        <button type="button" id="upper-bound">Upper bound</button>
+      </div>
+    </div>
+  </div>
+  <div class="drums-grid">
+    <div class="drum-card">
+      <svg id="region" viewBox="0 0 350 222" role="img" aria-labelledby="region-title">
+        <title id="region-title">Feasible region between the two isosceles curves</title>
+      </svg>
+      <div class="legend">
+        <span>Two smaller angles equal</span>
+        <span>Two larger angles equal</span>
+      </div>
+    </div>
+    <div class="drum-card">
+      <svg id="triangle" viewBox="0 0 265 218" role="img" aria-labelledby="triangle-title">
+        <title id="triangle-title">Triangle at the selected invariants</title>
+        <text id="incompatible" class="angle" x="132.5" y="109" visibility="hidden">No compatible triangle</text>
+      </svg>
+      <p class="triangle-type" id="triangle-type"></p>
+    </div>
+  </div>
+  <p class="hint" id="instructions">
+    Move <i>G</i> to change the interval, or move <i>F</i> across either isosceles boundary.
+    The plot subtracts <i>2G</i> from <i>F</i> to make the narrow region visible.
+  </p>
+</main>
+<script>
+  const pi = Math.PI;
+  const minimumG = 9 / pi;
+  const maximumG = 22 / pi;
+  const equilateral = [pi / 3, pi / 3, pi / 3];
+  const chart = { left: 51, right: 337, top: 11, bottom: 181, minY: -0.585, maxY: -0.529 };
+  const degree = 180 / pi;
+  const sumSlider = document.getElementById("sum-slider");
+  const shapeSlider = document.getElementById("shape-slider");
+  const sumValue = document.getElementById("sum-value");
+  const shapeValue = document.getElementById("shape-value");
+  const lowerBound = document.getElementById("lower-bound");
+  const upperBound = document.getElementById("upper-bound");
+  const triangleType = document.getElementById("triangle-type");
+  const regionSVG = document.getElementById("region");
+  const triangleSVG = document.getElementById("triangle");
+  const incompatibleNotice = document.getElementById("incompatible");
+
+  function shapeInvariant(angles) {
+    return angles.reduce((sum, angle) => sum + 1 / Math.tan(angle / 2), 0);
+  }
+
+  function isoscelesEndpoints(q) {
+    if (q === 9) return { lower: equilateral, upper: equilateral };
+    const discriminant = Math.sqrt((q - 9) * (q - 1));
+    const twiceSmall = 4 * pi / (q + 3 + discriminant);
+    const twiceLarge = pi * (q + 3 + discriminant) / (4 * q);
+    return {
+      lower: [twiceSmall, twiceSmall, pi - 2 * twiceSmall],
+      upper: [pi - 2 * twiceLarge, twiceLarge, twiceLarge],
+    };
+  }
+
+  function orderedAngles(small, sumReciprocals) {
+    const sum = pi - small;
+    const product = sum / (sumReciprocals - 1 / small);
+    const root = Math.sqrt(Math.max(0, sum * sum - 4 * product));
+    const middle = 2 * product / (sum + root);
+    return [small, middle, sum - middle];
+  }
+
+  function selectTriangle(q, position, endpoints) {
+    if (position === 0 || q === 9) return endpoints.lower;
+    if (position === 1) return endpoints.upper;
+    const fLower = shapeInvariant(endpoints.lower);
+    const fUpper = shapeInvariant(endpoints.upper);
+    const target = fLower + position * (fUpper - fLower);
+    const sumReciprocals = q / pi;
+    let left = endpoints.upper[0];
+    let right = endpoints.lower[0];
+    for (let i = 0; i < 44; i++) {
+      const middle = (left + right) / 2;
+      if (shapeInvariant(orderedAngles(middle, sumReciprocals)) > target) left = middle;
+      else right = middle;
+    }
+    return orderedAngles((left + right) / 2, sumReciprocals);
+  }
+
+  function create(tag, attributes, parent, label) {
+    const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+    if (label !== undefined) element.textContent = label;
+    parent.append(element);
+    return element;
+  }
+
+  function mapG(g) {
+    return chart.left + (g - minimumG) / (maximumG - minimumG) * (chart.right - chart.left);
+  }
+
+  function mapF(g, f) {
+    return chart.bottom - (f - 2 * g - chart.minY) / (chart.maxY - chart.minY) * (chart.bottom - chart.top);
+  }
+
+  function plotRegion() {
+    for (const y of [-0.58, -0.57, -0.56, -0.55, -0.54, -0.53]) {
+      const row = mapF(0, y);
+      create("line", { x1: chart.left, x2: chart.right, y1: row, y2: row, class: "grid" }, regionSVG);
+      create("text", { x: chart.left - 5, y: row + 4, "text-anchor": "end", class: "tick-label" }, regionSVG, y.toFixed(2));
+    }
+    for (const g of [3, 4, 5, 6, 7]) {
+      const col = mapG(g);
+      create("line", { x1: col, x2: col, y1: chart.top, y2: chart.bottom, class: "grid" }, regionSVG);
+      create("text", { x: col, y: chart.bottom + 16, "text-anchor": "middle", class: "tick-label" }, regionSVG, String(g));
+    }
+    create("path", { d: "M" + chart.left + "," + chart.top + " V" + chart.bottom + " H" + chart.right, fill: "none", class: "axis" }, regionSVG);
+    create("text", { x: (chart.left + chart.right) / 2, y: 216, "text-anchor": "middle", class: "axis-label" }, regionSVG, "G");
+    create("text", { x: 11, y: 91, transform: "rotate(-90 11 91)", "text-anchor": "middle", class: "axis-label" }, regionSVG, "F − 2G");
+
+    const lowerPoints = [];
+    const upperPoints = [];
+    for (let i = 0; i <= 160; i++) {
+      const q = 9 + (22 - 9) * i / 160;
+      const g = q / pi;
+      const x = mapG(g);
+      const { lower, upper } = isoscelesEndpoints(q);
+      lowerPoints.push([x, mapF(g, shapeInvariant(lower))]);
+      upperPoints.push([x, mapF(g, shapeInvariant(upper))]);
+    }
+    create("polygon", { points: lowerPoints.concat(upperPoints.slice().reverse()).join(" "), fill: "var(--fill)" }, regionSVG);
+    create("polyline", { points: lowerPoints.join(" "), fill: "none", class: "lower", "stroke-width": 1.5 }, regionSVG);
+    create("polyline", { points: upperPoints.join(" "), fill: "none", class: "upper", "stroke-width": 1.5 }, regionSVG);
+  }
+
+  function drawTriangle(angles) {
+    const left = 49;
+    const right = 216;
+    const side = right - left;
+    const sin = (angle) => Math.sin(angle);
+    const length = side * sin(angles[1]) / sin(angles[2]);
+    const height = length * sin(angles[0]);
+    const baseY = 109 + height / 2;
+    const points = [
+      [left, baseY],
+      [right, baseY],
+      [left + length * Math.cos(angles[0]), baseY - height],
+    ];
+    triangleOutline.setAttribute("points", points.join(" "));
+    points.forEach(([x, y], i) => {
+      vertices[i].setAttribute("cx", x);
+      vertices[i].setAttribute("cy", y);
+      angleLabels[i].setAttribute("x", x + [-17, 17, 0][i]);
+      angleLabels[i].setAttribute("y", y + [13, 13, -14][i]);
+      angleLabels[i].textContent = (angles[i] * degree).toFixed(1) + "°";
+    });
+  }
+
+  function render() {
+    const q = Number(sumSlider.value);
+    const g = q / pi;
+    const position = q === 9 ? 0 : Number(shapeSlider.value) / 100;
+    const endpoints = isoscelesEndpoints(q);
+    const fLower = shapeInvariant(endpoints.lower);
+    const fUpper = shapeInvariant(endpoints.upper);
+    const f = fLower + position * (fUpper - fLower);
+    const compatible = position >= 0 && position <= 1;
+    const x = mapG(g);
+    const y = mapF(g, f);
+    const lowerY = mapF(g, fLower);
+    const upperY = mapF(g, fUpper);
+    selection.setAttribute("d", "M" + x + "," + chart.bottom + " V" + Math.min(y, upperY));
+    intervalAtG.setAttribute("d", "M" + x + "," + lowerY + " V" + upperY);
+    activePoint.setAttribute("cx", x);
+    activePoint.setAttribute("cy", y);
+
+    const description = !compatible ? "No compatible triangle"
+      : q === 9 ? "Equilateral triangle"
+      : position === 0 || position === 1 ? "Isosceles triangle" : "Scalene triangle";
+    sumValue.textContent = g.toFixed(4);
+    shapeValue.textContent = "F = " + f.toFixed(6);
+    sumSlider.setAttribute("aria-valuetext", g.toFixed(4));
+    shapeSlider.setAttribute("aria-valuetext", f.toFixed(6) + ", " + description);
+    shapeSlider.disabled = q === 9;
+    lowerBound.disabled = shapeSlider.disabled;
+    upperBound.disabled = shapeSlider.disabled;
+    incompatibleNotice.setAttribute("visibility", compatible ? "hidden" : "visible");
+    drawing.setAttribute("visibility", compatible ? "visible" : "hidden");
+    triangleType.textContent = compatible ? description : "";
+    const triangleTitle = document.getElementById("triangle-title");
+    triangleTitle.textContent = description;
+    if (compatible) {
+      const angles = selectTriangle(q, position, endpoints);
+      const angleText = angles.map((angle) => (angle * degree).toFixed(1) + "°").join(", ");
+      triangleTitle.textContent += " with angles " + angleText;
+      drawTriangle(angles);
+    }
+  }
+
+  plotRegion();
+  const selection = create("path", { fill: "none", class: "selection" }, regionSVG);
+  const intervalAtG = create("path", { fill: "none", class: "arc-at-g" }, regionSVG);
+  const activePoint = create("circle", { r: 4.5, class: "sample" }, regionSVG);
+  const drawing = create("g", {}, triangleSVG);
+  const triangleOutline = create("polygon", { class: "triangle" }, drawing);
+  const vertices = Array.from({ length: 3 }, () => create("circle", { r: 3.25, class: "vertex" }, drawing));
+  const angleLabels = Array.from({ length: 3 }, () => create("text", { class: "angle" }, drawing));
+  sumSlider.addEventListener("input", render);
+  shapeSlider.addEventListener("input", render);
+  lowerBound.addEventListener("click", () => { shapeSlider.value = "0"; render(); });
+  upperBound.addEventListener("click", () => { shapeSlider.value = "100"; render(); });
+  render();
+
+  const frame = window.frameElement;
+  if (frame) {
+    const content = document.querySelector("main");
+    const resizeFrame = () => {
+      const bounds = content.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const padding = getComputedStyle(document.body);
+      const height = Math.ceil(bounds.height + parseFloat(padding.paddingTop) + parseFloat(padding.paddingBottom));
+      if (frame.style.height !== height + "px") frame.style.height = height + "px";
+    };
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(resizeFrame).observe(content);
+    window.addEventListener("resize", resizeFrame);
+    resizeFrame();
+  }
+</script>
+</body>
+</html>
