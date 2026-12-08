@@ -50,7 +50,7 @@ Recent MoE models have moved steadily towards more and smaller experts. Switch T
 
 1. **Same model, slower training.** We cut the experts of real public checkpoints (OLMoE-1B-7B, Qwen3-30B-A3B and Qwen2-57B-A14B) into exact pieces. The model computes the same function, with the same parameters and FLOPs, yet training slows down. Splitting OLMoE's experts 4 ways, which gives the 256 experts the scaling law recommends for its budget, cuts training throughput by 18% and raises activation memory by 75%.
 2. **Where the time goes.** Two effects grow as experts get thinner: the expert matrix multiplications fall off the hardware's efficient regime, and the work of copying tokens to and from experts grows relative to the useful compute.
-3. **FLOPs and GPU-hours recommend different experts.** We keep the published loss law and replace its FLOP budget with measured H100 time. For six of the seven model sizes in the scaling-law paper's compute-optimal table, **the GPU-hour-optimal granularity is two to four times coarser than the FLOP-optimal one.** For example, for a 64x7B model the FLOP count recommends 2048 experts of width 480 per layer, while measured GPU time recommends 1024 experts of width 960. Training with the FLOP-recommended experts costs 2–17% more GPU-hours to reach the same loss, and up to 74% when expert-parallel communication is naive.
+3. **FLOPs and GPU-hours recommend different experts.** We keep the published loss law and replace its FLOP budget with measured H100 time. For six of the seven model sizes in the scaling-law paper's compute-optimal table, **the GPU-hour-optimal granularity is two to four times coarser than the FLOP-optimal one.** For example, for a 64x7B model the FLOP count recommends 2048 experts of width 480 per layer, while measured GPU time recommends 1024 experts of width 960. Training with the FLOP-recommended experts costs 2-17% more GPU-hours to reach the same loss, and up to 74% when expert-parallel communication is naive.
 
 Fine-grained experts are not a mistake: across almost every setting we measured, some splitting still pays for itself. The point is that the optimal performance depends on the hardware and the implementation, and FLOP-matched comparisons alone would be unable to find it.
 
@@ -91,8 +91,8 @@ Three influential studies compare these layouts at matched parameters and FLOPs.
 | Paper | Layouts compared | Held equal | Finding |
 |---|---|---|---|
 | DeepSeekMoE <d-cite key="dai2024deepseekmoe"></d-cite> | 16 experts, each split into 2 or 4 pieces (32 or 64 experts, one of them shared) | parameters and computational cost | finer segmentation gives "a continuous enhancement in overall model performance" |
-| OLMoE <d-cite key="muennighoff2025olmoe"></d-cite> | 8 experts top-1, 32 top-4, 64 top-8 | total and active parameters | about 10% better downstream scores from 8 to 32 experts, 1–2% more from 32 to 64 |
-| Fine-grained MoE scaling laws <d-cite key="krajewski2024scaling"></d-cite> | $$G$$ from 1 to 16 on 129M–3.7B parameter models | FLOPs | compute-optimal $$G$$ grows with budget, from 8 to 64 |
+| OLMoE <d-cite key="muennighoff2025olmoe"></d-cite> | 8 experts top-1, 32 top-4, 64 top-8 | total and active parameters | about 10% better downstream scores from 8 to 32 experts, 1-2% more from 32 to 64 |
+| Fine-grained MoE scaling laws <d-cite key="krajewski2024scaling"></d-cite> | $$G$$ from 1 to 16 on 129M-3.7B parameter models | FLOPs | compute-optimal $$G$$ grows with budget, from 8 to 64 |
 
 None of these studies reports training speed for its granularity sweep. The authors are aware of the gap. Krajewski et al. note that "the exact estimation of the training cost of MoE models is dependent on the training setup, hardware, and implementation" and show a wall-clock experiment on A100 GPUs in which $$G = 8$$ beats $$G = 16$$ "as for G = 16 the routing cost dominates gains from granularity" <d-cite key="krajewski2024scaling"></d-cite>. Their model of this cost is still a FLOP count: a router term of 14 FLOPs per router parameter. OLMoE reports a related gap at the level of the whole model. Its MoE reaches the dense baseline's quality with about 3x fewer FLOPs, but trains at 23,600 tokens per second per GPU against 37,500 for the dense model, so it is only about 2x faster in time <d-cite key="muennighoff2025olmoe"></d-cite>.
 
@@ -110,7 +110,7 @@ Each hidden unit $$j$$ contributes independently. Partition the $$F$$ hidden uni
 
 This gives a clean experiment. We take public checkpoints, split every expert $$G = 1, 2, 4, 8, 16$$ ways, and measure what changes. **The split models have the same weights, the same total and active parameters, the same FLOPs per token, and compute the same output for every token**, so any change in speed or memory is a pure systems cost. Split pieces are also exactly the layout that a fine-grained router at granularity $$G$$ would see if it chose to keep pieces together. Its real routing decisions are more spread out, which we show below changes little on a single GPU.
 
-**Implementation.** We implement the MoE layer the way open-source training frameworks do: the router picks experts, the token copies are sorted by expert and gathered into one buffer, a grouped matrix multiplication runs every expert's gate and up projections at once, the SwiGLU activation is applied, a second grouped matrix multiplication runs the down projections, and the results are weighted and summed back into token order. We use PyTorch's grouped matrix multiplication (`torch._grouped_mm`) in bf16 on NVIDIA H100 SXM GPUs. We measured 792 TFLOP/s for a large bf16 matrix multiplication on our GPUs (989 TFLOP/s nominal), 2.2 TB/s for a device memory copy, and about 290 GB/s per GPU for all-to-all communication across 8 GPUs over NVLink.
+**Implementation.** We implement the MoE layer the way open-source training frameworks do: the router picks experts, the token copies are sorted by expert and gathered into one buffer, a grouped matrix multiplication runs every expert's gate and up projections at once, the SwiGLU activation is applied, a second grouped matrix multiplication runs the down projections, and the results are weighted and summed back into token order. We use PyTorch's grouped matrix multiplication (torch._grouped_mm) in bf16 on NVIDIA H100 SXM GPUs. We measured 792 TFLOP/s for a large bf16 matrix multiplication on our GPUs (989 TFLOP/s nominal), 2.2 TB/s for a device memory copy, and about 290 GB/s per GPU for all-to-all communication across 8 GPUs over NVLink.
 
 | Model | Routed experts per layer | Experts per token | Expert width | Model width |
 |---|---|---|---|---|
@@ -124,12 +124,12 @@ We split all 16 MoE layers of OLMoE-1B-7B and run a full training step, forward 
 
 | OLMoE-1B-7B, every expert split $$G$$ ways | Experts / per token / width | WikiText perplexity | Code perplexity | Tokens/s | Slowdown | Extra memory (GB) |
 |---|---|---|---|---|---|---|
-| original Hugging Face implementation | 64 / 8 / 1024 | 7.638 | 2.866 | – | – | – |
+| original Hugging Face implementation | 64 / 8 / 1024 | 7.638 | 2.866 | - | - | - |
 | $$G = 1$$ (grouped implementation) | 64 / 8 / 1024 | 7.640 | 2.866 | 30,715 | 1.00x | 17.1 |
 | $$G = 2$$ | 128 / 16 / 512 | 7.640 | 2.867 | 28,674 | 1.07x | 21.4 |
 | $$G = 4$$ | 256 / 32 / 256 | 7.641 | 2.866 | 25,157 | 1.22x | 30.0 |
 | $$G = 8$$ | 512 / 64 / 128 | 7.645 | 2.866 | 19,642 | 1.56x | 47.2 |
-| $$G = 16$$ | 1024 / 128 / 64 | 7.643 | 2.867 | out of memory (OOM) | – | – |
+| $$G = 16$$ | 1024 / 128 / 64 | 7.643 | 2.867 | out of memory (OOM) | - | - |
 
 <div class="caption">
 Every row has the same parameters and FLOPs and computes the same function. Perplexity on 8 sequences of 2048 tokens each. "Extra memory" is the peak memory of one training step beyond the model weights. Differences in perplexity are bf16 rounding from a different order of summation.
@@ -149,9 +149,9 @@ The same pattern holds for single layers of larger models, run on 8192 tokens of
 Times include the router. The Qwen2-57B times also include its shared expert, which does not depend on the split. The output of every split layer matches the original layer to within bf16 rounding.
 </div>
 
-Two things stand out. First, the slowdown depends on how thin the experts already are. Qwen3's experts start at width 768, so two splits already bring them to width 192 and cost 1.59x. Qwen2-57B's experts start at width 2560 and absorb the same two splits for 1.15x. Second, the simple loop over experts used in reference implementations is 2–13x slower than the grouped implementation even at the shipped granularity, and its cost grows with the number of experts. Research code built on such loops pays an even larger tax than what we report.
+Two things stand out. First, the slowdown depends on how thin the experts already are. Qwen3's experts start at width 768, so two splits already bring them to width 192 and cost 1.59x. Qwen2-57B's experts start at width 2560 and absorb the same two splits for 1.15x. Second, the simple loop over experts used in reference implementations is 2-13x slower than the grouped implementation even at the shipped granularity, and its cost grows with the number of experts. Research code built on such loops pays an even larger tax than what we report.
 
-Real routing is also uneven. In the layers above, the busiest expert receives 3–5x the average number of tokens. Splitting does not change this imbalance, because all pieces of a parent receive the same tokens, but it does mean that the smallest experts get even fewer tokens to amortize their weights over.
+Real routing is also uneven. In the layers above, the busiest expert receives 3-5x the average number of tokens. Splitting does not change this imbalance, because all pieces of a parent receive the same tokens, but it does mean that the smallest experts get even fewer tokens to amortize their weights over.
 
 ## Where the time goes
 
@@ -203,14 +203,14 @@ Two costs grow as the experts get thinner.
 | Token copying time ÷ ideal matrix multiplication time | 12% | 20% | 33% | 42% | 61% | 99% | 176% | 333% |
 
 <div class="caption">
-Even routing, largest token count measured at each width (16K–32K tokens). Token copying is in the dispatch, weighting and combine stages, both forward and backward.
+Even routing, largest token count measured at each width (16K-32K tokens). Token copying is in the dispatch, weighting and combine stages, both forward and backward.
 </div>
 
 ### Thin matrices are inefficient
 
 Each expert's matrix multiplication reads the tokens routed to it, its weights, and writes its output. When an expert becomes $$G$$ times thinner, its FLOPs shrink by $$G$$. Its input does not shrink: every token routed to it still brings all $$d$$ of its features. The ratio of FLOPs to bytes, the arithmetic intensity, falls. An H100 needs about 295 FLOPs per byte of memory traffic to stay compute-bound <d-cite key="williams2009roofline"></d-cite>.
 
-Take model width 2048 and about 1000 tokens per expert. The gate and up projection does roughly 500 FLOPs per byte at width 1024, which is comfortably compute-bound. At width 128 it does about 185, and the down projection, whose reduction dimension is the expert width, about 110; both are memory-bound. The grouped matrix multiplications stay within 1.2–1.4x of peak down to width 512, slow to 1.7x at 256, and to 3x and beyond below that. Thin matrices also leave less room for the tiling that matrix-multiplication kernels rely on, so each expert's work is split into fewer, less efficient blocks.
+Take model width 2048 and about 1000 tokens per expert. The gate and up projection does roughly 500 FLOPs per byte at width 1024, which is comfortably compute-bound. At width 128 it does about 185, and the down projection, whose reduction dimension is the expert width, about 110; both are memory-bound. The grouped matrix multiplications stay within 1.2-1.4x of peak down to width 512, slow to 1.7x at 256, and to 3x and beyond below that. Thin matrices also leave less room for the tiling that matrix-multiplication kernels rely on, so each expert's work is split into fewer, less efficient blocks.
 
 ### Every copy has to be moved
 
@@ -276,9 +276,9 @@ Compute only, measured on H100. "Step time" is the measured time per transformer
 
 The contrast is consistent:
 
-- **The FLOP count recommends experts 450–1250 wide; measured GPU time recommends experts 960–3300 wide.** Only the smallest model, whose recommended experts are already modest, gets the same answer from both.
+- **The FLOP count recommends experts 450-1250 wide; measured GPU time recommends experts 960-3300 wide.** Only the smallest model, whose recommended experts are already modest, gets the same answer from both.
 - **Our recommendation uses two to four times fewer, wider experts.** For a 64x300B model, the FLOP count recommends 4096 experts of width 832 with 64 per token; measured GPU time recommends 1024 experts of width 3328 with 16 per token.
-- **Each training step with the FLOP-recommended experts is 10–32% slower**, while the loss it buys at the same FLOPs is only slightly lower. Over the whole run, reaching the same loss with the FLOP-recommended experts takes 2–16% more GPU-hours.
+- **Each training step with the FLOP-recommended experts is 10-32% slower**, while the loss it buys at the same FLOPs is only slightly lower. Over the whole run, reaching the same loss with the FLOP-recommended experts takes 2-16% more GPU-hours.
 
 The loss differences involved are small, in the second or third decimal place. For the 64x7B model, for example, the predicted loss at the same GPU-hours is 2.046 with our recommendation and 2.062 with the FLOP recommendation. That smallness is exactly why FLOP-matched studies recommend fine granularity: the quality gain from each extra split is real but shrinking, so even a modest per-token cost is enough to cancel it.
 
@@ -300,7 +300,7 @@ The numbers above count compute only, which favors fine granularity. Large model
 Recommended granularity G under each cost model. "Once per GPU" sends each token to each GPU that hosts one of its experts once; "every copy" sends one message per selected expert.
 </div>
 
-If each token is sent once to every GPU that hosts one of its experts, the FLOP-recommended granularity costs 4–17% more GPU-hours. If every copy is sent separately, the recommendation drops to $$G$$ = 4–16, and the FLOP-recommended granularity needs 14–74% more GPU-hours for the same loss.
+If each token is sent once to every GPU that hosts one of its experts, the FLOP-recommended granularity costs 4-17% more GPU-hours. If every copy is sent separately, the recommendation drops to $$G$$ = 4-16, and the FLOP-recommended granularity needs 14-74% more GPU-hours for the same loss.
 
 ## Traffic between GPUs
 
@@ -357,6 +357,6 @@ The answer moves with the hardware and the software. A faster permutation kernel
 
 The case for fine-grained experts rests on comparisons that hold parameters and FLOPs fixed, and within that frame it is sound: finer experts give the router more combinations to choose from and the loss goes down. What the frame leaves out is that granularity is not only a modelling choice. It also sets the shape of every expert matrix multiplication, the number of copies each token makes, the activation memory those copies occupy and the traffic they generate between GPUs. None of these appear in a FLOP count and all of them grow as experts get thinner.
 
-Exact splits of real checkpoints isolate this cost from any change in quality: the same function, the same active/total parameters, the same FLOPs, and up to 1.6x slower training. Feeding the measured cost back into a published scaling law, with its quality model untouched, moves the recommended granularity 2–4 times coarser at most of the scales that law was used to make recommendations for. The two analyses agree on the underlying design lesson: the quantity that decides whether a split pays for itself is the expert width relative to what the hardware runs efficiently, not the number of experts.
+Exact splits of real checkpoints isolate this cost from any change in quality: the same function, the same active/total parameters, the same FLOPs, and up to 1.6x slower training. Feeding the measured cost back into a published scaling law, with its quality model untouched, moves the recommended granularity 2-4 times coarser at most of the scales that law was used to make recommendations for. The two analyses agree on the underlying design lesson: the quantity that decides whether a split pays for itself is the expert width relative to what the hardware runs efficiently, not the number of experts.
 
 Granularity is therefore a hardware and software co-design parameter. GPUs that add compute faster than memory bandwidth make each split more expensive, while better permutation kernels and communication schemes make it cheaper and the best number of experts moves with both. Scaling laws for mixture-of-experts models are most useful when their cost side is measured in the unit that training budgets are actually spent in: GPU-hours on the hardware.
