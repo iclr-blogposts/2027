@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>TinyModel · Contributions to a token preference</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font: 15px/1.4 system-ui, sans-serif;
+        color: #e6edf0;
+        background: #101c26;
+        --muted: #bac9d0;
+        --line: #3b4f5b;
+        --teal: #83d8c2;
+        --orange: #f3ad87;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      main { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+      header, .toolbar, footer { padding: .65rem 1rem; }
+      .heading, .toolbar, .state-heading, .controls, .choices, #sae-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .8rem; }
+      header { background: #182a36; }
+      .heading { justify-content: space-between; }
+      h1 { margin: 0; font-size: 1.25rem; font-weight: 650; letter-spacing: -.025em; }
+      #editor { display: flex; align-items: center; gap: .45rem; margin-top: .45rem; }
+      #prompt { flex: 1; min-width: 0; resize: vertical; min-height: 3.2em; max-height: 8em; border: 1px solid var(--line); border-radius: .3rem; padding: .25rem .45rem; background: #101c26; color: #fff; font: .92rem/1.35 ui-monospace, monospace; }
+      .actions { display: grid; gap: .25rem; }
+      #run { background: #d8ede7; color: #16332f; font-weight: 600; }
+      #download-note { color: var(--muted); font-size: .78rem; margin: .25rem 0 0; }
+      button:disabled { opacity: .55; cursor: default; }
+      .outdated .scene { opacity: .55; }
+      .forecast { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      #margin { display: inline-block; margin-left: .4rem; font-size: .85em; }
+      dt { overflow-wrap: anywhere; }
+      code, dd { font-variant-numeric: tabular-nums; }
+      code { color: #fff; font-size: .97em; }
+      .toolbar { justify-content: space-between; gap: .4rem; border-bottom: 1px solid var(--line); }
+      fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+      .choices { gap: .15rem; }
+      .choice { position: relative; cursor: pointer; }
+      .choice input { position: absolute; opacity: 0; }
+      .choice span, button, select {
+        display: inline-block; border: 1px solid var(--line); border-radius: .3rem;
+        padding: .3rem .55rem; background: #1a2b38; color: inherit; font: inherit; font-size: .9rem; cursor: pointer;
+      }
+      .choice input:checked + span { background: #d8ede7; color: #16332f; border-color: #d8ede7; }
+      :focus-visible, .choice input:focus-visible + span { outline: 2px solid #ffe397; outline-offset: 2px; }
+      .controls { gap: .25rem; }
+      .controls button { min-width: 2rem; }
+      #navigate { width: 8rem; }
+      .scene { position: relative; flex: 1; min-height: 12rem; }
+      canvas { width: 100%; height: 100%; position: absolute; inset: 0; display: block; cursor: grab; }
+      canvas:focus-visible { outline-offset: -3px; }
+      canvas.is-dragging { cursor: grabbing; }
+      footer { border-top: 1px solid var(--line); background: #152430; }
+      .state-heading { justify-content: space-between; }
+      .state-heading label, .units { font-size: .85rem; color: var(--muted); }
+      .state-heading select { margin-left: .2rem; color: #e6edf0; }
+      dl { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .55rem; margin: .75rem 0; }
+      dt { color: var(--muted); font-size: .82rem; }
+      dd { margin: .1rem 0 0; font: 600 1.12rem/1.2 ui-monospace, monospace; }
+      .positive { color: var(--teal); }
+      .negative { color: var(--orange); }
+      #detail { display: block; min-height: 2.5em; padding-top: .45rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
+      #notice, #sae-tools { margin: 0; padding: .4rem 1rem; font-size: .85rem; color: var(--muted); }
+      #sae-tools { background: #152430; gap: .35rem; }
+      #sae-tools select { max-width: 100%; }
+      [hidden] { display: none !important; }
+      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      @media (max-width: 500px) {
+        header, .toolbar, footer { padding: .55rem .65rem; }
+        #editor { flex-wrap: wrap; gap: .35rem; }
+        #prompt { flex-basis: 100%; font-size: .89rem; }
+        .actions { display: flex; }
+        .state-heading select { max-width: 10.8rem; }
+        dl { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem .25rem; }
+        .scene { min-height: 11rem; }
+      }
+      @media (max-width: 330px) { #prompt { height: 4.8em; } }
+    </style>
+    <script src="scene.js" defer></script>
+    <script src="widget.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="heading"><h1>TinyModel</h1><span class="forecast" id="forecast" aria-live="polite" hidden>
+          Next token <strong id="winner" class="positive"></strong> · <strong id="runner-up" class="negative"></strong> <span id="margin"></span></span></div>
+        <form id="editor"><label class="sr-only" for="prompt">Model input</label>
+          <textarea id="prompt" rows="2" spellcheck="false" aria-describedby="download-note" title="Up to 255 input tokens. Press Ctrl+Enter or Command+Enter to run." required disabled></textarea>
+          <div class="actions"><button id="run" type="submit" disabled>Run prompt</button>
+          <button id="reset" type="button" disabled>Reset example</button></div>
+        </form>
+        <p id="download-note">Runs in your browser. First run downloads about 110 MB.</p>
+      </header>
+      <p id="notice" role="status" hidden>Loading the TinyModel measurements…</p>
+      <noscript>When Tom asks “Is three more than two?”, TinyModel assigns 43.3% probability to “Yes” as the next token and 42.1% to “No”. Enable JavaScript to explore the contributions to their score difference.</noscript>
+      <div class="toolbar">
+        <fieldset id="basis" disabled>
+          <legend class="sr-only">Decomposition</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="basis" value="neuron" checked><span>Native</span></label>
+            <label class="choice"><input type="radio" name="basis" value="sae"><span>SAE features</span></label>
+            <label class="choice"><input type="radio" name="basis" value="pca"><span>PCA</span></label>
+          </div>
+        </fieldset>
+        <div class="controls">
+          <select id="navigate" aria-label="Zoom to a part of the model" disabled>
+            <option value="">Zoom to…</option>
+            <option value="model">Whole model</option>
+            <option value="state">Selected state</option>
+            <option value="positive">Largest positive term in this state</option>
+            <option value="negative">Largest negative term in this state</option>
+          </select>
+          <button type="button" id="zoom-out" aria-label="Zoom out" disabled>−</button>
+          <button type="button" id="zoom-in" aria-label="Zoom in" disabled>+</button>
+        </div>
+      </div>
+      <div id="sae-tools" hidden>
+        <label for="sae-site">SAE site</label><select id="sae-site"></select>
+        <button type="button" id="load-site">Load site (154 MB)</button>
+        <button type="button" id="load-all">Load all sites (2.46 GB)</button>
+      </div>
+      <div class="scene">
+        <canvas id="model" tabindex="0" aria-label="TinyModel contribution map. Drag or use the arrow keys to pan. Zoom with the plus and minus keys. Select a tile or press Enter to inspect it."></canvas>
+      </div>
+      <footer>
+        <div class="state-heading">
+          <label>Residual state <select id="state" disabled></select></label>
+          <span class="units">Direct contributions in logits</span>
+        </div>
+        <dl aria-label="Signed contributions and adjustments at the selected state">
+          <div><dt id="toward-winner" class="positive"></dt><dd id="positive">—</dd></div>
+          <div><dt id="toward-runner-up" class="negative"></dt><dd id="negative">—</dd></div>
+          <div><dt id="offset-name">Offset</dt><dd id="offset">—</dd></div>
+          <div><dt>Remainder</dt><dd id="remainder">—</dd></div>
+          <div><dt>State total</dt><dd id="total">—</dd></div>
+        </dl>
+        <output id="detail" aria-live="polite"></output>
+      </footer>
+    </main>
+  </body>
+</html>
