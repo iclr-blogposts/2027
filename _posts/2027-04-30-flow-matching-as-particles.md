@@ -391,6 +391,7 @@ Optimal transport algorithms can guarantee that two particles with different vel
 
 OT finds the matching that minimizes the total squared distance traveled.
 As a consequence, no single swap of partners can lower that total.
+This is because all pairings are optimal, so switching pairings must mean that the total distance between the start and end points stays the same or increases.
 That is, given two pairs $$(a, b)$$ and $$(c, d)$$, where $$a$$ and $$c$$ are distinct particles from the prior swarm and $$b$$ and $$d$$ are their partners in the target swarm, treating distance as the squared $$\ell_2$$-norm, we have that:
 
 $$
