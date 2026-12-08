@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Interactive Modern Hopfield Energy Landscape & Retrieval</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f8fafc;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    overflow: hidden;
+  }
+  .container {
+    width: 100%;
+    max-width: 1000px;
+    margin: 0 auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: linear-gradient(180deg, #ffffff 0%, #fcfdff 100%);
+    padding: 10px 14px 11px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 9px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--border);
+  }
+  .title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .title {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .subtitle {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #eef2ff;
+    color: #3730a3;
+    border: 1px solid #c7d2fe;
+    white-space: nowrap;
+  }
+  .badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .badge.crit { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+  .badge.low  { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 296px 1fr;
+    gap: 10px;
+    align-items: stretch;
+  }
+  @media (max-width: 620px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .canvas-wrap {
+    display: flex;
+    justify-content: center;
+  }
+  canvas {
+    display: block;
+    border-radius: 7px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+  }
+  #landscapeCanvas {
+    width: 276px;
+    height: 276px;
+    cursor: crosshair;
+  }
+  #sliceCanvas, #energyCanvas {
+    width: 100%;
+    height: 135px;
+  }
+  .hint {
+    font-size: 10.5px;
+    color: var(--muted);
+    margin-top: 5px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px 12px;
+    margin-top: 9px;
+    padding: 8px 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    align-items: end;
+  }
+  @media (max-width: 700px) {
+    .controls { grid-template-columns: repeat(2, 1fr); }
+  }
+  .ctrl label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 4px;
+    gap: 4px;
+  }
+  .ctrl label span {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    color: var(--accent);
+    background: #eef2ff;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 5px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+    cursor: pointer;
+  }
+  .btn-row {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    align-items: center;
+    padding-top: 2px;
+  }
+  button {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  button:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    transform: translateY(-0.5px);
+  }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+    box-shadow: 0 1px 4px rgba(79, 70, 229, 0.28);
+  }
+  button.primary:hover { background: var(--accent-hover); }
+  .spacer { flex: 1; }
+  .mini-note { font-size: 10.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="title-wrap">
+      <div class="title">Modern Hopfield Energy Landscape &amp; Retrieval</div>
+      <div class="subtitle">Click state space to drop <i>s</i><sub>0</sub> &bull; drag sliders to morph trajectories</div>
+    </div>
+    <div id="regimeBadge" class="badge">Critical Regime</div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="canvas-wrap">
+        <canvas id="landscapeCanvas" width="276" height="276"></canvas>
+      </div>
+      <div class="hint">
+        <span>Red dots: memories &xi;<sub>&mu;</sub></span>
+        <span>Click to add query</span>
+      </div>
+    </div>
+
+    <div class="card" style="gap:8px; justify-content:space-between;">
+      <canvas id="sliceCanvas" width="460" height="135"></canvas>
+      <canvas id="energyCanvas" width="460" height="135"></canvas>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl">
+      <label>Inv. Temp (&beta;) <span id="betaVal">2.25</span></label>
+      <input id="betaSlider" type="range" min="0.25" max="12.0" step="0.05" value="2.25" />
+    </div>
+    <div class="ctrl">
+      <label>Memories (<i>N</i>) <span id="nVal">4</span></label>
+      <input id="nSlider" type="range" min="2" max="8" step="1" value="4" />
+    </div>
+    <div class="ctrl">
+      <label>Cross-Talk <span id="clusterVal">0.00</span></label>
+      <input id="clusterSlider" type="range" min="0.0" max="0.85" step="0.01" value="0.0" />
+    </div>
+    <div class="ctrl">
+      <label>Step (&eta;) <span id="lrVal">0.25</span></label>
+      <input id="lrSlider" type="range" min="0.08" max="1.0" step="0.02" value="0.25" />
+    </div>
+    <div class="btn-row">
+      <button class="primary" id="spawnBtn">Spawn 12 Random Queries</button>
+      <button id="stepBtn">Pause / Resume</button>
+      <button id="clearBtn">Clear</button>
+      <span class="spacer"></span>
+      <span class="mini-note" id="tempReadout">T = 0.44</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const lc = document.getElementById("landscapeCanvas");
+  const sc = document.getElementById("sliceCanvas");
+  const ec = document.getElementById("energyCanvas");
+
+  const LW = 276, LH = 276;
+  const PW = 460, PH = 135;
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  function setupHiDPI(canvas, w, h) {
+    canvas.width = Math.round(w * DPR);
+    canvas.height = Math.round(h * DPR);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    return ctx;
+  }
+
+  const lctx = setupHiDPI(lc, LW, LH);
+  const sctx = setupHiDPI(sc, PW, PH);
+  const ectx = setupHiDPI(ec, PW, PH);
+
+  const betaSlider = document.getElementById("betaSlider");
+  const nSlider = document.getElementById("nSlider");
+  const clusterSlider = document.getElementById("clusterSlider");
+  const lrSlider = document.getElementById("lrSlider");
+
+  const betaVal = document.getElementById("betaVal");
+  const nVal = document.getElementById("nVal");
+  const clusterVal = document.getElementById("clusterVal");
+  const lrVal = document.getElementById("lrVal");
+  const tempReadout = document.getElementById("tempReadout");
+  const regimeBadge = document.getElementById("regimeBadge");
+
+  const LIM = 1.45;
+  const GRID_N = 88;
+  let beta = parseFloat(betaSlider.value);
+  let nPatterns = parseInt(nSlider.value, 10);
+  let cluster = parseFloat(clusterSlider.value);
+  let lr = parseFloat(lrSlider.value);
+  let running = true;
+
+  let patterns = [];
+  let trajectories = [];
+  let cachedField = null;
+
+  const palette = ["#4f46e5", "#0d9488", "#d97706", "#7c3aed", "#db2777", "#0284c7", "#2563eb", "#ea580c"];
+
+  function buildPatterns() {
+    patterns = [];
+    for (let i = 0; i < nPatterns; i++) {
+      let ang = (2 * Math.PI * i) / nPatterns + Math.PI / 4;
+      if (nPatterns >= 3 && cluster > 0) {
+        const halfGap = Math.PI / nPatterns;
+        if (i === 0) ang += cluster * halfGap * 0.78;
+        if (i === 1) ang -= cluster * halfGap * 0.78;
+      }
+      patterns.push([Math.cos(ang), Math.sin(ang)]);
+    }
+  }
+
+  function energyAndGrad(x, y) {
+    const n = patterns.length;
+    const dots = new Array(n);
+    let maxD = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const d = beta * (patterns[i][0] * x + patterns[i][1] * y);
+      dots[i] = d;
+      if (d > maxD) maxD = d;
+    }
+    let sumExp = 0;
+    const w = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const e = Math.exp(dots[i] - maxD);
+      w[i] = e;
+      sumExp += e;
+    }
+    const lse = maxD + Math.log(sumExp) - Math.log(n);
+    const H = -lse / beta + 0.5 * (x * x + y * y);
+    let ex = 0, ey = 0;
+    for (let i = 0; i < n; i++) {
+      const wi = w[i] / sumExp;
+      ex += wi * patterns[i][0];
+      ey += wi * patterns[i][1];
+    }
+    return { H, gx: ex - x, gy: ey - y };
+  }
+
+  function viridisColor(t) {
+    t = Math.max(0, Math.min(1, t));
+    const stops = [
+      [253, 231, 37],
+      [94, 201, 98],
+      [33, 145, 140],
+      [59, 82, 139],
+      [68, 1, 84]
+    ];
+    const s = t * (stops.length - 1);
+    const idx = Math.min(stops.length - 2, Math.floor(s));
+    const f = s - idx;
+    return [
+      Math.round(stops[idx][0] + f * (stops[idx + 1][0] - stops[idx][0])),
+      Math.round(stops[idx][1] + f * (stops[idx + 1][1] - stops[idx][1])),
+      Math.round(stops[idx][2] + f * (stops[idx + 1][2] - stops[idx][2]))
+    ];
+  }
+
+  function recomputeField() {
+    const vals = new Float64Array(GRID_N * GRID_N);
+    let minH = Infinity, maxH = -Infinity;
+    for (let j = 0; j < GRID_N; j++) {
+      const y = LIM - (2 * LIM * j) / (GRID_N - 1);
+      for (let i = 0; i < GRID_N; i++) {
+        const x = -LIM + (2 * LIM * i) / (GRID_N - 1);
+        const { H } = energyAndGrad(x, y);
+        vals[j * GRID_N + i] = H;
+        if (H < minH) minH = H;
+        if (H > maxH) maxH = H;
+      }
+    }
+    const off = document.createElement("canvas");
+    off.width = GRID_N;
+    off.height = GRID_N;
+    const octx = off.getContext("2d");
+    const img = octx.createImageData(GRID_N, GRID_N);
+    const span = Math.max(maxH - minH, 1e-6);
+    for (let k = 0; k < GRID_N * GRID_N; k++) {
+      const norm = Math.pow((vals[k] - minH) / span, 0.72);
+      const [r, g, b] = viridisColor(norm);
+      img.data[4 * k] = r;
+      img.data[4 * k + 1] = g;
+      img.data[4 * k + 2] = b;
+      img.data[4 * k + 3] = 242;
+    }
+    octx.putImageData(img, 0, 0);
+    cachedField = { off };
+  }
+
+  function toPx(x, y) {
+    return [((x + LIM) / (2 * LIM)) * LW, ((LIM - y) / (2 * LIM)) * LH];
+  }
+  function toState(px, py) {
+    return [(px / LW) * 2 * LIM - LIM, LIM - (py / LH) * 2 * LIM];
+  }
+
+  function spawnTrajectory(x, y, colorIdx = trajectories.length) {
+    const { H } = energyAndGrad(x, y);
+    trajectories.push({
+      pts: [[x, y]],
+      energies: [H],
+      color: palette[colorIdx % palette.length],
+      active: true
+    });
+    if (trajectories.length > 24) trajectories.shift();
+  }
+
+  function spawnRandomBatch() {
+    trajectories = [];
+    for (let i = 0; i < 12; i++) {
+      const ang = (2 * Math.PI * i) / 12 + (Math.random() - 0.5) * 0.25;
+      const rad = 0.7 + Math.random() * 0.62;
+      spawnTrajectory(rad * Math.cos(ang), rad * Math.sin(ang), i);
+    }
+  }
+
+  function advanceTrajectoryStep(tr) {
+    const [x, y] = tr.pts[tr.pts.length - 1];
+    const { gx, gy } = energyAndGrad(x, y);
+    const nx = x + lr * gx;
+    const ny = y + lr * gy;
+    const { H } = energyAndGrad(nx, ny);
+    tr.pts.push([nx, ny]);
+    tr.energies.push(H);
+    if (Math.hypot(nx - x, ny - y) < 1e-4 && tr.pts.length > 10) {
+      tr.active = false;
+    }
+  }
+
+  function stepTrajectories() {
+    if (!running) return;
+    for (const tr of trajectories) {
+      if (!tr.active || tr.pts.length > 140) continue;
+      advanceTrajectoryStep(tr);
+    }
+  }
+
+  function recomputeTrajectories() {
+    for (const tr of trajectories) {
+      const [x0, y0] = tr.pts[0];
+      tr.pts = [[x0, y0]];
+      tr.energies = [energyAndGrad(x0, y0).H];
+      tr.active = true;
+      for (let step = 0; step < 140 && tr.active; step++) {
+        advanceTrajectoryStep(tr);
+      }
+      tr.active = false;
+    }
+  }
+
+  function drawLandscape() {
+    lctx.clearRect(0, 0, LW, LH);
+    if (cachedField) {
+      lctx.imageSmoothingEnabled = true;
+      lctx.drawImage(cachedField.off, 0, 0, LW, LH);
+    }
+
+    lctx.strokeStyle = "rgba(255, 255, 255, 0.36)";
+    lctx.lineWidth = 0.9;
+    const step = 12;
+    for (let j = 6; j < GRID_N; j += step) {
+      for (let i = 6; i < GRID_N; i += step) {
+        const x = -LIM + (2 * LIM * i) / (GRID_N - 1);
+        const y = LIM - (2 * LIM * j) / (GRID_N - 1);
+        const { gx, gy } = energyAndGrad(x, y);
+        const mag = Math.hypot(gx, gy);
+        if (mag < 1e-4) continue;
+        const len = Math.min(11, 4.5 + 5 * mag);
+        const [px, py] = toPx(x, y);
+        lctx.beginPath();
+        lctx.moveTo(px, py);
+        lctx.lineTo(px + (gx / mag) * len, py - (gy / mag) * len);
+        lctx.stroke();
+      }
+    }
+
+    const [cx, cy] = toPx(0, 0);
+    const radPx = (1 / (2 * LIM)) * LW;
+    lctx.strokeStyle = "rgba(255,255,255,0.34)";
+    lctx.setLineDash([3, 3]);
+    lctx.beginPath();
+    lctx.arc(cx, cy, radPx, 0, 2 * Math.PI);
+    lctx.stroke();
+    lctx.setLineDash([]);
+
+    for (const tr of trajectories) {
+      lctx.strokeStyle = "rgba(255,255,255,0.88)";
+      lctx.lineWidth = 2.8;
+      lctx.lineJoin = "round";
+      lctx.lineCap = "round";
+      lctx.beginPath();
+      tr.pts.forEach(([x, y], idx) => {
+        const [px, py] = toPx(x, y);
+        if (idx === 0) lctx.moveTo(px, py);
+        else lctx.lineTo(px, py);
+      });
+      lctx.stroke();
+
+      lctx.strokeStyle = tr.color;
+      lctx.lineWidth = 1.6;
+      lctx.stroke();
+
+      const [sx, sy] = toPx(tr.pts[0][0], tr.pts[0][1]);
+      lctx.fillStyle = "#0f172a";
+      lctx.beginPath();
+      lctx.arc(sx, sy, 2.7, 0, 2 * Math.PI);
+      lctx.fill();
+
+      const last = tr.pts[tr.pts.length - 1];
+      const [fx, fy] = toPx(last[0], last[1]);
+      lctx.fillStyle = tr.color;
+      lctx.strokeStyle = "#ffffff";
+      lctx.lineWidth = 1.2;
+      lctx.beginPath();
+      lctx.arc(fx, fy, 3.8, 0, 2 * Math.PI);
+      lctx.fill();
+      lctx.stroke();
+    }
+
+    for (let i = 0; i < patterns.length; i++) {
+      const [px, py] = toPx(patterns[i][0], patterns[i][1]);
+      lctx.fillStyle = "#ef4444";
+      lctx.strokeStyle = "#ffffff";
+      lctx.lineWidth = 1.8;
+      lctx.beginPath();
+      lctx.arc(px, py, 5.2, 0, 2 * Math.PI);
+      lctx.fill();
+      lctx.stroke();
+    }
+  }
+
+  function drawSlicePlot() {
+    sctx.clearRect(0, 0, PW, PH);
+    const pad = { l: 34, r: 14, t: 22, b: 20 };
+    const W = PW - pad.l - pad.r;
+    const H = PH - pad.t - pad.b;
+
+    const samples = 180;
+    const vals = [];
+    let minV = Infinity, maxV = -Infinity;
+    for (let i = 0; i <= samples; i++) {
+      const th = -Math.PI + (2 * Math.PI * i) / samples;
+      const res = energyAndGrad(Math.cos(th), Math.sin(th));
+      vals.push(res.H);
+      if (res.H < minV) minV = res.H;
+      if (res.H > maxV) maxV = res.H;
+    }
+    const span = Math.max(maxV - minV, 0.05);
+
+    sctx.fillStyle = "#0f172a";
+    sctx.font = "600 11px -apple-system, BlinkMacSystemFont, sans-serif";
+    sctx.fillText("Energy on Unit Circle H(cos θ, sin θ)", pad.l, 14);
+
+    // Subtle horizontal grid
+    sctx.strokeStyle = "#f1f5f9";
+    sctx.lineWidth = 1;
+    for (let g = 0; g <= 2; g++) {
+      const gy = pad.t + (H * g) / 2;
+      sctx.beginPath(); sctx.moveTo(pad.l, gy); sctx.lineTo(pad.l + W, gy); sctx.stroke();
+    }
+
+    sctx.strokeStyle = "#cbd5e1";
+    sctx.beginPath();
+    sctx.moveTo(pad.l, pad.t);
+    sctx.lineTo(pad.l, pad.t + H);
+    sctx.lineTo(pad.l + W, pad.t + H);
+    sctx.stroke();
+
+    sctx.strokeStyle = "#4f46e5";
+    sctx.lineWidth = 2.0;
+    sctx.beginPath();
+    vals.forEach((v, idx) => {
+      const x = pad.l + (W * idx) / samples;
+      const y = pad.t + H - ((v - minV) / span) * (H - 8) - 4;
+      if (idx === 0) sctx.moveTo(x, y);
+      else sctx.lineTo(x, y);
+    });
+    sctx.stroke();
+
+    patterns.forEach(([px, py]) => {
+      const th = Math.atan2(py, px);
+      const x = pad.l + ((th + Math.PI) / (2 * Math.PI)) * W;
+      const val = energyAndGrad(px, py).H;
+      const y = pad.t + H - ((val - minV) / span) * (H - 8) - 4;
+      sctx.fillStyle = "#ef4444";
+      sctx.strokeStyle = "#ffffff";
+      sctx.lineWidth = 1;
+      sctx.beginPath();
+      sctx.arc(x, y, 3.5, 0, 2 * Math.PI);
+      sctx.fill();
+      sctx.stroke();
+    });
+
+    sctx.fillStyle = "#64748b";
+    sctx.font = "10px ui-monospace, monospace";
+    sctx.fillText("-π", pad.l - 5, pad.t + H + 13);
+    sctx.fillText("0", pad.l + W / 2 - 3, pad.t + H + 13);
+    sctx.fillText("+π", pad.l + W - 12, pad.t + H + 13);
+  }
+
+  function drawEnergyPlot() {
+    ectx.clearRect(0, 0, PW, PH);
+    const pad = { l: 34, r: 14, t: 22, b: 20 };
+    const W = PW - pad.l - pad.r;
+    const H = PH - pad.t - pad.b;
+
+    ectx.fillStyle = "#0f172a";
+    ectx.font = "600 11px -apple-system, BlinkMacSystemFont, sans-serif";
+    ectx.fillText("Energy Decay H(s_t, β) vs. Iteration", pad.l, 14);
+
+    ectx.strokeStyle = "#f1f5f9";
+    ectx.lineWidth = 1;
+    for (let g = 0; g <= 2; g++) {
+      const gy = pad.t + (H * g) / 2;
+      ectx.beginPath(); ectx.moveTo(pad.l, gy); ectx.lineTo(pad.l + W, gy); ectx.stroke();
+    }
+
+    ectx.strokeStyle = "#cbd5e1";
+    ectx.beginPath();
+    ectx.moveTo(pad.l, pad.t);
+    ectx.lineTo(pad.l, pad.t + H);
+    ectx.lineTo(pad.l + W, pad.t + H);
+    ectx.stroke();
+
+    let minE = Infinity, maxE = -Infinity, maxLen = 10;
+    for (const tr of trajectories) {
+      if (tr.energies.length > maxLen) maxLen = tr.energies.length;
+      for (const e of tr.energies) {
+        if (e < minE) minE = e;
+        if (e > maxE) maxE = e;
+      }
+    }
+    if (!isFinite(minE)) { minE = 0; maxE = 1; }
+    const span = Math.max(maxE - minE, 0.05);
+
+    for (const tr of trajectories) {
+      ectx.strokeStyle = tr.color;
+      ectx.lineWidth = 1.5;
+      ectx.beginPath();
+      tr.energies.forEach((e, idx) => {
+        const x = pad.l + (W * idx) / Math.max(maxLen - 1, 1);
+        const y = pad.t + H - ((e - minE) / span) * (H - 8) - 4;
+        if (idx === 0) ectx.moveTo(x, y);
+        else ectx.lineTo(x, y);
+      });
+      ectx.stroke();
+    }
+
+    ectx.fillStyle = "#64748b";
+    ectx.font = "10px ui-monospace, monospace";
+    ectx.fillText("t = 0", pad.l, pad.t + H + 13);
+    ectx.fillText(`t = ${maxLen - 1}`, pad.l + W - 36, pad.t + H + 13);
+  }
+
+  function updateUI() {
+    beta = parseFloat(betaSlider.value);
+    nPatterns = parseInt(nSlider.value, 10);
+    cluster = parseFloat(clusterSlider.value);
+    lr = parseFloat(lrSlider.value);
+
+    const T = 1.0 / beta;
+    betaVal.textContent = beta.toFixed(2);
+    tempReadout.textContent = `T = 1/β = ${T.toFixed(2)}`;
+    nVal.textContent = `${nPatterns}`;
+    clusterVal.textContent = cluster.toFixed(2);
+    lrVal.textContent = lr.toFixed(2);
+
+    const betaCrit = nPatterns === 2 ? 1.0 : 2.0;
+    if (beta < betaCrit * 0.8) {
+      regimeBadge.textContent = "High Temp (Mean Basin)";
+      regimeBadge.className = "badge";
+    } else if (beta <= betaCrit * 1.6) {
+      regimeBadge.textContent = "Critical (Symmetry Breaking)";
+      regimeBadge.className = "badge crit";
+    } else {
+      regimeBadge.textContent = "Low Temp (Memory Valleys)";
+      regimeBadge.className = "badge low";
+    }
+  }
+
+  function refreshAll(resetTraj = false) {
+    updateUI();
+    buildPatterns();
+    recomputeField();
+    if (resetTraj) {
+      spawnRandomBatch();
+    } else {
+      recomputeTrajectories();
+    }
+  }
+
+  betaSlider.addEventListener("input", () => refreshAll(false));
+  nSlider.addEventListener("input", () => refreshAll(false));
+  clusterSlider.addEventListener("input", () => refreshAll(false));
+  lrSlider.addEventListener("input", () => refreshAll(false));
+
+  lc.addEventListener("click", (e) => {
+    const rect = lc.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * LW;
+    const py = ((e.clientY - rect.top) / rect.height) * LH;
+    const [x, y] = toState(px, py);
+    spawnTrajectory(x, y);
+  });
+
+  document.getElementById("spawnBtn").addEventListener("click", spawnRandomBatch);
+  document.getElementById("clearBtn").addEventListener("click", () => { trajectories = []; });
+  document.getElementById("stepBtn").addEventListener("click", () => { running = !running; });
+
+  function loop() {
+    stepTrajectories();
+    drawLandscape();
+    drawSlicePlot();
+    drawEnergyPlot();
+    requestAnimationFrame(loop);
+  }
+
+  refreshAll(true);
+  loop();
+})();
+</script>
+</body>
+</html>

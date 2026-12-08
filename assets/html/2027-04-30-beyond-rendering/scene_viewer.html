@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-view scene viewer</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1d1d1f; --muted: #5f6368; --panel: #f6f7f9; --border: #dcdfe4;
+    --btn: #ffffff; --btn-on: #1d1d1f; --btn-on-fg: #ffffff; --view: #e9ecf0;
+    --chip: rgba(255, 255, 255, 0.85);
+    --input: #ed7d31; --sel: #82c05a;
+  }
+  :root[data-theme="dark"] {
+    --bg: #1c1c1e; --fg: #e8e8ea; --muted: #a0a3a8; --panel: #232427; --border: #3a3b40;
+    --btn: #2c2d31; --btn-on: #e8e8ea; --btn-on-fg: #1c1c1e; --view: #17181b;
+    --chip: rgba(28, 28, 30, 0.8);
+  }
+  html, body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .fig { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+  .bar.top { margin-bottom: 10px; justify-content: space-between; }
+  .bar.bottom { margin-top: 10px; justify-content: space-between; }
+  .bar .group { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .btn { background: var(--btn); color: var(--fg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 12px; font: inherit; cursor: pointer; }
+  .btn.icon { display: inline-flex; align-items: center; justify-content: center; padding: 6px 8px; }
+  .btn.icon svg { width: 18px; height: 18px; display: block; }
+  label.ctl { display: inline-flex; align-items: center; gap: 8px; }
+  label.ctl input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--input); }
+  .hint { color: var(--muted); }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .stage { position: relative; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+  .grid { display: grid; grid-template-columns: 65fr 35fr; gap: 8px; }
+  .right { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .view { position: relative; width: 100%; border-radius: 6px; background: var(--view); overflow: hidden; }
+  #v-world { height: 100%; min-height: 320px; touch-action: none; cursor: grab; }
+  #v-photo, #v-proj { aspect-ratio: 3 / 2; }
+  #photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+  .chip { position: absolute; left: 8px; top: 8px; z-index: 3; padding: 2px 8px; border-radius: 6px;
+    background: var(--chip); pointer-events: none; }
+  .status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); z-index: 1; }
+  html:fullscreen, html:fullscreen body { height: 100%; }
+  html:fullscreen .fig { height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; border: 0; border-radius: 0; }
+  html:fullscreen .stage { flex: 1; min-height: 0; }
+  html:fullscreen .grid { height: 100%; }
+  html:fullscreen .right { justify-content: center; }
+  @media (max-width: 700px) {
+    .grid { grid-template-columns: 1fr; }
+    #v-world { height: auto; min-height: 0; aspect-ratio: 4 / 3; }
+    .right { flex-direction: row; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="fig">
+  <div class="bar top">
+    <div class="group">
+      <label class="ctl">Camera <select id="camsel" class="btn"></select></label>
+    </div>
+    <button class="btn icon" id="fs" title="Full screen" aria-label="Full screen"></button>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="gl"></canvas>
+    <div class="grid">
+      <div class="view" id="v-world">
+        <span class="chip">3D reconstruction</span>
+        <div class="status" id="status">Loading…</div>
+      </div>
+      <div class="right">
+        <div class="view" id="v-photo">
+          <img id="photo" alt="Image captured by the selected camera">
+          <span class="chip">Captured image</span>
+        </div>
+        <div class="view" id="v-proj"><span class="chip">Projected point cloud</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar bottom">
+    <div class="group">
+      <span class="hint">Drag to rotate · Scroll to zoom</span>
+      <span><i class="sw" style="background:var(--input)"></i>Input camera</span>
+      <span><i class="sw" style="background:var(--sel)"></i>Selected camera</span>
+    </div>
+    <div class="group">
+      <label class="ctl"><input id="showcams" type="checkbox" checked> Show cameras</label>
+      <button class="btn" id="look">View from camera</button>
+      <button class="btn" id="reset">Reset view</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const SCENE = 'office';
+const OVERVIEW = { back: 2.0, up: 1.0 };  // overview camera distance behind and height above the cutaway, in scene scales
+const INPUT = new THREE.Color(0xed7d31), SEL = new THREE.Color(0x82c05a);
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('gl'), stage = $('stage');
+const vWorld = $('v-world'), vPhoto = $('v-photo'), vProj = $('v-proj'), photo = $('photo'), status = $('status');
+
+// ---------- theme: follow the blog's light/dark setting ----------
+const viewBg = new THREE.Color();
+function currentTheme() {
+  let t = null;
+  try { if (window.parent !== window) t = window.parent.document.documentElement.getAttribute('data-theme'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return t;
+}
+function applyTheme() {
+  const t = currentTheme();
+  document.documentElement.dataset.theme = t;
+  viewBg.set(t === 'dark' ? 0x17181b : 0xe9ecf0);
+}
+applyTheme();
+try { new MutationObserver(applyTheme).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) {}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+// ---------- keep the iframe as tall as its content ----------
+function fitFrame() {
+  if (document.fullscreenElement) return;
+  try { if (window.frameElement) window.frameElement.style.height = Math.ceil(document.body.getBoundingClientRect().height) + 'px'; } catch (e) {}
+}
+new ResizeObserver(fitFrame).observe(document.body);
+
+// ---------- full screen (needs allowfullscreen on the embedding iframe) ----------
+const fsBtn = document.getElementById('fs');
+if (!document.fullscreenEnabled) fsBtn.style.display = 'none';
+const ICON_EXPAND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+const ICON_COLLAPSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
+function updateFsButton() {
+  const on = !!document.fullscreenElement;
+  fsBtn.innerHTML = on ? ICON_COLLAPSE : ICON_EXPAND;
+  fsBtn.title = on ? 'Exit full screen' : 'Full screen';
+  fsBtn.setAttribute('aria-label', fsBtn.title);
+}
+updateFsButton();
+fsBtn.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+document.addEventListener('fullscreenchange', () => { updateFsButton(); fitFrame(); });
+
+// ---------- renderer: one canvas, one viewport per panel ----------
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.autoClear = false;
+new ResizeObserver(() => renderer.setSize(stage.clientWidth, stage.clientHeight, false)).observe(stage);
+
+const scene = new THREE.Scene();       // points
+const helpers = new THREE.Scene();     // camera frustums
+const worldCam = new THREE.PerspectiveCamera(50, 4 / 3, 0.01, 500);
+const projCam = new THREE.PerspectiveCamera(50, 3 / 2, 0.01, 500);
+const controls = new OrbitControls(worldCam, vWorld);
+controls.enableDamping = true;
+
+// Points are drawn as squares whose world-space size shrinks with distance, like real surface samples.
+const pointsMat = new THREE.ShaderMaterial({
+  uniforms: { size: { value: 0.02 }, targetH: { value: 400 }, tanHalf: { value: 0.5 }, clipY: { value: 1e9 } },
+  vertexShader: `
+    attribute vec3 rgb;
+    uniform float size; uniform float targetH; uniform float tanHalf; uniform float clipY;
+    varying vec3 vC;
+    void main() {
+      vC = rgb;
+      if (position.y > clipY) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = clamp(size * targetH / (2.0 * max(-mv.z, 1e-3) * tanHalf), 1.0, 48.0);
+    }`,
+  fragmentShader: `
+    varying vec3 vC;
+    void main() { gl_FragColor = vec4(vC, 1.0); }`,
+});
+let points = null;
+let cams = [];          // { cam, group, plane, lines, image, aspect }
+let selected = -1;
+let sceneScale = 1, center = new THREE.Vector3();
+let baseSize = 0.02;
+let cutY = 1e9, floorY = 0;
+
+// ---------- data ----------
+async function loadSceneData(id) {
+  const base = `scenes/${id}/`;
+  const m = await (await fetch(base + 'meta.json')).json();
+  const buf = await (await fetch(base + m.points)).arrayBuffer();
+  const n = m.num_points;
+  const xyz = new Float32Array(buf, 0, 3 * n);
+  const rgb8 = new Uint8Array(buf, 12 * n, 3 * n);
+  const rgb = new Float32Array(3 * n);
+  for (let i = 0; i < 3 * n; i++) rgb[i] = rgb8[i] / 255;
+  return { meta: m, base, xyz, rgb };
+}
+
+const texLoader = new THREE.TextureLoader();
+function frustum(c, L) {
+  const hh = L * Math.tan(THREE.MathUtils.degToRad(c.fov / 2)), hw = hh * c.aspect;
+  const v = [
+    0, 0, 0, -hw, -hh, -L, 0, 0, 0, hw, -hh, -L, 0, 0, 0, hw, hh, -L, 0, 0, 0, -hw, hh, -L,
+    -hw, -hh, -L, hw, -hh, -L, hw, -hh, -L, hw, hh, -L, hw, hh, -L, -hw, hh, -L, -hw, hh, -L, -hw, -hh, -L,
+  ];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: INPUT, depthTest: false }));
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(2 * hw, 2 * hh),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false }));
+  plane.position.z = -L;
+  plane.renderOrder = 1; lines.renderOrder = 2;
+  const group = new THREE.Group();
+  group.add(lines, plane);
+  return { group, lines, plane };
+}
+
+async function showScene(id) {
+  let d;
+  try { d = await loadSceneData(id); } catch (e) { status.textContent = 'Could not load this scene.'; return; }
+  const meta = d.meta;
+  sceneScale = meta.scale; center.fromArray(meta.center);
+  baseSize = meta.point_size;
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(d.xyz, 3));
+  geo.setAttribute('rgb', new THREE.BufferAttribute(d.rgb, 3));
+  // Ceiling cutaway height, from the vertical extent of the points.
+  const ys = [];
+  for (let i = 1; i < d.xyz.length; i += 3 * 97) ys.push(d.xyz[i]);
+  ys.sort((a, b) => a - b);
+  floorY = ys[Math.floor(ys.length * 0.03)];
+  const top = ys[Math.floor(ys.length * 0.97)];
+  cutY = floorY + 0.7 * (top - floorY);
+  points = new THREE.Points(geo, pointsMat);
+  points.frustumCulled = false;
+  scene.add(points);
+
+  const L = 0.16 * sceneScale;
+  meta.cameras.forEach((c, i) => {
+    const cam = new THREE.PerspectiveCamera(c.fov, c.aspect, 0.01 * sceneScale, 100 * sceneScale);
+    cam.position.fromArray(c.position);
+    cam.quaternion.fromArray(c.quaternion);
+    cam.updateMatrixWorld();
+    const f = frustum(c, L);
+    f.group.position.copy(cam.position); f.group.quaternion.copy(cam.quaternion);
+    f.plane.userData.index = i;
+    texLoader.load(d.base + c.image, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      f.plane.material.map = tex; f.plane.material.needsUpdate = true;
+    });
+    helpers.add(f.group);
+    cams.push({ cam, ...f, image: d.base + c.image, aspect: c.aspect });
+  });
+
+  $('camsel').replaceChildren(...cams.map((_, i) => new Option(`Camera ${i + 1}`, String(i))));
+  // Start on the camera farthest from the others, so the selected frustum stands out in the overview.
+  const mean = new THREE.Vector3();
+  cams.forEach((c) => mean.add(c.cam.position));
+  mean.divideScalar(cams.length);
+  let first = 0;
+  cams.forEach((c, i) => { if (c.cam.position.distanceTo(mean) > cams[first].cam.position.distanceTo(mean)) first = i; });
+  select(first);
+  overview(false);
+  status.style.display = 'none';
+}
+
+function select(i) {
+  if (i < 0 || i >= cams.length) return;
+  if (selected >= 0) {
+    const p = cams[selected];
+    p.lines.material.color.copy(INPUT);
+    p.plane.renderOrder = 1; p.lines.renderOrder = 2;
+  }
+  selected = i;
+  const c = cams[i];
+  c.lines.material.color.copy(SEL);
+  c.plane.renderOrder = 3; c.lines.renderOrder = 4;  // draw the selected camera above the others
+  projCam.copy(c.cam);
+  vPhoto.style.aspectRatio = vProj.style.aspectRatio = String(c.aspect);
+  photo.src = c.image;
+  $('camsel').value = String(i);
+}
+
+// ---------- camera moves ----------
+let anim = null;
+function flyTo(pos, quat, fov, target) {
+  anim = { t0: performance.now(), p0: worldCam.position.clone(), q0: worldCam.quaternion.clone(), f0: worldCam.fov,
+           p1: pos.clone(), q1: quat.clone(), f1: fov, target: target.clone() };
+  controls.enabled = false;
+}
+function overview(animate = true) {
+  // Look at the scene from above and behind the average camera, so the cameras and the room are both in view.
+  const avg = new THREE.Vector3();
+  cams.forEach((c) => avg.add(c.cam.position));
+  avg.divideScalar(Math.max(cams.length, 1));
+  let dir = avg.clone().sub(center);
+  if (dir.length() < 0.3 * sceneScale) dir.set(1, 0, 1);
+  dir.y = 0; dir.normalize().multiplyScalar(OVERVIEW.back * sceneScale);
+  const look = new THREE.Vector3(center.x, floorY + 0.3 * (cutY - floorY), center.z);
+  const pos = look.clone().add(dir);
+  pos.y = cutY + OVERVIEW.up * sceneScale;
+  const m = new THREE.Matrix4().lookAt(pos, look, new THREE.Vector3(0, 1, 0));
+  const q = new THREE.Quaternion().setFromRotationMatrix(m);
+  if (animate) flyTo(pos, q, 50, look);
+  else { worldCam.position.copy(pos); worldCam.quaternion.copy(q); worldCam.fov = 50; controls.target.copy(look); controls.update(); }
+}
+function flyInto(i) {
+  const c = cams[i].cam;
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion);
+  flyTo(c.position, c.quaternion, c.fov, c.position.clone().add(fwd.multiplyScalar(0.8 * sceneScale)));
+}
+// Hide a camera's frustum while the viewer stands at it, so its photo does not cover the view.
+function updateVisibleCams() {
+  const show = $('showcams').checked;
+  const near = 0.15 * sceneScale;
+  cams.forEach((c) => { c.group.visible = show && c.cam.position.distanceTo(worldCam.position) > near; });
+}
+
+$('look').onclick = () => { if (selected >= 0) flyInto(selected); };
+$('reset').onclick = () => overview(true);
+
+// ---------- picking ----------
+const ray = new THREE.Raycaster();
+let down = null;
+vWorld.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+vWorld.addEventListener('pointerup', (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+  const r = vWorld.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), worldCam);
+  const planes = cams.filter((c) => c.group.visible).map((c) => c.plane);
+  const hit = ray.intersectObjects(planes, false)[0];
+  if (hit) select(hit.object.userData.index);
+});
+
+$('camsel').onchange = (e) => select(+e.target.value);
+
+// ---------- render loop ----------
+let visible = true;
+new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(stage);
+
+function rectOf(el) {
+  const r = el.getBoundingClientRect(), s = canvas.getBoundingClientRect();
+  return { x: r.left - s.left, y: s.bottom - r.bottom, w: r.width, h: r.height };
+}
+function draw(el, cam, withHelpers, clip) {
+  const v = rectOf(el);
+  if (v.w < 2 || v.h < 2) return;
+  renderer.setViewport(v.x, v.y, v.w, v.h);
+  renderer.setScissor(v.x, v.y, v.w, v.h);
+  renderer.setScissorTest(true);
+  renderer.setClearColor(viewBg, 1);
+  renderer.clear();
+  pointsMat.uniforms.targetH.value = v.h * renderer.getPixelRatio();
+  pointsMat.uniforms.tanHalf.value = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+  pointsMat.uniforms.size.value = baseSize * 0.5;
+  pointsMat.uniforms.clipY.value = clip ? cutY : 1e9;
+  renderer.render(scene, cam);
+  if (withHelpers) renderer.render(helpers, cam);
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!visible) return;
+  if (anim) {
+    const t = Math.min((now - anim.t0) / 900, 1), s = t * t * (3 - 2 * t);
+    worldCam.position.lerpVectors(anim.p0, anim.p1, s);
+    worldCam.quaternion.slerpQuaternions(anim.q0, anim.q1, s);
+    worldCam.fov = anim.f0 + (anim.f1 - anim.f0) * s;
+    if (t >= 1) { controls.target.copy(anim.target); anim = null; controls.enabled = true; }
+  } else {
+    controls.update();
+  }
+  const vw = rectOf(vWorld);
+  worldCam.aspect = vw.w / Math.max(vw.h, 1);
+  worldCam.updateProjectionMatrix();
+
+  renderer.setScissorTest(false);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  if (!points) return;
+  updateVisibleCams();
+  draw(vWorld, worldCam, true, worldCam.position.y > cutY);
+  if (selected >= 0) draw(vProj, projCam, false, false);
+}
+requestAnimationFrame(frame);
+showScene(SCENE);
+</script>
+</body>
+</html>

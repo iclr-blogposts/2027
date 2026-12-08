@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  #wrap { max-width: 720px; margin: 0 auto; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 11px; }
+  .lab { fill: var(--c-text-weak); font-size: 13px; text-anchor: middle; }
+  .ref { fill: none; stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .p0 { stroke: var(--c-conn); }
+  .p1 { stroke: var(--c-amber); }
+  .cond { fill: none; stroke: var(--c-red); stroke-width: 1; stroke-opacity: 0.32; }
+  .cvel { stroke: var(--c-red); stroke-width: 1.2; stroke-opacity: 0.55; }
+  .end { fill: var(--c-red); fill-opacity: 0.6; }
+  .rug { stroke: var(--c-red); stroke-width: 1.2; stroke-opacity: 0.6; }
+  .marg { fill: none; stroke: var(--c-blue); stroke-width: 2.2; }
+  .mvel { stroke: var(--c-blue-dark); stroke-width: 3; }
+  .vlab { fill: var(--c-blue); font-size: 14px; paint-order: stroke; stroke: var(--c-halo-text); stroke-width: 3px; }
+  .cursor { stroke: var(--c-axis); stroke-width: 1; stroke-dasharray: 3 3; }
+  .pt { fill: var(--c-text-dark); stroke: var(--c-halo); stroke-width: 1.5; }
+  .hit { fill: transparent; cursor: crosshair; touch-action: none; }
+  #mah path { fill: var(--c-blue-dark); }
+  .ctrl { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 2px 30px 0 100px; font-size: 13px; color: var(--c-text-weak); }
+  .ctrl span { font-variant-numeric: tabular-nums; }
+  button { font: inherit; font-size: 12px; color: var(--c-text-mid); background: var(--c-panel-2);
+    border: 1px solid var(--c-panel-border); border-radius: 4px; padding: 2px 10px; cursor: pointer; }
+  .lgd { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 18px; font-size: 13px;
+    color: var(--c-text-weak); padding-top: 6px; }
+  .lgd > span { display: inline-flex; align-items: center; gap: 5px; }
+  #wrap .lgd > span > svg { width: 20px; height: 8px; flex: none; display: inline; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="plot" viewBox="0 0 700 310">
+    <defs>
+      <marker id="mah" viewBox="0 0 6 6" refX="4" refY="3" markerWidth="3.2" markerHeight="3.2" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z"></path>
+      </marker>
+    </defs>
+  </svg>
+  <div class="ctrl">
+    <span id="pos">(t, x) = (0.55, 0.30)</span>
+    <span>hover or drag on the plot to move the point</span>
+    <button id="resample">resample</button>
+  </div>
+  <div class="lgd">
+    <span><svg viewBox="0 0 20 8"><line x1="0" x2="20" y1="4" y2="4" class="cond" style="stroke-opacity:.8"/></svg>
+      conditional paths \(x_s = \alpha_s x_0 + \beta_s x_1\) through \((t, x)\)</span>
+    <span><svg viewBox="0 0 20 8"><line x1="0" x2="20" y1="4" y2="4" class="marg"/></svg>
+      marginal trajectory</span>
+    <span><svg viewBox="0 0 20 8"><line x1="0" x2="15" y1="4" y2="4" class="mvel" marker-end="url(#mah)"/></svg>
+      \(v_t(x) = \mathbb{E}[\dot\alpha_t X_0 + \dot\beta_t X_1 \mid X_t = x]\)</span>
+  </div>
+</div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script src="mlabels.js?v=2"></script>
+<script>
+// problem, vel, density, gauss, ALPHA/BETA/DALPHA/DBETA, TARGET, SIGMA0, XMIN/XMAX come from flow_problem.js
+//
+// Hovering (t, x) samples z = (x0, x1) ~ p(x0, x1 | X_t = x): the conditional paths that pass exactly
+// through the point. Each one moves with velocity alpha'_t x0 + beta'_t x1 there; their average is the
+// marginal velocity v_t(x), the tangent of the (blue) marginal ODE trajectory through the same point.
+const K = 40;          // conditional samples
+const H_ARROW = 0.09;  // velocity arrows drawn as the Euler step (t, x) -> (t + h, x + h u)
+
+// ---- layout ----
+const PL = 30, ML = 100, MR = 590, PR = 690;   // p0 panel [PL, ML - 6], main [ML, MR], p1 panel [MR + 6, PR]
+const MT = 12, MB = 272;
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || svg).appendChild(e);
+  return e;
+}
+const sy = x => MT + (XMAX - x) / (XMAX - XMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+const pxPerX = (MB - MT) / (XMAX - XMIN);
+
+// ---- background: marginal density p_t(x) as a heat map ----
+const heat = el('image', { x: ML, y: MT, width: MR - ML, height: MB - MT, preserveAspectRatio: 'none' });
+function drawHeat() {
+  const NT = 160, NX = 120;
+  const c = document.createElement('canvas'); c.width = NT; c.height = NX;
+  const g = c.getContext('2d'), img = g.createImageData(NT, NX);
+  const rgb = getComputedStyle(document.documentElement).getPropertyValue('--c-blue-rgb').trim().split(/\s+/).map(Number);
+  const vals = []; let mx = 0;
+  for (let j = 0; j < NX; j++) for (let i = 0; i < NT; i++) {
+    const v = Math.sqrt(density(XMAX - (j + 0.5) / NX * (XMAX - XMIN), (i + 0.5) / NT));
+    vals.push(v); mx = Math.max(mx, v);
+  }
+  vals.forEach((v, k) => {
+    img.data[4 * k] = rgb[0]; img.data[4 * k + 1] = rgb[1]; img.data[4 * k + 2] = rgb[2];
+    img.data[4 * k + 3] = Math.round(255 * 0.26 * v / mx);
+  });
+  g.putImageData(img, 0, 0);
+  heat.setAttribute('href', c.toDataURL());
+}
+drawHeat();
+if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawHeat);
+
+// ---- side panels: p0 (left, grows leftwards) and p1 (right) ----
+const NY = 240, ys = [];
+for (let i = 0; i < NY; i++) ys.push(XMIN + (XMAX - XMIN) * i / (NY - 1));
+let PMAX = 0;
+for (const x of ys) PMAX = Math.max(PMAX, density(x, 0), density(x, 1));
+const PW = ML - 6 - PL;
+function sidePath(t, x0, dir) {
+  let d = '';
+  ys.forEach((x, i) => { d += (i ? 'L' : 'M') + (x0 + dir * density(x, t) / PMAX * PW).toFixed(2) + ',' + sy(x).toFixed(2); });
+  return d;
+}
+el('line', { x1: ML - 6, x2: ML - 6, y1: MT, y2: MB, class: 'axis' });
+el('line', { x1: MR + 6, x2: MR + 6, y1: MT, y2: MB, class: 'axis' });
+el('path', { d: sidePath(0, ML - 6, -1), class: 'ref p0' });
+el('path', { d: sidePath(1, MR + 6, 1), class: 'ref p1' });
+mlabelText(svg, 'p₀', { x: ML - 6 - PW / 2, y: MB + 16, class: 'lab' });
+mlabelText(svg, 'p₁', { x: MR + 6 + PW / 2, y: MB + 16, class: 'lab' });
+
+// ---- main axes ----
+el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
+for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
+  el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
+}
+mlabelText(svg, 't', { x: (ML + MR) / 2, y: MB + 32, class: 'lab' });
+mlabelText(svg, 'x', { x: 12, y: (MT + MB) / 2, class: 'lab' });
+
+// ---- dynamic layers ----
+const gCond = el('g', {});
+const gRug = el('g', {});
+const marg = el('path', { class: 'marg' });
+const cursor = el('line', { y1: MT, y2: MB, class: 'cursor' });
+const gVel = el('g', {});
+const mvel = el('line', { class: 'mvel', 'marker-end': 'url(#mah)' });
+const pt = el('circle', { r: 4, class: 'pt' });
+const vlab = mlabelText(svg, 'vₜ(x)', { class: 'vlab' });
+const NC = 70;
+const conds = [], ends0 = [], ends1 = [], rug0 = [], rug1 = [], cvels = [];
+for (let k = 0; k < K; k++) {
+  conds.push(el('path', { class: 'cond' }, gCond));
+  ends0.push(el('circle', { r: 2, class: 'end' }, gCond));
+  ends1.push(el('circle', { r: 2, class: 'end' }, gCond));
+  rug0.push(el('line', { x1: ML - 6, x2: ML - 15, class: 'rug' }, gRug));
+  rug1.push(el('line', { x1: MR + 6, x2: MR + 15, class: 'rug' }, gRug));
+  cvels.push(el('line', { class: 'cvel' }, gVel));
+}
+const hit = el('rect', { x: ML, y: MT, width: MR - ML, height: MB - MT, class: 'hit' });
+
+// ---- fixed noise, so the samples move continuously with the cursor ----
+function randn() { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); }
+let noise;
+function resample() {
+  noise = [];
+  for (let k = 0; k < K; k++) noise.push({ u: (k + Math.random()) / K, n0: randn(), n1: randn() });  // stratified component pick
+}
+resample();
+
+// ---- exact posterior sample of (x0, x1) given alpha_t x0 + beta_t x1 = x (Matheron's rule per mixture component) ----
+function posterior(t, x) {
+  const A = ALPHA(t), B = BETA(t);
+  const logs = TARGET.map(c => {
+    const s2 = A * A * SIGMA0 * SIGMA0 + B * B * c.sigma * c.sigma, m = B * c.mu;
+    return Math.log(c.w) - 0.5 * Math.log(s2) - (x - m) * (x - m) / (2 * s2);
+  });
+  const mx = Math.max(...logs);
+  const r = logs.map(l => Math.exp(l - mx)), rs = r.reduce((a, b) => a + b, 0);
+  const cdf = []; let acc = 0;
+  for (const v of r) { acc += v / rs; cdf.push(acc); }
+  return noise.map(({ u, n0, n1 }) => {
+    let ci = cdf.findIndex(v => u <= v); if (ci < 0) ci = cdf.length - 1;
+    const c = TARGET[ci];
+    const z0 = SIGMA0 * n0, z1 = c.mu + c.sigma * n1;        // prior draw for this component
+    const S = A * A * SIGMA0 * SIGMA0 + B * B * c.sigma * c.sigma;
+    const res = (x - A * z0 - B * z1) / S;
+    return [z0 + A * SIGMA0 * SIGMA0 * res, z1 + B * c.sigma * c.sigma * res];
+  });
+}
+
+// ---- marginal ODE trajectory through (t, x): RK4 backwards to 0 and forwards to 1 ----
+function rk4(x, t, h) {
+  const k1 = vel(x, t), k2 = vel(x + 0.5 * h * k1, t + 0.5 * h), k3 = vel(x + 0.5 * h * k2, t + 0.5 * h), k4 = vel(x + h * k3, t + h);
+  return x + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+}
+function margPath(t, x) {
+  const n = 200, back = [], fwd = [];
+  let y = x;
+  const nb = Math.max(1, Math.round(n * t)), hb = t / nb;
+  for (let k = 0; k < nb; k++) { y = rk4(y, t - k * hb, -hb); back.push([t - (k + 1) * hb, y]); }
+  y = x;
+  const nf = Math.max(1, Math.round(n * (1 - t))), hf = (1 - t) / nf;
+  for (let k = 0; k < nf; k++) { y = rk4(y, t + k * hf, hf); fwd.push([t + (k + 1) * hf, y]); }
+  return back.reverse().concat([[t, x]], fwd);
+}
+
+// arrow (t, x) -> (t + h, x + h u), clipped to the plot
+function arrowEnd(t, x, u) {
+  const h = Math.min(H_ARROW, 1.06 - t);
+  return [stx(t + h), sy(x + h * u)];
+}
+
+let T = 0.55, X = 0.3;
+const posLab = document.getElementById('pos');
+function update() {
+  const A = ALPHA(T), B = BETA(T), dA = DALPHA(T), dB = DBETA(T);
+  const zs = posterior(T, X);
+  zs.forEach(([x0, x1], k) => {
+    let d = '';
+    for (let i = 0; i <= NC; i++) {
+      const s = i / NC;
+      d += (i ? 'L' : 'M') + stx(s).toFixed(1) + ',' + sy(ALPHA(s) * x0 + BETA(s) * x1).toFixed(1);
+    }
+    conds[k].setAttribute('d', d);
+    ends0[k].setAttribute('cx', stx(0)); ends0[k].setAttribute('cy', sy(x0));
+    ends1[k].setAttribute('cx', stx(1)); ends1[k].setAttribute('cy', sy(x1));
+    rug0[k].setAttribute('y1', sy(x0)); rug0[k].setAttribute('y2', sy(x0));
+    rug1[k].setAttribute('y1', sy(x1)); rug1[k].setAttribute('y2', sy(x1));
+    const [ex, ey] = arrowEnd(T, X, dA * x0 + dB * x1);
+    cvels[k].setAttribute('x1', stx(T)); cvels[k].setAttribute('y1', sy(X));
+    cvels[k].setAttribute('x2', ex); cvels[k].setAttribute('y2', ey);
+  });
+  const mp = margPath(T, X);
+  marg.setAttribute('d', mp.map(([s, y], i) => (i ? 'L' : 'M') + stx(s).toFixed(1) + ',' + sy(y).toFixed(1)).join(''));
+  const v = vel(X, T);
+  const [mx, my] = arrowEnd(T, X, v);
+  mvel.setAttribute('x1', stx(T)); mvel.setAttribute('y1', sy(X));
+  mvel.setAttribute('x2', mx); mvel.setAttribute('y2', my);
+  vlab.setAttribute('text-anchor', T > 0.85 ? 'end' : 'start');
+  vlab.setAttribute('x', T > 0.85 ? stx(T) - 10 : mx + 6);
+  vlab.setAttribute('y', (T > 0.85 ? sy(X) - 10 : my) + (v > 0 ? -4 : 12));
+  cursor.setAttribute('x1', stx(T)); cursor.setAttribute('x2', stx(T));
+  pt.setAttribute('cx', stx(T)); pt.setAttribute('cy', sy(X));
+  posLab.textContent = '(t, x) = (' + T.toFixed(2) + ', ' + X.toFixed(2) + ')';
+}
+
+function pointer(ev) {
+  const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY;
+  const q = p.matrixTransform(svg.getScreenCTM().inverse());
+  T = Math.min(1, Math.max(0, (q.x - ML) / (MR - ML)));
+  X = Math.min(XMAX, Math.max(XMIN, XMAX - (q.y - MT) / pxPerX));
+  update();
+}
+hit.addEventListener('pointermove', pointer);
+hit.addEventListener('pointerdown', pointer);
+document.getElementById('resample').addEventListener('click', () => { resample(); update(); });
+
+update();
+mlabelStart(update);
+</script>
+</body>
+</html>

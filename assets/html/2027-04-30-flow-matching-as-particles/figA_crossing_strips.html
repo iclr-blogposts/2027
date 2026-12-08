@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which particles cross the wall during dt</title>
+<style>
+:root {
+  --bg: #ffffff; --text: #191919; --text2: #666666; --grid: #d9d9d9; --accent: #257de0;
+  --hl: #f47230; --warn: #dc3c3d; --prior: #257de0; --data: #00a888; --ink: #2b2b2b; --net: #6a4ce2; --pos: #ec4647; --neg: #257de0; --btn: #f2f2f2; --btnb: #cfcfcf; --sel: #191919; --selt: #ffffff;
+}
+:root[data-theme="dark"] {
+  --bg: #1c1c1d; --text: #e8e8e8; --text2: #9c9c9c; --grid: #3a3a3c; --accent: #338ced;
+  --hl: #e76624; --warn: #eb6263; --prior: #338ced; --data: #00a888; --ink: #e6e6e6; --net: #9887ef; --pos: #eb6263; --neg: #338ced; --btn: #2a2a2c; --btnb: #4a4a4e; --sel: #e8e8e8; --selt: #1c1c1d;
+}
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); overflow: hidden; }
+body { font-family: Roboto, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+       font-size: 14px; line-height: 1.35; -webkit-text-size-adjust: 100%; }
+.fig { box-sizing: border-box; width: 100%; padding: 4px 2px 6px; }
+.panels { display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: center; align-items: flex-start; }
+.panel { flex: 1 1 300px; min-width: 0; max-width: 500px; }
+.panel.wide { max-width: 1000px; }
+.ptitle { font-size: 13.5px; font-weight: 500; text-align: center; margin: 0 0 3px; }
+.psub { font-size: 12px; color: var(--text2); text-align: center; margin: 0 0 4px; }
+canvas { display: block; width: 100%; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 10px 4px 0; font-size: 13.5px; }
+.ctrl { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-width: 0; }
+.ctrl label, .ctrl .lab { white-space: nowrap; color: var(--text2); }
+.ctrl input[type=range] { flex: 1 1 auto; min-width: 60px; accent-color: var(--accent); margin: 0; height: 22px; }
+.val { font-variant-numeric: tabular-nums; min-width: 3.2em; white-space: nowrap; }
+button { font: inherit; font-size: 13px; color: var(--text); background: var(--btn); border: 1px solid var(--btnb);
+         border-radius: 6px; padding: 3px 10px; cursor: pointer; line-height: 1.4; }
+button:hover { border-color: var(--text2); }
+button.play { width: 34px; padding: 3px 0; text-align: center; flex: 0 0 auto; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.seg button { padding: 2px 8px; }
+.seg button.on { background: var(--sel); color: var(--selt); border-color: var(--sel); }
+.legend { display: flex; flex-wrap: wrap; gap: 3px 14px; justify-content: center; font-size: 12.5px; color: var(--text2); margin: 6px 4px 0; }
+.legend span.k { white-space: nowrap; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.swl { display: inline-block; width: 16px; height: 0; border-top: 2px solid; margin-right: 5px; vertical-align: 3px; }
+.readout { font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.note { font-size: 12.5px; color: var(--text2); text-align: center; margin: 6px 4px 0; }
+.warn { color: var(--warn); font-weight: 500; }
+.hl { color: var(--hl); font-weight: 500; }
+table.nums { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; margin: 0 auto; }
+table.nums td, table.nums th { padding: 2px 8px; text-align: right; }
+table.nums th { font-weight: 500; color: var(--text2); }
+table.nums td:first-child, table.nums th:first-child { text-align: left; }
+@media (max-width: 480px) {
+  body { font-size: 13px; }
+  .controls { gap: 6px 10px; font-size: 13px; }
+  .ctrl { flex-basis: 100%; }
+  .legend { font-size: 12px; gap: 2px 10px; }
+}
+
+
+</style>
+</head>
+<body>
+<div id="fig" class="fig">
+
+</div>
+<script>
+const PALETTE={"light":{"bg":"#ffffff","text":"#191919","text2":"#666666","grid":"#d9d9d9","cellline":"#c8c8c8","prior":"#257de0","data":"#00a888","hl":"#f47230","ink":"#2b2b2b","net":"#6a4ce2","neg":"#257de0","pos":"#ec4647","mid":"#efefef","warn":"#dc3c3d"},"dark":{"bg":"#1c1c1d","text":"#e8e8e8","text2":"#9c9c9c","grid":"#3a3a3c","cellline":"#4a4a4e","prior":"#338ced","data":"#00a888","hl":"#e76624","ink":"#e6e6e6","net":"#9887ef","neg":"#338ced","pos":"#eb6263","mid":"#383838","warn":"#eb6263"}};
+const DATA={"cell":0.5,"v":[-3.0,-1.2,0.0,0.9,2.2],"sets":[{"x":"X/9oAUD/mQEJAIIAegC3ALT/sADrAK0BKP9WADYAvwEH/zgAjgAeAMkAjgEpACsA4v8aAWz/AgHjALIBz/9NAX3/3wH2/1ABWgCrAG0AygGX/zIAqgBRATP/QAC1/2EAuf/EAO3/+gAPACYAAQDNAG//DAFIAJEAvADNANgAfwH1AGcAGf+fADQAjwAq/4IAKwAeAFb/0wHQ//4ApwCoAHUArwGgABYAmf8+AE0AFQBO/xsA2/8NAGb/LgEO/2IB8/+1AKb/xgHIAHQBhgDiAecAegFaAAUBgf8nAH8ARQDv/6gAsgBNAJP/OwFDAC0AAQAOAaQAuQDT/8MA1gAyAL3/YgGB/3gBXQCkAHAAvwDwAFYBXP9LAET/MQE8/68AJgBZARD/OgFGAKAAWACRAIEAxwDn/5kA//91ASr/hAFS//gANwB9AK0A9gDPAHQB2P8QAb0AEwCL/zYABADDAG3/nQGv/9gAWP81AeIAGQHF/zMA1wDvAHQA2QCD/+YAMP++AWIAmgDb/90BMQDtAL7/7wB3/18BEADvAKH/KADyABgBhQA1AKAAxgGWAKAAEf/IAT7/AwEd/4ABGwD9ADL/cAC//+cBmP86AXcA4gAQAMwBqQAVAe3/zQAc/2sA8/+rAHD/jgEW/1kA1P/oAD8APgGVAN8AhP/KACoAHgAjAJABsP8vAMEA2gDHADQASf+hAFj/gAGD/8QB3AAfAIUAmwBeAFQBVQC9AOkA4gE=","g":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQECAgICAgICAgICAgICAgICAgIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="},{"x":"BABaAXr/UwGwAG4ALgB4AeP/DwGa/8EBjAD/AAv/qgG9/58AuP+0AFj/FQH6/y4AIwDcADX/tQFUAEUB4QDJASP/wgG/AD0Ad/+GAGkAbAF1AOAA5wCFATgA8ADIAGkAcv+UAAr/FgEqALMB3P8XAD///wA8ABYBIf+/AQEAJQCYAMsAy/9eAVD/bQCn/0gBXgCGALf/CAEu/xIBgf8/AI0AEAH1APcAAAByALkAEwB/AIIBbP/lAEb/9wCnAL0AGQC5AOYAGgHn/xQBVwC2ALb/IQHdALcAcQDeAJf/uAAJ/xgAOf8sAKb/vQHg/+4AV/9OABYAOgFq/5wB+P+0APYA0wAgAMABdgDFAYX/lQG6/+YAUQCzALAAKQCNAGEBWwBqAMcAdgEd/6UBeAD4AOb/LQGhADgBDACJAFwAnQCd/6AAzP8+Aff/ogEYAG8BKP8xAfkANgDs/74Ai//iAGoAVAFp/5IBsP/tAEj/jQGbAOYA0wCCAH//OwDOAJoAXf/oAOwAbAFVAKoBOADSAIUAnwA3/wYBMwC+ABD/gADA/3ABd/+GALcAZwEhAEIBsv+jALwAigFKAKQASf+bAbcARQFw/zkA1gDnAJkAaABQ//AAif8mAPv/NADdAAsBff9fATAAWwA5ABQBTQBeAST/mwGqAN0A5f/kARQA3gEW/5EBWgCyAMb/XQBwAGsAtP/AAQYAJgA4/9QA8wCbAU3/cwDX/0gAjQCBAJv/XQE=","g":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQECAgICAgICAgICAgICAgICAgIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="},{"x":"IP+KAAkACgFfAOQBGf8zAUgAOgBU/4UAkwD4ACIAQgB0/z4B5ABUAan/MwEyABEB8/+JAOEAvACwAIUAPv/1AL0AqgGh/7MAyv9fAYIA1QCM/+oA1P/HAbf/jgDRALEB3QA7AFwAbwGpALkAEQCqAXYAOAAH/44B6P+XATMA3QGq/2cBuABnAM//VwGe/6AAZv/hASb/kQFAABkBxQA3AHEAvQBM/yoB8ADNAXf/VQDY/5oAkQBwAX7/4AE7/+QBAwCSACIAaAFPAFkA9P8rAFf/MAGgAMsAI/8lAYz/swBSABAAuwBsAPf/GwB8AI8BIf80AND/VgBsACsAfP+RAbP/KwHJAGcAqv9uAPMAaQAHAFYAJv/aAC8AxQFC/9ABc//ZAY4APQAYAHwBHgCyAJD/CgGdAJ0AJ/9VAXL/qABXAK4BZwBxAMoAvQAoAHEBDP9EAI4AKAAV/z4ARgBUAbsA1gHy/+kA/v/aAGT/NwACADwArgBuAFL//wAv/5sA2gCvAPYAKQGDALQBR/85AIL/SQCpAGcAQgCTAcv/zQDrAKMBn//5AKX/WwBc/0EB2f9jANb/kgFsAGMAt/9xAE7/ngH4AJABNP8xAdn/6QArAFEB8/9+ABoAHQCAALUAcv81AYn/ZgDQAGYBXQCoAZEAwwDG/64A1wBHAEUAjAGn/8IABADXASD/7gDh/xsBqgCmAFUABAF0AGkBnf+JAGr/NQEM/+IBugC/AEP/YgA=","g":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQECAgICAgICAgICAgICAgICAgIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="},{"x":"egC2AQEA/AAy/9kB5f8zAHf/KACC/y4B8gAXANgA1QFK/xAAlQB/Ac7/dAG9ADcBVQAnAT4AWQGpALIBT/+xAaj/2wBtAC0A//91AQv/lQAjAPQAnf+PAGMAVAC1AFcAM/9JAZAADAGX/2sAb/91AXcAkAGc/1MB5QAdAbD/tgEa/5cA4v9UAWn/KgGpACYBCf+yAEL/jgCaACoAdADYAC7/aQFXACIBIQDTAdQAQgDq//kA9f8yAEQAxgERAI0ANACvAL7/eQFU/6sBxv/ZAcQA3wCB/3wA8ADIAQUAKgHw/7oBCQBjAJn/lgHZ/5sBOADdAe4AvACGAM4Arf9TASL/lgBn/20BjP/OAW8ACAFIACEBvgCCAMQAcwCiAHwAQf+bACP/gAG4/34BpQB+APMAxgDIANcB/P/LADD/0ACL/6IB4wCDAbAA4wBr/5AB7f+wAGgAHgAa/5MATP+3AbD/NgCEAIcBuwD3AAoAfgB7AJ8AnQC8Ab//lQFqADEBz/97ARYAnAEs/8IAUgC7AHT/dgA+ABwADv8UAZ7/GgDbAD8BSQAiARwApgE8/6IA3v+GAX3/+gBa/2oALgBAAZn/JAFtAOYBU/94AbwAZQFy/6wAFf/HAT0AGwDGANYAlAC4AdkALwDtAPYAYAB8AYf/IwC6/64AIQBIATb/rADV/2cBDQC8AIgAUwH4//4AY/9EAOb/HAGqAAkBVgDHADIApQGz/y0BRP9TARn/UQA=","g":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQECAgICAgICAgICAgICAgICAgIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="},{"x":"KwAMAK4AXwBxAHAAxQA0ANT/IgFb/2sAgv+KADD/+QDgAIsAsf9+AfIAUwBv/9wBxP+2Af//wwAuAHgAigAdABT/0AB8AEAAlv8hAUf/hQAQAI0BWQCXAAf/bQH+/1UBuv9LAKEAEwCyAFMA2f8KAZIAmAGrAE8B7AAbAKr/IAEoAJ0ADABBAdYA3AFMAKwBX/90ASP/JwEbAM8Apf+6Ae3/awB6AIcAWgBEATgAPAAs/58AQv9GAHMAGACS/3EBhf97ATsAqgF2/7MBy/8+AMYAGgHlAFUBWf/VAD7/YgHiALoBsP8tAF7/UAA3AJkATP9QAEcAQgCCAEAAI/+eARUAOwGN/wYBnP8uAbwA2AHt/5wBD//cAMsALwHS/+0AaQBcAKIAoAHW/5oAAQB2AEkAFwF8AN4BpABcACH/swHZ/+YACP9hAEEAiwDdAGQB6f/fAR4AngFC/8sBjwC8Ab8AMQDHABcAaABiALX/oQCbAH8BIP+BAHMA2AC1AEoAxf8RAWr/aAEuALEASP9cAZj/SAH7/0sB7wBlAVUAkwB8/3UBsP/BAewAlgA1/yoAEgBPAYP/lQFd/xkAj/9CARr/LQD1/4IA3f8aAdkARQAJ/1YBSgCBAYj/dgA0ACoB0wBcAYUAiACwAEsBSv+xAZn/bgF4/2EAsf+dAUQARQGTAHQA6wBVAL3/HABx/6IBGADHAWsAfQG+AMAAU/9KAWYAeADW/ygBAwA2ACv/gQA=","g":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQECAgICAgICAgICAgICAgICAgIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="},{"x":"If92AIb/mAGW/1EBqgAZAfL/owHsAHgAw/+8Aa//2gBs/3UB2gBKAA7/OAFXAJwBFQCoAR8AqwBbAOYA5v/sALcAugFA//UAeADqAI8A2AFf/7YANQBMASj/tAGS/48Bg/89ADQA5gF2/xQA2//4ALL/dgHI/08A4QCDAFAA1AGoAN8AzQBFAfb/bgFIAOkA2gDeAVj/cAEh/30Bu/8IAeT/UgB6AG8BsQBUAGsAlwEXAJMBIQA6ADX/swAKAKsAQf+lAGL/KwFZAN4BDP9CAPoAoQGc/x0AiQDdAZUAJQFEAOQAv/+CAC3/lgA0ANMBXv+iAM0ALACAAIkAaADKAeIAPgGB/0cAnv/kABYAyQEL/7oAVf8+AbYAHgH1/zMAy/8qAaQA5wBeALIBLgCpAHMAWAFn//MAqP9+AAAAwgAm/yQBUf+PAT0AxgEkAM0AiwAbAEf//wAY/+YA3f9zAcQAgADA/y4B5QDhAdIA0QCdALIBpADgAI//ZACBAA4AM/9pAE8AXgAJ/w8A+QByAKL/zAC2AD8BeP99AREAEwFd/wIBTgB0ANsAeQCA/5gA0P8oAbb/RAHy/38A8/9VAFX/IQB+AMwBRwCaALUAdgGYABcBFP+FAFUAmQGmAG0AJP81AIj//gAJAHsBXwA4APUACgEXAJEAMACmAbL/IADcAF4AQP+jAP7/AgE4/x0B1QBOAaH/IgDI/9oAYf/FAdD/7gDp/z0Ac/9LAXcA3AA=","g":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQECAgICAgICAgICAgICAgICAgIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="}]};
+/* Shared runtime for every interactive figure (inlined into each HTML file).
+   - theme: follows the parent page's <html data-theme>, live; falls back to light
+   - size:  resizes its own <iframe> (same-origin) to the figure's real height
+   - Plot:  HiDPI canvas with world coordinates
+   - small UI helpers (slider, play button, segmented buttons) */
+"use strict";
+const FM = (function () {
+  const root = document.documentElement;
+  const fig = document.getElementById("fig");
+  let theme = null;
+  let C = PALETTE.light;
+  const themeCbs = [];
+  const drawCbs = [];
+
+  function detect() {
+    let t = "light";
+    try {
+      const pd = window.parent && window.parent !== window ? window.parent.document : null;
+      if (pd) {
+        const a = pd.documentElement.getAttribute("data-theme");
+        if (a === "dark" || a === "light") t = a;
+      }
+    } catch (e) { /* cross-origin or no parent: keep light */ }
+    try {
+      const q = new URLSearchParams(window.location.search).get("theme");
+      if (q === "dark" || q === "light") t = q;
+    } catch (e) {}
+    return t;
+  }
+  function applyTheme() {
+    const t = detect();
+    if (t === theme) return;
+    theme = t;
+    C = PALETTE[t];
+    root.setAttribute("data-theme", t);
+    themeCbs.forEach((f) => f(t));
+    redraw();
+  }
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(applyTheme).observe(window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["data-theme"] });
+    }
+  } catch (e) {}
+
+  // ---- iframe auto-height -------------------------------------------------
+  function fit() {
+    try {
+      const fe = window.frameElement;
+      if (!fe) return;
+      const h = Math.ceil(fig.getBoundingClientRect().height) + 2;
+      if (Math.abs(fe.getBoundingClientRect().height - h) > 1) {
+        fe.style.height = h + "px";
+        fe.setAttribute("height", h + "px");
+      }
+    } catch (e) {}
+  }
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(fig);
+  window.addEventListener("load", fit);
+
+  // ---- redraw on width change ---------------------------------------------
+  let lastW = -1;
+  function redraw() { drawCbs.forEach((f) => f()); fit(); }
+  function onWidth() {
+    const w = fig.clientWidth;
+    if (w === lastW) return;
+    lastW = w;
+    plots.forEach((p) => p.resize());
+    redraw();
+  }
+  window.addEventListener("resize", onWidth);
+
+  // ---- colours ------------------------------------------------------------
+  function hex2rgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+  function mix(a, b, t) {
+    const A = hex2rgb(a), B = hex2rgb(b);
+    return "rgb(" + A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(",") + ")";
+  }
+  function rgba(h, a) { const c = hex2rgb(h); return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; }
+  // diverging blue <-> neutral <-> red, s in [-1, 1]
+  function diverging(s) {
+    s = Math.max(-1, Math.min(1, s));
+    const mid = hex2rgb(C.mid);
+    const end = hex2rgb(s < 0 ? C.neg : C.pos);
+    const a = Math.pow(Math.abs(s), 0.85);
+    return [0, 1, 2].map((i) => Math.round(mid[i] + (end[i] - mid[i]) * a));
+  }
+
+  // ---- data decoding ------------------------------------------------------
+  function bytes(b64) {
+    const s = atob(b64);
+    const u = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u;
+  }
+  function i16(b64, scale) {
+    scale = scale || 1000;
+    const u = bytes(b64);
+    const v = new Int16Array(u.buffer, u.byteOffset, u.byteLength >> 1);
+    const out = new Float32Array(v.length);
+    for (let i = 0; i < v.length; i++) out[i] = v[i] / scale;
+    return out;
+  }
+  function f32(b64) { const u = bytes(b64); return new Float32Array(u.buffer, u.byteOffset, u.byteLength >> 2); }
+  function u8(b64) { return bytes(b64); }
+
+  // ---- Plot ---------------------------------------------------------------
+  const plots = [];
+  class Plot {
+    constructor(canvas, opt) {
+      opt = opt || {};
+      this.cv = canvas;
+      this.ctx = canvas.getContext("2d");
+      this.xlim = opt.xlim || [-4, 4];
+      this.ylim = opt.ylim || [-4, 4];
+      this.ticks = opt.ticks === undefined ? [-4, -2, 0, 2, 4] : opt.ticks;
+      this.yticks = opt.yticks === undefined ? this.ticks : opt.yticks;
+      this.pad = Object.assign({ l: this.ticks ? 22 : 4, r: 6, t: 6, b: this.ticks ? 18 : 4 }, opt.pad || {});
+      this.aspect = opt.aspect || (this.ylim[1] - this.ylim[0]) / (this.xlim[1] - this.xlim[0]);
+      this.maxH = opt.maxH || 0;
+      plots.push(this);
+      this.resize();
+    }
+    resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      let w = this.cv.clientWidth || this.cv.parentElement.clientWidth;
+      let pw = w - this.pad.l - this.pad.r;
+      let ph = pw * this.aspect;
+      if (this.maxH && ph + this.pad.t + this.pad.b > this.maxH) ph = this.maxH - this.pad.t - this.pad.b;
+      const h = ph + this.pad.t + this.pad.b;
+      this.cv.style.height = h + "px";
+      this.cv.width = Math.round(w * dpr);
+      this.cv.height = Math.round(h * dpr);
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.W = w; this.H = h; this.pw = pw; this.ph = ph;
+      this.sx = pw / (this.xlim[1] - this.xlim[0]);
+      this.sy = ph / (this.ylim[1] - this.ylim[0]);
+    }
+    X(x) { return this.pad.l + (x - this.xlim[0]) * this.sx; }
+    Y(y) { return this.pad.t + (this.ylim[1] - y) * this.sy; }
+    inv(px, py) { return [this.xlim[0] + (px - this.pad.l) / this.sx, this.ylim[1] - (py - this.pad.t) / this.sy]; }
+    clear() {
+      const c = this.ctx;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.fillStyle = C.bg;
+      c.fillRect(0, 0, this.cv.width, this.cv.height);
+      const dpr = this.cv.width / this.W;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    clip(on) {
+      const c = this.ctx;
+      if (on) { c.save(); c.beginPath(); c.rect(this.pad.l, this.pad.t, this.pw, this.ph); c.clip(); }
+      else c.restore();
+    }
+    frame() {
+      const c = this.ctx;
+      c.strokeStyle = C.cellline; c.lineWidth = 1;
+      c.strokeRect(this.pad.l + 0.5, this.pad.t + 0.5, this.pw - 1, this.ph - 1);
+      if (!this.ticks) return;
+      c.fillStyle = C.text2; c.font = "10.5px " + FONT;
+      c.textAlign = "center"; c.textBaseline = "top";
+      this.ticks.forEach((v) => { c.fillText(fmtTick(v), this.X(v), this.pad.t + this.ph + 4); });
+      c.textAlign = "right"; c.textBaseline = "middle";
+      this.yticks.forEach((v) => { c.fillText(fmtTick(v), this.pad.l - 4, this.Y(v)); });
+    }
+    cells(cell, color, lw) {
+      const c = this.ctx;
+      c.strokeStyle = color || C.grid; c.lineWidth = lw || 0.75;
+      c.beginPath();
+      for (let x = Math.ceil(this.xlim[0] / cell) * cell; x <= this.xlim[1] + 1e-9; x += cell) {
+        const px = Math.round(this.X(x)) + 0.5; c.moveTo(px, this.pad.t); c.lineTo(px, this.pad.t + this.ph);
+      }
+      for (let y = Math.ceil(this.ylim[0] / cell) * cell; y <= this.ylim[1] + 1e-9; y += cell) {
+        const py = Math.round(this.Y(y)) + 0.5; c.moveTo(this.pad.l, py); c.lineTo(this.pad.l + this.pw, py);
+      }
+      c.stroke();
+    }
+    // xy: flat Float32Array [x0,y0,x1,y1,...]; idx: optional index list
+    points(xy, color, r, alpha, idx) {
+      const c = this.ctx;
+      c.globalAlpha = alpha === undefined ? 1 : alpha;
+      c.fillStyle = color;
+      c.beginPath();
+      const n = idx ? idx.length : xy.length / 2;
+      for (let k = 0; k < n; k++) {
+        const i = idx ? idx[k] : k;
+        const px = this.X(xy[2 * i]), py = this.Y(xy[2 * i + 1]);
+        c.moveTo(px + r, py); c.arc(px, py, r, 0, 6.2832);
+      }
+      c.fill();
+      c.globalAlpha = 1;
+    }
+    // fast square dots for very large sets
+    dots(xy, color, s, alpha) {
+      const c = this.ctx;
+      c.globalAlpha = alpha === undefined ? 1 : alpha;
+      c.fillStyle = color;
+      const h = s / 2;
+      for (let i = 0; i < xy.length; i += 2) c.fillRect(this.X(xy[i]) - h, this.Y(xy[i + 1]) - h, s, s);
+      c.globalAlpha = 1;
+    }
+    arrow(x0, y0, x1, y1, color, lw, head) { arrowPx(this.ctx, this.X(x0), this.Y(y0), this.X(x1), this.Y(y1), color, lw, head); }
+  }
+  function arrowPx(c, ax, ay, bx, by, color, lw, head) {
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
+    if (L < 0.5) return;
+    head = Math.min(head || 6, L * 0.45);
+    const ux = dx / L, uy = dy / L;
+    c.strokeStyle = color; c.fillStyle = color; c.lineWidth = lw || 1.5; c.lineCap = "round";
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx - ux * head * 0.8, by - uy * head * 0.8); c.stroke();
+    c.beginPath();
+    c.moveTo(bx, by);
+    c.lineTo(bx - ux * head - uy * head * 0.5, by - uy * head + ux * head * 0.5);
+    c.lineTo(bx - ux * head + uy * head * 0.5, by - uy * head - ux * head * 0.5);
+    c.closePath(); c.fill();
+  }
+  function fmtTick(v) { return (v < 0 ? "−" : "") + Math.abs(v); }
+  const FONT = getComputedStyle(document.body).fontFamily;
+
+  // ---- UI helpers -----------------------------------------------------------
+  function el(tag, attrs, parent) {
+    const e = document.createElement(tag);
+    if (attrs) for (const k in attrs) {
+      if (k === "text") e.textContent = attrs[k];
+      else if (k === "html") e.innerHTML = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    }
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  // slider: {parent, label, min, max, step, value, fmt, onInput}
+  function slider(o) {
+    const wrap = el("div", { class: "ctrl" }, o.parent);
+    const id = "s" + Math.random().toString(36).slice(2, 8);
+    let playBtn = null;
+    if (o.play) playBtn = el("button", { class: "play", type: "button", "aria-label": "Play" }, wrap);
+    el("label", { for: id, text: o.label }, wrap);
+    const inp = el("input", { type: "range", id: id, min: o.min, max: o.max, step: o.step, value: o.value }, wrap);
+    const val = el("span", { class: "val" }, wrap);
+    const show = () => { val.textContent = o.fmt ? o.fmt(+inp.value) : inp.value; };
+    inp.addEventListener("input", () => { show(); o.onInput && o.onInput(+inp.value); });
+    show();
+    const api = {
+      wrap, input: inp, val,
+      get: () => +inp.value,
+      set: (v, fire) => { inp.value = v; show(); if (fire !== false && o.onInput) o.onInput(+inp.value); },
+      setRange: (min, max, step) => { inp.min = min; inp.max = max; if (step !== undefined) inp.step = step; show(); },
+      refresh: show,
+    };
+    if (playBtn) api.player = player(playBtn, api, o.play);
+    return api;
+  }
+  // play button driving a slider; o: {speed (units/s), loop, onStop}
+  // keeps its own continuous value so sliders with a coarse step (which snap) still advance
+  function player(btn, s, o) {
+    let raf = null, last = 0, cur = 0;
+    const setIcon = () => { btn.textContent = raf ? "\u275A\u275A" : "\u25B6"; btn.setAttribute("aria-label", raf ? "Pause" : "Play"); };
+    function tick(ts) {
+      if (!raf) return;
+      const dtw = Math.min(0.1, (ts - last) / 1000); last = ts;
+      const min = +s.input.min, max = +s.input.max;
+      cur += dtw * (o.speed || (max - min) / 4);
+      if (cur >= max) {
+        if (o.loop) cur = min; else { s.set(max); stop(); return; }
+      }
+      s.set(cur);
+      raf = requestAnimationFrame(tick);
+    }
+    function start() {
+      if (s.get() >= +s.input.max - 1e-9) s.set(+s.input.min);
+      cur = s.get();
+      raf = requestAnimationFrame((ts) => { last = ts; raf = requestAnimationFrame(tick); });
+      setIcon();
+    }
+    function stop() { if (raf) cancelAnimationFrame(raf); raf = null; setIcon(); o.onStop && o.onStop(); }
+    btn.addEventListener("click", () => (raf ? stop() : start()));
+    s.input.addEventListener("pointerdown", () => raf && stop());
+    setIcon();
+    return { start, stop, playing: () => !!raf };
+  }
+  // segmented buttons: {parent, label, options:[{label,value}], value, onChange}
+  function seg(o) {
+    const wrap = el("div", { class: "ctrl" }, o.parent);
+    if (o.label) el("span", { class: "lab", text: o.label }, wrap);
+    const box = el("div", { class: "seg", role: "group" }, wrap);
+    let cur = o.value;
+    const btns = o.options.map((opt) => {
+      const b = el("button", { type: "button", text: opt.label }, box);
+      b.addEventListener("click", () => { set(opt.value); });
+      return [opt.value, b];
+    });
+    function paint() { btns.forEach(([v, b]) => { b.classList.toggle("on", v === cur); b.setAttribute("aria-pressed", v === cur); }); }
+    function set(v, fire) { cur = v; paint(); if (fire !== false && o.onChange) o.onChange(v); }
+    paint();
+    return { wrap, get: () => cur, set };
+  }
+  function fmt(x, d) { const s = x.toFixed(d === undefined ? 2 : d); return s.replace("-", "−"); }
+
+  applyTheme();
+  return {
+    get C() { return C; }, get theme() { return theme; },
+    onTheme: (f) => themeCbs.push(f),
+    onDraw: (f) => { drawCbs.push(f); },
+    redraw, fit, mix, rgba, diverging, hex2rgb, i16, f32, u8, Plot, arrowPx, el, slider, seg, fmt, FONT,
+    start: () => { lastW = -1; onWidth(); },
+  };
+})();
+
+// Figure A: particles in the window, grouped by x-velocity; the strip of width |v_k| dt next to the wall
+// holds exactly the group-k particles that cross during dt.
+(function () {
+  const d = DATA.cell, V = DATA.v, sets = DATA.sets.map((s) => ({ x: FM.i16(s.x), g: FM.u8(s.g) }));
+  const K = V.length, vmax = Math.max(...V.map(Math.abs)), dtMax = d / 2 / vmax;
+  let set = 0, dt = dtMax * 0.6;
+  const fig = document.getElementById("fig");
+  const wrap = FM.el("div", { class: "panel wide" }, fig);
+  wrap.style.margin = "0 auto";
+  FM.el("div", { class: "ptitle", text: "The window around the wall between cell 1 and cell 2" }, wrap);
+  const cv = FM.el("canvas", {}, wrap);
+  const controls = FM.el("div", { class: "controls" }, fig);
+  const sl = FM.slider({ parent: controls, label: "dt", min: 0, max: dtMax, step: dtMax / 200, value: dt,
+    fmt: (v) => v.toFixed(4), onInput: (v) => { dt = v; draw(); } });
+  const btnWrap = FM.el("div", { class: "ctrl" }, controls);
+  btnWrap.style.flex = "0 0 auto";
+  const rs = FM.el("button", { type: "button", text: "New random particles" }, btnWrap);
+  rs.addEventListener("click", () => { set = (set + 1) % sets.length; draw(); });
+  FM.el("div", { class: "legend", html:
+    "<span class='k'><span class='sw' style='background:var(--pos)'></span>moving right: leaves cell 1 if it starts in its red strip</span>" +
+    "<span class='k'><span class='sw' style='background:var(--neg)'></span>moving left: enters cell 1 if it starts in its blue strip</span>" +
+    "<span class='k'>bars above: strip width |v\u2096|\u00b7dt per group</span>" }, fig);
+  const warn = FM.el("div", { class: "note" }, fig);
+  const table = FM.el("div", {}, fig);
+  table.style.marginTop = "6px"; table.style.overflowX = "auto";
+  const lanes = K;
+  // world: x in [-d, d] (cell 1 = [-d, 0], cell 2 = [0, d]), y in [0, d] plus lane area above
+  const laneH = 0.055, top = d + 0.04 + lanes * laneH;
+  const P = new FM.Plot(cv, { xlim: [-d, d], ylim: [-0.045, top], ticks: null, pad: { l: 6, r: 6, t: 4, b: 4 }, maxH: 420 });
+
+  function gcol(k) {
+    const s = V[k] / vmax;
+    if (Math.abs(s) < 1e-9) return FM.C.text2;
+    const c = FM.diverging(Math.sign(s) * (0.45 + 0.55 * Math.abs(s)));
+    return "rgb(" + c.join(",") + ")";
+  }
+  function draw() {
+    const C = FM.C, c = P.ctx, S = sets[set], n = S.g.length;
+    P.clear();
+    // cells
+    c.strokeStyle = C.cellline; c.lineWidth = 1.2;
+    c.strokeRect(P.X(-d), P.Y(d), d * P.sx, d * P.sy);
+    c.strokeRect(P.X(0), P.Y(d), d * P.sx, d * P.sy);
+    c.fillStyle = C.text2; c.font = "13px " + FM.FONT; c.textBaseline = "bottom"; c.textAlign = "left";
+    c.fillText("cell 1", P.X(-d) + 6, P.Y(0) - 4);
+    c.textAlign = "right"; c.fillText("cell 2", P.X(d) - 6, P.Y(0) - 4);
+    // window
+    c.fillStyle = FM.rgba(C.hl, 0.06); c.fillRect(P.X(-d / 2), P.Y(d), d * P.sx, d * P.sy);
+    c.setLineDash([6, 4]); c.strokeStyle = C.hl; c.lineWidth = 1.6;
+    c.strokeRect(P.X(-d / 2), P.Y(d), d * P.sx, d * P.sy); c.setLineDash([]);
+    // strips (inside the window) and lanes (above)
+    const counted = new Array(K).fill(0), nk = new Array(K).fill(0);
+    for (let i = 0; i < n; i++) {
+      const k = S.g[i]; nk[k]++;
+      const x = S.x[2 * i];
+      if (V[k] > 0 && x < 0 && x >= -V[k] * dt) counted[k]++;
+      if (V[k] < 0 && x >= 0 && x < -V[k] * dt) counted[k]++;
+    }
+    for (let k = 0; k < K; k++) {
+      if (V[k] === 0) continue;
+      const w = Math.abs(V[k]) * dt, x0 = V[k] > 0 ? -w : 0;
+      c.fillStyle = gcol(k); c.globalAlpha = 0.13;
+      c.fillRect(P.X(x0), P.Y(d), w * P.sx, d * P.sy);
+      c.globalAlpha = 1;
+      c.strokeStyle = gcol(k); c.lineWidth = 1; c.setLineDash([3, 3]);
+      const xe = V[k] > 0 ? -w : w;
+      c.beginPath(); c.moveTo(P.X(xe), P.Y(d)); c.lineTo(P.X(xe), P.Y(0)); c.stroke(); c.setLineDash([]);
+    }
+    // lanes
+    for (let k = 0; k < K; k++) {
+      const yb = d + 0.04 + (K - 1 - k) * laneH, yc = yb + laneH / 2;
+      c.fillStyle = C.text2; c.font = "12px " + FM.FONT; c.textBaseline = "middle";
+      const lab = "v = " + FM.fmt(V[k], 1);
+      if (V[k] === 0) { c.textAlign = "center"; c.fillText(lab + ": never crosses", P.X(0), P.Y(yc)); continue; }
+      const w = Math.abs(V[k]) * dt, x0 = V[k] > 0 ? -w : 0;
+      c.fillStyle = gcol(k); c.fillRect(P.X(x0), P.Y(yb + laneH * 0.78), Math.max(1, w * P.sx), laneH * 0.56 * P.sy);
+      c.fillStyle = C.text2; c.textAlign = V[k] > 0 ? "right" : "left";
+      const tx = V[k] > 0 ? P.X(-w) - 6 : P.X(w) + 6;
+      c.fillText(lab, tx, P.Y(yc));
+    }
+    // particles
+    for (let i = 0; i < n; i++) {
+      const k = S.g[i], x = S.x[2 * i], y = S.x[2 * i + 1];
+      const cross = (V[k] > 0 && x < 0 && x >= -V[k] * dt) || (V[k] < 0 && x >= 0 && x < -V[k] * dt);
+      if (cross) {
+        FM.arrowPx(c, P.X(x), P.Y(y), P.X(x + V[k] * dt), P.Y(y), gcol(k), 1.6, 6);
+        c.fillStyle = gcol(k); c.beginPath(); c.arc(P.X(x), P.Y(y), 4.2, 0, 6.283); c.fill();
+        c.strokeStyle = C.text; c.lineWidth = 1.2; c.stroke();
+      } else {
+        c.globalAlpha = 0.75; c.fillStyle = gcol(k); c.beginPath(); c.arc(P.X(x), P.Y(y), 3, 0, 6.283); c.fill(); c.globalAlpha = 1;
+      }
+    }
+    // wall
+    c.strokeStyle = C.text; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(P.X(0), P.Y(-0.02)); c.lineTo(P.X(0), P.Y(d + 0.02)); c.stroke();
+    c.fillStyle = C.text; c.font = "500 12px " + FM.FONT; c.textAlign = "center"; c.textBaseline = "top";
+    c.fillText("wall", P.X(0), P.Y(-0.005));
+    // table
+    const f2 = (v) => v.toFixed(1);
+    let leaveC = 0, leaveF = 0, enterC = 0, enterF = 0;
+    let rows = "";
+    for (let k = 0; k < K; k++) {
+      const fml = nk[k] * Math.abs(V[k]) * dt / d;
+      if (V[k] > 0) { leaveC += counted[k]; leaveF += fml; }
+      if (V[k] < 0) { enterC += counted[k]; enterF += fml; }
+      rows += "<tr><td><span class='sw' style='background:" + gcol(k) + "'></span>" + FM.fmt(V[k], 1) + "</td><td>" + nk[k] +
+        "</td><td>" + (V[k] === 0 ? "–" : counted[k]) + "</td><td>" + (V[k] === 0 ? "0" : f2(fml)) + "</td></tr>";
+    }
+    table.innerHTML = "<table class='nums'><tr><th>vₖ</th><th>nₖ</th><th>cross (counted)</th><th>nₖ|vₖ|dt/dx</th></tr>" + rows +
+      "<tr><td colspan='2' style='text-align:left'><b>Leaving</b> (vₖ &gt; 0)</td><td><b>" + leaveC + "</b></td><td><b>" + f2(leaveF) + "</b></td></tr>" +
+      "<tr><td colspan='2' style='text-align:left'><b>Entering</b> (vₖ &lt; 0)</td><td><b>" + enterC + "</b></td><td><b>" + f2(enterF) + "</b></td></tr>" +
+      "<tr><td colspan='2' style='text-align:left'>Δcount = enter − leave</td><td><b>" + (enterC - leaveC) + "</b></td><td><b>" + FM.fmt(enterF - leaveF, 1) + "</b></td></tr></table>";
+    const frac = vmax * dt / (d / 2);
+    warn.innerHTML = frac > 0.999
+      ? "<span class='warn'>⚠ Limit reached: the fastest group now moves |v|·dt = dx/2, half a cell, in one step. A larger dt would let particles from outside the window cross the wall.</span>"
+      : "dx = " + d + " · fastest group moves |v|·dt = " + (vmax * dt).toFixed(3) + " = " + Math.round(100 * frac) + "% of the limit dx/2. " +
+        "Bold-outlined particles cross the wall during dt (arrows show their motion).";
+  }
+  FM.onDraw(draw);
+  FM.start();
+})();
+
+</script>
+</body>
+</html>

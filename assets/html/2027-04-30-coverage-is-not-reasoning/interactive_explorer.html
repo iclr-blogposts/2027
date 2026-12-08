@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Explorer: Coverage Is Not Reasoning</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --panel: #f8fafc;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #2563eb;
+    --danger: #dc2626;
+    --ok: #16a34a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  .wrap {
+    max-width: 920px;
+    margin: 0 auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    overflow: hidden;
+  }
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: #f1f5f9;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    flex: 1 1 200px;
+    border: none;
+    background: transparent;
+    padding: 12px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 3px solid transparent;
+    transition: all 0.15s;
+  }
+  .tab-btn.active {
+    color: var(--accent);
+    background: #ffffff;
+    border-bottom-color: var(--accent);
+  }
+  .pane { display: none; padding: 16px 18px; background: #ffffff; }
+  .pane.active { display: block; }
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .controls label { font-size: 13px; font-weight: 600; }
+  input[type=range] { width: 220px; accent-color: var(--accent); }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: #dbeafe;
+    color: #1e40af;
+  }
+  .badge.extrap { background: #fee2e2; color: #991b1b; }
+  .grid-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 7px;
+    margin-top: 8px;
+  }
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 9px;
+    background: var(--panel);
+    font-size: 12px;
+  }
+  .card .name { font-weight: 700; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .big { font-size: 19px; font-weight: 800; }
+  .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  svg { width: 100%; height: auto; display: block; }
+  .d4-wrap {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 640px) { .d4-wrap { grid-template-columns: 1fr; } }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(5, 44px);
+    grid-template-rows: repeat(5, 44px);
+    border: 2px solid #334155;
+    width: fit-content;
+  }
+  .cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 21px;
+    font-weight: 700;
+  }
+  .cell.light { background: #f8fafc; }
+  .cell.dark { background: #cbd5e1; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .btn {
+    padding: 6px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #f8fafc;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:hover { background: #e2e8f0; }
+  .hash-box {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    padding: 8px 10px;
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 6px;
+    margin-top: 8px;
+  }
+  .fail-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-top: 8px;
+  }
+  .fail-table th, .fail-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .fail-table th { background: #f1f5f9; font-weight: 700; }
+  .pill-fail { color: #991b1b; background: #fee2e2; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 11.5px; }
+  .pill-ok { color: #166534; background: #dcfce7; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 11.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="tabs">
+    <button class="tab-btn active" onclick="showTab(0)">1. Loop Trajectory &amp; BoD Collapse (d = 1..32)</button>
+    <button class="tab-btn" onclick="showTab(1)">2. Symmetry Leakage Audit (D4 &amp; Isomorphism)</button>
+    <button class="tab-btn" onclick="showTab(2)">3. Negative-Results Scoreboard</button>
+  </div>
+
+  <!-- TAB 1 -->
+  <div class="pane active" id="pane-0">
+    <div class="controls">
+      <label for="depthSlider">Inspect Loop Depth:</label>
+      <input id="depthSlider" type="range" min="1" max="32" value="16" oninput="renderChart(+this.value)">
+      <span id="depthBadge" class="badge">d = 16 (Train Horizon)</span>
+      <span style="font-size:12px;color:#475569;">Exact 3-seed means on unseen D<sub>4</sub>-orbit 10x10 N-Queens (k=5, n=2,000)</span>
+    </div>
+    <svg id="trajSvg" viewBox="0 0 820 265"></svg>
+    <div class="grid-cards" id="metricCards"></div>
+  </div>
+
+  <!-- TAB 2 -->
+  <div class="pane" id="pane-1">
+    <p style="margin-top:0;font-size:13.5px;color:#334155;">
+      Click any <strong>D<sub>4</sub> symmetry</strong> below. Byte-level hashing treats every rotated or reflected board as a brand-new "held-out" example, even though all 8 boards belong to the <strong>exact same equivalence orbit</strong>.
+    </p>
+    <div class="d4-wrap">
+      <div>
+        <div class="board" id="d4Board"></div>
+        <div class="btn-row">
+          <button class="btn" onclick="applyOp('rot')">Rotate 90&deg;</button>
+          <button class="btn" onclick="applyOp('flip')">Mirror Flip</button>
+          <button class="btn" onclick="applyOp('reset')">Reset</button>
+        </div>
+      </div>
+      <div>
+        <div style="font-size:13px;font-weight:700;">Current Transformation: <span id="opLabel">Identity (0&deg;)</span></div>
+        <div class="hash-box" id="hashBox"></div>
+        <table class="fail-table" style="margin-top:12px;">
+          <thead><tr><th>Benchmark</th><th>Naive Byte-Hash Leak</th><th>Audited Split</th></tr></thead>
+          <tbody>
+            <tr><td>10&times;10 N-Queens</td><td>Rotated/reflected twins cross train/test</td><td><strong>Strict D<sub>4</sub> orbit hold-out</strong> (19/92 orbits; 148/724 sol.)</td></tr>
+            <tr><td>10-Vertex 3-Coloring</td><td><strong>27</strong> intra-train, <strong>10/512</strong> id_test, <strong>23/512</strong> sparse isomorphic leaks</td><td><strong>color_v2</strong> (5,632 graphs, 0 isomorphic leaks)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3 -->
+  <div class="pane" id="pane-2">
+    <p style="margin-top:0;font-size:13.5px;color:#334155;">
+      Summary of four tempting remedies tested across looped CSPs and open-weight LLMs—and why each stalls without distribution-matched self-verification:
+    </p>
+    <table class="fail-table">
+      <thead><tr><th>Intervention</th><th>Benchmark</th><th>Observed Result</th><th>Verdict</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Frozen HaltHead</strong> (&sigma;(z<sub>d</sub>) &ge; 0.5)</td><td>N-Queens / 81-Cell Sudoku</td><td>50.2% N-Queens; 42.1% vs. 88.8% Sudoku (premature firing)</td><td><span class="pill-fail">Fails OOD</span></td></tr>
+        <tr><td><strong>Newton-Schulz Muon</strong></td><td>N-Queens k=5 (D=32)</td><td>97.3% oracle, but 46.4% final loop &amp; 2.6&times; drift (0.087 vs. 0.032)</td><td><span class="pill-fail">Drift Persists</span></td></tr>
+        <tr><td><strong>Contrastive-Only Critic</strong></td><td>81-Cell Sudoku-9&times;9</td><td>0.479 (1D) / 0.535 (2D) AUROC (near 0.50 chance)</td><td><span class="pill-fail">Scalar Bottleneck</span></td></tr>
+        <tr><td><strong>Token Confidence / Human Critic</strong></td><td>Qwen4-35B-A3B-FP8 (MATH-500)</td><td>Conf Bo8 = 65.6%, Human Critic = 64.3% vs. 70.6% Greedy</td><td><span class="pill-fail">Anti-Correlates</span></td></tr>
+        <tr><td><strong>L17 Additive Linear Steering</strong></td><td>Inkling-2-Mini (MATH-500, N=500)</td><td>0.9652 AUROC dir., yet 77.2% vs. 76.8% base (+0.4 pts, p=0.407)</td><td><span class="pill-fail">Near-Neutral</span></td></tr>
+        <tr><td><strong>Hybrid (0.5 Mean + 0.5 BoD)</strong></td><td>N-Queens / 16-V Coloring</td><td>77.8% N-Queens D=32 final; 94.4% vs. 77.5% dense 16-V coloring</td><td><span class="pill-ok">Cures Collapse</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const CURVES = {"BoD (AdamW)": {"color": "#d62728", "vals": [5.02, 17.95, 30.9, 42.65, 52.62, 59.98, 64.9, 67.37, 67.32, 65.6, 63.8, 61.18, 58.43, 56.13, 53.8, 51.6, 49.58, 47.85, 46.28, 44.83, 43.62, 42.77, 41.88, 41.27, 40.58, 39.93, 39.5, 38.93, 38.57, 38.27, 38.13, 37.75], "any16": 80.9, "conf16": 72.2, "last16": 51.6, "last32": 37.7, "note": "Peaks near d=7-8, then decays monotonically once min_d stops supervising d > d*."}, "Mean-Depth (AdamW)": {"color": "#1f77b4", "vals": [10.63, 40.15, 56.95, 63.3, 66.42, 68.25, 70.05, 71.18, 71.7, 72.28, 72.82, 73.0, 73.35, 73.63, 73.85, 73.9, 74.08, 74.17, 74.28, 74.32, 74.4, 74.62, 74.7, 74.78, 74.75, 74.78, 74.8, 74.85, 74.97, 74.98, 74.98, 75.05], "any16": 76.2, "conf16": 71.0, "last16": 73.9, "last32": 75.1, "note": "Uniform supervision across all loops gives monotonic convergence through d=32."}, "Hybrid (0.5 Mean + 0.5 BoD)": {"color": "#2ca02c", "vals": [8.48, 33.85, 51.17, 59.37, 63.97, 67.03, 69.28, 70.72, 72.13, 72.95, 73.78, 74.48, 74.98, 75.32, 75.47, 75.73, 75.92, 76.08, 76.3, 76.68, 76.83, 77.02, 77.18, 77.27, 77.35, 77.33, 77.4, 77.53, 77.65, 77.68, 77.75, 77.82], "any16": 77.9, "conf16": 74.2, "last16": 75.7, "last32": 77.8, "note": "Eliminates D=32 collapse monotonically (77.8% final loop) while keeping BoD exploration."}, "Stoch-BoD (d ~ U{8..24})": {"color": "#ff7f0e", "vals": [5.27, 19.35, 34.47, 48.88, 59.63, 65.17, 67.07, 66.42, 65.22, 63.47, 61.63, 60.28, 58.95, 57.87, 56.65, 55.62, 54.72, 54.05, 52.93, 52.15, 51.53, 51.28, 50.93, 50.57, 50.15, 50.02, 49.73, 49.48, 49.38, 49.08, 48.73, 48.5], "any16": 80.7, "conf16": 72.4, "last16": 55.6, "last32": 48.5, "note": "Still decays on N-Queens whenever d* <= 8 (horizon randomization never reaches d*)."}, "Muon-BoD": {"color": "#9467bd", "vals": [5.62, 15.7, 37.37, 50.93, 61.8, 63.25, 58.03, 48.73, 40.77, 38.65, 37.7, 41.52, 45.82, 51.73, 54.57, 54.67, 52.77, 49.92, 46.53, 44.65, 43.65, 45.05, 46.35, 48.1, 49.8, 50.78, 51.1, 50.3, 48.35, 47.07, 46.8, 46.42], "any16": 97.3, "conf16": 86.0, "last16": 54.7, "last32": 46.4, "note": "Lifts oracle coverage to 97.3%, yet oscillates with 2.6x higher late-depth drift (46.4% at d=32)."}};
+
+function showTab(idx) {
+  document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+  document.querySelectorAll('.pane').forEach((p, i) => p.classList.toggle('active', i === idx));
+}
+
+function renderChart(selD) {
+  const badge = document.getElementById('depthBadge');
+  badge.textContent = selD <= 16 ? `d = ${selD} (In-Distribution <= 16)` : `d = ${selD} (Depth Extrapolation > 16)`;
+  badge.className = selD <= 16 ? 'badge' : 'badge extrap';
+
+  const svg = document.getElementById('trajSvg');
+  const W = 820, H = 265, padL = 50, padR = 18, padT = 16, padB = 34;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const xPos = d => padL + ((d - 1) / 31) * plotW;
+  const yPos = v => padT + (1 - v / 100) * plotH;
+
+  let out = '';
+  // Shaded extrapolation region (d > 16)
+  const x16 = xPos(16);
+  out += `<rect x="${x16}" y="${padT}" width="${W - padR - x16}" height="${plotH}" fill="#fef2f2" />`;
+  out += `<text x="${x16 + 8}" y="${padT + 15}" font-size="11" fill="#b91c1c" font-weight="600">Extrapolation (d &gt; 16)</text>`;
+
+  // Grid lines
+  for (let y = 0; y <= 100; y += 20) {
+    const yy = yPos(y);
+    out += `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="#e2e8f0" stroke-width="1"/>`;
+    out += `<text x="${padL - 8}" y="${yy + 4}" text-anchor="end" font-size="11" fill="#64748b">${y}%</text>`;
+  }
+  [1, 4, 8, 12, 16, 20, 24, 28, 32].forEach(d => {
+    const xx = xPos(d);
+    out += `<line x1="${xx}" y1="${padT}" x2="${xx}" y2="${H - padB}" stroke="#f1f5f9" stroke-width="1"/>`;
+    out += `<text x="${xx}" y="${H - padB + 16}" text-anchor="middle" font-size="11" fill="#64748b">${d}</text>`;
+  });
+  out += `<text x="${padL + plotW/2}" y="${H - 5}" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Recurrent Loop Depth (d)</text>`;
+
+  // Selected vertical line
+  const xSel = xPos(selD);
+  out += `<line x1="${xSel}" y1="${padT}" x2="${xSel}" y2="${H - padB}" stroke="#0f172a" stroke-dasharray="4,3" stroke-width="1.5"/>`;
+
+  // Curves
+  Object.entries(CURVES).forEach(([name, obj]) => {
+    const pts = obj.vals.map((v, i) => `${xPos(i + 1).toFixed(1)},${yPos(v).toFixed(1)}`).join(' ');
+    out += `<polyline fill="none" stroke="${obj.color}" stroke-width="2.6" points="${pts}"/>`;
+    const vSel = obj.vals[selD - 1];
+    out += `<circle cx="${xSel}" cy="${yPos(vSel)}" r="5" fill="${obj.color}" stroke="#ffffff" stroke-width="1.8"/>`;
+  });
+
+  svg.innerHTML = out;
+
+  const cards = document.getElementById('metricCards');
+  cards.innerHTML = Object.entries(CURVES).map(([name, obj]) => {
+    const vSel = obj.vals[selD - 1];
+    return `<div class="card">
+      <div class="name"><span class="dot" style="background:${obj.color}"></span>${name}</div>
+      <div class="big" style="color:${obj.color}">${vSel.toFixed(1)}%</div>
+      <div class="sub">D=16 Oracle any: <strong>${obj.any16}%</strong> | Conf: <strong>${obj.conf16}%</strong></div>
+    </div>`;
+  }).join('');
+}
+
+// D4 5x5 visual demo (full orbit size = 8 distinct symmetries)
+const BASE_QUEENS = [[0,0],[1,2],[2,4],[3,1],[4,3]];
+let rot = 0, flipped = false;
+
+function transformQueens() {
+  return BASE_QUEENS.map(([r, c]) => {
+    let rr = r, cc = c;
+    if (flipped) cc = 4 - cc;
+    for (let k = 0; k < rot; k++) {
+      const nr = cc, nc = 4 - rr;
+      rr = nr; cc = nc;
+    }
+    return [rr, cc];
+  }).sort((a, b) => a[0] - b[0]);
+}
+
+function renderD4() {
+  const qs = transformQueens();
+  const qSet = new Set(qs.map(([r, c]) => `${r},${c}`));
+  const board = document.getElementById('d4Board');
+  board.innerHTML = '';
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      const div = document.createElement('div');
+      div.className = 'cell ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
+      if (qSet.has(`${r},${c}`)) div.textContent = '♛';
+      board.appendChild(div);
+    }
+  }
+  const vec = qs.map(x => x[1]).join(',');
+  let h = 2166136261;
+  for (let i = 0; i < vec.length; i++) h = Math.imul(h ^ vec.charCodeAt(i), 16777619) >>> 0;
+  document.getElementById('opLabel').textContent = `${flipped ? 'Mirror + ' : ''}Rotate ${rot * 90}°`;
+  document.getElementById('hashBox').innerHTML =
+    `Naive byte string: [${vec}] &rarr; hash 0x${h.toString(16).padStart(8,'0')} <span style="color:#f87171">(looks "unseen"!)</span><br>` +
+    `Canonical D4 Orbit ID: <span style="color:#4ade80">ORBIT_001 (IDENTICAL EQUIVALENCE CLASS)</span>`;
+}
+
+function applyOp(op) {
+  if (op === 'rot') rot = (rot + 1) % 4;
+  if (op === 'flip') flipped = !flipped;
+  if (op === 'reset') { rot = 0; flipped = false; }
+  renderD4();
+}
+
+renderChart(16);
+renderD4();
+</script>
+</body>
+</html>

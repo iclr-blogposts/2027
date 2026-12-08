@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPU Features for Faster End-to-End FP8 Training</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --surface:#fff; --ink:#192d35; --muted:#4a6067; --border:#d6e2df; --arrow:#647b7c;
+      --jade:#007d58; --jade-fill:#e8f5ef; --blue:#5b9ed9; --blue-fill:#eef5fc;
+      --cyan:#4fa9b1; --cyan-fill:#eaf6f6; --brick:#a84438; --brick-fill:#fcf1ef;
+      font: 15px/1.4 "DM Sans", system-ui, -apple-system, sans-serif;
+      color:var(--ink);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface:#161e21; --ink:#edf4f3; --muted:#b8cacc; --border:#405254; --arrow:#9ab3b3;
+        --jade:#58c59b; --jade-fill:#19362e; --blue:#79b5e9; --blue-fill:#203343;
+        --cyan:#71c6cb; --cyan-fill:#18393b; --brick:#d98e83; --brick-fill:#3b2929;
+      }
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:transparent; }
+    figure {
+      margin:0 auto; width:100%; max-width:920px; background:var(--surface);
+      border:1px solid var(--border); border-radius:12px;
+    }
+    h2 { margin:0; padding:12px 16px; border-bottom:1px solid var(--border);
+      font-size:clamp(18px,2.6vw,24px); line-height:28px; letter-spacing:-.025em; }
+    .panels { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+    section { min-width:0; padding:12px 10px 10px; }
+    section + section { border-left:1px solid var(--border); }
+    h3 { margin:0 4px; font-size:16px; line-height:19px; font-weight:650; }
+    .panel-heading { height:42px; display:flex; align-items:center; }
+    .scope { margin:1px 4px 4px; color:var(--muted); font-size:12px; line-height:16px; }
+    svg { width:100%; height:170px; display:block; overflow:visible; }
+    svg text { fill:var(--ink); font-family:inherit; text-anchor:middle; }
+    .label { font-size:13px; font-weight:600; }
+    .small { font-size:11.5px; fill:var(--muted); }
+    .formula { font-size:13px; }
+    .box { stroke-width:1.4; }
+    .data { fill:var(--blue-fill); stroke:var(--blue); }
+    .store { fill:var(--cyan-fill); stroke:var(--cyan); }
+    .compute { fill:var(--jade-fill); stroke:var(--jade); }
+    .math { fill:var(--brick-fill); stroke:var(--brick); }
+    .wire { fill:none; stroke:var(--arrow); stroke-width:1.4; stroke-linejoin:round; }
+    .head { fill:var(--arrow); }
+    .ticks { fill:none; stroke:var(--border); stroke-width:1; stroke-dasharray:2 3; }
+    @media (max-width:735px) {
+      h2 { padding:10px 12px; font-size:18px; line-height:24px; }
+      .panels { grid-template-columns:minmax(0,1fr); }
+      section { padding:9px 12px; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.4fr); align-items:center; }
+      section + section { border-left:0; border-top:1px solid var(--border); }
+      .panel-heading { height:auto; }
+      h3 { font-size:16px; line-height:20px; }
+      .scope { margin-top:4px; }
+      svg { height:154px; }
+    }
+    @media (max-width:475px) {
+      h2 span { display:block; }
+      section { display:block; padding:9px 10px 6px; }
+      .panel-heading { justify-content:center; }
+      h3, .scope { text-align:center; }
+      h3 { font-size:15px; }
+      .scope { margin:2px 0; }
+      svg { height:154px; }
+    }
+    @media (max-width: 345px) {
+      .panel-heading h3 span { display:block; }
+    }
+    @media print {
+      figure, section { break-inside:avoid; }
+      * { print-color-adjust:exact; }
+    }
+  </style>
+</head>
+<body>
+<figure aria-labelledby="title">
+  <h2 id="title">GPU Features for Faster <span>End-to-End FP8 Training</span></h2>
+  <div class="panels">
+    <section aria-labelledby="reuse">
+      <div><div class="panel-heading"><h3 id="reuse">Save and reuse</h3></div><p class="scope">Blackwell · attention backward</p></div>
+      <svg viewBox="0 0 272 168" role="img" aria-labelledby="reuse-title reuse-desc">
+        <title id="reuse-title">One probability tile feeds two gradients</title>
+        <desc id="reuse-desc">Reconstruct the attention probabilities P once. Use their transpose with the output gradient to accumulate dV. Use the same probabilities, dP and the row correction to form dS for dK. At head dimension 256 the query operand carries a factor of one sixteenth.</desc>
+        <defs><marker id="reuse-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path class="head" d="M0 0 8 4 0 8Z"/></marker></defs>
+        <g class="wire" marker-end="url(#reuse-arrow)">
+          <path d="M136 43V57H66V122"/>
+          <path d="M136 57H206V72"/>
+          <path d="M206 104V122"/>
+        </g>
+        <rect class="box store" x="42" y="5" width="188" height="38" rx="6"/>
+        <text class="label" x="136" y="21">Reconstruct P once</text>
+        <text class="small" x="136" y="36">Softmax probability tile</text>
+        <text class="small" x="82" y="94">Pᵀ</text>
+        <rect class="box math" x="149" y="74" width="114" height="30" rx="6"/>
+        <text class="label" x="206" y="94">Form dS</text>
+        <rect class="box compute" x="4" y="124" width="124" height="41" rx="6"/>
+        <rect class="box compute" x="144" y="124" width="124" height="41" rx="6"/>
+        <text class="label" x="66" y="141">Value gradient</text>
+        <text class="formula" x="66" y="158">dV += Pᵀ · dO</text>
+        <text class="label" x="206" y="141">Key gradient</text>
+        <text class="formula" x="206" y="158">dK += dSᵀ · (Q/16)</text>
+      </svg>
+    </section>
+    <section aria-labelledby="pipeline">
+      <div><div class="panel-heading"><h3 id="pipeline">Asynchronous loads <span>and pipelining</span></h3></div><p class="scope">Hopper and Blackwell · tile schedule</p></div>
+      <svg viewBox="0 0 272 168" role="img" aria-labelledby="pipe-title pipe-desc">
+        <title id="pipe-title">Load the next tile while computing the current one</title>
+        <desc id="pipe-desc">The TMA engine loads tiles A, B, then C. Tensor Core computation starts after tile A arrives. Computing A overlaps loading B, and computing B overlaps loading C. The timeline is schematic.</desc>
+        <defs><marker id="time-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path class="head" d="M0 0 8 4 0 8Z"/></marker></defs>
+        <text class="small" x="78" y="23">Time</text>
+        <path class="wire" d="M96 20H261" marker-end="url(#time-arrow)"/>
+        <path class="ticks" d="M65 33V121 M115 33V121 M165 33V121 M215 33V121 M265 33V121"/>
+        <text class="label" x="30" y="62">TMA</text><text class="small" x="30" y="77">load</text>
+        <text class="label" x="30" y="101">Tensor</text><text class="label" x="30" y="116">Cores</text>
+        <g class="box data"><rect x="67" y="45" width="46" height="34" rx="4"/><rect x="117" y="45" width="46" height="34" rx="4"/><rect x="167" y="45" width="46" height="34" rx="4"/></g>
+        <g class="label"><text x="90" y="67">A</text><text x="140" y="67">B</text><text x="190" y="67">C</text></g>
+        <g class="box compute"><rect x="117" y="86" width="46" height="34" rx="4"/><rect x="167" y="86" width="46" height="34" rx="4"/><rect x="217" y="86" width="46" height="34" rx="4"/></g>
+        <g class="label"><text x="140" y="108">A</text><text x="190" y="108">B</text><text x="240" y="108">C</text></g>
+        <path class="wire" d="M117 124v6h46v-6 M140 130v6"/>
+        <text class="small" x="140" y="152">B loads while A computes</text>
+      </svg>
+    </section>
+    <section aria-labelledby="scaling">
+      <div><div class="panel-heading"><h3 id="scaling">Native block scaling <span>and exponentiation</span></h3></div><p class="scope">Blackwell · attention forward</p></div>
+      <svg viewBox="0 0 272 168" role="img" aria-labelledby="scale-title scale-desc">
+        <title id="scale-title">Softmax prepares the weights for a block-scaled matrix multiply</title>
+        <desc id="scale-desc">Softmax threads exponentiate scaled attention scores and encode the resulting weights P in FP8. The Tensor Cores multiply the FP8 weights by FP8 values V, apply the P and V block scales inside the matrix multiply and accumulate in FP32.</desc>
+        <defs><marker id="scale-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path class="head" d="M0 0 8 4 0 8Z"/></marker></defs>
+        <g class="wire" marker-end="url(#scale-arrow)">
+          <path d="M74 45V64"/>
+          <path d="M74 103V114H99V124"/>
+          <path d="M210 103V114H173V124"/>
+        </g>
+        <rect class="box math" x="3" y="5" width="142" height="40" rx="6"/>
+        <text class="label" x="74" y="22">Exponentiate scores</text>
+        <text class="small" x="74" y="38">Softmax threads · EX2</text>
+        <rect class="box store" x="3" y="66" width="142" height="37" rx="6"/>
+        <text class="label" x="74" y="82">FP8 weights P</text>
+        <text class="small" x="74" y="97">+ block scales</text>
+        <rect class="box data" x="152" y="66" width="116" height="37" rx="6"/>
+        <text class="label" x="210" y="82">FP8 values V</text>
+        <text class="small" x="210" y="97">+ block scales</text>
+        <rect class="box compute" x="28" y="126" width="216" height="39" rx="6"/>
+        <text class="label" x="136" y="143">Block-scaled P × V</text>
+        <text class="small" x="136" y="158">Tensor Cores · FP32 accumulation</text>
+      </svg>
+    </section>
+  </div>
+</figure>
+</body>
+</html>

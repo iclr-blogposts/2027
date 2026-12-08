@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Generate and test, target: rejection sampling and GRPO</title>
+<style>
+html,body{margin:0;background:transparent;font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif}
+#wrap{position:relative;max-width:640px;margin:6px auto;width:calc(100% - 12px);box-sizing:border-box;border-radius:12px;overflow:hidden}
+svg{display:block;width:100%;height:auto}
+text{font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif}
+.row{font-size:16px;font-weight:700}
+.col{font-size:13px;font-weight:600;fill:#9aa3b2}
+.lab{font-size:12px;font-weight:600}
+#ctl{position:absolute;right:8px;top:4px}
+#ctl button{background:none;border:0;color:#7d8696;font:12px -apple-system,Helvetica,Arial,sans-serif;cursor:pointer;padding:2px 4px}
+#ctl button:hover{color:#ece6e2}
+</style></head><body>
+<div id="wrap">
+<svg id="svg" viewBox="8 8 624 248" role="img" aria-label="Four groups of four responses: all correct, two correct and two incorrect, one correct and three incorrect, and all incorrect. The target has the same four groups. In the target of rejection sampling a correct response has weight 1 and an incorrect response has weight 0. In the target of GRPO the two groups with one outcome have advantage 0, and in the mixed groups a correct response has an advantage above 0 and an incorrect response an advantage below 0."></svg>
+<div id="ctl"><button id="pp" type="button" aria-label="pause or play">❚❚</button></div>
+</div>
+<script>
+/* Generate and test, target (v12, 2026-12-07; v11 with the empty space at the right and at the bottom removed; page background, light).
+   Two rows, rejection sampling and GRPO. Each row has its own "Generate and test" part at the left: the same four
+   groups of four responses, side by side. At the right is the target of the row, with two slots.
+   First slot: the groups that the method includes, one per line. Second slot: the groups that the method filters out.
+   The responses travel from the left part to the target of their row and take their weight on arrival.
+   Rejection sampling: groups with a correct response go to the first slot, where the incorrect responses turn grey;
+   the all-incorrect group goes to the second slot and turns grey. GRPO: the two mixed groups go to the first slot,
+   green larger and red smaller; the all-correct and the all-incorrect group go to the second slot and turn grey.
+   v11: the group boxes travel with their responses (the target is empty at the start), and one fixed legend for the
+   weights is at the bottom. The only text is the fixed labels. */
+var NAME='anim_filter_update_v12.html', NS='http://www.w3.org/2000/svg', svg=document.getElementById('svg');
+var C={green:'#3a9a4b',red:'#d6453d',gry:'#5b6673',tok:'#b3bcc8',line:'#c3cad4',rule:'#dfe3e8',ink:'#1f2933',bg:'transparent'};
+document.getElementById('wrap').style.background=C.bg;
+function mk(t,a,p){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e;}
+function tx(x,y,s,k,col,anc,p){var t=mk('text',{x:x,y:y,'class':k,'text-anchor':anc||'middle'},p);t.textContent=s;t.setAttribute('style','fill:'+col);return t;}
+var GR=[[1,1,1,1],[1,1,0,0],[1,0,0,0],[0,0,0,0]];
+var SP=13, BWD=60, GAP=6, LH=28, R0=5, GX=124, T1=470, T2=T1+BWD+14;
+tx(GX+(4*BWD+3*GAP)/2,24,'Generate and test','col',C.gry);
+tx((T1+T2+BWD)/2,24,'Target','col',C.gry);
+mk('line',{x1:16,y1:150,x2:624,y2:150,stroke:C.rule,'stroke-width':1.2});
+/* pl: [group index, slot, line] */
+var M=[{t:['Rejection','sampling'],y0:60,n:3,rs:1,pl:[[0,0,0],[1,0,1],[2,0,2],[3,1,0]],leg:[['green','= 1'],['tok','= 0']]},
+       {t:['GRPO'],y0:176,n:2,rs:0,pl:[[1,0,0],[2,0,1],[0,1,0],[3,1,1]],leg:[['green','> 1'],['red','< 1'],['tok','= 0']]}];
+var D=[], BX=[];
+M.forEach(function(m){var gy=m.y0+(m.n-1)*LH/2;
+  m.t.forEach(function(s,i){tx(18,gy+5+(i-(m.t.length-1)/2)*18,s,'row',C.ink,'start');});
+  GR.forEach(function(g,gi){mk('rect',{x:GX+gi*(BWD+GAP),y:gy-12,width:BWD,height:24,rx:8,fill:'none',stroke:C.line,'stroke-width':1.3});
+    g.forEach(function(ok,i){mk('circle',{cx:GX+gi*(BWD+GAP)+10.5+i*SP,cy:gy,r:R0,fill:ok?C.green:C.red});});});
+  m.pl.forEach(function(p){var g=GR[p[0]], mixed=g[0]!==g[3], bx=p[1]?T2:T1, y=m.y0+p[2]*LH;
+    BX.push({e:mk('rect',{width:BWD,height:24,rx:8,fill:'none',stroke:C.line,'stroke-width':1.3}),hx:GX+p[0]*(BWD+GAP),hy:gy-12,tx:bx,ty:y-12});
+    g.forEach(function(ok,i){var zero=m.rs?!ok:!mixed;
+      D.push({ok:ok,zero:zero,hx:GX+p[0]*(BWD+GAP)+10.5+i*SP,hy:gy,tx:bx+10.5+i*SP,ty:y,tr:zero?R0-1:(m.rs?R0:(ok?6.2:3.5))});});});
+});
+/* one fixed legend for the weights, at the bottom */
+(function(){var leg=[['green','\u2265 1'],['red','< 1'],['tok','= 0']];
+  var lg=mk('g',{}), x=0, t=tx(0,0,'weight','lab',C.ink,'start',lg);x=t.getComputedTextLength()+14;
+  leg.forEach(function(l){mk('circle',{cx:x,cy:-4,r:5,fill:C[l[0]]},lg);var u=tx(x+9,0,l[1],'lab',C.ink,'start',lg);x+=9+u.getComputedTextLength()+18;});
+  lg.setAttribute('transform','translate('+((T1+T2+BWD)/2-(x-18)/2)+',246)');})();
+D.forEach(function(o){o.g=mk('circle',{fill:C.tok});o.c=mk('circle',{fill:o.ok?C.green:C.red});});
+/* u: the responses are in the targets; the weights appear on arrival */
+var S=[{u:0},{u:1}];
+function draw(st){var w=Math.max(0,(st.u-.75)/.25);
+  BX.forEach(function(b){b.e.setAttribute('x',b.hx+(b.tx-b.hx)*st.u);b.e.setAttribute('y',b.hy+(b.ty-b.hy)*st.u);b.e.setAttribute('opacity',st.u>0?1:0);});
+  D.forEach(function(o){var x=o.hx+(o.tx-o.hx)*st.u, y=o.hy+(o.ty-o.hy)*st.u, r=R0+(o.tr-R0)*w, z=o.zero?w:0;
+    [o.g,o.c].forEach(function(e){e.setAttribute('cx',x);e.setAttribute('cy',y);e.setAttribute('r',r);});
+    o.c.setAttribute('opacity',(st.u>0?1:0)*(1-z));o.g.setAttribute('opacity',z);});
+}
+var now=JSON.parse(JSON.stringify(S[S.length-1])), raf=0, timer=0, step=S.length-1;
+function mix(A,B,t){var o={};for(var k in A)o[k]=A[k]+(B[k]-A[k])*t;return o;}
+function go(i,anim,done){step=i;cancelAnimationFrame(raf);
+  var from=now,to=S[i],t0=performance.now(),DUR=anim?1800:0;
+  (function f(t){var k=DUR?Math.min(1,(t-t0)/DUR):1,e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;now=mix(from,to,e);draw(now);
+    if(k<1)raf=requestAnimationFrame(f);else{now=JSON.parse(JSON.stringify(to));if(done)done();}})(t0);}
+function stop(){clearTimeout(timer);}
+var paused=true;
+function btn(){document.getElementById('pp').textContent=paused?'▶':'❚❚';}
+function nx(){timer=setTimeout(function(){if(paused)return;if(step<S.length-1)go(step+1,true,nx);else{go(0,true,nx);}},step===S.length-1?3200:1400);}
+function play(){stop();paused=false;btn();nx();}
+var q=new URLSearchParams(location.search);
+if(q.get('step')){go(Math.min(S.length-1,Math.max(0,(+q.get('step'))-1)),false);if(q.get('still'))document.getElementById('ctl').style.display='none';}
+else if(matchMedia('(prefers-reduced-motion:reduce)').matches){go(S.length-1,false);}
+else{go(S.length-1,false);new IntersectionObserver(function(en,o){if(en[0].isIntersecting){o.disconnect();go(0,false);play();}},{threshold:.6}).observe(svg);}
+document.getElementById('pp').onclick=function(){if(paused)play();else{paused=true;stop();btn();}};btn();
+function size(){parent.postMessage({rlvrFig:NAME,h:document.documentElement.scrollHeight},'*');}
+addEventListener('load',size);addEventListener('resize',size);
+</script></body></html>

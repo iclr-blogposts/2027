@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Input-to-photon latency explorer</title>
+<style>
+  :root { --ink: #1f2933; --muted: #5f6b76; --rule: #e3e6ea; --in: #b5473a; --eng: #4f6d8a; --enc: #3f7f95; --gen: #2f6b5e; --dec: #c08f3a; --play: #76548e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px 6px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--ink); background: #fff; font-size: 14px; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 8px 22px; margin-bottom: 10px; }
+  .ctl label { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; }
+  .ctl label span { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .ctl input[type=range] { width: 100%; accent-color: #2f6b5e; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; align-items: center; font-size: 12px; color: var(--muted); }
+  .presets button { border: 1px solid #cfd5db; background: #fff; border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer; color: var(--ink); }
+  .presets button:hover { background: #f2f4f6; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 6px 0 8px; }
+  .stat { border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; }
+  .stat .k { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  .stat .v { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .stat .s { font-size: 11.5px; color: var(--muted); }
+  .ok { color: #2f6b5e; } .bad { color: #b5473a; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: inherit; }
+  .foot { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="hint">A chunked causal renderer turns each chunk of live structure into video. Move the sliders to see why a renderer can keep up with playback (throughput) and still react slowly to an action (input-to-photon latency).</p>
+  <div class="presets">Presets:
+    <button data-p="long">Long chunks</button>
+    <button data-p="short">Short chunks</button>
+    <button data-p="decoder">Slow decoder</button>
+    <button data-p="overload">Too slow for real time</button>
+    <span>(illustrative values, not measurements of any system)</span>
+  </div>
+  <div class="controls">
+    <div class="ctl"><label>Frames per chunk L <span id="vL"></span></label><input type="range" id="L" min="1" max="64" step="1"></div>
+    <div class="ctl"><label>Playback rate r <span id="vR"></span></label><input type="range" id="R" min="0" max="3" step="1"></div>
+    <div class="ctl"><label>Action time within a chunk <span id="vP"></span></label><input type="range" id="P" min="0" max="99" step="1"></div>
+    <div class="ctl"><label>Encode structure T_enc <span id="vE"></span></label><input type="range" id="E" min="0" max="400" step="5"></div>
+    <div class="ctl"><label>Denoise T_gen <span id="vG"></span></label><input type="range" id="G" min="10" max="3000" step="10"></div>
+    <div class="ctl"><label>Decode T_dec <span id="vD"></span></label><input type="range" id="D" min="0" max="1500" step="10"></div>
+    <div class="ctl"><label>Transport and display T_present <span id="vS"></span></label><input type="range" id="S" min="0" max="300" step="5"></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="k">Chunk duration T_chunk = L / r</div><div class="v" id="oC"></div><div class="s">floor on reaction time</div></div>
+    <div class="stat"><div class="k">Input-to-photon latency</div><div class="v" id="oI"></div><div class="s" id="oIr"></div></div>
+    <div class="stat"><div class="k">Steady-state throughput</div><div class="v" id="oT"></div><div class="s" id="oTr"></div></div>
+  </div>
+  <svg id="svg" viewBox="0 0 900 270" role="img" aria-label="Latency timeline"></svg>
+  <div class="foot">T_ITP ≈ T_align + T_chunk + T_enc + T_gen + T_dec + T_present. Real-time playback needs only T_enc + T_gen + T_dec ≤ T_chunk (one round per chunk in a pipelined runtime); it does not bound the latency.</div>
+</div>
+<script>
+const RATES = [16, 24, 30, 60];
+const PRE = {
+  long:     { L: 64, R: 0, P: 15, E: 60, G: 2400, D: 600, S: 60 },
+  short:    { L: 4,  R: 0, P: 15, E: 10, G: 120,  D: 60,  S: 30 },
+  decoder:  { L: 12, R: 0, P: 15, E: 20, G: 250,  D: 450, S: 40 },
+  overload: { L: 8,  R: 1, P: 15, E: 30, G: 520,  D: 140, S: 40 }
+};
+const $ = id => document.getElementById(id);
+const ids = ["L", "R", "P", "E", "G", "D", "S"];
+function setPreset(p) { ids.forEach(k => $(k).value = PRE[p][k]); draw(); }
+document.querySelectorAll(".presets button").forEach(b => b.onclick = () => setPreset(b.dataset.p));
+ids.forEach(k => $(k).oninput = draw);
+const ms = x => x >= 1000 ? (x / 1000).toFixed(2) + " s" : Math.round(x) + " ms";
+
+function draw() {
+  const L = +$("L").value, r = RATES[+$("R").value], ph = +$("P").value / 100;
+  const E = +$("E").value, G = +$("G").value, D = +$("D").value, S = +$("S").value;
+  $("vL").textContent = L; $("vR").textContent = r + " FPS"; $("vP").textContent = Math.round(ph * 100) + "% into chunk";
+  $("vE").textContent = ms(E); $("vG").textContent = ms(G); $("vD").textContent = ms(D); $("vS").textContent = ms(S);
+  const Tc = 1000 * L / r, proc = E + G + D;
+  const align = (1 - ph) * Tc;
+  const itp = align + Tc + proc + S;
+  const best = Tc + proc + S, worst = 2 * Tc + proc + S;
+  const rt = proc <= Tc;
+  const fps = rt ? r : r * Tc / proc;
+  $("oC").textContent = ms(Tc);
+  $("oI").textContent = ms(itp);
+  $("oIr").textContent = "range " + ms(best) + " to " + ms(worst) + " over action times";
+  $("oT").innerHTML = `<span class="${rt ? "ok" : "bad"}">${fps.toFixed(1)} FPS</span>`;
+  $("oTr").textContent = rt ? "keeps up with playback (" + ms(proc) + " ≤ " + ms(Tc) + " per chunk)" : "falls behind: playback stalls (" + ms(proc) + " > " + ms(Tc) + ")";
+
+  // timeline: chunk k-1 starts at 0; action happens at ph*Tc inside chunk k-1; chunk k captures [Tc, 2Tc]
+  const tAct = ph * Tc, tCapEnd = 2 * Tc, tEnc = tCapEnd + E, tGen = tEnc + G, tDec = tGen + D, tShow = tDec + S;
+  const span = Math.max(tShow + Tc * 0.6, 3.2 * Tc);
+  const x0 = 120, W = 760, X = t => x0 + W * t / span;
+  const lanes = [["Player / agent", "action", 30], ["External engine", "live structure", 82], ["Renderer", "enc · denoise · dec", 134], ["Display", "playout", 186]];
+  let s = "";
+  lanes.forEach(([a, b, y]) => {
+    s += `<rect x="4" y="${y - 2}" width="892" height="44" rx="7" fill="#f7f8fa" stroke="#e8ebee"/>`;
+    s += `<text x="12" y="${y + 17}" font-size="12.5" font-weight="700" fill="#1f2933">${a}</text><text x="12" y="${y + 32}" font-size="10.5" fill="#5f6b76">${b}</text>`;
+  });
+  // chunk boundaries
+  for (let k = 0; k * Tc <= span; k++) {
+    const x = X(k * Tc);
+    if (x > x0 + W + 1) break;
+    s += `<line x1="${x}" y1="22" x2="${x}" y2="232" stroke="#d5dae0" stroke-dasharray="3,3"/>`;
+  }
+  // engine chunks
+  for (let k = 0; k * Tc < span; k++) {
+    const xa = X(k * Tc) + 1.5, xb = Math.min(X((k + 1) * Tc), x0 + W) - 1.5;
+    if (xb - xa < 2) continue;
+    const isK = k === 1;
+    s += `<rect x="${xa}" y="86" width="${xb - xa}" height="34" rx="5" fill="${isK ? "#4f6d8a" : "#dfe5ec"}" />`;
+    if (xb - xa > 46) s += `<text x="${(xa + xb) / 2}" y="107" text-anchor="middle" font-size="11" fill="${isK ? "#fff" : "#5f6b76"}" font-weight="600">${k === 0 ? "chunk k−1" : k === 1 ? "chunk k (reflects action)" : "chunk k+" + (k - 1)}</text>`;
+  }
+  // action marker + align arrow
+  const xa = X(tAct);
+  s += `<circle cx="${xa}" cy="51" r="7" fill="#b5473a"/><text x="${xa + 11}" y="47" font-size="11" fill="#b5473a" font-weight="700">action</text>`;
+  s += `<path d="M${xa},58 L${X(Tc) - 3},88" stroke="#b5473a" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>`;
+  // renderer blocks
+  const blk = (t0, t1, col, lab) => { const a = X(t0), b = X(t1); if (b - a < 0.5) return ""; return `<rect x="${a}" y="138" width="${b - a}" height="34" rx="4" fill="${col}"/>` + (b - a > 34 ? `<text x="${(a + b) / 2}" y="159" text-anchor="middle" font-size="11" fill="#fff" font-weight="600">${lab}</text>` : ""); };
+  s += blk(tCapEnd, tEnc, "#3f7f95", "enc") + blk(tEnc, tGen, "#2f6b5e", "denoise") + blk(tGen, tDec, "#c08f3a", "dec");
+  // display
+  const xs = X(tShow);
+  s += `<rect x="${xs}" y="190" width="${Math.max(8, Math.min(X(tShow + Tc), x0 + W) - xs)}" height="34" rx="5" fill="#76548e"/>`;
+  if (x0 + W - xs > 110) s += `<text x="${xs + 8}" y="211" font-size="11" fill="#fff" font-weight="600">first affected frame</text>`;
+  // ITP bracket
+  s += `<line x1="${xa}" y1="244" x2="${xs}" y2="244" stroke="#1f2933" stroke-width="1.4"/><line x1="${xa}" y1="238" x2="${xa}" y2="250" stroke="#1f2933"/><line x1="${xs}" y1="238" x2="${xs}" y2="250" stroke="#1f2933"/>`;
+  s += `<text x="${(xa + xs) / 2}" y="263" text-anchor="middle" font-size="12" font-weight="700" fill="#1f2933">input-to-photon latency ≈ ${ms(itp)}</text>`;
+  s += `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b5473a"/></marker></defs>`;
+  $("svg").innerHTML = s;
+}
+setPreset("long");
+</script>
+</body>
+</html>

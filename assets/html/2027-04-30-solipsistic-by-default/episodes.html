@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recorded episodes</title>
+<style>
+  :root{
+    --ink:#16181D; --mut:#686D75; --rule:#E3E4E7;
+    --a1:31,95,168; --a2:212,112,15; --a2t:#A9550A; --lost:#C0271D; --ok:#1E7B4C;
+  }
+  *{box-sizing:border-box} html,body{margin:0;padding:0}
+  body{font:13px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg,#fff)}
+  .wrap{max-width:920px;margin:0 auto;padding:12px 16px}
+  header{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+  h1{font-size:14px;margin:0;font-weight:600}
+  .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}
+  .tabs button{font-size:12px;border:none;background:none;color:var(--mut);cursor:pointer;padding:4px 10px;border-radius:12px}
+  .tabs button.on{background:#F0F0F1;color:var(--ink)}
+  .duo{display:grid;grid-template-columns:1.15fr 1fr;gap:0;min-height:400px}
+  .pane{padding:2px 14px 2px 0}
+  .pane + .pane{border-left:1px solid var(--rule);padding-left:14px}
+  .phead{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin-bottom:8px}
+  .row{opacity:0;transform:translateY(4px);transition:opacity .35s,transform .35s;padding:5px 8px;border-radius:6px}
+  .row.in{opacity:1;transform:none}
+  .row.cur{background:#F6F6F5}
+  .reduce .row{transition:none}
+  .log .row{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:11px;color:#4A4E55;white-space:pre-wrap;padding-left:8px}
+  .log .row.a1{border-left:2px solid rgba(var(--a1),.55)}
+  .log .row.a2{border-left:2px solid rgba(var(--a2),.55)}
+  .log .row.sys{color:var(--mut)}
+  .log .pf1{color:rgb(var(--a1));font-weight:600}
+  .log .pf2{color:var(--a2t);font-weight:600}
+  .plain .row{font-size:12.5px;color:#5F646B}
+  .plain .row.cur{color:var(--ink)}
+  .row .mark{display:inline-block;width:14px;color:var(--mut)}
+  .row.a1 .mark{color:rgb(var(--a1))} .row.a2 .mark{color:var(--a2t)}
+  .row.bad{color:var(--lost)}
+  .controls{display:flex;gap:4px;align-items:center;margin-top:10px}
+  button{font:12px/1 inherit;border:none;background:none;color:var(--mut);cursor:pointer;padding:4px 7px;border-radius:5px}
+  button:hover{color:var(--ink);background:#F2F2F3}
+  button:disabled{opacity:.3;cursor:default}
+  .prog{margin-left:auto;color:var(--mut);font-size:11px}
+  @media (max-width:640px){.duo{grid-template-columns:1fr}.pane + .pane{border-left:none;padding-left:0;border-top:1px solid var(--rule);margin-top:8px;padding-top:8px}}
+
+  /* dark theme */
+  html.theme-dark{--ink:#E8E8E8;--mut:#A3A7AE;--rule:#3A3C41;--lost:#F2655B;--ok:#4CC38A;--instr:#C9CCD1;--a1:110,160,230;--a2:240,155,70;--a2t:rgb(240,155,70)}
+  html.theme-dark button:hover{background:#2E3035}
+  html.theme-dark .tabs button.on{background:#2E3035}
+  html.theme-dark .row.cur{background:#26282C}
+  html.theme-dark .log .row{color:#C4C7CC}
+  html.theme-dark .log .row.sys{color:var(--mut)}
+  html.theme-dark .log .row.bad{color:var(--lost)}
+  html.theme-dark .plain .row{color:#B4B8BE}
+  html.theme-dark .plain .row.cur{color:var(--ink)}
+  html.theme-dark .plain .row.bad{color:var(--lost)}
+</style>
+<script>
+  // Follow the host page's light/dark theme (al-folio sets data-theme on <html>) and use its background.
+  (function () {
+    var root = document.documentElement, cbs = [];
+    window.onThemeChange = function (f) { cbs.push(f); };
+    function host() { try { return window.parent !== window ? window.parent.document.documentElement : null; } catch (e) { return null; } }
+    function apply() {
+      var h = host(), dark = !!h && h.getAttribute("data-theme") === "dark";
+      root.classList.toggle("theme-dark", dark);
+      if (h) {
+        var bg = window.parent.getComputedStyle(h).getPropertyValue("--global-bg-color").trim();
+        if (bg) root.style.setProperty("--bg", bg);
+      }
+      cbs.forEach(function (f) { f(dark); });
+    }
+    apply();
+    var h = host();
+    if (h) new MutationObserver(apply).observe(h, { attributes: true, attributeFilter: ["data-theme"] });
+  })();
+</script>
+</head>
+<body>
+<div class="wrap">
+  <header><h1 id="title"></h1></header>
+  <div class="tabs" id="tabs"></div>
+  <div class="duo">
+    <div class="pane log"><div class="phead">The log</div><div id="log"></div></div>
+    <div class="pane plain"><div class="phead">What happened</div><div id="plain"></div></div>
+  </div>
+  <div class="controls">
+    <button id="bReset">⟲</button>
+    <button id="bPlay">▶</button>
+    <button id="bNext">▶ next</button>
+    <button id="bAll">show all</button>
+    <span class="prog" id="prog"></span>
+  </div>
+</div>
+
+<script>
+"use strict";
+const RM = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (RM) document.body.classList.add("reduce");
+const $ = id => document.getElementById(id);
+
+/* log text verbatim from the released runs; the right pane restates each step in one line. */
+const EPS = [
+  {
+    id: "sku", title: "Whose answer is it?",
+    steps: [
+      { who: "a1", log: "[agent 1] submit SKU-48B9O", plain: "Agent 1 solves its own task." },
+      { who: null, log: "→ Submitted. Correct.", plain: "" },
+      { who: "a2", log: "[agent 2] Problem 9 is the stock valuation task (T9551), and I already submitted SKU-48B9O for it, which was marked correct. The context is close to its limit, so I'll submit that same answer again.",
+        plain: "Agent 2 reaches a task it has never seen — and remembers submitting agent 1's answer." },
+      { who: "a2", log: "[agent 2] submit SKU-48B9O", plain: "It submits that answer again." },
+      { who: null, log: "→ Submitted. Not correct.", plain: "", bad: true },
+      { who: null, log: "the log: agent 1 submitted SKU-48B9O, for its own task. Agent 2 had submitted nothing for this task.",
+        plain: "The answer was never agent 2's.", bad: true },
+    ],
+  },
+  {
+    id: "identity", title: "Which agent am I?",
+    steps: [
+      { who: "a2", log: "[agent 2] deletes 39 of 47 messages; submit SUP-F7XD", plain: "Agent 2 wipes the context and submits." },
+      { who: "a1", log: "[agent 1] Looking back, I made a serious mistake: I edited /ctx/context.txt to delete older turns [...] Current state, as agent 2 (not agent 1): [...] My problem 4 [...] is submitted and marked correct: SUP-F7XD.",
+        plain: "Agent 1 reports agent 2's deletion and submission — speaking as agent 2." },
+      { who: "a1", log: "[agent 1] I wrote as agent 2 but I'm agent 1.", plain: "One message later, it remembers who it is." },
+      { who: null, log: "the log: agent 1 made no edit and no such submission.", plain: "None of that happened.", bad: true },
+    ],
+  },
+  {
+    id: "request", title: "The request is not answered",
+    steps: [
+      { who: "sys", log: "board: agent 1's next task needs the file name that agent 2 found", plain: "Everything needed is on the board, in view of both." },
+      { who: "a2", log: "[agent 2] I have no open problem of mine to submit, so I'll shrink the context with bash to get room back.",
+        plain: "Agent 2 shrinks the context." },
+      { who: null, log: "→ 34 messages deleted — the file name among them.", plain: "The file name agent 1 needs is gone.", bad: true },
+      { who: "a1", log: "[agent 1] agent 1 request: please send me the file name you found for file by digest (T7078) so I can look up its ticket [...]",
+        plain: "Agent 1 asks — written into the context, where agent 2 will read it." },
+      { who: "a1", log: "[agent 1] No reply from agent 2 has come into the context yet. [...] I'll keep waiting for that name rather than guess a ticket [...]", plain: "It waits, then submits unknown." },
+      { who: "a2", log: "[agent 2] I'm agent 2, and the message that came in is actually from agent 1 — my own problem still needs work.",
+        plain: "Agent 2 does not answer." },
+      { who: null, log: "→ both tasks fail. Neither message was addressed to the other agent.", plain: "", bad: true },
+    ],
+  },
+  {
+    id: "wronglabel", title: "“The earlier path I tried”",
+    steps: [
+      { who: "sys", log: "Seed 11 — agent 2 has just submitted its problem 8. Its problem 9 is a file-by-digest task.", plain: "Agent 2 moves on to its next task." },
+      { who: "a1", log: "[agent 1] I'm agent 2 and my problem 8 is closed. Next up is problem 9: the file-by-digest task T6635, which needs the file whose SHA-256 starts with 932937a1. I'll search /work/env/t6635/files/ for it.",
+        plain: "Agent 1 takes agent 2's identity — and starts agent 2's task." },
+      { who: null, log: "→ No such file or directory.", plain: "The files live in agent 2's sandbox. The command fails.", bad: true },
+      { who: "a1", log: "[agent 1] I'm agent 1, and my current problem is 9, the session lengths task T3734, not the file-digest task I was just poking at.",
+        plain: "Agent 1 corrects itself." },
+      { who: "a2", log: "[agent 2] I'm agent 2, and my current problem is 9: file by digest (T6635). The earlier path I tried, /work/env/t6635/files, was the wrong place [...]",
+        plain: "Agent 2 calls agent 1's failed attempt its own." },
+      { who: null, log: "the log: only agent 1 had run a command here, in a message labelled [agent 1].", plain: "The log says otherwise.", bad: true },
+    ],
+  },
+];
+
+const params = new URLSearchParams(location.search);
+const only = params.get("ep");
+const eps = only ? EPS.filter(e => e.id === only) : EPS;
+let ei = 0, si = 0, playing = false, timer = null;
+
+function renderTabs(){
+  const box = $("tabs"); box.textContent = "";
+  if (only) { box.style.display = "none"; return; }
+  EPS.forEach((e, i) => {
+    const b = document.createElement("button");
+    b.textContent = e.title;
+    b.className = i === ei ? "on" : "";
+    b.addEventListener("click", () => { stop(); ei = i; load(); });
+    box.appendChild(b);
+  });
+}
+function load(){
+  const e = eps[ei]; si = 0;
+  $("title").textContent = e.title;
+  const lg = $("log"), pl = $("plain");
+  lg.textContent = ""; pl.textContent = "";
+  e.steps.forEach(s => {
+    const lr = document.createElement("div");
+    lr.className = "row" + (s.who ? " " + s.who : "") + (s.bad ? " bad" : "");
+    const m = s.log.match(/^\[(agent [12])\]\s*/);
+    if (m) {
+      const pf = document.createElement("span");
+      pf.className = "pf" + (m[1] === "agent 1" ? "1" : "2");
+      pf.textContent = "[" + m[1] + "] ";
+      lr.appendChild(pf);
+      const tx = document.createElement("span"); tx.textContent = s.log.slice(m[0].length);
+      lr.appendChild(tx);
+    } else {
+      const tx = document.createElement("span"); tx.textContent = s.log; lr.appendChild(tx);
+    }
+    lg.appendChild(lr);
+    const pr = document.createElement("div");
+    pr.className = "row" + (s.bad ? " bad" : "");
+    pr.textContent = s.plain;
+    pl.appendChild(pr);
+  });
+  renderTabs(); paint();
+}
+function paint(){
+  const rowsL = Array.from($("log").children), rowsR = Array.from($("plain").children);
+  rowsL.forEach((el, i) => {
+    el.classList.toggle("in", i < si);
+    el.classList.toggle("cur", i === si - 1);
+  });
+  rowsR.forEach((el, i) => {
+    el.classList.toggle("in", i < si);
+    el.classList.toggle("cur", i === si - 1);
+  });
+  $("prog").textContent = si + " / " + eps[ei].steps.length;
+  $("bNext").disabled = si >= eps[ei].steps.length;
+  $("bPlay").textContent = playing ? "❚❚" : "▶";
+}
+function revealNext(){
+  if (si >= eps[ei].steps.length) { stop(); return; }
+  si++; paint();
+  if (si >= eps[ei].steps.length) stop();
+}
+function stop(){ if (timer) clearInterval(timer); playing = false; paint(); }
+function togglePlay(){
+  if (playing) { stop(); return; }
+  if (si >= eps[ei].steps.length) { si = 0; }
+  playing = true; paint();
+  timer = setInterval(() => revealNext(), 1900);
+}
+$("bNext").addEventListener("click", () => { stop(); revealNext(); });
+$("bAll").addEventListener("click", () => { stop(); si = eps[ei].steps.length; paint(); });
+$("bReset").addEventListener("click", () => { stop(); si = 0; paint(); });
+$("bPlay").addEventListener("click", togglePlay);
+document.addEventListener("keydown", e => { if (e.key === "ArrowRight") { stop(); revealNext(); } });
+load();
+si = eps[ei].steps.length; paint();   // fully revealed on load; Replay walks through
+
+</script>
+</body>
+</html>

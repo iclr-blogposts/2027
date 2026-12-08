@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  #wrap { max-width: 720px; margin: 0 auto; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 4px 30px 0 40px; }
+  .ctrl input { flex: 1; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 5em; }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 11px; }
+  .lab { fill: var(--c-text-weak); font-size: 13px; text-anchor: middle; }
+  .field { stroke: var(--c-field); stroke-width: 1; }
+  .traj { fill: none; stroke: rgb(var(--c-blue-rgb) / 0.45); stroke-width: 1; }
+  .cursor { stroke: var(--c-axis); stroke-width: 1.2; stroke-dasharray: 3 3; }
+  .dot { fill: var(--c-orange); stroke: var(--c-halo); stroke-width: 0.8; }
+  .pt-fill { fill: rgb(var(--c-blue-rgb) / 0.18); }
+  .pt-line { fill: none; stroke: var(--c-blue); stroke-width: 2; }
+  .rug { stroke: var(--c-orange); stroke-width: 1.5; }
+
+  #ah path { fill: var(--c-field); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="plot" viewBox="0 0 700 320">
+    <defs>
+      <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
+      </marker>
+    </defs>
+  </svg>
+  <div class="ctrl">
+    <span id="tlabel">t = 0.00</span>
+    <input id="t" type="range" min="0" max="1" step="0.0025" value="0">
+  </div>
+</div>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script src="mlabels.js?v=2"></script>
+<script src="flow_problem.js"></script>
+<script>
+// problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
+const NP = 36;              // number of trajectories
+
+// direction field
+const SHOW_FIELD = true;
+const NTA = 18, NXA = 19;   // arrow grid (t columns, x rows)
+const ALEN = 11;            // arrow length in px
+
+// ---- layout ----
+const ML = 40, MR = 520, MT = 14, MB = 286;   // main panel
+const SL = 540, SR = 690;                     // side panel
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  svg.appendChild(e);
+  return e;
+}
+const sy = x => MT + (XMAX - x) / (XMAX - XMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+
+const traj = [];
+for (let i = 0; i < NP; i++) traj.push(integrate(quantile((i + 0.5) / NP)));
+
+// ---- global max of p_t(x), for a fixed side-panel scale ----
+let PMAX = 0;
+for (let j = 0; j <= 100; j++)
+  for (let i = 0; i < 300; i++)
+    PMAX = Math.max(PMAX, density(XMIN + (XMAX - XMIN) * i / 299, j / 100));
+
+// ---- direction field: arrows along (1, v_t(x)) in (t, x) ----
+if (SHOW_FIELD) {
+  const pxPerT = MR - ML;
+  const pxPerX = (MB - MT) / (XMAX - XMIN);
+  for (let j = 0; j < NTA; j++) {
+    const t = (j + 0.5) / NTA;
+    for (let i = 0; i < NXA; i++) {
+      const x = XMIN + (i + 0.5) * (XMAX - XMIN) / NXA;
+      const v = vel(x, t);
+      let dX = pxPerT, dY = -pxPerX * v;          // pixel-space direction (y flipped)
+      const n = Math.hypot(dX, dY);
+      dX *= ALEN / n; dY *= ALEN / n;
+      const cx = stx(t), cy = sy(x);
+      el('line', { x1: cx - dX / 2, y1: cy - dY / 2, x2: cx + dX / 2, y2: cy + dY / 2,
+                   class: 'field', 'marker-end': 'url(#ah)' });
+    }
+  }
+}
+
+// ---- trajectories ----
+for (const path of traj) {
+  let d = '';
+  for (let k = 0; k <= NSTEP; k += 4) d += (k ? 'L' : 'M') + stx(k * dt).toFixed(2) + ',' + sy(path[k]).toFixed(2);
+  el('path', { d: d, class: 'traj' });
+}
+
+// ---- axes ----
+el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' });
+el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
+for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
+  el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
+}
+mlabelText(svg, 't', { x: (ML + MR) / 2, y: MB + 31, class: 'lab' });
+mlabelText(svg, 'x', { x: 10, y: (MT + MB) / 2, class: 'lab' });
+
+// side panel: p_t(x) with shared x axis (vertical)
+el('line', { x1: SL, x2: SL, y1: MT, y2: MB, class: 'axis' });
+mlabelText(svg, 'pₜ(x)', { x: (SL + SR) / 2, y: MB + 16, class: 'lab' });
+const sd = p => SL + p / (PMAX * 1.05) * (SR - SL);
+
+// ---- dynamic elements ----
+const cursor = el('line', { y1: MT, y2: MB, class: 'cursor' });
+const dots = traj.map(() => el('circle', { r: 2.6, class: 'dot' }));
+const area = el('path', { class: 'pt-fill' });
+const line = el('path', { class: 'pt-line' });
+const rugs = traj.map(() => el('line', { x1: SL, x2: SL + 9, class: 'rug' }));
+
+const NY = 300, ys = [];
+for (let i = 0; i < NY; i++) ys.push(XMIN + (XMAX - XMIN) * i / (NY - 1));
+
+const slider = document.getElementById('t');
+const label = document.getElementById('tlabel');
+function update() {
+  const t = parseFloat(slider.value);
+  const k = Math.round(t * NSTEP);
+  cursor.setAttribute('x1', stx(t)); cursor.setAttribute('x2', stx(t));
+  traj.forEach((path, i) => {
+    const y = sy(path[k]);
+    dots[i].setAttribute('cx', stx(t)); dots[i].setAttribute('cy', y);
+    rugs[i].setAttribute('y1', y); rugs[i].setAttribute('y2', y);
+  });
+  let d = '';
+  ys.forEach((x, i) => { d += (i ? 'L' : 'M') + sd(density(x, t)).toFixed(2) + ',' + sy(x).toFixed(2); });
+  line.setAttribute('d', d);
+  area.setAttribute('d', d + 'L' + SL + ',' + sy(XMIN) + 'L' + SL + ',' + sy(XMAX) + 'Z');
+  label.textContent = 't = ' + t.toFixed(2);
+}
+slider.addEventListener('input', update);
+update();
+mlabelStart();
+</script>
+</body>
+</html>

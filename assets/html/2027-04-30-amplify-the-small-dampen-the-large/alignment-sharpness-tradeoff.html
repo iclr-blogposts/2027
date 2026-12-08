@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Alignment and directional sharpness</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fff;
+        --ink: #26343c;
+        --muted: #61727d;
+        --edge: #becbd3;
+        --grid: #e2e9ed;
+        --sgd: #5c6d7b;
+        --adam: #008d73;
+        --biclip: #d55e00;
+        --smooth: #bd61a0;
+        --contour: #7e939e;
+        --heat-0: #f4f8fb;
+        --heat-1: #eaf3f9;
+        --heat-2: #dcecf6;
+        --heat-3: #c8e0ef;
+        --heat-4: #add0e6;
+        --panel: #f6f8f9;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #202326;
+          --ink: #edf2f5;
+          --muted: #b5c1ca;
+          --edge: #72838e;
+          --grid: #3b4851;
+          --sgd: #bac8d3;
+          --adam: #65d3ad;
+          --biclip: #ffa56c;
+          --smooth: #eca6d4;
+          --contour: #98b0bf;
+          --heat-0: #222d35;
+          --heat-1: #263640;
+          --heat-2: #2b414e;
+          --heat-3: #315265;
+          --heat-4: #38667e;
+          --panel: #2a3238;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1180px;
+        margin: auto;
+        padding: 20px;
+      }
+      h1 {
+        font-size: clamp(21px, 2.6vw, 28px);
+        font-weight: 600;
+        line-height: 1.25;
+        margin: 0 0 8px;
+      }
+      .subtitle {
+        margin: 0 0 20px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 20px 28px;
+        margin-bottom: 14px;
+      }
+      .field label {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 14px;
+      }
+      input[type="range"] {
+        width: 100%;
+        margin: 10px 0;
+        min-height: 24px;
+        accent-color: var(--ink);
+        cursor: pointer;
+      }
+      output {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      :focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 3px;
+      }
+      .contour-key {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 14px;
+        margin-bottom: 8px;
+      }
+      .contour-key i {
+        display: inline-block;
+        width: 28px;
+        border-top: 1.5px dashed var(--contour);
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      svg text {
+        font:
+          13px system-ui,
+          sans-serif;
+        fill: var(--muted);
+      }
+      svg .axis-label {
+        font-size: 15px;
+        fill: var(--ink);
+      }
+      svg .point-label {
+        font-size: 14px;
+        fill: var(--ink);
+        font-weight: 500;
+        paint-order: stroke;
+        stroke: var(--bg);
+        stroke-width: 4px;
+        stroke-linejoin: round;
+      }
+      svg .grid {
+        stroke: var(--grid);
+        stroke-width: 1;
+      }
+      svg .contour {
+        fill: none;
+        stroke: var(--contour);
+        stroke-width: 1.1;
+        stroke-dasharray: 5 5;
+      }
+      svg .contour-label {
+        font-size: 12px;
+        paint-order: stroke;
+        stroke: var(--bg);
+        stroke-width: 3px;
+        stroke-linejoin: round;
+      }
+      svg .leader {
+        stroke: var(--muted);
+        stroke-width: 0.8;
+        opacity: 0.7;
+      }
+      svg .point {
+        stroke-width: 2.5;
+      }
+      svg .axis {
+        stroke: var(--edge);
+        stroke-width: 1;
+      }
+      h2 {
+        font-size: 17px;
+        font-weight: 500;
+        margin: 15px 0 6px;
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      th,
+      td {
+        text-align: right;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--grid);
+        white-space: nowrap;
+      }
+      th {
+        font-weight: 500;
+        color: var(--muted);
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+        padding-left: 0;
+      }
+      .method {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .swatch {
+        width: 11px;
+        height: 11px;
+        display: inline-block;
+        background: var(--series);
+        border-radius: 50%;
+      }
+      .setup {
+        margin-top: 15px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .setup summary {
+        cursor: pointer;
+        color: var(--ink);
+        font-size: 14px;
+      }
+      .setup p {
+        margin: 8px 0 0;
+      }
+      .setup .formula {
+        font-variant-numeric: tabular-nums;
+      }
+      .setup[open] {
+        padding: 10px 14px;
+        background: var(--panel);
+        border-radius: 6px;
+      }
+      @media (max-width: 700px) {
+        main {
+          padding: 16px 12px;
+        }
+        .controls {
+          grid-template-columns: 1fr;
+          gap: 7px;
+        }
+        .field label {
+          font-size: 14px;
+        }
+        .subtitle {
+          margin-bottom: 14px;
+        }
+        .contour-key {
+          font-size: 13px;
+        }
+        th,
+        td {
+          padding: 7px 8px;
+          font-size: 12px;
+        }
+        h2 {
+          font-size: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="tradeoff">
+      <h1>Alignment and directional sharpness</h1>
+      <p class="subtitle">Illustrative diagonal quadratic · the same gradient g and Hessian H for all four directions</p>
+      <div class="controls">
+        <div class="field">
+          <label for="lower-threshold">BiClip lower dₜ <output id="lower-value" for="lower-threshold">0.25</output></label
+          ><input id="lower-threshold" type="range" min="0.01" max="10.00" step="0.01" value="0.25" />
+        </div>
+        <div class="field">
+          <label for="upper-threshold">BiClip upper u <output id="upper-value" for="upper-threshold">1.00</output></label
+          ><input id="upper-threshold" type="range" min="0.01" max="10.00" step="0.01" value="1.00" />
+        </div>
+        <div class="field">
+          <label for="temperature">Smooth sign T <output id="temperature-value" for="temperature">0.50</output></label
+          ><input id="temperature" type="range" min="0.02" max="10.00" step="0.02" value="0.50" />
+        </div>
+      </div>
+      <div class="contour-key"><i aria-hidden="true"></i><span>Contours: optimal local loss decrease / SGD</span></div>
+      <svg
+        id="tradeoff-plot"
+        role="img"
+        aria-label="Four optimizer directions plotted by squared cosine alignment and directional sharpness, with contours of relative local loss decrease"
+      ></svg>
+      <h2>At the selected parameters</h2>
+      <div class="table-wrap">
+        <table aria-label="Computed alignment, directional sharpness, and local decrease">
+          <thead>
+            <tr>
+              <th>Direction</th>
+              <th>cos²(g,v)</th>
+              <th>R<sub>H</sub>(v)</th>
+              <th aria-label="Optimal local loss decrease relative to SGD">Δ* / SGD</th>
+            </tr>
+          </thead>
+          <tbody id="metric-readings"></tbody>
+        </table>
+      </div>
+      <details class="setup">
+        <summary>Fixed quadratic setup</summary>
+        <p>
+          128 coordinates. The magnitudes |gᵢ| are logarithmically spaced from 0.01 to 10; signs are fixed with seed 42. H = diag(hᵢ), where hᵢ = 1 +
+          999(|gᵢ|/10)². The evaluation point is θᵢ = gᵢ/hᵢ for F(θ) = ½θᵀHθ.
+        </p>
+        <p>
+          Adam uses a fixed 64-step synthetic gradient history at this point, with β₁ = 0.9, β₂ = 0.999, ε = 10⁻⁸, bias correction, and relative
+          Gaussian noise of standard deviation 0.3. The last gradient is g. Changing the sliders leaves this history, g, and H fixed.
+        </p>
+        <p class="formula">Δ*(v) = (gᵀv)² / (2vᵀHv). This is a local quadratic illustration, not a comparison of training trajectories.</p>
+      </details>
+    </main>
+    <script id="model-data" type="application/json">
+      {
+        "kind": "Illustrative fixed diagonal quadratic; no optimizer training trajectories",
+        "seed": 42,
+        "dimensions": 128,
+        "g": [
+          -0.01, 0.010558981944335787, 0.011149209970080915, -0.011772430676769297, -0.012430488295695173, 0.013125330147352267,
+          -0.013859012403933875, 0.014633706173946348, -0.01545170392694147, -0.016315426277379735, 0.017227429147699425, 0.01819041133178823,
+          0.019207222481239298, 0.020280871538024617, 0.02141453563853955, 0.02261156951536744, 0.02387551542458583, -0.025210113627991238,
+          0.026619313461261316, -0.02810728502080728, 0.029678431503900374, -0.031337402238589045, -0.03308910644196496, 0.034938727747491294,
+          0.036891739544382435, 0.03895392117442727, -0.04113137503418572, 0.043430544633167076, 0.04585823366142806, -0.04842162612301508,
+          -0.05112830759482943, -0.05398628767382502, -0.057004023678963595, 0.060190445678066626, 0.06355498291362295, -0.06710759170575141,
+          0.07085878491488876, 0.07481966305138833, -0.07900194712408967, 0.08341801332506339, -0.08808092965317063, 0.09300449458481393,
+          0.09820327790631257, -0.10369266382873439, -0.10948889651276869, 0.11560912813835741, -0.12207146966133188, 0.12889504440725372,
+          0.13610004466105513, 0.14370779141993753, 0.15174079748634936, -0.16022283408774768, -0.16917900122028362, -0.17863580192457368,
+          -0.18862122071335174, -0.19916480638308562, 0.2102977594546134, -0.22205302450155345, 0.23446538763970548, 0.24757157946593414,
+          0.2614103837511491, 0.2760227522090272, -0.2914519256800991, 0.3077435620898062, -0.32494587155918425, -0.3431097590679882,
+          0.3622889750924289, -0.38254027466328766, -0.4039235853150907, -0.4265021844233418, 0.4503428864545838, -0.47551624068340115,
+          -0.5020967399614465, -0.5301630411562774, 0.5597981979123284, -0.5910899064227987, -0.6241307649397462, -0.6590185477903262,
+          0.695856494710045, 0.7347536163492155, 0.775825016856679, -0.819192234495368, -0.8649836012976679, 0.9133346228248626, 0.9643883791544459,
+          1.018295948281905, -1.0752168531898922, -1.1353195339077613, 1.1987818459583772, 1.265791586667203, -1.3365470508911144, 1.4112576178114535,
+          1.490144370527747, -1.5734407502856098, 1.6613932472747908, -1.7542621300415915, -1.8523222156741201, 1.9558636830395095,
+          2.0651929314796273, -2.1806334875063276, 2.302526962179329, -2.4312340619997865, 2.567135656310992, -2.710633904364837, 2.8621534453892727,
+          3.022142655178379, 3.191074972923552, 3.3694503022121594, -3.5577964903394954, 3.756670890311596, -3.966662010161199, 4.188391254457479,
+          4.4225147631630435, -4.669725353279708, 4.93075456902875, 5.206374846632575, -5.497401800103736, -5.80469663480544, -6.129168695925734,
+          -6.471778159406794, -6.833538873292303, 7.2155213579010145, 7.618855973704605, -8.044736266284184, 8.4944224982638, 8.969245378672715,
+          -9.470610000772238, 10.0
+        ],
+        "h": [
+          1.000999, 1.0011138060760112, 1.00124180578074, 1.001384515339153, 1.0015436252223016, 1.0017210201718552, 1.0019188015258758,
+          1.0021393121102902, 1.002385163990916, 1.00265926941478, 1.0029648753072395, 1.0033056017335522, 1.0036854847804837, 1.0041090243659152,
+          1.0045812375427767, 1.0051077179287236, 1.0056947019655285, 1.0063491427930709, 1.0070787926129974, 1.0078922945176965, 1.0087992848723517,
+          1.0098105074628407, 1.0109379407616257, 1.012194939819167, 1.0135963944616393, 1.0151589056688863, 1.0169009822219064, 1.0188432599492638,
+          1.0210087461695159, 1.0234230922252066, 1.0261148973367398, 1.029116047375442, 1.0324620925687624, 1.0361926686117338, 1.0403519661729774,
+          1.044989254356813, 1.0501594643221486, 1.0559238399714417, 1.0623506634174806, 1.0695160638215335, 1.0775049191839823, 1.086411861769637,
+          1.0963423990775292, 1.1074141636336703, 1.119758306411242, 1.1335210503840223, 1.148865422615722, 1.1659731854027515, 1.1850469893458446,
+          1.2063127738548147, 1.2300224435217149, 1.2564568520654682, 1.2859291291943884, 1.3187883897950627, 1.3554238693849157, 1.3962695348151037,
+          1.441809224839988, 1.4925823814459722, 1.5491904398303633, 1.6123039527229808, 1.6826705334419012, 1.7611237117730898, 1.8485928075765536,
+          1.9461139390771467, 2.054842296239145, 2.176065824609252, 2.3112204817204907, 2.461907246777241, 2.6299110851102356, 2.8172220920456437,
+          3.026059066648659, 3.2588957945852055, 3.5184903514363257, 3.8079177735786467, 4.130606483635045, 4.490378901974379, 4.891496725325284,
+          5.3387114088533885, 5.837320449689207, 6.3932301386151185, 7.013025523238857, 7.704048411404567, 8.47448433883369, 9.333459531173833,
+          10.29114900902291, 11.358897116490567, 12.54935190102191, 13.876614936284637, 15.35640836285175, 17.006261125365974, 18.84571661226489,
+          20.896564157670277, 23.183097147705197, 25.73240078864684, 28.57467294568184, 31.743581852771634, 35.27666493089202, 39.21577343886242,
+          43.60756822389184, 48.50407244427175, 53.96328781151207, 60.04988165163754, 66.83595292425365, 74.40188627328668, 82.83730422608731,
+          92.24212882020375, 102.72776523336229, 114.41842143738533, 127.45257950805359, 141.98463601936407, 158.18673095353225, 176.25078679115478,
+          196.39078193564677, 218.84528540188234, 243.88028279377892, 271.79232704604726, 302.9120512523201, 337.60808519099476, 376.29142194212847,
+          419.4202863203021, 467.5055627926424, 521.1168471785937, 580.8891938170628, 647.5306381247393, 721.8305836543121, 804.6691530017902,
+          897.0276133294041, 1000.0
+        ],
+        "adam": [
+          -0.9144463928533201, 0.9840841384898888, 0.9116300715051879, -0.9610599218926539, -1.0148102877491934, 1.011929347241773,
+          -0.9440495873944937, 0.8415994161345121, -0.9309517221509264, -0.9956658689472672, 0.9306279366835242, 0.9283278755787537,
+          0.9615278478054043, 0.8833868288894441, 0.9478793287682735, 0.8290862793328769, 0.9294210096474831, -0.9325001757289084, 0.9309445585633678,
+          -0.9551229375839921, 0.9610473819225649, -0.9505202182245441, -1.016707851106651, 0.9124232729027153, 1.032059511551096, 0.9045819123749128,
+          -0.9289912071973476, 0.9845643000679455, 1.007412184230444, -0.9640071270766349, -0.938623908020392, -1.017576518432534,
+          -0.9656993250544206, 0.9277776496357656, 0.9209619626196778, -0.9547072938098659, 0.9503374558792894, 0.8956503158196734,
+          -0.973708174835649, 0.9142189206735821, -1.003181057784111, 1.0077468812359405, 0.9190174614348043, -1.0030946223253445,
+          -0.9209089865536985, 0.9166474369189118, -0.9816154840874582, 0.997781505567168, 0.8543094066713088, 0.9322517505893996, 1.0180452483045137,
+          -1.048211169376345, -1.0115759153973602, -0.8753391078058426, -0.8736568005865517, -0.9859129428809951, 0.927429013446738,
+          -0.9380361287920941, 0.8879457165668896, 1.0737484115515317, 0.93989685957875, 0.9190804516847871, -0.940280488595848, 0.9413731017462686,
+          -0.9780728260814692, -0.9672261506563545, 1.004376979829864, -0.9997652548434436, -0.9705164793123316, -0.862882329640565,
+          0.9251345067376542, -1.0075787402699643, -1.0056562861481357, -0.9443086546076005, 0.9652504969884846, -0.8796281358602753,
+          -0.9912634807035138, -0.9529170750919214, 0.9098359343330609, 1.0208093522230006, 0.8971176555653013, -1.073297015243171,
+          -0.9807225930339414, 0.9607900771578597, 0.9566481871563213, 0.9561818161048287, -0.9509466606498669, -0.9757242095746635,
+          1.014834681414381, 1.017740066624952, -0.9841226127721499, 0.9119364472126563, 1.1045034926611907, -0.99149424355299, 1.0612559945382207,
+          -0.939019878825973, -0.9892501377421029, 0.9412330965968417, 0.9953988546769664, -0.9433705376649322, 0.9766352324837807,
+          -0.9245861366422805, 0.9639158110686402, -1.020513185208227, 1.0211965006965367, 1.0099765484214847, 0.9848695101844227, 0.8917334642306919,
+          -1.0167449690805084, 0.9531137040670731, -0.9027019420585379, 0.935372627359437, 0.9397523850465587, -1.0101755121675233, 0.937189608859696,
+          0.896772384709842, -1.0085536915420759, -0.966822242480082, -0.9399010857780932, -0.8969917196956481, -0.9761466312660009,
+          0.9416437986419111, 0.998930800809871, -0.9145971490285076, 0.9170193697424107, 0.9220990701164895, -1.0349858065139714, 0.9076264580268074
+        ],
+        "initial_loss": 3.2027437552370746,
+        "adam_history_steps": 64,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "adam_epsilon": 1e-8,
+        "relative_noise_std": 0.3,
+        "last_gradient_is_true_g": true,
+        "defaults": { "lower": 0.25, "upper": 1, "temperature": 0.5 },
+        "summary": {
+          "SGD": { "cos2": 1.0, "sharpness": 527.6424025231909, "delta": 0.9193367793967574, "relative": 1.0 },
+          "Adam": { "cos2": 0.28594739347463916, "sharpness": 75.73886459864413, "delta": 1.8313935318427932, "relative": 1.9920812186416619 },
+          "BiClip": { "cos2": 0.606810367900615, "sharpness": 175.81797044401728, "delta": 1.6741873426811131, "relative": 1.8210816538631982 },
+          "Smooth sign": { "cos2": 0.5778571205165417, "sharpness": 163.55889289952498, "delta": 1.71380194393351, "relative": 1.8641720665826707 }
+        }
+      }
+    </script>
+    <script>
+      (() => {
+        "use strict";
+        const model = JSON.parse(document.getElementById("model-data").textContent),
+          g = model.g,
+          h = model.h;
+        const root = document.getElementById("tradeoff"),
+          svg = document.getElementById("tradeoff-plot"),
+          lower = document.getElementById("lower-threshold"),
+          upper = document.getElementById("upper-threshold"),
+          temperature = document.getElementById("temperature"),
+          ns = "http://www.w3.org/2000/svg";
+        const methods = [
+          { id: "sgd", name: "SGD", shape: "square" },
+          { id: "adam", name: "Adam", shape: "diamond" },
+          { id: "biclip", name: "BiClip", shape: "circle" },
+          { id: "smooth", name: "Smooth sign", shape: "triangle" },
+        ];
+        const sum = (values) => values.reduce((a, b) => a + b, 0),
+          g2 = sum(g.map((x) => x * x));
+        function metrics(v) {
+          const dot = sum(v.map((x, i) => x * g[i])),
+            v2 = sum(v.map((x) => x * x)),
+            vhv = sum(v.map((x, i) => h[i] * x * x));
+          const sharpness = vhv / v2,
+            cos2 = (dot * dot) / (g2 * v2),
+            delta = dot > 0 ? (dot * dot) / (2 * vhv) : 0;
+          return { dot, v2, sharpness, cos2, delta };
+        }
+        const baseline = metrics(g);
+        function el(tag, attrs = {}, content) {
+          const node = document.createElementNS(ns, tag);
+          for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+          if (content !== undefined) node.textContent = content;
+          return node;
+        }
+        function marker(parent, method, x, y) {
+          const attrs = { class: "point", stroke: `var(--${method.id})`, fill: "var(--bg)" };
+          if (method.shape === "square") parent.append(el("rect", { ...attrs, x: x - 6, y: y - 6, width: 12, height: 12 }));
+          else if (method.shape === "diamond")
+            parent.append(el("path", { ...attrs, d: `M${x},${y - 8}L${x + 7},${y}L${x},${y + 8}L${x - 7},${y}Z` }));
+          else if (method.shape === "triangle") parent.append(el("path", { ...attrs, d: `M${x},${y - 8}L${x + 7.5},${y + 6}L${x - 7.5},${y + 6}Z` }));
+          else parent.append(el("circle", { ...attrs, cx: x, cy: y, r: 6 }));
+        }
+        let layout = null;
+        function drawBackground() {
+          const width = Math.max(320, svg.clientWidth),
+            mobile = width < 650,
+            height = mobile ? 440 : 565;
+          const margin = { left: mobile ? 58 : 78, right: 24, top: 18, bottom: mobile ? 72 : 66 };
+          const w = width - margin.left - margin.right,
+            plotHeight = height - margin.top - margin.bottom;
+          const qMin = 30,
+            qMax = 1000,
+            logRange = Math.log10(qMax / qMin);
+          const X = (x) => margin.left + (x / 1.045) * w,
+            Y = (y) => margin.top + (Math.log10(qMax / y) / logRange) * plotHeight;
+          layout = { width, height, margin, w, plotHeight, X, Y };
+          svg.replaceChildren();
+          svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+          svg.dataset.gradientNormSquared = g2;
+          svg.dataset.sgdSharpness = baseline.sharpness;
+          svg.dataset.initialLoss = model.initial_loss;
+          svg.append(el("title", {}, "Alignment–sharpness trade-off for fixed g and H"));
+          const defs = el("defs"),
+            clip = el("clipPath", { id: "tradeoff-clip" });
+          clip.append(el("rect", { x: margin.left, y: margin.top, width: w, height: plotHeight }));
+          defs.append(clip);
+          svg.append(defs);
+          const background = el("g", { "clip-path": "url(#tradeoff-clip)" }),
+            levels = [0.5, 1, 1.5, 2, 3];
+          levels.forEach((level, index) => {
+            const top = Math.min(qMax, (baseline.sharpness * 1.045) / level);
+            if (top <= qMin) return;
+            const qs = Array.from({ length: 101 }, (_, i) => Math.exp(Math.log(top) - (Math.log(top / qMin) * i) / 100));
+            let d = `M${X((level * qMin) / baseline.sharpness)},${Y(qMin)}L${X(1.045)},${Y(qMin)}L${X(1.045)},${Y(top)}`;
+            for (const q of qs) d += `L${X((level * q) / baseline.sharpness)},${Y(q)}`;
+            background.append(el("path", { d: d + "Z", fill: `var(--heat-${index})` }));
+            const line = qs.map((q, i) => (i ? "L" : "M") + X((level * q) / baseline.sharpness) + "," + Y(q)).join("");
+            background.append(el("path", { d: line, class: "contour", "data-contour-ratio": level }));
+          });
+          svg.append(background);
+          for (const tick of [0, 0.2, 0.4, 0.6, 0.8, 1]) {
+            svg.append(el("line", { x1: X(tick), x2: X(tick), y1: margin.top, y2: Y(qMin), class: "grid" }));
+            svg.append(el("text", { x: X(tick), y: Y(qMin) + 23, "text-anchor": "middle" }, tick.toFixed(1)));
+          }
+          for (const tick of [30, 50, 100, 300, 1000]) {
+            svg.append(el("line", { x1: margin.left, x2: width - margin.right, y1: Y(tick), y2: Y(tick), class: "grid" }));
+            svg.append(el("text", { x: margin.left - 10, y: Y(tick) + 4, "text-anchor": "end" }, String(tick)));
+          }
+          for (const level of levels) {
+            const x = mobile ? 0.22 : 0.2,
+              q = (baseline.sharpness * x) / level;
+            if (q < qMin || q > qMax) continue;
+            svg.append(el("text", { x: X(x) + 4, y: Y(q) - 5, class: "contour-label" }, level + "×"));
+          }
+          svg.append(el("line", { x1: margin.left, x2: width - margin.right, y1: Y(qMin), y2: Y(qMin), class: "axis" }));
+          svg.append(el("line", { x1: margin.left, x2: margin.left, y1: margin.top, y2: Y(qMin), class: "axis" }));
+          svg.append(
+            el(
+              "text",
+              { x: margin.left + w / 2, y: height - (mobile ? 29 : 17), "text-anchor": "middle", class: "axis-label" },
+              mobile ? "Alignment cos²(g,v)" : "Cosine alignment cos²(g,v)"
+            )
+          );
+          svg.append(
+            el(
+              "text",
+              {
+                transform: `translate(${mobile ? 15 : 22} ${margin.top + plotHeight / 2}) rotate(-90)`,
+                "text-anchor": "middle",
+                class: "axis-label",
+              },
+              "Directional sharpness R_H(v) · log scale"
+            )
+          );
+          svg.append(el("g", { id: "method-points" }));
+        }
+        function overlaps(a, b) {
+          return a.x < b.x + b.w + 4 && a.x + a.w + 4 > b.x && a.y < b.y + b.h + 3 && a.y + a.h + 3 > b.y;
+        }
+        function drawPoints(rows) {
+          if (!layout) return;
+          const { X, Y, width, height, margin } = layout,
+            layer = svg.querySelector("#method-points");
+          layer.replaceChildren();
+          const placed = [],
+            points = rows.map((row) => ({ ...row, x: X(row.cos2), y: Y(row.sharpness) }));
+          const pointBoxes = points.map((p) => ({ x: p.x - 8, y: p.y - 8, w: 16, h: 16 }));
+          for (const [index, p] of points.entries()) {
+            const group = el("g", {
+              "data-method": p.id,
+              "data-cos2": p.cos2,
+              "data-sharpness": p.sharpness,
+              "data-delta": p.delta,
+              "data-relative": p.relative,
+              tabindex: 0,
+              "aria-label": `${p.name}: squared cosine ${p.cos2.toFixed(4)}, directional sharpness ${p.sharpness.toFixed(3)}, local decrease ${p.relative.toFixed(3)} times SGD`,
+            });
+            group.append(
+              el(
+                "title",
+                {},
+                `${p.name}\ncos² = ${p.cos2.toFixed(5)}\nR_H = ${p.sharpness.toFixed(3)}\nLocal decrease / SGD = ${p.relative.toFixed(3)}×`
+              )
+            );
+            marker(group, p, p.x, p.y);
+            layer.append(group);
+            const labelWidth = p.name.length * 7.1,
+              labelHeight = 17;
+            const candidates =
+              p.id === "sgd"
+                ? [
+                    [-labelWidth - 12, -12],
+                    [-labelWidth - 12, 23],
+                    [12, -12],
+                  ]
+                : [
+                    [12, -12],
+                    [12, 23],
+                    [-labelWidth - 12, -12],
+                    [-labelWidth - 12, 23],
+                    [12, -35],
+                    [12, 45],
+                    [-labelWidth / 2, -27],
+                    [-labelWidth / 2, 43],
+                  ];
+            let box;
+            for (const [dx, dy] of candidates) {
+              const candidate = { x: p.x + dx, y: p.y + dy - 13, w: labelWidth, h: labelHeight };
+              if (
+                candidate.x < margin.left + 4 ||
+                candidate.x + candidate.w > width - margin.right - 4 ||
+                candidate.y < margin.top + 2 ||
+                candidate.y + candidate.h > height - margin.bottom - 3
+              )
+                continue;
+              if (placed.some((other) => overlaps(candidate, other)) || pointBoxes.some((other) => overlaps(candidate, other))) continue;
+              box = candidate;
+              break;
+            }
+            if (!box)
+              box = {
+                x: Math.max(margin.left + 4, Math.min(width - margin.right - labelWidth - 4, p.x + 12)),
+                y: Math.max(margin.top + 4, Math.min(height - margin.bottom - 22, p.y + 30 + index * 18)),
+                w: labelWidth,
+                h: labelHeight,
+              };
+            const lx = box.x,
+              ly = box.y + 13,
+              nearX = Math.max(box.x, Math.min(box.x + box.w, p.x));
+            if (Math.hypot(nearX - p.x, ly - p.y) > 27) layer.append(el("line", { x1: p.x, y1: p.y, x2: nearX, y2: ly - 5, class: "leader" }));
+            layer.append(el("text", { x: lx, y: ly, class: "point-label" }, p.name));
+            placed.push(box);
+          }
+        }
+        function render(changed) {
+          if (Number(lower.value) > Number(upper.value)) {
+            if (changed === lower) upper.value = lower.value;
+            else lower.value = upper.value;
+          }
+          const d = Number(lower.value),
+            u = Number(upper.value),
+            T = Number(temperature.value);
+          document.getElementById("lower-value").value = d.toFixed(2);
+          document.getElementById("upper-value").value = u.toFixed(2);
+          document.getElementById("temperature-value").value = T.toFixed(2);
+          const vectors = {
+            sgd: g,
+            adam: model.adam,
+            biclip: g.map((x) => Math.sign(x) * Math.min(u, Math.max(d, Math.abs(x)))),
+            smooth: g.map((x) => Math.tanh(x / T)),
+          };
+          const rows = methods.map((method) => {
+            const m = metrics(vectors[method.id]);
+            return { ...method, ...m, relative: m.delta / baseline.delta };
+          });
+          const tbody = document.getElementById("metric-readings");
+          tbody.replaceChildren();
+          for (const row of rows) {
+            const tr = document.createElement("tr");
+            tr.dataset.method = row.id;
+            tr.dataset.cos2 = row.cos2;
+            tr.dataset.sharpness = row.sharpness;
+            tr.dataset.delta = row.delta;
+            tr.dataset.relative = row.relative;
+            const name = document.createElement("td"),
+              label = document.createElement("span"),
+              swatch = document.createElement("i");
+            label.className = "method";
+            swatch.className = "swatch";
+            swatch.style.setProperty("--series", `var(--${row.id})`);
+            swatch.setAttribute("aria-hidden", "true");
+            label.append(swatch, document.createTextNode(row.name));
+            name.append(label);
+            tr.append(name);
+            for (const value of [row.cos2.toFixed(4), row.sharpness.toFixed(2), row.relative.toFixed(2) + "×"]) {
+              const td = document.createElement("td");
+              td.textContent = value;
+              tr.append(td);
+            }
+            tbody.append(tr);
+          }
+          svg.dataset.lower = d;
+          svg.dataset.upper = u;
+          svg.dataset.temperature = T;
+          drawPoints(rows);
+        }
+        for (const control of [lower, upper, temperature]) control.addEventListener("input", () => render(control));
+        window.addEventListener("resize", () => {
+          drawBackground();
+          render();
+        });
+        drawBackground();
+        render();
+      })();
+    </script>
+  </body>
+</html>

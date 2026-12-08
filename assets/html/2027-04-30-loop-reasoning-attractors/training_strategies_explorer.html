@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Four Canonical Training Strategies</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f5f5f4;
+    --ink: #282828;
+    --ink-2: #555553;
+    --ink-3: #858582;
+    --hairline: rgba(40, 40, 40, 0.12);
+    --hairline-strong: rgba(40, 40, 40, 0.24);
+    --c-fixed: #0155bf;
+    --c-rand: #c97a16;
+    --c-ds: #c84b24;
+    --c-replay: #0e9972;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  .fig-root {
+    width: 100%;
+    margin: 0 auto;
+    background: transparent;
+    border-radius: 0;
+    padding: 4px 0;
+  }
+  .seg-wrap {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 14px;
+  }
+  .seg {
+    position: relative;
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    background: rgba(40, 40, 40, 0.065);
+    border-radius: 9px;
+    padding: 3px;
+    gap: 2px;
+    max-width: 100%;
+  }
+  .seg-thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    bottom: 3px;
+    background: #ffffff;
+    border-radius: 6.5px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+  .seg button {
+    position: relative;
+    z-index: 1;
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 6.5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: color 0.18s ease;
+  }
+  .seg button.active { color: var(--ink); }
+  .sw-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  @media (max-width: 680px) {
+    .seg { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); width: 100%; }
+    .seg-thumb { display: none; }
+    .seg button.active { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  }
+  .panel {
+    background: transparent;
+    border-radius: 0;
+    padding: 10px 0 6px;
+  }
+  .panel-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .sub-copy {
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.45;
+  }
+  .sub-copy strong { color: var(--ink); font-weight: 600; }
+  .inline-ctrls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .flat-btn {
+    appearance: none;
+    border: 1px solid var(--hairline-strong);
+    background: #ffffff;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .flat-btn:hover { background: #fafaf9; border-color: rgba(40,40,40,0.42); }
+  .flat-btn.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .loop-lbl {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--ink-3);
+    cursor: pointer;
+  }
+  .loop-lbl input { accent-color: var(--ink); cursor: pointer; }
+  .mini-seg {
+    display: inline-flex;
+    background: rgba(40,40,40,0.06);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .mini-seg button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 3px 9px;
+    border-radius: 4.5px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .mini-seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .slider-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .slider-inline input[type=range] {
+    width: 108px;
+    accent-color: var(--c-replay);
+    cursor: pointer;
+  }
+  svg#graphSvg, svg#depthSvg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .click-step { cursor: pointer; }
+  .click-step:hover rect { stroke-opacity: 1 !important; }
+  .depth-section {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--hairline);
+  }
+  .depth-bar-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .depth-lbl {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    font-weight: 500;
+  }
+  .link-toggle {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: rgba(40,40,40,0.28);
+    text-underline-offset: 2px;
+    padding: 2px 0;
+  }
+  .link-toggle:hover { color: var(--ink); text-decoration-color: var(--ink); }
+  .foot-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 18px;
+    margin-top: 12px;
+    padding: 0 4px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .foot-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+  .leg-line { width: 22px; height: 2px; display: inline-block; vertical-align: middle; }
+
+  @keyframes dashFwd { from { stroke-dashoffset: 18; } to { stroke-dashoffset: 0; } }
+  .fwd-stream { stroke-dasharray: 5 4; animation: dashFwd 0.55s linear infinite; }
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1c1c1d; --surface: #252528; --ink: #e6e6e3; --ink-2: #b2b2ad; --ink-3: #8a8a85;
+  --hairline: rgba(255,255,255,0.12); --hairline-strong: rgba(255,255,255,0.22);
+}
+html[data-theme="dark"] .seg { background: rgba(255,255,255,0.08); }
+html[data-theme="dark"] .seg button.active, html[data-theme="dark"] .seg button.on { background: #343438; color: #f2f2ef; }
+html[data-theme="dark"] .flat-btn { background: #262629; color: var(--ink); border-color: rgba(255,255,255,0.22); }
+html[data-theme="dark"] .flat-btn.on { background: #e6e6e3; color: #1c1c1d; border-color: #e6e6e3; }
+html[data-theme="dark"] .mini-seg { background: rgba(255,255,255,0.08); }
+html[data-theme="dark"] .mini-seg button.on { background: #343438; color: #f2f2ef; }
+html[data-theme="dark"] svg [fill="#282828" i] { fill: #e6e6e3 !important; }
+html[data-theme="dark"] svg [stroke="#282828" i] { stroke: #e6e6e3 !important; }
+html[data-theme="dark"] svg [fill="#555553" i] { fill: #b2b2ad !important; }
+html[data-theme="dark"] svg [stroke="#555553" i] { stroke: #b2b2ad !important; }
+html[data-theme="dark"] svg [fill="#676767" i] { fill: #9c9c98 !important; }
+html[data-theme="dark"] svg [stroke="#676767" i] { stroke: #9c9c98 !important; }
+html[data-theme="dark"] svg [fill="#858582" i] { fill: #8d8d88 !important; }
+html[data-theme="dark"] svg [stroke="#858582" i] { stroke: #8d8d88 !important; }
+html[data-theme="dark"] svg [fill="#969696" i] { fill: #7c7c80 !important; }
+html[data-theme="dark"] svg [stroke="#969696" i] { stroke: #7c7c80 !important; }
+html[data-theme="dark"] svg [fill="#b4b4b0" i] { fill: #5c5c62 !important; }
+html[data-theme="dark"] svg [stroke="#b4b4b0" i] { stroke: #5c5c62 !important; }
+html[data-theme="dark"] svg [fill="#fafaf9" i] { fill: #252529 !important; }
+html[data-theme="dark"] svg [stroke="#fafaf9" i] { stroke: #252529 !important; }
+html[data-theme="dark"] svg [fill="#ffffff" i] { fill: #1c1c1d !important; }
+html[data-theme="dark"] svg [stroke="#ffffff" i] { stroke: #1c1c1d !important; }
+html[data-theme="dark"] svg [fill="#0155bf" i] { fill: #60a5fa !important; }
+html[data-theme="dark"] svg [stroke="#0155bf" i] { stroke: #60a5fa !important; }
+html[data-theme="dark"] svg [fill="#c97a16" i] { fill: #f5b041 !important; }
+html[data-theme="dark"] svg [stroke="#c97a16" i] { stroke: #f5b041 !important; }
+html[data-theme="dark"] svg [fill="#c84b24" i] { fill: #ff7b72 !important; }
+html[data-theme="dark"] svg [stroke="#c84b24" i] { stroke: #ff7b72 !important; }
+html[data-theme="dark"] svg [fill="#9a3412" i] { fill: #ff9b93 !important; }
+html[data-theme="dark"] svg [stroke="#9a3412" i] { stroke: #ff9b93 !important; }
+html[data-theme="dark"] svg [fill="#0e9972" i] { fill: #34d399 !important; }
+html[data-theme="dark"] svg [stroke="#0e9972" i] { stroke: #34d399 !important; }
+</style>
+
+</head>
+<body>
+<div class="fig-root">
+  <div class="seg-wrap">
+    <div class="seg" id="stratSeg" role="tablist" aria-label="Canonical training strategies">
+      <span class="seg-thumb" id="stratThumb"></span>
+      <button class="active" data-strat="fixed" role="tab"><span class="sw-dot" style="background:#0155bf"></span>Fixed-depth BPTT</button>
+      <button data-strat="rand" role="tab"><span class="sw-dot" style="background:#c97a16"></span>Random-horizon</button>
+      <button data-strat="ds" role="tab"><span class="sw-dot" style="background:#c84b24"></span>Deep supervision</button>
+      <button data-strat="replay" role="tab"><span class="sw-dot" style="background:#0e9972"></span>Sample replay</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-top">
+      <div class="sub-copy" id="subCopy"></div>
+      <div class="inline-ctrls">
+        <div id="dynCtrls" style="display:inline-flex;align-items:center;gap:8px;"></div>
+        <button class="flat-btn" id="btnTrace">&#9654; Trace gradient</button>
+        <label class="loop-lbl"><input type="checkbox" id="chkLoop"> Loop</label>
+      </div>
+    </div>
+
+    <svg id="graphSvg" viewBox="0 0 880 232" xmlns="http://www.w3.org/2000/svg"></svg>
+
+    <div class="depth-section">
+      <div class="depth-bar-head">
+        <span class="depth-lbl" id="depthLbl">Loop depths reached during training (0 → 128)</span>
+        <button class="link-toggle" id="btnCompare">Compare all four timelines</button>
+      </div>
+      <svg id="depthSvg" viewBox="0 0 880 76" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+  </div>
+
+  <div class="foot-meta">
+    <div class="foot-legend">
+      <span class="leg-item"><span style="font-size:13px;line-height:1;color:#555553;font-weight:600;">→</span> forward step</span>
+      <span class="leg-item"><span id="legGradArr" style="font-size:13px;line-height:1;color:#0155bf;font-weight:700;">←</span> gradient backprop</span>
+      <span class="leg-item"><span class="leg-line" style="border-top:1.6px dashed #969696;height:0"></span>no-gradient</span>
+      <span class="leg-item"><strong style="font-family:var(--font-mono);color:var(--ink);">||</strong> stop-gradient</span>
+      <span class="leg-item"><span style="width:7px;height:7px;border-radius:50%;display:inline-block;" id="legLoss"></span>loss ℒ</span>
+      <span class="leg-item"><strong style="font-family:var(--font-mono);color:var(--ink);">∇θ</strong> weight update</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var R_VALS = [1.0, 0.99, 0.95, 0.90, 0.75, 0.50, 0.25, 0.10];
+  var S = {
+    fixed: {
+      col: "#0155bf", wash: "rgba(1,85,191,0.075)",
+      copy: "<strong>BPTT, fixed-depth:</strong> Fresh z₀ = 0 every update; backpropagates through all <em>T</em> = 8 iterations from ℒ at step 8."
+    },
+    rand: {
+      col: "#c97a16", wash: "rgba(201,122,22,0.085)",
+      copy: "<strong>BPTT, random-horizon:</strong> Fresh z₀ = 0; click any step 3–8 to move the per-example backprop horizon <em>T</em>."
+    },
+    ds: {
+      col: "#c84b24", wash: "rgba(200,75,36,0.08)",
+      copy: "<strong>Deep supervision:</strong> 4 carried segments per batch; each runs 3<em>T</em> = 24 no-grad warm-up passes, detaches, then backprops <em>T</em> = 8 steps."
+    },
+    replay: {
+      col: "#0e9972", wash: "rgba(14,153,114,0.085)",
+      copy: "<strong>Sample replay:</strong> Resumes detached buffer states (prob 1 − <em>r</em>) or resets to z₀ = 0; click steps 3–8 to move <em>T</em>."
+    }
+  };
+
+  var st = {
+    strat: "fixed",
+    randT: 5,
+    dsSeg: 2,
+    rIdx: 6,
+    replayT: 5,
+    replayW: 24,
+    replayFresh: false,
+    replayNoisy: false,
+    compareAll: false,
+    tracing: false,
+    rafId: null
+  };
+
+  function curR() { return R_VALS[st.rIdx]; }
+
+  function updateThumb() {
+    var seg = document.getElementById("stratSeg");
+    var thumb = document.getElementById("stratThumb");
+    var act = seg.querySelector("button.active");
+    if (!act) return;
+    thumb.style.width = act.offsetWidth + "px";
+    thumb.style.transform = "translateX(" + (act.offsetLeft - 3) + "px)";
+  }
+
+  function stopTrace() {
+    st.tracing = false;
+    if (st.rafId) { cancelAnimationFrame(st.rafId); st.rafId = null; }
+    var b = document.getElementById("btnTrace");
+    b.classList.remove("on");
+    b.innerHTML = "&#9654; Trace gradient";
+    clearStepVisuals();
+  }
+
+  function clearStepVisuals() {
+    var s = st.strat;
+    var lossT = (s === "rand") ? st.randT : (s === "replay") ? st.replayT : 8;
+    for (var k = 1; k <= 8; k++) {
+      var box = document.getElementById("fBox" + k);
+      var gLbl = document.getElementById("fGrad" + k);
+      var bArr = document.getElementById("bwdArr" + k);
+      if (box) box.setAttribute("stroke-width", k <= lossT ? "1.2" : "0.9");
+      if (gLbl) gLbl.setAttribute("opacity", "0");
+      if (bArr) { bArr.setAttribute("stroke-opacity", "0.78"); bArr.setAttribute("stroke-width", "1.5"); }
+    }
+    var bLoss = document.getElementById("bwdLossArr");
+    if (bLoss) { bLoss.setAttribute("stroke-opacity", "0.85"); bLoss.setAttribute("stroke-width", "1.5"); }
+    var bStub = document.getElementById("bwdSgStub");
+    if (bStub) { bStub.setAttribute("stroke-opacity", "0.75"); bStub.setAttribute("stroke-width", "1.5"); }
+    var bf = document.getElementById("beadFwd");
+    var bb = document.getElementById("beadBwd");
+    var ring = document.getElementById("lossRing");
+    var wall = document.getElementById("sgWall");
+    var warm = document.getElementById("dsWarm");
+    var wb = document.getElementById("wbPath");
+    if (bf) bf.setAttribute("opacity", "0");
+    if (bb) bb.setAttribute("opacity", "0");
+    if (ring) ring.setAttribute("opacity", "0");
+    if (wall) wall.setAttribute("opacity", "0");
+    if (warm) warm.setAttribute("stroke-width", "1");
+    if (wb) wb.classList.remove("fwd-stream");
+  }
+
+  function renderDynCtrls() {
+    var el = document.getElementById("dynCtrls");
+    if (st.strat === "fixed") {
+      el.innerHTML = "";
+    } else if (st.strat === "rand") {
+      el.innerHTML = '<span style="font-size:12px;color:#676767;"><em>T</em> = <strong>' + st.randT + '</strong></span>';
+    } else if (st.strat === "ds") {
+      el.innerHTML = '<div class="mini-seg">' + [1,2,3,4].map(function(k) {
+        return '<button class="' + (st.dsSeg === k ? 'on' : '') + '" data-seg="' + k + '">k=' + k + ' (→' + (32*k) + ')</button>';
+      }).join("") + '</div>';
+      el.querySelectorAll("[data-seg]").forEach(function(b) {
+        b.addEventListener("click", function() { stopTrace(); st.dsSeg = Number(b.getAttribute("data-seg")); renderAll(); runSmoothTrace(); });
+      });
+    } else {
+      var r = curR();
+      el.innerHTML =
+        '<label class="slider-inline"><em>r</em> = <strong style="min-width:30px;display:inline-block;">' + r.toFixed(2) + '</strong>' +
+        '<input type="range" id="rRange" min="0" max="' + (R_VALS.length - 1) + '" step="1" value="' + st.rIdx + '"></label>' +
+        '<button class="flat-btn" id="btnSample">Draw sample</button>';
+      document.getElementById("rRange").addEventListener("input", function() {
+        stopTrace();
+        st.rIdx = Number(this.value);
+        if (curR() === 1.0) { st.replayFresh = true; st.replayW = 0; st.replayNoisy = false; }
+        else { st.replayFresh = false; if (st.replayW === 0) st.replayW = 24; }
+        renderAll();
+      });
+      document.getElementById("btnSample").addEventListener("click", function() {
+        stopTrace();
+        var rNow = curR();
+        if (Math.random() < rNow) { st.replayFresh = true; st.replayW = 0; st.replayNoisy = false; }
+        else {
+          st.replayFresh = false;
+          var k = 1; while (k < 16 && Math.random() > rNow) k++;
+          st.replayW = k * 8;
+          st.replayNoisy = Math.random() < 0.25;
+        }
+        st.replayT = 3 + Math.floor(Math.random() * 6);
+        renderAll();
+        runSmoothTrace();
+      });
+    }
+  }
+
+  function subNum(n) {
+    var m = "₀₁₂₃₄₅₆₇₈₉";
+    return String(n).replace(/[0-9]/g, function(d) { return m[Number(d)]; });
+  }
+
+  function geomFor(s) {
+    var boxW = 44, boxH = 44, gap = 18, boxY = 74;
+    var startX = (s === "ds") ? 276 : (s === "replay") ? 256 : 160;
+    var endX = startX + 8 * boxW + 7 * gap;
+    var yFwd = boxY + 15;
+    var yBwd = boxY + 30;
+    return { boxW: boxW, boxH: boxH, gap: gap, boxY: boxY, startX: startX, endX: endX, yFwd: yFwd, yBwd: yBwd };
+  }
+
+  function renderGraph() {
+    var cfg = S[st.strat];
+    var col = cfg.col, wash = cfg.wash;
+    var s = st.strat;
+    var lossT = (s === "rand") ? st.randT : (s === "replay") ? st.replayT : 8;
+    var hasDetach = (s === "ds" || (s === "replay" && !st.replayFresh));
+
+    var g = geomFor(s);
+    var startX = g.startX, boxW = g.boxW, boxH = g.boxH, gap = g.gap, boxY = g.boxY, endX = g.endX;
+    var yFwd = g.yFwd, yBwd = g.yBwd;
+    var svg = [];
+
+    svg.push('<defs>');
+    svg.push('<pattern id="tmHatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="rgba(40,40,40,0.14)" stroke-width="1.3"/></pattern>');
+    svg.push('<marker id="aFwd" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0.8 L7.5,4 L0,7.2 z" fill="#555553"/></marker>');
+    svg.push('<marker id="aBwd" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6.2" markerHeight="6.2" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0.8 L7.5,4 L0,7.2 z" fill="' + col + '"/></marker>');
+    svg.push('<marker id="aDim" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0.8 L7.5,4 L0,7.2 z" fill="#b4b4b0"/></marker>');
+    svg.push('</defs>');
+
+    var fwdStartX = 120;
+    var sgRightX = 0;
+
+    if (s === "fixed" || s === "rand") {
+      svg.push('<rect x="24" y="' + boxY + '" width="96" height="' + boxH + '" rx="6" fill="#ffffff" stroke="rgba(40,40,40,0.24)" stroke-width="1"/>');
+      svg.push('<text x="72" y="' + (boxY + 20) + '" text-anchor="middle" font-size="12.5" font-weight="500" fill="#282828">z₀ = 0</text>');
+      svg.push('<text x="72" y="' + (boxY + 35) + '" text-anchor="middle" font-size="9.5" fill="#858582">fresh start</text>');
+
+      svg.push('<line x1="120" y1="' + yFwd + '" x2="' + (startX - 3) + '" y2="' + yFwd + '" stroke="#555553" stroke-width="1.4" marker-end="url(#aFwd)"/>');
+    } else if (s === "ds") {
+      var prevD = 32 * (st.dsSeg - 1);
+      var sTxt = st.dsSeg === 1 ? "z₀ = 0" : "sg(z" + subNum(prevD) + ")";
+      var sSub = st.dsSeg === 1 ? "segment 1" : "from segment " + (st.dsSeg - 1);
+      fwdStartX = 104;
+      sgRightX = 256;
+      svg.push('<rect x="10" y="' + boxY + '" width="94" height="' + boxH + '" rx="6" fill="#ffffff" stroke="rgba(40,40,40,0.22)" stroke-width="1"/>');
+      svg.push('<text x="57" y="' + (boxY + 20) + '" text-anchor="middle" font-size="11.5" font-weight="500" fill="#282828">' + sTxt + '</text>');
+      svg.push('<text x="57" y="' + (boxY + 34) + '" text-anchor="middle" font-size="9.5" fill="#858582">' + sSub + '</text>');
+      svg.push('<line x1="104" y1="' + yFwd + '" x2="122" y2="' + yFwd + '" stroke="#969696" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#aDim)"/>');
+      svg.push('<rect id="dsWarm" x="126" y="' + boxY + '" width="106" height="' + boxH + '" rx="6" fill="url(#tmHatch)" stroke="rgba(40,40,40,0.24)" stroke-width="1" stroke-dasharray="3.5 3"/>');
+      svg.push('<rect x="133" y="' + (boxY + 7) + '" width="92" height="30" rx="4" fill="rgba(255,255,255,0.93)"/>');
+      svg.push('<text x="179" y="' + (boxY + 20) + '" text-anchor="middle" font-size="11" font-weight="500" fill="#282828">3<tspan font-style="italic">T</tspan> = 24 × <tspan font-style="italic">f</tspan><tspan dy="2" font-size="8.5">θ</tspan></text>');
+      svg.push('<text x="179" y="' + (boxY + 33) + '" text-anchor="middle" font-size="9" fill="#676767">warm-up, no grad</text>');
+
+      svg.push('<line x1="232" y1="' + yFwd + '" x2="' + (startX - 3) + '" y2="' + yFwd + '" stroke="#555553" stroke-width="1.4" marker-end="url(#aFwd)"/>');
+
+      svg.push('<line x1="250" y1="' + (boxY - 6) + '" x2="250" y2="' + (boxY + boxH + 6) + '" stroke="#282828" stroke-width="2.2"/>');
+      svg.push('<line x1="255" y1="' + (boxY - 6) + '" x2="255" y2="' + (boxY + boxH + 6) + '" stroke="#282828" stroke-width="2.2"/>');
+      svg.push('<text x="252.5" y="' + (boxY - 12) + '" text-anchor="middle" font-size="10.5" font-weight="500" fill="#282828">sg</text>');
+
+      svg.push('<line id="bwdSgStub" x1="' + startX + '" y1="' + yBwd + '" x2="' + (sgRightX + 3) + '" y2="' + yBwd + '" stroke="' + col + '" stroke-opacity="0.75" stroke-width="1.5" marker-end="url(#aBwd)"/>');
+      svg.push('<g id="sgWall" opacity="0"><circle cx="255" cy="' + yBwd + '" r="8" fill="' + col + '" fill-opacity="0.2" stroke="' + col + '" stroke-width="1.2"/><text x="252.5" y="' + (boxY + boxH + 19) + '" text-anchor="middle" font-size="10" font-weight="600" fill="' + col + '">∇ = 0</text></g>');
+    } else {
+      var fresh = st.replayFresh;
+      fwdStartX = 172;
+      sgRightX = 216;
+      svg.push('<rect x="10" y="18" width="162" height="32" rx="6" fill="' + (fresh ? wash : '#ffffff') + '" stroke="' + (fresh ? col : 'rgba(40,40,40,0.18)') + '" stroke-width="1"/>');
+      svg.push('<text x="91" y="33" text-anchor="middle" font-size="11" font-weight="500" fill="' + (fresh ? '#282828' : '#676767') + '">New puzzle (z₀ = 0)</text>');
+      svg.push('<text x="91" y="45" text-anchor="middle" font-size="9" fill="#858582">reset prob r = ' + curR().toFixed(2) + (fresh ? ' · active' : '') + '</text>');
+      svg.push('<rect x="10" y="' + (boxY - 2) + '" width="162" height="' + (boxH + 4) + '" rx="6" fill="' + (!fresh ? wash : '#ffffff') + '" stroke="' + (!fresh ? col : 'rgba(40,40,40,0.18)') + '" stroke-width="1"/>');
+      svg.push('<text x="91" y="' + (boxY + 17) + '" text-anchor="middle" font-size="11.5" font-weight="500" fill="#282828">Replay buffer</text>');
+      var bTxt = fresh ? 'cached (x, z<tspan dy="2" font-size="8">w</tspan><tspan dy="-2">)</tspan>' : ("(x, z" + subNum(st.replayW) + ")" + (st.replayNoisy ? " + σξ noise" : ""));
+      svg.push('<text x="91" y="' + (boxY + 33) + '" text-anchor="middle" font-size="10" fill="' + (st.replayNoisy ? '#c84b24' : '#555553') + '">' + bTxt + '</text>');
+      svg.push('<path d="M 172 34 L 234 34 L 234 ' + yFwd + '" fill="none" stroke="' + (fresh ? col : '#b4b4b0') + '" stroke-width="1.3" stroke-dasharray="3.5 3"/>');
+      svg.push('<line x1="172" y1="' + yFwd + '" x2="' + (startX - 3) + '" y2="' + yFwd + '" stroke="#555553" stroke-width="1.4" marker-end="url(#aFwd)"/>');
+      svg.push('<line x1="210" y1="' + (boxY - 6) + '" x2="210" y2="' + (boxY + boxH + 6) + '" stroke="#282828" stroke-width="2.2"/>');
+      svg.push('<line x1="215" y1="' + (boxY - 6) + '" x2="215" y2="' + (boxY + boxH + 6) + '" stroke="#282828" stroke-width="2.2"/>');
+      svg.push('<text x="212.5" y="' + (boxY - 12) + '" text-anchor="middle" font-size="10.5" font-weight="500" fill="#282828">sg</text>');
+      if (!fresh) {
+        svg.push('<line id="bwdSgStub" x1="' + startX + '" y1="' + yBwd + '" x2="' + (sgRightX + 3) + '" y2="' + yBwd + '" stroke="' + col + '" stroke-opacity="0.75" stroke-width="1.5" marker-end="url(#aBwd)"/>');
+        svg.push('<g id="sgWall" opacity="0"><circle cx="215" cy="' + yBwd + '" r="8" fill="' + col + '" fill-opacity="0.2" stroke="' + col + '" stroke-width="1.2"/><text x="212.5" y="' + (boxY + boxH + 19) + '" text-anchor="middle" font-size="10" font-weight="600" fill="' + col + '">∇ = 0</text></g>');
+      }
+    }
+
+    for (var k = 1; k <= 8; k++) {
+      var bx = startX + (k - 1) * (boxW + gap), cx = bx + boxW / 2;
+      var isGrad = (k <= lossT);
+      var isLoss = (k === lossT);
+      var clickable = (s === "rand" || s === "replay") && k >= 3;
+
+      svg.push('<g class="' + (clickable ? 'click-step' : '') + '" data-step="' + (clickable ? k : '') + '">');
+      svg.push('<rect id="fBox' + k + '" x="' + bx + '" y="' + boxY + '" width="' + boxW + '" height="' + boxH + '" rx="6" fill="' + (isGrad ? wash : '#ffffff') + '" stroke="' + (isGrad ? col : 'rgba(40,40,40,0.22)') + '" stroke-width="' + (isGrad ? '1.2' : '0.9') + '" stroke-opacity="' + (isGrad ? '0.82' : '0.85') + '"' + (isGrad ? '' : ' stroke-dasharray="3.5 3"') + '/>');
+      svg.push('<text x="' + cx + '" y="' + (boxY + 26) + '" text-anchor="middle" font-size="13" fill="' + (isGrad ? '#282828' : '#969696') + '"><tspan font-style="italic">f</tspan><tspan dy="2.5" font-size="9.5">θ</tspan></text>');
+      svg.push('<text x="' + cx + '" y="' + (boxY + boxH + 14) + '" text-anchor="middle" font-size="10.5" font-weight="' + (isLoss ? '600' : '400') + '" fill="' + (isLoss ? col : '#858582') + '">' + k + '</text>');
+
+      if (isGrad) {
+        svg.push('<text id="fGrad' + k + '" x="' + cx + '" y="' + (boxY + 12) + '" text-anchor="middle" font-size="9" font-weight="600" fill="' + col + '" opacity="0">∇θ</text>');
+      }
+      if (clickable && !isLoss) {
+        svg.push('<line x1="' + cx + '" y1="' + (boxY - 1) + '" x2="' + cx + '" y2="' + (boxY - 20) + '" stroke="rgba(40,40,40,0.18)" stroke-width="1" stroke-dasharray="2 2.5"/>');
+        svg.push('<circle cx="' + cx + '" cy="' + (boxY - 27) + '" r="6" fill="#ffffff" stroke="rgba(40,40,40,0.28)" stroke-width="1"/>');
+      }
+      if (isLoss) {
+        svg.push('<circle id="lossRing" cx="' + cx + '" cy="' + (boxY - 28) + '" r="10.5" fill="none" stroke="' + col + '" stroke-width="1.6" opacity="0"/>');
+
+        svg.push('<line x1="' + (cx - 4) + '" y1="' + boxY + '" x2="' + (cx - 4) + '" y2="' + (boxY - 16) + '" stroke="#555553" stroke-width="1.3" marker-end="url(#aFwd)"/>');
+        svg.push('<line id="bwdLossArr" x1="' + (cx + 4) + '" y1="' + (boxY - 17) + '" x2="' + (cx + 4) + '" y2="' + (boxY - 2) + '" stroke="' + col + '" stroke-opacity="0.85" stroke-width="1.5" marker-end="url(#aBwd)"/>');
+        svg.push('<circle cx="' + cx + '" cy="' + (boxY - 28) + '" r="10.5" fill="' + col + '"/>');
+        svg.push('<text x="' + cx + '" y="' + (boxY - 24.5) + '" text-anchor="middle" font-size="11.5" font-weight="500" fill="#ffffff">ℒ</text>');
+        var lTxt = (s === "fixed") ? 'loss at <tspan font-style="italic">T</tspan> = 8' : (s === "ds") ? "loss on z" + subNum(32 * st.dsSeg) : 'loss at <tspan font-style="italic">T</tspan> = ' + lossT;
+        svg.push('<text x="' + cx + '" y="' + (boxY - 45) + '" text-anchor="middle" font-size="11.5" font-weight="500" fill="' + col + '">' + lTxt + '</text>');
+      }
+      svg.push('</g>');
+
+      if (k < 8) {
+
+        svg.push('<line x1="' + (bx + boxW) + '" y1="' + yFwd + '" x2="' + (bx + boxW + gap - 2) + '" y2="' + yFwd + '" stroke="' + (k < lossT ? '#555553' : '#b4b4b0') + '" stroke-width="1.4" marker-end="url(#' + (k < lossT ? 'aFwd' : 'aDim') + ')"/>');
+
+        if (k < lossT) {
+          svg.push('<line id="bwdArr' + k + '" x1="' + (bx + boxW + gap) + '" y1="' + yBwd + '" x2="' + (bx + boxW + 2) + '" y2="' + yBwd + '" stroke="' + col + '" stroke-opacity="0.78" stroke-width="1.5" marker-end="url(#aBwd)"/>');
+        }
+      }
+    }
+
+    if (s === "fixed" || s === "rand") {
+      svg.push('<text x="' + (endX + 16) + '" y="' + (boxY + 18) + '" font-size="11" fill="#858582">steps 9, 10, …</text>');
+      svg.push('<text x="' + (endX + 16) + '" y="' + (boxY + 34) + '" font-size="11" fill="#676767">never seen in training</text>');
+    } else if (s === "ds") {
+      var outD = 32 * st.dsSeg;
+      svg.push('<line x1="' + endX + '" y1="' + yFwd + '" x2="' + (endX + 18) + '" y2="' + yFwd + '" stroke="#555553" stroke-width="1.4" marker-end="url(#aFwd)"/>');
+      svg.push('<text x="' + (endX + 24) + '" y="' + (boxY + 18) + '" font-size="11.5" font-weight="500" fill="#282828">z' + subNum(outD) + '</text>');
+      svg.push('<text x="' + (endX + 24) + '" y="' + (boxY + 33) + '" font-size="9.5" fill="#858582">' + (st.dsSeg < 4 ? 'detach → k=' + (st.dsSeg + 1) : 'batch ends') + '</text>');
+    } else {
+      var wNext = st.replayW + 8;
+      svg.push('<line x1="' + endX + '" y1="' + yFwd + '" x2="' + (endX + 16) + '" y2="' + yFwd + '" stroke="#555553" stroke-width="1.4" marker-end="url(#aFwd)"/>');
+      svg.push('<text x="' + (endX + 22) + '" y="' + (yFwd + 4) + '" font-size="11" font-weight="500" fill="#282828">z' + subNum(wNext) + '</text>');
+      svg.push('<path id="wbPath" d="M ' + (endX + 34) + ' ' + (boxY + 30) + ' L ' + (endX + 34) + ' 214 L 91 214 L 91 ' + (boxY + boxH + 6) + '" fill="none" stroke="' + col + '" stroke-width="1.3" stroke-dasharray="5 3.5" stroke-opacity="0.65" marker-end="url(#aBwd)"/>');
+      svg.push('<rect x="366" y="204" width="230" height="18" fill="#ffffff"/>');
+      svg.push('<text x="481" y="217" text-anchor="middle" font-size="10.5" fill="#0e9972">write detached (x, z' + subNum(wNext) + ') back to buffer</text>');
+    }
+
+    function drawBracket(x1, x2, y, strokeCol, strokeOp, dashed, labelHtml, labelCol, labelBold) {
+      svg.push('<path d="M ' + x1 + ' ' + (y - 5) + ' L ' + x1 + ' ' + y + ' L ' + x2 + ' ' + y + ' L ' + x2 + ' ' + (y - 5) + '" fill="none" stroke="' + strokeCol + '" stroke-opacity="' + strokeOp + '" stroke-width="1.3"' + (dashed ? ' stroke-dasharray="3 2.5"' : '') + '/>');
+      svg.push('<text x="' + ((x1 + x2) / 2) + '" y="' + (y + 14) + '" text-anchor="middle" font-size="11" font-weight="' + (labelBold ? '600' : '400') + '" fill="' + labelCol + '">' + labelHtml + '</text>');
+    }
+
+    var activeEndX = startX + (lossT - 1) * (boxW + gap) + boxW;
+    var bY1 = boxY + boxH + 28;
+    if (s === "fixed") {
+      drawBracket(startX, endX, bY1, col, "0.75", false,
+        '<tspan font-style="italic">T</tspan> = 8 backprop steps', col, true);
+    } else if (s === "ds") {
+      drawBracket(126, 232, bY1, "#858582", "0.75", true,
+        '3<tspan font-style="italic">T</tspan> = 24 no-grad', "#676767", false);
+      drawBracket(startX, endX, bY1, col, "0.75", false,
+        '<tspan font-style="italic">T</tspan> = 8 backprop steps', col, true);
+      svg.push('<text x="' + ((startX + endX) / 2) + '" y="' + (bY1 + 31) + '" text-anchor="middle" font-size="10.5" font-style="italic" fill="#676767">gradients stop at sg</text>');
+    } else {
+
+      drawBracket(startX, activeEndX, bY1, col, "0.8", false,
+        '<tspan font-style="italic">T</tspan> = ' + lossT + ' backprop steps', col, true);
+      if (s === "replay" && !st.replayFresh) {
+        svg.push('<text x="' + ((startX + activeEndX) / 2) + '" y="' + (bY1 + 31) + '" text-anchor="middle" font-size="10.5" font-style="italic" fill="#676767">gradients stop at sg</text>');
+      }
+    }
+
+    var bwdStartX = startX + (lossT - 1) * (boxW + gap) + boxW / 2;
+    var bwdEndX = hasDetach ? (sgRightX + 2) : (startX + boxW / 2);
+    svg.push('<path id="fwdTrack" d="M ' + fwdStartX + ' ' + yFwd + ' L ' + (endX - boxW/2) + ' ' + yFwd + '" fill="none" stroke="none"/>');
+    svg.push('<path id="bwdTrack" d="M ' + bwdStartX + ' ' + yBwd + ' L ' + bwdEndX + ' ' + yBwd + '" fill="none" stroke="none"/>');
+
+    svg.push('<circle id="beadFwd" r="4.1" fill="#282828" stroke="#ffffff" stroke-width="1.4" opacity="0"/>');
+    svg.push('<circle id="beadBwd" r="4.3" fill="' + col + '" stroke="#ffffff" stroke-width="1.4" opacity="0"/>');
+
+    document.getElementById("graphSvg").innerHTML = svg.join("");
+
+    document.getElementById("graphSvg").querySelectorAll(".click-step").forEach(function(el) {
+      el.addEventListener("click", function() {
+        var stepN = Number(el.getAttribute("data-step"));
+        if (!stepN) return;
+        stopTrace();
+        if (st.strat === "rand") st.randT = stepN;
+        else if (st.strat === "replay") st.replayT = stepN;
+        renderAll();
+        runSmoothTrace();
+      });
+    });
+  }
+
+  function timelineRow(kind, yTop, barH, compact) {
+    var x0 = compact ? 132 : 20, x1 = 826, w = x1 - x0;
+    function xFor(k) { return x0 + (k / 128) * w; }
+    var c = S[kind].col, out = [];
+    if (compact) {
+      var names = { fixed: "Fixed BPTT", rand: "Random BPTT", ds: "Deep supervision", replay: "Sample replay" };
+      out.push('<text x="' + (x0 - 12) + '" y="' + (yTop + barH/2 + 4) + '" text-anchor="end" font-size="11" font-weight="500" fill="' + (kind === st.strat ? '#282828' : '#858582') + '">' + names[kind] + '</text>');
+    }
+    if (kind === "fixed" || kind === "rand") {
+      out.push('<rect x="' + x0 + '" y="' + yTop + '" width="' + w + '" height="' + barH + '" rx="3" fill="#fafaf9" stroke="rgba(40,40,40,0.14)" stroke-width="0.9"/>');
+      out.push('<rect x="' + x0 + '" y="' + yTop + '" width="' + (xFor(8) - x0) + '" height="' + barH + '" rx="2" fill="' + c + '" opacity="0.82"/>');
+      if (kind === "fixed") {
+        out.push('<circle cx="' + xFor(8) + '" cy="' + (yTop - 5) + '" r="3.5" fill="' + c + '"/>');
+        out.push('<text x="' + (xFor(8) + 12) + '" y="' + (yTop + barH/2 + 3.5) + '" font-size="10.5" fill="#858582">backprop horizon T = 8 · steps 9–128 unsupervised</text>');
+      } else {
+        for (var t = 3; t <= 8; t++) out.push('<circle cx="' + xFor(t) + '" cy="' + (yTop - 5) + '" r="2.6" fill="' + c + '"/>');
+        out.push('<text x="' + (xFor(8) + 12) + '" y="' + (yTop + barH/2 + 3.5) + '" font-size="10.5" fill="#858582">uniform T ∈ {3,…,8} (mean 5.5) · nothing past 8</text>');
+      }
+    } else if (kind === "ds") {
+      out.push('<rect x="' + x0 + '" y="' + yTop + '" width="' + w + '" height="' + barH + '" rx="3" fill="#fafaf9" stroke="rgba(40,40,40,0.14)" stroke-width="0.9"/>');
+      for (var seg = 1; seg <= 4; seg++) {
+        var s0 = 32*(seg-1), sMid = s0 + 24, sEnd = 32*seg;
+        var cur = (!compact && seg === st.dsSeg);
+        out.push('<rect x="' + xFor(s0) + '" y="' + yTop + '" width="' + (xFor(sMid)-xFor(s0)) + '" height="' + barH + '" fill="url(#tmHatch2)" opacity="' + (cur ? '1' : '0.65') + '"/>');
+        out.push('<rect x="' + xFor(sMid) + '" y="' + yTop + '" width="' + (xFor(sEnd)-xFor(sMid)) + '" height="' + barH + '" fill="' + c + '" opacity="' + (cur ? '0.92' : '0.62') + '"/>');
+        out.push('<line x1="' + xFor(sMid) + '" y1="' + (yTop - 1.5) + '" x2="' + xFor(sMid) + '" y2="' + (yTop + barH + 1.5) + '" stroke="#282828" stroke-width="1.5"/>');
+        out.push('<circle cx="' + xFor(sEnd) + '" cy="' + (yTop - 5) + '" r="' + (cur ? '4.2' : '3.2') + '" fill="' + c + '"/>');
+        if (cur) {
+          out.push('<text x="' + ((xFor(s0) + xFor(sMid)) / 2) + '" y="' + (yTop - 5) + '" text-anchor="middle" font-size="9.5" fill="#676767">3T = 24</text>');
+          out.push('<text x="' + ((xFor(sMid) + xFor(sEnd)) / 2) + '" y="' + (yTop - 5) + '" text-anchor="middle" font-size="9.5" font-weight="600" fill="' + c + '">T = 8</text>');
+        }
+      }
+    } else {
+      var r = curR();
+      out.push('<line x1="' + x0 + '" y1="' + (yTop + barH) + '" x2="' + x1 + '" y2="' + (yTop + barH) + '" stroke="rgba(40,40,40,0.22)" stroke-width="0.9"/>');
+      for (var k = 0; k <= 16; k++) {
+        var pk = r * Math.pow(1 - r, k);
+        if (pk < 0.002) continue;
+        var bh = Math.max(2, (pk / Math.max(0.18, r)) * (barH + 6));
+        var bx = xFor(k * 8);
+        var bw = Math.max(10, (w / 17) - 5);
+        out.push('<rect x="' + bx + '" y="' + (yTop + barH - bh) + '" width="' + bw + '" height="' + bh + '" rx="2" fill="' + (k === 0 ? '#969696' : c) + '" opacity="' + (k === 0 ? '0.5' : '0.82') + '"/>');
+      }
+      if (!compact) {
+        var note = r === 1.0 ? "r = 1.00: zero replay → reduces to random-horizon BPTT"
+                             : "geometric start-depth tail (stride 8) · mean supervised depth " + ((1/r - 1)*8 + 5.5).toFixed(1);
+        out.push('<text x="' + x1 + '" y="' + (yTop + 4) + '" text-anchor="end" font-size="10.5" fill="' + (r === 1.0 ? '#9a3412' : '#0e9972') + '">' + note + '</text>');
+      }
+    }
+    return out.join("");
+  }
+
+  function renderDepth() {
+    var dsvg = document.getElementById("depthSvg");
+    var ticks = [0, 8, 32, 64, 96, 128];
+    var out = ['<defs><pattern id="tmHatch2" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="rgba(40,40,40,0.14)" stroke-width="1.3"/></pattern></defs>'];
+    if (st.compareAll) {
+      dsvg.setAttribute("viewBox", "0 0 880 180");
+      var x0 = 132, x1 = 826, w = x1 - x0;
+      ["fixed","rand","ds","replay"].forEach(function(k, idx) { out.push(timelineRow(k, 16 + idx * 34, 18, true)); });
+      ticks.forEach(function(tk) {
+        var tx = x0 + (tk / 128) * w;
+        out.push('<line x1="' + tx + '" y1="154" x2="' + tx + '" y2="159" stroke="#969696" stroke-width="0.9"/>');
+        var lbl = (tk === 8) ? 'T=8' : String(tk);
+        out.push('<text x="' + tx + '" y="172" text-anchor="middle" font-size="10.5" font-weight="' + (tk === 8 ? '600' : '400') + '" fill="' + (tk === 8 ? '#282828' : '#676767') + '">' + lbl + '</text>');
+      });
+      out.push('<text x="854" y="172" font-size="10" fill="#858582">step</text>');
+    } else {
+      dsvg.setAttribute("viewBox", "0 0 880 76");
+      var x0s = 20, x1s = 826, ws = x1s - x0s;
+      out.push(timelineRow(st.strat, 22, 22, false));
+      ticks.forEach(function(tk) {
+        var tx = x0s + (tk / 128) * ws;
+        out.push('<line x1="' + tx + '" y1="47" x2="' + tx + '" y2="52" stroke="#969696" stroke-width="0.9"/>');
+        var lbl = (tk === 8 && (st.strat === "fixed" || st.strat === "ds")) ? 'T=8' : String(tk);
+        var bold = (tk === 8 && (st.strat === "fixed" || st.strat === "ds"));
+        out.push('<text x="' + tx + '" y="65" text-anchor="middle" font-size="10.5" font-weight="' + (bold ? '600' : '400') + '" fill="' + (bold ? '#282828' : '#676767') + '">' + lbl + '</text>');
+      });
+      out.push('<text x="854" y="65" font-size="10" fill="#858582">step</text>');
+    }
+    dsvg.innerHTML = out.join("");
+  }
+
+  function renderAll() {
+    var cfg = S[st.strat];
+    document.querySelectorAll("#stratSeg button").forEach(function(b) {
+      b.classList.toggle("active", b.getAttribute("data-strat") === st.strat);
+    });
+    updateThumb();
+    document.getElementById("subCopy").innerHTML = cfg.copy;
+    document.getElementById("legGradArr").style.color = cfg.col;
+    document.getElementById("legLoss").style.background = cfg.col;
+    document.getElementById("depthLbl").textContent = st.compareAll
+      ? "Loop depths reached during training — all four strategies (0 → 128)"
+      : (st.strat === "replay" ? "Steady-state batch start-depth distribution (r = " + curR().toFixed(2) + ")"
+      : (st.strat === "rand" ? "Loop depths reached during training (0 → 128)"
+      : "Loop depths reached during training (0 → 128, T = 8)"));
+    document.getElementById("btnCompare").textContent = st.compareAll ? "Show active strategy only" : "Compare all four timelines";
+
+    renderDynCtrls();
+    renderGraph();
+    renderDepth();
+    reportHeight();
+  }
+
+  function ease(x) { return x < 0.5 ? 2*x*x : 1 - Math.pow(-2*x + 2, 2)/2; }
+
+  function applyTracePhase(u) {
+    var s = st.strat;
+    var lossT = (s === "rand") ? st.randT : (s === "replay") ? st.replayT : 8;
+    var hasDetach = (s === "ds" || (s === "replay" && !st.replayFresh));
+    var g = geomFor(s);
+
+    var fwdTrack = document.getElementById("fwdTrack");
+    var bwdTrack = document.getElementById("bwdTrack");
+    var bf = document.getElementById("beadFwd");
+    var bb = document.getElementById("beadBwd");
+    var ring = document.getElementById("lossRing");
+    var wall = document.getElementById("sgWall");
+    var warm = document.getElementById("dsWarm");
+    var wb = document.getElementById("wbPath");
+    var bLoss = document.getElementById("bwdLossArr");
+    var bStub = document.getElementById("bwdSgStub");
+    var Lf = fwdTrack.getTotalLength(), Lb = bwdTrack.getTotalLength();
+
+    if (u < 0.42) {
+      var uf = ease(u / 0.42);
+      var pf = fwdTrack.getPointAtLength(uf * Lf);
+      bf.setAttribute("cx", pf.x.toFixed(1));
+      bf.setAttribute("cy", pf.y.toFixed(1));
+      bf.setAttribute("opacity", "1");
+      bb.setAttribute("opacity", "0");
+      if (ring) ring.setAttribute("opacity", "0");
+      if (wall) wall.setAttribute("opacity", "0");
+      if (warm) warm.setAttribute("stroke-width", (pf.x >= 126 && pf.x <= 232) ? "2" : "1");
+      for (var k = 1; k <= 8; k++) {
+        var cx = g.startX + (k - 1) * (g.boxW + g.gap) + g.boxW / 2;
+        var bx = document.getElementById("fBox" + k);
+        if (bx) bx.setAttribute("stroke-width", Math.abs(pf.x - cx) < 24 ? "2.3" : (k <= lossT ? "1.2" : "0.9"));
+        var gLbl = document.getElementById("fGrad" + k);
+        if (gLbl) gLbl.setAttribute("opacity", "0");
+        var bArr = document.getElementById("bwdArr" + k);
+        if (bArr) { bArr.setAttribute("stroke-opacity", "0.35"); bArr.setAttribute("stroke-width", "1.4"); }
+      }
+      if (bLoss) { bLoss.setAttribute("stroke-opacity", "0.35"); bLoss.setAttribute("stroke-width", "1.4"); }
+      if (bStub) { bStub.setAttribute("stroke-opacity", "0.35"); bStub.setAttribute("stroke-width", "1.4"); }
+      if (wb && uf > 0.78) wb.classList.add("fwd-stream");
+    } else if (u < 0.54) {
+      bf.setAttribute("opacity", "0");
+      bb.setAttribute("opacity", "0");
+      var ul = (u - 0.42) / 0.12;
+      if (ring) {
+        ring.setAttribute("r", (10.5 + ul * 14).toFixed(1));
+        ring.setAttribute("opacity", ((1 - ul) * 0.78).toFixed(2));
+      }
+      if (bLoss) { bLoss.setAttribute("stroke-opacity", "1"); bLoss.setAttribute("stroke-width", "2.2"); }
+    } else {
+      if (ring) ring.setAttribute("opacity", "0");
+      if (bLoss) { bLoss.setAttribute("stroke-opacity", "1"); bLoss.setAttribute("stroke-width", "2.1"); }
+      var ub = Math.min(1, (u - 0.54) / 0.44);
+      var pb = bwdTrack.getPointAtLength(ease(ub) * Lb);
+      bb.setAttribute("cx", pb.x.toFixed(1));
+      bb.setAttribute("cy", pb.y.toFixed(1));
+      bb.setAttribute("opacity", String(ub > 0.93 ? (1 - ub) / 0.07 : 1));
+      for (var k2 = 1; k2 <= lossT; k2++) {
+        var cx2 = g.startX + (k2 - 1) * (g.boxW + g.gap) + g.boxW / 2;
+        var hit = pb.x <= cx2 + 10;
+        var gLbl2 = document.getElementById("fGrad" + k2);
+        var bx2 = document.getElementById("fBox" + k2);
+        if (gLbl2) gLbl2.setAttribute("opacity", hit ? "0.95" : "0");
+        if (bx2) bx2.setAttribute("stroke-width", hit ? "2.1" : "1.2");
+        if (k2 < lossT) {
+          var arrMidX = g.startX + (k2 - 1) * (g.boxW + g.gap) + g.boxW + g.gap / 2;
+          var arrHit = pb.x <= arrMidX + 8;
+          var bArr2 = document.getElementById("bwdArr" + k2);
+          if (bArr2) {
+            bArr2.setAttribute("stroke-opacity", arrHit ? "1" : "0.35");
+            bArr2.setAttribute("stroke-width", arrHit ? "2.2" : "1.4");
+          }
+        }
+      }
+      if (bStub && hasDetach) {
+        var stubHit = pb.x <= g.startX + 4;
+        bStub.setAttribute("stroke-opacity", stubHit ? "1" : "0.35");
+        bStub.setAttribute("stroke-width", stubHit ? "2.2" : "1.4");
+      }
+      if (wall && hasDetach && ub > 0.80) {
+        wall.setAttribute("opacity", String(Math.sin(((ub - 0.80) / 0.20) * Math.PI * 0.85 + 0.15)));
+      }
+    }
+  }
+
+  function runSmoothTrace() {
+    if (st.tracing) { stopTrace(); return; }
+    st.tracing = true;
+    var btn = document.getElementById("btnTrace");
+    btn.classList.add("on");
+    btn.textContent = "Tracing…";
+
+    var t0 = performance.now();
+    var dur = 2850;
+    clearStepVisuals();
+
+    function frame(now) {
+      if (!st.tracing) return;
+      var u = Math.min(1, (now - t0) / dur);
+      applyTracePhase(u);
+      if (u < 1) st.rafId = requestAnimationFrame(frame);
+      else if (document.getElementById("chkLoop").checked) { t0 = performance.now(); clearStepVisuals(); st.rafId = requestAnimationFrame(frame); }
+      else stopTrace();
+    }
+    st.rafId = requestAnimationFrame(frame);
+  }
+
+  document.querySelectorAll("#stratSeg button").forEach(function(b) {
+    b.addEventListener("click", function() { stopTrace(); st.strat = b.getAttribute("data-strat"); renderAll(); runSmoothTrace(); });
+  });
+  document.getElementById("btnTrace").addEventListener("click", runSmoothTrace);
+  document.getElementById("btnCompare").addEventListener("click", function() { st.compareAll = !st.compareAll; renderAll(); });
+
+  function reportHeight() {
+    try {
+      var h = Math.ceil(document.querySelector(".fig-root").scrollHeight) + 6;
+      if (window.parent && window.parent !== window && h > 120) {
+        window.parent.postMessage({ type: "iclr-iframe-height", id: "training_strategies_explorer", height: h }, "*");
+      }
+    } catch (e) {}
+  }
+
+  renderAll();
+  requestAnimationFrame(function() { updateThumb(); reportHeight(); });
+
+  (function initThemeSync() {
+    let venue = null;
+    try { if (window.top !== window) venue = window.top.document.documentElement; } catch (_) {}
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    function apply(t) {
+      document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "light");
+    }
+    function sync() {
+      const chosen = venue && venue.getAttribute("data-theme");
+      apply(chosen === "dark" ? "dark" : "light");
+    }
+    if (venue) new MutationObserver(sync).observe(venue, { attributes: true, attributeFilter: ["data-theme"] });
+    mq.addEventListener("change", sync);
+    window.addEventListener("message", ev => {
+      if (ev.data && ev.data.type === "set-theme") apply(ev.data.theme);
+    });
+    sync();
+  })();
+
+  window.addEventListener("resize", function() { updateThumb(); reportHeight(); });
+})();
+</script>
+</body>
+</html>

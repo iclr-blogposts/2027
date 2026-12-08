@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Expressivity–Cost Frontier of Multi-Stream Residuals</title>
+<style>
+  :root {
+    --line: #eaedf2;
+    --ink: #2f353b;
+    --muted: #86909a;
+    --rose-deep: #965c66;
+    --rose-soft: #fbf2f3;
+    --blue-soft: #f0f4f8;
+    --lav-soft: #f4f1f8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 6px 4px;
+    background: #ffffff;
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 13px;
+  }
+  .wrap {
+    max-width: 860px;
+    margin: 0 auto;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    padding: 12px 2px 14px;
+  }
+  svg { display: block; width: 100%; height: auto; user-select: none; }
+  .node { cursor: pointer; }
+  .lower {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 28px;
+    align-items: center;
+    min-height: 150px;
+  }
+  @media (max-width: 660px) { .lower { grid-template-columns: 1fr; gap: 16px; min-height: auto; } }
+  .k-title {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .k-title strong { color: var(--ink); font-weight: 600; }
+  .kgrid {
+    display: grid;
+    grid-template-columns: 44px repeat(6, 1fr);
+    gap: 5px;
+    align-items: center;
+  }
+  .rl { font-size: 10.5px; color: var(--muted); font-family: ui-monospace, monospace; }
+  .ch { text-align: center; font-size: 10px; color: var(--muted); font-family: ui-monospace, monospace; }
+  .tile { height: 22px; border-radius: 5px; transition: background 0.2s ease; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip { font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 99px; }
+  .chip.r { background: var(--rose-soft); color: var(--rose-deep); }
+  .chip.b { background: var(--blue-soft); color: #365273; }
+  .chip.l { background: var(--lav-soft);  color: #5a4b75; }
+  .eq {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    color: #365273;
+    margin-bottom: 8px;
+  }
+  .caption { font-size: 12.8px; line-height: 1.55; color: #565f68; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <svg id="frontier" viewBox="0 0 840 166"></svg>
+
+  <div class="lower">
+    <div>
+      <div class="k-title"><strong id="kTitle"></strong><span id="kSub"></span></div>
+      <div class="kgrid" id="kgrid"></div>
+    </div>
+
+    <div>
+      <div class="chips" id="chips"></div>
+      <div class="eq" id="eq"></div>
+      <div class="caption" id="cap"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const modes = [
+    {
+      name: "Single-Stream", fx: 90, fy: 116, dy: -16, col: "#8a96a3",
+      kTitle: "Read kernel", kSub: "fixed scalar [1]",
+      chips: [["State C", "r"], ["Bridge 0", "b"], ["Tied across c", "l"]],
+      eq: "x<sub>l+1</sub> = x<sub>l</sub> + F(x<sub>l</sub>)",
+      cap: "Standard single-stream baseline: highway width and sublayer width are locked together at C.",
+      rows: [{ l: "s<sub>0</sub>", v: [0.85, 0.85, 0.85, 0.85, 0.85, 0.85], t: "slate" }]
+    },
+    {
+      name: "HC Family (mHC)", fx: 246, fy: 78, dy: -16, col: "#ca6f6f",
+      kTitle: "Read kernel h<sub>pre</sub>", kSub: "uniform stripes = tied across c",
+      chips: [["State N&middot;C", "r"], ["Bridge O(N&sup2;)", "b"], ["Sliding N&times;N Mix", "l"]],
+      eq: "v<sub>l+1</sub> = Mix(v<sub>l</sub>; H<sub>res</sub>) + Deconv(F(Conv(v<sub>l</sub>; h<sub>pre</sub>)))",
+      cap: "Widens state N× cheaply via shared length-N Conv/Deconv kernels and a Birkhoff-constrained sliding N×N linear map.",
+      rows: [
+        { l: "s<sub>0</sub>", v: [0.92, 0.92, 0.92, 0.92, 0.92, 0.92], t: "rose" },
+        { l: "s<sub>1</sub>", v: [0.24, 0.24, 0.24, 0.24, 0.24, 0.24], t: "blue" },
+        { l: "s<sub>2</sub>", v: [0.62, 0.62, 0.62, 0.62, 0.62, 0.62], t: "lav"  },
+        { l: "s<sub>3</sub>", v: [0.16, 0.16, 0.16, 0.16, 0.16, 0.16], t: "slate"}
+      ]
+    },
+    {
+      name: "Depth Streams", fx: 410, fy: 64, dy: -16, col: "#8d7ea8",
+      kTitle: "Depth read kernel &alpha;<sub>l,j</sub>", kSub: "grows along depth",
+      chips: [["State (l+1)&middot;C", "r"], ["Bridge O(L)", "b"], ["No N&times;N Mix", "l"]],
+      eq: "u<sub>l</sub> = Conv1d(interleave(h<sub>0</sub>..h<sub>l</sub>); &alpha;<sub>l</sub>)",
+      cap: "DenseFormer, AttnRes, and MUDDFormer expand state along depth instead of persistent width.",
+      rows: [
+        { l: "h<sub>0</sub>", v: [0.14, 0.14, 0.14, 0.14, 0.14, 0.14], t: "slate"},
+        { l: "h<sub>1</sub>", v: [0.26, 0.26, 0.26, 0.26, 0.26, 0.26], t: "lav"  },
+        { l: "h<sub>2</sub>", v: [0.48, 0.48, 0.48, 0.48, 0.48, 0.48], t: "blue" },
+        { l: "h<sub>3</sub>", v: [0.88, 0.88, 0.88, 0.88, 0.88, 0.88], t: "rose" }
+      ]
+    },
+    {
+      name: "Qwen GR", fx: 582, fy: 48, dy: 22, col: "#5a7fae",
+      kTitle: "Read gate G<sub>i,c</sub>", kSub: "broken stripes = per-coord read",
+      chips: [["State N&middot;C", "r"], ["Read O(N&middot;C)", "b"], ["H<sub>res</sub> = I (no Mix)", "l"]],
+      eq: "u<sub>c</sub> = &frac14;&Sigma;<sub>i</sub> G<sub>i,c</sub> &#x0052;&#x0302;<sub>i,c</sub> ,   R'<sub>i</sub> = R<sub>i</sub> + s<sub>i</sub> F(u)",
+      cap: "Special case of multi-stream residuals: drops H_res (= I) and expands read Conv1d to vary per coordinate c via a low-rank gate.",
+      rows: [
+        { l: "s<sub>0</sub>", v: [0.90, 0.16, 0.72, 0.12, 0.58, 0.84], t: "rose" },
+        { l: "s<sub>1</sub>", v: [0.24, 0.08, 0.20, 0.74, 0.18, 0.22], t: "blue" },
+        { l: "s<sub>2</sub>", v: [0.60, 0.82, 0.46, 0.10, 0.42, 0.54], t: "lav"  },
+        { l: "s<sub>3</sub>", v: [0.18, 0.08, 0.14, 0.24, 0.78, 0.16], t: "slate"}
+      ]
+    },
+    {
+      name: "Dense Ceiling", fx: 762, fy: 34, dy: 23, col: "#965c66",
+      kTitle: "Dense matrix W", kSub: "full cross-coordinate",
+      chips: [["State N&middot;C", "r"], ["Cost O(N&sup2;C&sup2;)", "b"], ["Prohibitive", "l"]],
+      eq: "v<sub>l+1</sub> = W<sub>mix</sub>v<sub>l</sub> + W<sub>up</sub>F(W<sub>down</sub>v<sub>l</sub>)",
+      cap: "Unstructured theoretical upper bound—as expensive as widening sublayer F itself.",
+      rows: [
+        { l: "w<sub>0</sub>", v: [0.66, 0.32, 0.84, 0.22, 0.74, 0.46], t: "rose" },
+        { l: "w<sub>1</sub>", v: [0.28, 0.80, 0.14, 0.70, 0.40, 0.90], t: "lav"  },
+        { l: "w<sub>2</sub>", v: [0.90, 0.44, 0.58, 0.84, 0.18, 0.64], t: "blue" }
+      ]
+    }
+  ];
+
+  const RGB = { rose: [202,111,111], blue: [90,127,174], lav: [141,126,168], slate: [138,150,163] };
+  let active = 1;
+
+  function render() {
+    const svg = document.getElementById("frontier");
+    let s = "";
+    s += `<line x1="46" y1="138" x2="816" y2="138" stroke="#e3e8ef" stroke-width="1.2"/>`;
+    s += `<line x1="46" y1="14"  x2="46"  y2="138" stroke="#e3e8ef" stroke-width="1.2"/>`;
+    s += `<text x="431" y="158" text-anchor="middle" font-size="10.5" fill="#86909a">Bridge DOF / Cost:   0   &#x2192;   O(N&#xB2;)   &#x2192;   O(L)   &#x2192;   O(NC)   &#x2192;   O(N&#xB2;C&#xB2;)</text>`;
+    s += `<text x="15" y="76" text-anchor="middle" font-size="10.5" fill="#86909a" transform="rotate(-90 15 76)">Expressivity</text>`;
+    s += `<text x="58" y="24" text-anchor="start" font-size="10" fill="#a0aab4">Click any point to inspect</text>`;
+
+    s += `<rect x="712" y="14" width="104" height="124" rx="6" fill="#fbf2f3" opacity="0.58"/>`;
+    s += `<path d="M 90 116 Q 246 74, 410 64 T 582 48 T 762 34" fill="none" stroke="#dde4ee" stroke-width="1.8" stroke-dasharray="4,4"/>`;
+
+    modes.forEach((m, i) => {
+      const on = i === active;
+      const ly = m.fy + m.dy;
+      s += `<g class="node" data-i="${i}">`;
+      s += `<circle cx="${m.fx}" cy="${m.fy}" r="18" fill="transparent"/>`;
+      if (on) s += `<circle cx="${m.fx}" cy="${m.fy}" r="13.5" fill="${m.col}" opacity="0.16"/>`;
+      s += `<circle cx="${m.fx}" cy="${m.fy}" r="${on ? 7.5 : 5.5}" fill="${on ? m.col : '#ffffff'}" stroke="${m.col}" stroke-width="2.2"/>`;
+      s += `<text x="${m.fx}" y="${ly}" text-anchor="middle" font-size="${on ? 11.5 : 10.5}" font-weight="${on ? 700 : 500}" fill="${on ? '#24292e' : '#6c757d'}">${m.name}</text>`;
+      s += `</g>`;
+    });
+    svg.innerHTML = s;
+    svg.querySelectorAll(".node").forEach(el => {
+      el.addEventListener("click", () => { active = Number(el.dataset.i); render(); });
+    });
+
+    const m = modes[active];
+    document.getElementById("kTitle").innerHTML = m.kTitle;
+    document.getElementById("kSub").textContent = m.kSub;
+    document.getElementById("chips").innerHTML = m.chips.map(([t, c]) => `<span class="chip ${c}">${t}</span>`).join("");
+    document.getElementById("eq").innerHTML = m.eq;
+    document.getElementById("cap").textContent = m.cap;
+
+    const g = document.getElementById("kgrid");
+    g.innerHTML = `<div></div>` + [0,1,2,3,4,5].map(c => `<div class="ch">c${c}</div>`).join("");
+    m.rows.forEach(r => {
+      g.innerHTML += `<div class="rl">${r.l}</div>`;
+      const [R, G, B] = RGB[r.t];
+      r.v.forEach(val => {
+        const a = 0.10 + 0.62 * val;
+        g.innerHTML += `<div class="tile" title="${val.toFixed(2)}" style="background:rgba(${R},${G},${B},${a.toFixed(2)})"></div>`;
+      });
+    });
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

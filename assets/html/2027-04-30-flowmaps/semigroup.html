@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { margin: 0; background: var(--c-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--c-text); }
+  /* viewBox starts at x = -45 for the long F(F(x, s, w), w, t) label and runs to the (s, t) grid on the right; same scale as before */
+  #wrap { max-width: 948px; margin: 0 auto; }
+  svg:not(.mlab):not(mjx-container svg) { width: 100%; height: auto; display: block; }
+  .ctrl { display: flex; align-items: center; gap: 12px; padding: 2px 31.64% 0 15.7%; font-size: 14px; }   /* slider ends under MR */
+  .ctrl input { flex: 1; }
+  .ctrl span { font-variant-numeric: tabular-nums; min-width: 4.5em; }
+  .axis { stroke: var(--c-axis); stroke-width: 1; }
+  .tick { fill: var(--c-text-dim); font-size: 12px; }
+  .gtick { fill: var(--c-text-dim); font-size: 14px; }   /* (s, t) grid's 0 / 1 ticks: a bit larger than the plot's */
+  .st.g { font-size: 17px; }   /* the grid's s / t / w labels */
+  .lab { fill: var(--c-text-weak); font-size: 13px; text-anchor: middle; }
+  .field { stroke: var(--c-field); stroke-width: 1; }
+  .bg { fill: none; stroke: var(--c-bgfade); stroke-width: 1; }
+  .main { fill: none; stroke: rgb(var(--c-blue-rgb) / 0.55); stroke-width: 1.5; }
+  .arc { fill: none; stroke: var(--c-blue); stroke-width: 3; }
+  .jump { fill: none; stroke: var(--c-guide-weak); stroke-width: 1.8; stroke-dasharray: 6 4; }
+  /* colour code shared with the identity above the widget: the two jumps through w purple, the single jump orange */
+  .inner { stroke: var(--c-purple); } .direct { stroke: var(--c-red); }
+  .guide { stroke: var(--c-guide); stroke-width: 2; stroke-dasharray: 6 4; }   /* vertical marks down to the t axis */
+  .dot { fill: var(--c-orange); stroke: var(--c-halo); stroke-width: 1.2; }
+  .ann { fill: var(--c-text-strong); font-size: 15px; font-style: italic; }
+  .st { fill: var(--c-orange); font-size: 15px; font-style: italic; text-anchor: middle; }
+  /* the identity itself is a display equation in the post, right above the figure; its name and description are the caption */
+  /* (s, t) grid, as in the flow map widget: the direct jump's cell red, the two hops' cells purple */
+  .cF { fill: var(--c-cellF); stroke: var(--c-cellF-stroke); stroke-width: 1; }
+  .cDir { fill: var(--c-red); stroke: var(--c-cellF-stroke); stroke-width: 1; pointer-events: none; }
+  .cIn { fill: var(--c-purple); stroke: var(--c-cellF-stroke); stroke-width: 1; pointer-events: none; }
+  .ghov { fill: none; stroke: var(--c-purple); stroke-width: 1.5; pointer-events: none; }   /* a cell that would move w */
+  .hit { fill: transparent; }
+  /* on the (s, t) triangle: the s = t diagonal (the hypotenuse) is known for free; w bounces off it */
+  .known { fill: var(--c-known); stroke: var(--c-cellF-stroke); stroke-width: 1; }
+  .diag { stroke: var(--c-text-dim); stroke-width: 1.2; stroke-dasharray: 4 3; pointer-events: none; }   /* the s = t diagonal: light dashed gray */
+  .bounce { stroke: var(--c-conn); stroke-width: 1.5; pointer-events: none; }   /* w bouncing off the diagonal: full gray */
+  .dot.end { fill: var(--c-red); } .st.end { fill: var(--c-red); }   /* the end point (t, F(x, s, t)) */
+  /* dynamic w: purple like the composition; the label'd plot point 'F(x, s, t)' red with a background halo */
+  .dot.in { fill: var(--c-purple); } .st.in { fill: var(--c-purple); }
+  .flab { fill: var(--c-red); font-size: 15px; font-style: italic; stroke: var(--c-halo-text);
+          stroke-width: 3; paint-order: stroke; }
+  /* marker heads share the theme */
+  #ah path { fill: var(--c-field); }
+  #ah-inner path { fill: var(--c-purple); }
+  #ah-direct path { fill: var(--c-red); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <svg id="plot" viewBox="-45 0 885 300">
+    <defs>
+      <marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4.5" markerHeight="4.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#c4c4c4"></path>
+      </marker>
+      <marker id="ah-inner" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6.5" markerHeight="6.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#8e44ad"></path>
+      </marker>
+      <marker id="ah-direct" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="6.5" markerHeight="6.5" orient="auto">
+        <path d="M0,0 L6,3 L0,6 z" fill="#d62728"></path>
+      </marker>
+    </defs>
+  </svg>
+  <div class="ctrl"><span id="rlabel">w = 0.50</span>
+    <input id="r" type="range" min="0.1" max="0.9" step="any" value="0.5"></div>
+</div>
+<script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], packages: { '[+]': ['color'] } },
+  loader: { load: ['[tex]/color'] }, svg: { scale: 0.92 }, options: { enableMenu: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<script>var FLOW_OPTS = { interp: 'trig', sigma0: 1 };  // trig interpolant cos/sin(pi t / 2), p0 = N(0, 1)</script>
+<script src="flow_problem.js"></script>
+<script src="hmarks.js?v=3"></script>
+<script src="mlabels.js?v=2"></script>
+<script src="labelplace.js"></script>
+<script src="dragdots.js"></script>
+<script>
+// problem, vel, density, quantile, integrate, XMIN/XMAX, NSTEP, dt come from flow_problem.js
+// Semi-group: jump s -> t equals jump s -> r followed by jump r -> t.
+const NP_BG = 24;          // background trajectories
+const S = 0.1, T = 0.9;    // fixed start s and end t, on the (s, t) grid; the w slider spans exactly [s, t] (keep its min / max equal)
+
+// direction field
+const NTA = 12, NXA = 6;  // arrow grid (t columns, x rows)
+const ALEN = 11;           // arrow length in px
+
+// ---- layout ----
+const ML = 100, MR = 560, MT = 14, MB = 256;
+const svg = document.getElementById('plot');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  svg.appendChild(e);
+  return e;
+}
+function set(e, attrs) { for (const k in attrs) e.setAttribute(k, attrs[k]); }
+const YMIN = 1, YMAX = 3.4;  // zoomed x range around the highlighted trajectory (overrides XMIN/XMAX)
+const sy = x => MT + (YMAX - x) / (YMAX - YMIN) * (MB - MT);
+const stx = t => ML + t * (MR - ML);
+function pathD(path, k0, k1, stride) {
+  let d = '';
+  for (let k = k0; k <= k1; k += stride) d += (k === k0 ? 'M' : 'L') + stx(k * dt).toFixed(2) + ',' + sy(path[k]).toFixed(2);
+  if ((k1 - k0) % stride !== 0) d += 'L' + stx(k1 * dt).toFixed(2) + ',' + sy(path[k1]).toFixed(2);
+  return d;
+}
+// a jump drawn as an arc whose control point sits `bulge` px off the chord, on its perpendicular bisector: up-left, or
+// with below, down-right; the arrow head stops just short of the landing dot. An upper arc never rises above the higher
+// end point: if the control point would sit above it (less 8 px), it slides along the chord, keeping its distance from
+// it, back down to that height; the arc keeps its depth but bends earlier, and rises into the dot instead of overshooting
+function jumpD(x1, y1, x2, y2, bulge, below = false, minAlong = 0.3) {
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  let cx, cy;
+  if (below) { cx = mx - dy / L * bulge; cy = my + dx / L * bulge; }
+  else {
+    cx = mx + dy / L * bulge; cy = my - dx / L * bulge;
+    const yc = Math.min(y1, y2) + 8;
+    if (cy < yc && dy < 0) {   // slide along the chord direction (dx, dy) / L until cy = yc
+      const tau = (yc - cy) * L / dy;
+      cx = Math.max(cx + dx / L * tau, x1 + minAlong * dx); cy = yc;   // but not back past minAlong of the way: no backward loop
+    }
+  }
+  const ux = x2 - cx, uy = y2 - cy, ul = Math.hypot(ux, uy), stop = 7;
+  return `M${x1},${y1} Q${cx},${cy} ${x2 - ux / ul * stop},${y2 - uy / ul * stop}`;
+}
+
+// ---- static drawing ----
+{
+  const pxPerT = MR - ML, pxPerX = (MB - MT) / (YMAX - YMIN);
+  for (let j = 0; j < NTA; j++) {
+    const t = (j + 0.5) / NTA;
+    for (let i = 0; i < NXA; i++) {
+      const x = YMIN + (i + 0.5) * (YMAX - YMIN) / NXA;
+      let dX = pxPerT, dY = -pxPerX * vel(x, t);   // pixel-space direction (y flipped)
+      const n = Math.hypot(dX, dY);
+      dX *= ALEN / n; dY *= ALEN / n;
+      const cx = stx(t), cy = sy(x);
+      el('line', { x1: cx - dX / 2, y1: cy - dY / 2, x2: cx + dX / 2, y2: cy + dY / 2, class: 'field', 'marker-end': 'url(#ah)' });
+    }
+  }
+}
+for (let i = 0; i < NP_BG; i++) el('path', { d: pathD(integrate(quantile((i + 0.5) / NP_BG)), 0, NSTEP, 4), class: 'bg' });
+const main = integrate(quantile(HIGHLIGHT_Q));
+el('path', { d: pathD(main, 0, NSTEP, 2), class: 'main' });
+
+el('line', { x1: ML, x2: ML, y1: MT, y2: MB, class: 'axis' });
+el('line', { x1: ML, x2: MR, y1: MB, y2: MB, class: 'axis' });
+for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+  el('line', { x1: stx(t), x2: stx(t), y1: MB, y2: MB + 4, class: 'axis' });
+  el('text', { x: stx(t), y: MB + 16, class: 'tick', 'text-anchor': 'middle' }).textContent = t;
+}
+
+// fixed start (x, s) and end (F(x, s, t), t)
+const kS = Math.round(S * NSTEP), kT = Math.round(T * NSTEP);
+const xs = stx(S), ys = sy(main[kS]), xt = stx(T), yt = sy(main[kT]);
+el('line', { x1: xs, x2: xs, y1: ys, y2: MB, class: 'guide' });
+el('line', { x1: xt, x2: xt, y1: yt, y2: MB, class: 'guide' });
+mlabel(svg, 's', [['s', false]], { x: xs, y: MB + 31, class: 'st' });
+mlabel(svg, 't', [['t', false]], { x: xt, y: MB + 31, class: 'st end' });
+el('path', { d: pathD(main, kS, kT, 2), class: 'arc' });
+
+// ---- dynamic elements ----
+const hm = hmarks(svg, ML, ['x', 'F(F(x, s, w), w, t)', 'F(x, s, w)'], 17, 15,
+  (lab, attrs) => mlabel(svg, lab, [[lab, false]], attrs));   // horizontal marks from the x axis
+// the two-jump marks (the composition and the middle point) in purple, like the left side of the identity
+for (const k of [1, 2]) { hm.items[k].line.classList.add('hmark-purple'); hm.items[k].text.classList.add('hmark-purple'); }
+const direct = el('path', { class: 'jump direct', 'marker-end': 'url(#ah-direct)' });
+const hop1 = el('path', { class: 'jump inner', 'marker-end': 'url(#ah-inner)' });
+const hop2 = el('path', { class: 'jump inner', 'marker-end': 'url(#ah-inner)' });
+el('circle', { cx: xs, cy: ys, r: 5, class: 'dot' });
+el('circle', { cx: xt, cy: yt, r: 5, class: 'dot end' });
+// the end point's own name, beside it on the right (the axis mark on the left names it as the composition)
+mlabel(svg, 'F(x, s, t)', [['F(x, s, t)', false]], { x: xt + 9, y: yt + 19, class: 'flab' });   // just below the trajectory, haloed
+const dR = el('circle', { r: 5, class: 'dot in' });
+const tickR = mlabel(svg, 'w', [['w', false]], { y: MB + 31, class: 'st in' });
+
+const rIn = document.getElementById('r'), rLab = document.getElementById('rlabel');
+
+// ---- (s, t) grid, right of the plot, as in the flow map widget: cell (i, j) is F(., i/N, j/N); bottom edge on the t axis.
+// The direct jump is cell (s, t); the two hops are (s, w), in the same column below it, and (w, t), in the same row left
+// of it: the composition always closes this corner. Hovering (or clicking) a cell in column s or row t sets w; at w = s or
+// w = t one hop is the direct jump itself, its purple cell hidden under the red one.
+const N = 9, C = 21, GL = 612, GB = MB;   // same grid as the flow map widget
+const gx = i => GL + i * C, gy = j => GB - (j + 1) * C;
+const iS = Math.round(S * N), jT = Math.round(T * N);
+for (let j = 0; j <= N; j++) for (let i = 0; i <= j; i++) el('rect', { x: gx(i), y: gy(j), width: C, height: C, class: i === j ? 'known' : 'cF' });   // the s = t diagonal is known for free
+for (const v of [0, 1]) {
+  el('text', { x: gx(v * N) + C / 2, y: GB + 17, class: 'gtick', 'text-anchor': 'middle' }).textContent = v;
+  el('text', { x: GL - 5, y: gy(v * N) + C / 2 + 5, class: 'gtick', 'text-anchor': 'end' }).textContent = v;
+}
+// s / t / w named where they sit on the grid's axes, in the plot's colours
+mlabel(svg, 's', [['s', false]], { x: gx(iS) + C / 2, y: GB + 33, class: 'st g' });
+mlabel(svg, 't', [['t', false]], { x: GL - 7, y: gy(jT) + C / 2 + 6, class: 'st end g', style: 'text-anchor: end' });
+const gTickW = mlabel(svg, 'w', [['w', false]], { y: GB + 33, class: 'st in g' });
+const gTickW2 = mlabel(svg, 'w', [['w', false]], { x: GL - 7, class: 'st in g', style: 'text-anchor: end' });
+const cellA = el('rect', { width: C, height: C, class: 'cIn' }), cellB = el('rect', { width: C, height: C, class: 'cIn' });
+el('rect', { x: gx(iS), y: gy(jT), width: C, height: C, class: 'cDir' });   // over the hop cells: at w = s or t one of them is (s, t)
+// the s = t diagonal: the hypotenuse of the triangle, from the (0, 0) corner to the (N, N) corner, drawn over the cells
+const diag = el('line', { x1: GL, y1: GB, x2: GL + (N + 1) * C, y2: GB - (N + 1) * C, class: 'diag' });
+const hovCell = el('rect', { width: C, height: C, class: 'ghov', visibility: 'hidden' });
+// w bouncing off the s = t diagonal: horizontal (s, w) -> (w, w), then vertical (w, w) -> (w, t)
+const bounceH = el('line', { class: 'bounce' });
+const bounceV = el('line', { class: 'bounce' });
+const gridHit = el('rect', { x: gx(0), y: gy(N), width: (N + 1) * C, height: (N + 1) * C, class: 'hit' });
+const W_MIN = Math.ceil(+rIn.min * N), W_MAX = Math.floor(+rIn.max * N);
+const gridW = ev => {   // the w a cell stands for, or null: column s below t, row t right of s, or the s = t diagonal
+  const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  const i = Math.floor((p.x - GL) / C), j = Math.floor((GB - p.y) / C);
+  const k = i === iS ? j : j === jT ? i : i === j ? i : null;   // on the diagonal the cell's time is w itself
+  return k !== null && k >= W_MIN && k <= W_MAX ? [i, j, k] : null;
+};
+let picking = false;
+const pickW = ev => { const c = gridW(ev); if (c) { rIn.value = c[2] === iS ? S : c[2] === jT ? T : c[2] / N; update(); } };   // the end cells: exactly s / t
+gridHit.addEventListener('pointerdown', ev => { picking = true; try { gridHit.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic events */ } pickW(ev); });
+gridHit.addEventListener('pointermove', ev => {
+  if (picking) pickW(ev);
+  const c = gridW(ev);
+  if (c) { pickW(ev); set(hovCell, { x: gx(c[0]), y: gy(c[1]), visibility: 'visible' }); }   // hover alone sets w, no click needed
+  else hovCell.setAttribute('visibility', 'hidden');
+  gridHit.style.cursor = c ? 'pointer' : 'default';
+});
+gridHit.addEventListener('pointerup', () => { picking = false; });
+gridHit.addEventListener('pointerleave', () => hovCell.setAttribute('visibility', 'hidden'));
+gridHit.style.touchAction = 'none';
+
+function update() {
+  const r = parseFloat(rIn.value);
+  const kR = Math.round(r * NSTEP);
+  const xr = stx(r), yr = sy(main[kR]);
+
+  direct.setAttribute('d', jumpD(xs, ys, xt, yt, 0.32 * (xt - xs), true));   // the direct jump passes below the trajectory
+  // at (or near) w = s or w = t one hop is too short to draw as an arc (it would curl into a hook): it is hidden, the
+  // other one is (about) the direct jump
+  const show1 = Math.hypot(xr - xs, yr - ys) > 40, show2 = Math.hypot(xt - xr, yt - yr) > 40;
+  if (show1) hop1.setAttribute('d', jumpD(xs, ys, xr, yr, 0.42 * (xr - xs)));
+  if (show2) hop2.setAttribute('d', jumpD(xr, yr, xt, yt, 0.6 * (xt - xr), false, 0.05));   // second hop: as round as it gets without overshooting t
+  hop1.setAttribute('visibility', show1 ? 'visible' : 'hidden'); hop2.setAttribute('visibility', show2 ? 'visible' : 'hidden');
+  set(dR, { cx: xr, cy: yr });
+
+  // F(x, s, w) is x itself at w = s and F(x, s, t) at w = t: its mark would only double the other label there
+  hm.set([{ x: xs, y: ys }, { x: xt, y: yt }, { x: xr, y: yr, show: show1 && show2 }]);
+
+  set(tickR, { x: xr, visibility: Math.min(xr - xs, xt - xr) > 22 ? 'visible' : 'hidden' });   // would sit on the s / t label otherwise
+  // grid: the two hop cells (s, w) and (w, t)
+  const kW = Math.round(r * N);
+  set(cellA, { x: gx(iS), y: gy(kW) }); set(cellB, { x: gx(kW), y: gy(jT) });
+  // w bounces off the diagonal: (w, w) is where the row of (s, w) meets the s = t diagonal; the connectors
+  // stop at the hop cells' borders (leaving (s, w) by its right edge, entering (w, t) by its bottom edge)
+  const bwX = gx(kW) + C / 2, bwY = gy(kW) + C / 2;
+  set(bounceH, { x1: kW > iS ? gx(iS) + C : bwX, y1: bwY, x2: bwX, y2: bwY });   // (s, w) -> (w, w)
+  set(bounceV, { x1: bwX, y1: bwY, x2: bwX, y2: kW < jT ? gy(jT) + C : bwY });   // (w, w) -> (w, t)
+  // w on the grid's axes
+  set(gTickW, { x: gx(kW) + C / 2, visibility: kW > iS ? 'visible' : 'hidden' });
+  set(gTickW2, { y: gy(kW) + C / 2 + 6, visibility: kW < jT ? 'visible' : 'hidden' });
+  rLab.textContent = 'w = ' + r.toFixed(2);
+}
+rIn.addEventListener('input', update);
+// zoom: clip the trajectories to the plot window
+(() => {
+  const cp = el('clipPath', { id: 'zoomclip' }), r = document.createElementNS(NS, 'rect');
+  for (const [k, v] of Object.entries({ x: ML, y: MT, width: MR - ML, height: MB - MT })) r.setAttribute(k, v);
+  cp.appendChild(r);
+  svg.querySelectorAll('.bg, .main, .true, .model').forEach(e => e.setAttribute('clip-path', 'url(#zoomclip)'));
+})();
+// drag the middle dot along the time axis (same as moving the slider)
+dragDots(svg, [{ dot: dR, input: rIn }], { toT: px => (px - ML) / (MR - ML) });
+update();
+mlabelStart(() => update());
+</script>
+</body>
+</html>

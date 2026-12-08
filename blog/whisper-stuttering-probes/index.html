@@ -1,0 +1,1747 @@
+<!DOCTYPE html> <html> <head> <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"> <meta charset="utf-8"> <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"> <meta http-equiv="X-UA-Compatible" content="IE=edge"> <title> Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices | ICLR Blogposts 2027 </title> <meta name="author" content="ICLR Blog"> <meta name="description" content="We probe the encoder of Whisper-large-v3 for five types of stuttering and ask how much the answer depends on how we measure it. Stuttering information is most clearly linearly decodable from the final rows (32 and 33), but the best-layer range changes with the pooling rule and the metric. We also re-tested two findings from Glazer et al.; we did not reproduce their gender-probe pattern, and silencing their selected decoder head did not stop more repetition loops than random heads on natural stuttered speech."> <meta name="keywords" content="machine-learning, ml, deep-learning, reinforcement-learning, icl# add your own keywords or leave empty"> <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; media-src 'self' https:; frame-src 'self' https:; connect-src 'self' https:;"> <style>
+  :root {
+    --max-content-width: 930px;
+  }
+</style> <link rel="stylesheet" href="/2027/assets/css/tailwind.css?v=50c64c15cbb9fd1ce6056fdb8bcb4b62"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.2.0/css/all.min.css" integrity="sha256-MVopmdyC2tYTiJ8wlktf0uh0v4NgT+vNdyVFepi7Q0c=" crossorigin="anonymous"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/academicons@1.9.5/css/academicons.min.css" integrity="sha256-SzrCOBJbGVFMahewkgjwnApaV2+av1DwMAA+/QGLyZw=" crossorigin="anonymous"> <link defer rel="stylesheet" href="https://cdn.jsdelivr.net/npm/scholar-icons@1.0.3/css/scholar-icons.css" integrity="sha256-VY3hHVj/hNX3fYG6wtbA6TcKJQl7+FthzGSyIB64klY=" crossorigin="anonymous"> <link defer rel="stylesheet" type="text/css" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700|Roboto+Slab:100,300,400,500,700|Material+Icons&amp;display=swap"> <link defer rel="stylesheet" href="/2027/assets/css/jekyll-pygments-themes-github.css?v=591dab5a4e56573bf4ef7fd332894c99" media="" id="highlight_theme_light"> <link rel="shortcut icon" href="/2027/assets/img/iclr_favicon.ico?v=0a8a3afdb0dbe139723b24dba3052a4f"> <link rel="apple-touch-icon" href="/2027/assets/img/iclr_favicon.ico?v=0a8a3afdb0dbe139723b24dba3052a4f"> <link rel="stylesheet" href="/2027/assets/css/main.css?v=3116ba77db9ee1581d05bb3e86fbf7f1"> <link rel="canonical" href="https://iclr-blogposts.github.io/2027/blog/whisper-stuttering-probes/"> <script src="/2027/assets/js/theme.js?v=5286c3e4c334d0ecb8fc0c40ff4fa7ec"></script> <link defer rel="stylesheet" href="/2027/assets/css/jekyll-pygments-themes-native.css?v=5847e5ed4a4568527aa6cfab446049ca" media="none" id="highlight_theme_dark"> <script>
+    initTheme();
+  </script> <link rel="stylesheet" href="/2027/assets/css/al-folio-distill.css?v=fb7196ec07cb5299d51b2cbdc69c23d7"> <script>
+  window.alFolioDistill = window.alFolioDistill || {};
+  window.alFolioDistill.templateLoader = {"url":"/2027/assets/js/distillpub/template.v2.js","integrity":"sha256-R5CDHO0C98TyAJss32l4ztqDUfAGDTtZ3Zs6qxMuJxo=","remote":false};
+</script> <script src="/2027/assets/js/distillpub/template.v2.js" integrity="sha256-R5CDHO0C98TyAJss32l4ztqDUfAGDTtZ3Zs6qxMuJxo="></script> <script src="/2027/assets/js/distillpub/transforms.v2.js" integrity="sha256-XYVZD1ZSuRCrJBEBl0nIPvWlo/u5tzmtyStFV7a/PTk="></script> </head> <body> <d-front-matter> <script async type="text/json">
+      {
+            "title": "Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices",
+            "description": "We probe the encoder of Whisper-large-v3 for five types of stuttering and ask how much the answer depends on how we measure it. Stuttering information is most clearly linearly decodable from the final rows (32 and 33), but the best-layer range changes with the pooling rule and the metric. We also re-tested two findings from Glazer et al.; we did not reproduce their gender-probe pattern, and silencing their selected decoder head did not stop more repetition loops than random heads on natural stuttered speech.",
+            "published": "April 30, 2027",
+            "authors": [
+              
+              {
+                "author": "Anonymous",
+                "authorURL": "",
+                "affiliations": [
+                  {
+                    "name": "",
+                    "url": ""
+                  }
+                ]
+              }
+              
+            ],
+            "katex": {
+              "delimiters": [
+                {
+                  "left": "$",
+                  "right": "$",
+                  "display": false
+                },
+                {
+                  "left": "$$",
+                  "right": "$$",
+                  "display": true
+                }
+              ]
+            }
+          }
+    </script> </d-front-matter> <header> <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top" role="navigation"> <div class="container"> <a class="navbar-brand title font-weight-lighter" href="/2027/"> ICLR Blogposts 2027 </a> <button class="navbar-toggler collapsed navbar-toggler-main" type="button" data-nav-toggle="navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> <span class="sr-only">Toggle navigation</span> <span class="icon-bar top-bar"></span> <span class="icon-bar middle-bar"></span> <span class="icon-bar bottom-bar"></span> </button> <div class="collapse navbar-collapse navbar-collapse-main" id="navbarNav"> <ul class="navbar-nav navbar-menu-list flex-nowrap"> <li class="nav-item "> <a class="nav-link" href="/2027/about/">about </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/call/">call for blogposts </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/submitting/">submitting </a> </li> <li class="nav-item "> <a class="nav-link" href="/2027/reviewing/">reviewing </a> </li> <li class="nav-item dropdown "> <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-nav-dropdown-toggle="true" aria-haspopup="true" aria-expanded="false">past iterations </a> <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdown"> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2027/"><strong>2027</strong></a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2026/">2026</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2025/">2025</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2024/">2024</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blogposts.github.io/2023/">2023</a> <div class="dropdown-divider"></div> <a class="dropdown-item " href="https://iclr-blog-track.github.io/home/" rel="external nofollow noopener" target="_blank">2022</a> </div> </li> <li class="nav-item"> <button id="search-toggle" type="button" title="Search" aria-label="Open search"> <span class="nav-link">ctrl k <i class="fa-solid fa-magnifying-glass"></i></span> </button> </li> <li class="toggle-container"> <button id="light-toggle" type="button" title="Change theme" aria-label="Change color theme"> <i class="fa-half-sun-moon" id="light-toggle-system"></i> <i class="fa-solid fa-moon" id="light-toggle-dark"></i> <i class="fa-solid fa-sun" id="light-toggle-light"></i> </button> </li> </ul> </div> </div> </nav> <progress id="progress" value="0"> <div class="progress-container"> <span class="progress-bar"></span> </div> </progress> </header> <div class="post distill"> <d-title> <h1>Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of Measurement Choices</h1> <p>We probe the encoder of Whisper-large-v3 for five types of stuttering and ask how much the answer depends on how we measure it. Stuttering information is most clearly linearly decodable from the final rows (32 and 33), but the best-layer range changes with the pooling rule and the metric. We also re-tested two findings from Glazer et al.; we did not reproduce their gender-probe pattern, and silencing their selected decoder head did not stop more repetition loops than random heads on natural stuttered speech.</p> </d-title> <d-byline></d-byline> <d-article> <d-contents> <nav class="l-text figcaption"> <h3>Contents</h3> <div> <a href="#introduction">Introduction</a> </div> <div> <a href="#key-findings">Key Findings</a> </div> <div> <a href="#experimental-setup">Experimental Setup</a> </div> <div> <a href="#where-is-stuttering-information-encoded-in-whisper">Where Is Stuttering Information Encoded in Whisper</a> </div> <div> <a href="#how-measurement-choices-change-the-results">How Measurement Choices Change the Results</a> </div> <div> <a href="#re-examining-the-gender-probe">Re-examining the Gender Probe</a> </div> <div> <a href="#re-examining-decoder-head-suppression">Re-examining Decoder Head Suppression</a> </div> <div> <a href="#scope-and-limitations">Scope and Limitations</a> </div> <div> <a href="#recommendations-for-probing-speech-encoders">Recommendations for Probing Speech Encoders</a> </div> <div> <a href="#reproducibility">Reproducibility</a> </div> <div> <a href="#appendix-pre-registered-hypotheses-and-verdicts">Appendix: Pre-registered Hypotheses and Verdicts</a> </div> </nav> </d-contents> <h2 id="introduction">Introduction</h2> <p>Stuttering is a natural variation in speech that can disrupt fluency. A person who stutters might, for example, repeat words (“I-I-I will have the same”), stretch sounds, or block before a word (“I went - - - to the store”).</p> <p>Automatic speech recognition (ASR) systems are designed to turn audio into text. They are trained to produce clean text, so they tend to drop repetitions and hesitations from the transcript, and information about a person’s stutter is often lost. In our own decoding with OpenAI’s Whisper-large-v3, only 82 of 364 word-repetition clips kept the repeated word. For stuttering research this is a problem, because these repetitions are what we want to study.</p> <p>This raises an interesting question: when a speech recognition model processes stuttered speech, what information about the stuttering does it capture internally, even if that information does not appear in the final transcript?</p> <p>A paper by Glazer et al. (2026) <d-cite key="glazer2026beyond"></d-cite> studied how Whisper works internally and what information is retained in its layers. They reported two findings that we re-tested. First, a simple classifier could predict a speaker’s gender from the encoder’s layers, with accuracy rising from 55.5% at layer 0 to 94.6% at layer 25. Second, targeting one decoder head (layer 18, head 13) alone suppressed repetition loops by 78.1%. These loops are cases where the decoder repeats words or fragments instead of moving through the audio. Their paper does not say whether the head index counts from 0 or 1, so we tested both readings, written as zero-based (layer, head) pairs: (17, 12) if they count from 1, and (18, 13) if they count from 0. These findings gave us two starting points: how information develops across the encoder, and how decoder components affect repeated text generation.</p> <p>We wanted to know whether stuttering information can also be read out of Whisper’s encoder, and which encoder row gives the clearest readout. We report our re-tests of the two Glazer et al. findings separately from our own stuttering experiments. Gender information is not the same as stuttering information, so we also needed to know what earlier work had found about stuttering.</p> <p>Previous work points to different locations. Ameer et al. (2023, 2024) <d-cite key="ameer2023whisper,ameer2024optimizing"></d-cite> analysed a small Whisper model with a six-layer encoder and noted that its deepest layers seemed to carry stuttering information. Batra et al. (2025) <d-cite key="batra2025whisper"></d-cite> analysed Whisper-large-v3 by stuttering type. They found that sound repetitions, prolongations and blocks were best captured in middle layers, and word repetitions and interjections in the final layers. Since the two papers’ findings differ, it remains open where the strongest signal sits.</p> <p>Whisper <d-cite key="radford2023robust"></d-cite> has two main components. The encoder turns audio into numerical representations, and the decoder uses them to generate text. This gave us two ways to study the model. The encoder shows where stuttering is easiest to read out, and the decoder lets us test whether one internal component affects repetitive text generation. Whisper can also hallucinate repetition loops, producing repeated text that is not in the audio.</p> <p>We also asked whether the answer depends on how we measure it. The way audio frames are pooled and the metric used to evaluate a classifier could both change which layer looks most informative, so alongside asking where stuttering information sits, we tracked how much that answer moves when they change. All results are for Whisper-large-v3, the model Batra et al. studied.</p> <p>Three terms appear throughout, so here they are in plain words.</p> <p><strong>Rows</strong> are the places in the encoder where we read out a representation. The encoder has 32 processing blocks, and as audio passes through them it is turned into more useful numerical information. Row 0 is the input to the first block, rows 1 to 32 are the outputs of the blocks, and row 33 is the output after the final normalisation step, so a higher row means deeper into the model.</p> <p><strong>PR-AUC</strong> is the area under a precision-recall curve. It shows how well a classifier ranks clips that contain a stuttering event above clips that do not, and it suits rare events. A random ranking scores only the share of positive clips, which is 0.125 here (the prevalence), so that is our baseline. Macro PR-AUC is the average over our five stuttering types.</p> <p>The <strong>best-layer range</strong> is the set of rows whose scores a statistical test cannot tell apart from the top row. We report it instead of a single best row, because adjacent rows are often almost equally informative.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F8-rowsAndPooling-480.webp 480w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F8-rowsAndPooling-800.webp 800w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F8-rowsAndPooling-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F8-rowsAndPooling.png" class="img-fluid" width="100%" height="auto" alt="Diagram of the 34 recorded encoder rows and of real-frame versus all-frame pooling of one clip." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 1. (A) The 34 recorded rows of the encoder. Row 0 is the input to the first block, rows 1 to 32 are the outputs of the 32 blocks, and row 33 is the output after the final LayerNorm. (B) One clip as 1,500 frames of 20 ms. Real-frame pooling averages only the frames that cover the audio, while all-frame pooling averages all 1,500, padding included.</div> <h2 id="key-findings">Key Findings</h2> <p>We analysed Whisper-large-v3 with the SEP-28k stuttering dataset. We also re-tested Glazer et al.’s gender analysis with the LibriSpeech dataset <d-cite key="panayotov2015librispeech"></d-cite>. We have four main findings.</p> <ol> <li> <p>Stuttering information is linearly decodable from Whisper-large-v3’s encoder, most clearly in the final two rows (32 and 33). Earlier rows carry some of it too, and the best rows vary by stuttering type.</p> </li> <li> <p>Changing how we measure changed which rows were most informative. Averaging over padded audio frames lowered macro PR-AUC at row 32 by 0.0405 and moved the best-layer range down by one row. Scoring with ROC-AUC or accuracy also moved it (rows 30 to 33, middle row 31). Balanced accuracy, task framing and speaker-and-session familiarity did not move it.</p> </li> <li> <p>We could not reproduce the gender-probe pattern of Glazer et al. Even at row 0 our classifier reached about 95% accuracy, against their 55.5%. Changing the pooling, cropping the audio and trying five other training setups did not close the gap.</p> </li> <li> <p>On natural stuttered speech, silencing the head highlighted by Glazer et al. did not stop more repetition loops than silencing random heads did, under either indexing. On artificially repeated audio, in an exploratory test, we did see some effect, and we report it in a separate section.</p> </li> </ol> <p>Overall, stuttering information is linearly decodable from the encoder, most clearly towards its end, but the best-layer range depends on measurement choices such as pooling and metric. This does not show that Whisper recognises or uses stuttering information. The head silencing results are a separate kind of evidence, and we do not combine the two in one conclusion.</p> <h2 id="experimental-setup">Experimental Setup</h2> <p>Glazer et al.’s gender probes used 2,000 training and 500 test examples from LibriSpeech, and their loop test used 102 Japanese and English utterances from Common Voice 16.1 that were likely to produce repetitions. The two experiments measure different things. The first asks what information a classifier can read out of the encoder. The second removes a component and asks what happens to the output. We test them separately.</p> <p>Before running any experiment we pre-registered five research questions. Four were investigated. They covered replicating Glazer et al.’s gender analysis (RQ1), where stuttering information sits (RQ2), how sensitive our conclusions are to pooling, speaker-and-session familiarity, task framing and metric (RQ3), and repetition loops and the named head (RQ4). Changes made after pre-registration are listed in the appendix.</p> <p>Two of them matter for reading the results. First, before running any decoding, we moved the loop test to the manually transcribed subset of SEP-28k released by Sridhar and Wu <d-cite key="sridhar2025stutter,sridhar2025benchmark"></d-cite>, which we call SEP-28k-SW. Second, 200 of our first 544 probe fits stopped at the iteration limit, so we changed the fitting method. We also ran three further analyses after the main results and label them exploratory.</p> <p>We report a best-layer range instead of a single best row, to avoid exaggerating differences between adjacent rows. The row with the highest score on the development split is the reference. Another row joins the range if a paired bootstrap cannot tell it from the reference. The bootstrap resamples whole podcast episodes, or whole speakers for LibriSpeech, so clips from the same source are not treated as independent.</p> <p>Whisper was frozen throughout and nothing was fine-tuned. Frame-level features are averaged into one vector per clip. Each probe is a logistic regression with an L2 penalty on standardised features, with a separate probe for each stuttering type. The stuttering data is SEP-28k <d-cite key="lea2021sep28k"></d-cite> in the SEP-28k-E split <d-cite key="bayerl2022influence"></d-cite>, with 15,155 training, 4,734 development and 5,018 test clips. Every choice was made on the development split, and we read the test split once per experimental arm.</p> <h2 id="where-is-stuttering-information-encoded-in-whisper">Where Is Stuttering Information Encoded in Whisper</h2> <p>For each of the 34 rows, we trained a separate linear classifier to detect five types of stuttering event labelled in SEP-28k: word repetition, sound repetition, prolongation, block and interjection. A linear probe shows how easily a property can be read from a representation. In simpler words, it tells us what information is linearly decodable from those layer representations. It does not show that the model itself uses this information.</p> <p>Development macro PR-AUC rises from 0.258 at row 0 to 0.661 at row 32. A random ranking scores the prevalence, 0.125. We expected the best-layer range to include an intermediate row (our hypothesis H2), but it did not. The range holds rows 32 and 33, with row 32 in the middle. On the test split, row 32 scores 0.6156 (interval 0.5949 to 0.6368), which is 0.4904 above prevalence, and rows 32 and 33 cannot be told apart.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F2-ex2Macro-480.webp 480w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F2-ex2Macro-800.webp 800w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F2-ex2Macro-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F2-ex2Macro.png" class="img-fluid" width="100%" height="auto" alt="Line chart of development macro PR-AUC rising from 0.26 at row 0 to 0.66 at rows 32 and 33, above a flat shuffled-label line near 0.125." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 2. Development macro PR-AUC per encoder row for the default probe (blue line, shaded 95% episode-bootstrap band). The grey lines are prevalence (0.125) and the shuffled-label control, which stays near it. The shaded column marks the best-layer range, rows 32 and 33, enlarged in the right panel. Scores keep rising and peak in the final encoder rows.</div> <p>The best-layer range differed by stuttering type, so a single overall answer hides differences. The middle row of the range was 32 for word repetition, 31 for block, 30 for interjection, 28 for prolongation and 27 for sound repetition. The ranges for prolongation and sound repetition reach back to row 22. So although the deepest rows generally give the clearest readout, earlier rows also contain stuttering information. Our macro results do not directly test Batra et al.’s per-type claims, because their protocol differs from ours.</p> <h2 id="how-measurement-choices-change-the-results">How Measurement Choices Change the Results</h2> <p><strong>Pooling.</strong> To give every clip the same length, Whisper pads it to a 30-second window of 1,500 frames. Our default, real-frame pooling, averages only the frames that cover the audio. All-frame pooling also averages the padded frames, so for a 3-second clip most of the average is padding. All-frame pooling lowers test macro PR-AUC at row 32 by 0.0405 (95% interval -0.0487 to -0.0331). Every stuttering type drops, and each difference holds after Holm correction. On the development split the best-layer range moves down by one row, to rows 31 and 33. The one-row shift depends on our lower-median rule, so the 0.0405 drop is the more robust finding. A layer number reported without its pooling rule can mix model differences with feature-construction differences.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F3-poolingAndFamiliarity-480.webp 480w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F3-poolingAndFamiliarity-800.webp 800w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F3-poolingAndFamiliarity-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F3-poolingAndFamiliarity.png" class="img-fluid" width="100%" height="auto" alt="Two panels: development macro PR-AUC by row for real-frame and all-frame pooling, and the seen-minus-unseen familiarity gap by row." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 3. (a) Development macro PR-AUC by row with real-frame pooling (blue, default) or all 1,500 frames (orange). Dots mark each arm's best-layer range. (b) Familiarity gap: macro PR-AUC for probes trained on seen minus unseen speakers and sessions. Bands are 95% episode-bootstrap intervals, and neither panel shows the shuffled-label floor. The all-frame curve sits below the real-frame curve over the upper rows, and the familiarity gap shrinks to about zero over the last rows.</div> <p><strong>Metric.</strong> The best-layer range also depends on how we score the probes. Under ROC-AUC and accuracy at a 0.5 threshold, the range spans rows 30 to 33 with middle row 31. Under balanced accuracy it spans rows 31 to 33 with middle row 32. Accuracy needs some care. At row 0, macro accuracy is already 0.873 while macro PR-AUC is 0.258, because a classifier can reach high accuracy by labelling most clips negative without ranking positive clips well. PR-AUC suits an uncommon positive class, since a random ranking scores the prevalence.</p> <p><strong>Familiarity and task framing.</strong> Training on the evaluated speakers and sessions did not change the macro result at row 32 (a difference of +0.0009, 95% interval -0.0036 to 0.0049). In a post hoc look at bands of rows, familiarity helped in early rows (mean difference +0.024 over rows 0 to 10), but the effect disappeared over rows 23 to 33, where the best-layer range sits. We also replaced five separate present/not-present questions with a single five-way choice. The range stayed where it was (rows 31 to 33, middle row 32).</p> <p><strong>Batra et al.’s protocol (exploratory).</strong> We also ran Batra et al.’s pipeline on our features: class resampling, then principal component analysis, then an SVM, random forest or XGBoost classifier. It still did not give a middle-layer macro range. Every classifier and pooling combination had a macro middle row of 30 or above. With all-frame pooling, block did have a middle row of 19 or 20, but that is one stuttering type, not our macro result. This is a related pipeline, not a full replication, because we could not match their exact sampling, pooling and data split. It does not show that their finding is wrong.</p> <h2 id="re-examining-the-gender-probe">Re-examining the Gender Probe</h2> <p>Our layer-wise results differed from those of Glazer et al. We trained simple classifiers on each row of Whisper-large-v3’s encoder to predict gender from LibriSpeech. Glazer et al. start at about chance level (55.5%) and reach 94.6% at layer 25. Our classifier already reached about 95% at row 0 and rose to nearly 99%, so we did not see the same increase across layers.</p> <p>Changing how we pooled the audio did not explain the difference. For full-length clips, real-frame minus all-frame peak accuracy was +0.0036 (95% interval 0 to 0.0074), and for 3-second clips it was +0.0004 (-0.0028 to 0.0028). Cropping clips to 3 seconds and five other training setups did not explain it either.</p> <p>In numbers, our row 0 accuracy was 0.952 with all frames (0.9416 with real frames), against their 0.555. At row 25 we got 0.9844, against their 0.946. Our peak was at row 18 (0.9928), outside the rows 20 to 30 that we pre-registered, and only 6.2% of bootstrap resamples met the pre-registered criterion. The row of the peak varied widely across resamples, from 13 to 29. When accuracy is already close to 100%, small differences between neighbouring rows decide which row is highest, without any meaningful difference between layers.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F0b-ex1Glazer-480.webp 480w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F0b-ex1Glazer-800.webp 800w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F0b-ex1Glazer-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F0b-ex1Glazer.png" class="img-fluid" width="100%" height="auto" alt="Gender-probe accuracy by encoder row starting at 0.95 and peaking near 0.99, with two diamonds for Glazer et al.'s reported 0.555 and 0.946." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 4. Gender-probe test accuracy per encoder row (all 1,500 frames, full-length clips, mean of 5 draws, blue line) with a 95% band over the 40 test speakers. The black diamonds are the two values Glazer et al. report: 0.555 at layer 0 and 0.946 at layer 25. Our curve starts at 0.952, which is 0.397 above their layer 0 value.</div> <p>Finally, we ran five exploratory training setups: unstandardised features, scikit-learn defaults, Adam, a fixed L2 value of 0.01, and probing after the final LayerNorm. We checked whether any of them started at 0.65 accuracy or below at row 0 and also reached a peak of 0.90 or more. None did. The closest was a plain linear layer trained with Adam, which started at 0.7485 but fell to 0.5576 at row 25, well below Glazer et al.’s 0.946.</p> <p>We cannot say why our results differ from theirs. Their paper does not give the optimiser, the feature standardisation or the regularisation, and it does not say whether padded frames entered the pooling. We use the same model, task, data source and sample sizes, so this is a close reproduction attempt, not an exact replication. We do not claim that their result is wrong.</p> <h2 id="re-examining-decoder-head-suppression">Re-examining Decoder Head Suppression</h2> <p>We silenced one decoder cross-attention head by zeroing its output, under both readings of Glazer et al.’s head index, (18, 13) and (17, 12), and compared each with 10 random heads. On the manually transcribed Sridhar and Wu subset (SEP-28k-SW) <d-cite key="sridhar2025stutter,sridhar2025benchmark"></d-cite>, silencing (18, 13) stopped 2 of 20 baseline repetition loops, and silencing (17, 12) stopped none. Neither head did reliably better than random heads. For (18, 13) the difference from the random heads was 9.5 percentage points, with an interval from 0 to 25 points. On the larger SEP-28k set, neither head stopped any of the 19 baseline loops. Baseline loops were more frequent on repetition clips than on fluent clips (20 of 946 against 0 of 533), but they remained rare.</p> <p>We then checked what silencing did to real repetitions. Of 364 clips with an adjacent word repetition, the baseline transcript kept the repeat in 82, the (18, 13) transcript in 79 and the (17, 12) transcript in 82. Word error rate on fluent clips was largely unaffected by silencing (18, 13), moving from 0.2647 to 0.2664. One episode supplies 9 of the 20 loops. With so few loops, many from one source, this null result cannot tell no effect from a small one.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F7-ex6HeadsAndControls-480.webp 480w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F7-ex6HeadsAndControls-800.webp 800w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F7-ex6HeadsAndControls-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F7-ex6HeadsAndControls.png" class="img-fluid" width="100%" height="auto" alt="Three dot-and-interval panels comparing the two head readings with ten random heads on loop stopping and kept repeats." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 5. Share of baseline loops that stop when one decoder cross-attention head is silenced, with exact 95% intervals, on SEP-28k-SW (20 loops, left) and SEP-28k (19 loops, middle). The right panel shows the share of 364 word-repetition clips that keep the repeat (black: no head silenced). Blue marks the two readings of Glazer et al.'s head and grey marks 10 random heads. Only (18, 13) on SEP-28k-SW stops more than one loop (2 of 20), and one random head stops 1 of 20, so their intervals overlap.</div> <p>Because this null result left open whether our setup could show any suppression at all, we added an exploratory positive control. We took a 400 ms excerpt from the start of speech in each of 500 LibriSpeech clips and repeated it 10 times with 200 ms gaps. A loop is a transcript with 11 or more copies of the excerpt. At baseline, 64 of the 500 clips looped. Silencing (18, 13) stopped 12 of these loops and (17, 12) stopped 1, against about 1 for random heads. So our setup can suppress some loops. However, 57 of the 64 loops had exactly 11 copies, all 12 stopped loops came from that group, and none of the 7 longer loops was stopped. The audio is also artificial, not natural speech, so we do not use this result to make claims about real stuttering.</p> <figure> <picture> <source class="responsive-img-srcset" srcset="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F7b-ex14PositiveControl-480.webp 480w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F7b-ex14PositiveControl-800.webp 800w,/2027/assets/img/2027-04-30-whisper-stuttering-probes/F7b-ex14PositiveControl-1400.webp 1400w," type="image/webp" sizes="95vw"></source> <img src="/2027/assets/img/2027-04-30-whisper-stuttering-probes/F7b-ex14PositiveControl.png" class="img-fluid" width="100%" height="auto" alt="Two panels: the baseline loop rate on repeated-fragment clips, and the share of loop cases that stop under each silenced head." loading="lazy" onerror="this.onerror=null; document.querySelectorAll('.responsive-img-srcset').forEach(function (n) { n.remove(); });"> </picture> </figure> <div class="caption">Figure 6. Exploratory. Left: share of the 500 repeated-fragment clips (a 400 ms fragment played 10 times) that loop, 64 of 500, with its exact 95% interval and the 20-of-500 loop threshold as a grey line. Right: share of those 64 loops that stop when a head is silenced (blue: the two readings of Glazer et al.'s head, grey: 10 random heads). (18, 13) stops 12 of 64. The lower end of its interval (about 0.10) sits just below the upper end of one random head (about 0.108) and above those of the other nine random heads (at most 0.084).</div> <h2 id="scope-and-limitations">Scope and Limitations</h2> <p>Our findings are specific to one model and one measurement protocol. A probe shows that a classifier can read information from a representation, here the encoder rows. It does not show that Whisper relies on that information when producing the transcript.</p> <p>The best-layer range comes from a row-by-row statistical comparison. Adjacent rows often perform alike, so the range can shift with the type of pooling and the metric. We only tested Whisper-large-v3 and the SEP-28k-E split. We did not test smaller Whisper models, other speech encoders or other corpora. Our split is speaker-exclusive (based on the semi-automatically generated speaker labels of Bayerl et al.) but not session-exclusive, so we cannot tell whether our familiarity results come from speaker or session effects. Finally, annotator agreement for blocks and prolongations was low (Fleiss kappa 0.25 and 0.11) <d-cite key="lea2021sep28k"></d-cite>, which makes their best-layer ranges harder to interpret.</p> <p>Our decoder test covers a single head under both of Glazer et al.’s possible indexings. Unlike Glazer et al., we did not run the 102 Common Voice utterances. We used different audio, so our test is a re-test and not an exact replication of theirs.</p> <h2 id="recommendations-for-probing-speech-encoders">Recommendations for Probing Speech Encoders</h2> <p>Report a best-layer range, not a single peak row. Our gender curve peaks at row 18, but across resamples the peak falls anywhere from row 13 to 29, so a single peak row can mislead.</p> <p>State which frames enter the clip vector. All-frame pooling alone lowered our score by 0.0405 and moved the range, so two papers can disagree about a layer purely because of how they built their features.</p> <p>Describe probe training fully: the optimiser, regularisation, convergence criteria and feature normalisation. Without these details, a reader cannot tell whether a difference comes from the representation or from the way the probe was trained, and the study is hard to reproduce.</p> <p>Report PR-AUC together with the prevalence whenever positives are uncommon, and show how other metrics move the range. Accuracy can stay high even when the probe ranks positive examples poorly, because most clips are negative and are classified correctly.</p> <p>When testing a specific attention head, compare it with randomly selected heads. This shows whether the chosen head is doing something special or whether similar results come from changing other heads too.</p> <p>Keep constructed positive controls apart from the natural evaluation set. Artificial repeated audio can show that an intervention is able to suppress loops, but it does not show that the same holds for natural stuttering.</p> <p>Label pre-registered and exploratory analyses separately, so readers can see which results came from the original research questions. Also state how the data was split between training and testing, and in particular whether the same speakers or recording sessions appear in both sets.</p> <h2 id="reproducibility">Reproducibility</h2> <p>Our analyses used Whisper-large-v3, Transformers 5.22.1 and PyTorch 2.14.1. All 34 encoder rows were extracted, and the output of the last encoder block is kept separate from the post-LayerNorm output. The bootstrap uses seed 0 and resamples speakers or podcast episodes, which approximates how our findings may vary across data samples.</p> <p>We will share our code, configuration files and results after review, so this version links no repository. Extraction and decoding used float16, so an independent rerun on different hardware or software may give different numbers.</p> <h2 id="appendix-pre-registered-hypotheses-and-verdicts">Appendix: Pre-registered Hypotheses and Verdicts</h2> <table> <thead> <tr> <th><strong>Hypothesis</strong></th> <th><strong>Verdict</strong></th> </tr> </thead> <tbody> <tr> <td>H1a: gender probe peaks in rows 20 to 30 at 90% or more</td> <td>Does not hold (peak row 18)</td> </tr> <tr> <td>H1b: pooling or 3 s cropping changes the peak</td> <td>Not supported</td> </tr> <tr> <td>H2: an intermediate row is in the default range</td> <td>Does not hold (rows 32 and 33)</td> </tr> <tr> <td>H3a: pooling moves the range or score</td> <td>Supported (test drop 0.0405)</td> </tr> <tr> <td>H3b: familiarity moves the range or score</td> <td>Not supported</td> </tr> <tr> <td>H3c: task framing moves the range</td> <td>Not supported</td> </tr> <tr> <td>H3d: metric moves the range</td> <td>Moved for ROC-AUC and accuracy, not balanced accuracy</td> </tr> <tr> <td>H4a: more loops on repetition clips than fluent clips</td> <td>Supported</td> </tr> <tr> <td>H4b: the named head stops more loops than random heads</td> <td>Not supported</td> </tr> <tr> <td>H4c: silencing changes how many real repetitions are kept</td> <td>Not distinguishable from zero</td> </tr> </tbody> </table> <p><strong>Changes after pre-registration.</strong> The loop test was moved to SEP-28k-SW before any decoding was run, and probe fits that reached the iteration limit were finished with Newton’s method. Three later experiments (alternative probe protocols, the positive control, and Batra et al.’s protocol) are exploratory and feed no pre-registered verdict.</p> </d-article> <d-appendix> <d-footnote-list></d-footnote-list> <d-citation-list></d-citation-list> </d-appendix> <d-bibliography src="/2027/assets/bibliography/2027-04-30-whisper-stuttering-probes.bib"></d-bibliography> <d-article> <h2 class="text-3xl font-semibold mb-4 mt-12">Enjoy Reading This Article?</h2> <p class="mb-2">Here are some more articles you might like to read next:</p> <ul class="list-disc pl-7 my-3 space-y-2 marker:text-[var(--global-theme-color)]"> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/wsp-unlearning/">Can LLMs Discover Where to Unlearn through Weight-Space Programming?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/world-models-need-experiments/">A World Model Is Only as Good as Its Experiments</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-world-models-need-causality/">Why World Models Need Causality</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/why-dont-jepas-collapse/">Why don't JEPAs collapse?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/who-is-wrong/">Who's wrong when the model disagrees? Evaluating LLM label sets</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-will-my-job-start/">When will my job start?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/when-an-llm-hesitates/">When an LLM Hesitates, Should You Intervene?</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/">What Makes a Good Forecaster? Lessons from Chronos</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-is-agent-memory-a-memory-of/">What Is Agent Memory a Memory Of? Reading ReasoningBank Through a Classic Study of Diagrams</a> </li> <li class="leading-relaxed"> <a class="underline decoration-1 hover:text-[var(--global-hover-color)]" href="/2027/blog/what-grpo-dapo-gspo-change/">What GRPO, Dr. GRPO, DAPO, and GSPO Actually Change</a> </li> </ul> <br> <br> </d-article> </div> <footer class="sticky-bottom mt-5" role="contentinfo"> <div class="container"> © Copyright 2026 ICLR Blog. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>. Photos from <a href="https://unsplash.com" target="_blank" rel="external nofollow noopener">Unsplash</a>. </div> </footer> <script>
+  window.alFolio = {
+    compatBootstrap: false
+  };
+</script> <script src="/2027/assets/js/nav-toggle.js?v=141bd79a73ebc0f0b6ea58e440ae79fc"></script> <script src="/2027/assets/js/distillpub/overrides.js"></script> <script defer type="text/javascript" id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script> <script src="/2027/assets/al_math/js/mathjax-setup.js"></script> <script src="/2027/assets/js/tooltips-setup.js?v=fe487e99db6c43751e6e7bdb2d6a0611"></script> <script src="/2027/assets/js/no_defer.js?v=53b1b1a645525975c963ce8bf8bfefcf"></script> <script defer src="/2027/assets/js/common.js?v=87baac90f765f2f3362dcf6aaf312a8a"></script> <script defer src="/2027/assets/js/copy_code.js?v=c8a01c11a92744d44b093fc3bda915df" type="text/javascript"></script> <script defer src="/2027/assets/js/jupyter_new_tab.js?v=896d254890d9b47f0281f63bfccf0dee"></script> <script defer src="https://cdn.jsdelivr.net/npm/medium-zoom@1.1.0/dist/medium-zoom.min.js" integrity="sha256-ZgMyDAIYDYGxbcpJcfUnYwNevG/xi9OHKaR/8GK+jWc=" crossorigin="anonymous"></script> <script defer src="/2027/assets/al_img_tools/js/zoom.js"></script> <script defer src="/2027/assets/js/progress-bar.js?v=499464c5c63ced6cf7ad62509f1e2610" type="text/javascript"></script> <script src="https://cdn.jsdelivr.net/npm/vanilla-back-to-top@7.2.1/dist/vanilla-back-to-top.min.js" integrity="sha256-uMJJ3EoTyfRBoTbR+lrfu1uRQ87RZG8AR3cVNuQVeFg=" crossorigin="anonymous"></script> <script>
+    addBackToTop();
+  </script> <script type="module" src="/2027/assets/al_search/js/search/ninja-keys.min.js"></script> <ninja-keys hidebreadcrumbs noautoloadmdicons placeholder="Type to start searching"></ninja-keys> <script src="/2027/assets/al_search/js/search-setup.js"></script> <script>
+// get the ninja-keys element
+const ninja = document.querySelector('ninja-keys');
+
+// add the home and posts menu items
+ninja.data = [{
+    id: "nav-home",
+    title: "home",
+    section: "Navigation",
+    handler: () => {
+      window.location.href = "/2027/";
+    },
+  },{id: "nav-about",
+          title: "about",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/about/";
+          },
+        },{id: "nav-call-for-blogposts",
+          title: "call for blogposts",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/call/";
+          },
+        },{id: "nav-submitting",
+          title: "submitting",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/submitting/";
+          },
+        },{id: "nav-reviewing",
+          title: "reviewing",
+          description: "",
+          section: "Navigation",
+          handler: () => {
+            window.location.href = "/2027/reviewing/";
+          },
+        },{id: "dropdown-lt-strong-gt-2027-lt-strong-gt",
+              title: "<strong>2027</strong>",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2027/";
+              },
+            },{id: "dropdown-2026",
+              title: "2026",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2026/";
+              },
+            },{id: "dropdown-2025",
+              title: "2025",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2025/";
+              },
+            },{id: "dropdown-2024",
+              title: "2024",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2024/";
+              },
+            },{id: "dropdown-2023",
+              title: "2023",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blogposts.github.io/2023/";
+              },
+            },{id: "dropdown-2022",
+              title: "2022",
+              description: "",
+              section: "Dropdown",
+              handler: () => {
+                window.location.href = "https://iclr-blog-track.github.io/home/";
+              },
+            },{id: "post-can-llms-discover-where-to-unlearn-through-weight-space-programming",
+        
+          title: "Can LLMs Discover Where to Unlearn through Weight-Space Programming?",
+        
+        description: "We investigate whether LLMs can autonomously discover where and how to intervene in pretrained diffusion models for concept unlearning through Weight-Space Programming (WSP), without predefined editing strategies or gradient-based training. Across object, artwork, and NSFW unlearning, we find that WSP repeatedly targets specific architectural components, exploits lexical shortcuts, and tends to compromise retention and generative quality through larger weight edits. Our findings highlight the importance of exploring alternative hypotheses and motivate experience-driven weight-space programming.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/wsp-unlearning/";
+          
+        },
+      },{id: "post-a-world-model-is-only-as-good-as-its-experiments",
+        
+          title: "A World Model Is Only as Good as Its Experiments",
+        
+        description: "Code world models are often judged by how well they predict given data or support planning. Active learning and experiment design show why choosing new data also needs care, especially with noise or a wrong set of candidate programs. We connect these known lessons to code world models, show them in a small demo and in a small pilot where an LLM writes the candidate programs, and propose three scores for the experiments a model chooses. In the pilot, the true program was rarely among the LLM's guesses. When we left one rule out of every guess on purpose, plain information gain noticed the gap less often than random tests. Letting the LLM rewrite its guesses after an alarm brought the true program in for only about a third of runs.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/world-models-need-experiments/";
+          
+        },
+      },{id: "post-why-world-models-need-causality",
+        
+          title: "Why World Models Need Causality",
+        
+        description: "Accurate predictions can still lead to bad decisions, because choosing an action means asking what that action would change; causal reasoning helps establish which answers follow from the evidence. This post connects world models that predict pixels, features, or rewards through a common framework grounded in causal theory, explaining what makes their knowledge transferable across tasks and environments. Worked tabletop examples, with reproducible code, illustrate which action effects and counterfactuals the evidence and assumptions support, what representations must preserve when a task changes, and when learned components can be reused.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/why-world-models-need-causality/";
+          
+        },
+      },{id: "post-why-don-39-t-jepas-collapse",
+        
+          title: "Why don't JEPAs collapse?",
+        
+        description: "Joint-embedding predictive architectures (JEPAs) learn representations without labels or pixel reconstruction. However, models can cheat by outputting a constant vector to achieve zero loss, effectively collapsing the model. Collapse remains one of the biggest pitfalls for these architectures and this post compares the implicit and explicit ways JEPAs prevent it. We strip the architecture down to a single weight to show why a stop-gradient alone still collapses, how a predictor turns collapse into a per-feature noise filter, and how explicit loss regularizers like VICReg and SIGReg move that constraint back into the objective.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/why-dont-jepas-collapse/";
+          
+        },
+      },{id: "post-who-39-s-wrong-when-the-model-disagrees-evaluating-llm-label-sets",
+        
+          title: "Who's wrong when the model disagrees? Evaluating LLM label sets",
+        
+        description: "Correcting two reference errors raises a fixed prediction's F1 from 0.4 to 0.8 in a constructed tagging example. A broader review then finds a label both sides missed and lowers the score to 0.67. We show how reference errors move the score and which of them a review of disagreements can miss.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/who-is-wrong/";
+          
+        },
+      },{id: "post-where-is-stuttering-information-encoded-in-whisper-layer-wise-probing-and-the-role-of-measurement-choices",
+        
+          title: "Where Is Stuttering Information Encoded in Whisper? Layer-wise Probing and the Role of...",
+        
+        description: "We probe the encoder of Whisper-large-v3 for five types of stuttering and ask how much the answer depends on how we measure it. Stuttering information is most clearly linearly decodable from the final rows (32 and 33), but the best-layer range changes with the pooling rule and the metric. We also re-tested two findings from Glazer et al.; we did not reproduce their gender-probe pattern, and silencing their selected decoder head did not stop more repetition loops than random heads on natural stuttered speech.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/whisper-stuttering-probes/";
+          
+        },
+      },{id: "post-when-will-my-job-start",
+        
+          title: "When will my job start?",
+        
+        description: "A shop can finish on time and still keep the mill operator waiting. We measured how often jobs missed their announced start times when a repair took twice as long as forecast, and when the forecast ran 50% too long.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-will-my-job-start/";
+          
+        },
+      },{id: "post-when-an-llm-hesitates-should-you-intervene",
+        
+          title: "When an LLM Hesitates, Should You Intervene?",
+        
+        description: "Average next-token uncertainty (entropy) helps rank finished answers for review, but should we edit a step when its entropy and the change in next-token probabilities since the previous step add up to a high score? In 1,171 replays limited to the length of each original continuation, the wording changed nearly half the time after one edit and fewer answers earned credit overall. Before acting on a flag, compare what the model writes from the same words with and without the edit, under the same token limit and scorer.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/when-an-llm-hesitates/";
+          
+        },
+      },{id: "post-what-makes-a-good-forecaster-lessons-from-chronos",
+        
+          title: "What Makes a Good Forecaster? Lessons from Chronos",
+        
+        description: "We wrote this post for anyone curious about how time series foundation models have evolved. Through four generations of Chronos, we examine the design choices behind input representations, forecasting architectures, and probabilistic outputs, illustrating their consequences with a real-world forecasting example.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-makes-a-good-forecaster-lessons-from-chronos/";
+          
+        },
+      },{id: "post-what-is-agent-memory-a-memory-of-reading-reasoningbank-through-a-classic-study-of-diagrams",
+        
+          title: "What Is Agent Memory a Memory Of? Reading ReasoningBank Through a Classic Study...",
+        
+        description: "We revisit ReasoningBank, a recent ICLR paper on agent memory, through Jill Larkin and Herbert Simon’s account of why diagrams help with problem solving. Which memories could a better interface replace, and does making memories more general make them more useful? We categorize several memories from the paper’s agent memory bank, finding that some of what looks like an agent learning to reason may be an agent learning to work around how it sees the page and that the utility of remembering principles vs application instructions may depend on model capabilities.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-is-agent-memory-a-memory-of/";
+          
+        },
+      },{id: "post-what-grpo-dr-grpo-dapo-and-gspo-actually-change",
+        
+          title: "What GRPO, Dr. GRPO, DAPO, and GSPO Actually Change",
+        
+        description: "Recent papers on reasoning post-training introduce many named RL objectives, but they all share one clipped surrogate. We write GRPO, Dr. GRPO, DAPO, and GSPO as changes to a small set of cells in that surrogate. Doing this shows that some pairs that look like the same fix are actually different equations.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-grpo-dapo-gspo-change/";
+          
+        },
+      },{id: "post-how-big-an-effect-can-an-average-hide-three-checks-for-cheap-stand-ins-in-llm-social-simulations",
+        
+          title: "How Big an Effect Can an Average Hide? Three Checks for Cheap Stand-ins...",
+        
+        description: "Social simulations often swap the language model for a cheaper surrogate and judge the swap by average error. In one recorded experiment the average error hid that the surrogate had lost the whole average effect of rewording a message, and once that was repaired, the average effect hid that the surrogate did not respond in the situations where the language model does. We give a table for how large an effect an average error can hide, and three checks that cannot stand in for one another.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-an-average-hides/";
+          
+        },
+      },{id: "post-what-a-leaderboard-row-leaves-out-crash-rules-and-unrecorded-graders-in-agent-benchmarks",
+        
+          title: "What a Leaderboard Row Leaves Out: Crash Rules and Unrecorded Graders in Agent...",
+        
+        description: "An agent's leaderboard score depends on two things its row rarely records: what happened to attempts that crashed, and which model graded the run. On the last public snapshot of the Terminal-Bench 2.0 board, the rule for crashed attempts moves a few rows by dozens of places; on τ²-bench, most rows do not state it; and across benchmarks, the models that grade or play the user go unrecorded. Three facts on each row, most proposed before, would make these gaps visible.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/what-a-leaderboard-row-leaves-out/";
+          
+        },
+      },{id: "post-where-should-gradients-go-ask-a-weight-space-programmer",
+        
+          title: "Where Should Gradients Go? Ask a Weight-Space Programmer",
+        
+        description: "A large language model (LLM) functioning as a weight programmer can diagnose model failures and directly modify weights, and our primary finding is that such edits can also reveal informative tensors or directions for subsequent gradient-based training. When training is restricted to these identified tensors or directions, starting from the original checkpoint, performance can surpass that achieved by the weight programmer's direct edit. We demonstrate this approach on CLIP and SAM3, and further investigate its effectiveness using LISA and a fine-tuned SAM3 checkpoint.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/weight-programmers-meet-gradients/";
+          
+        },
+      },{id: "post-how-vlm-benchmarks-copy-each-other",
+        
+          title: "How VLM Benchmarks Copy Each Other",
+        
+        description: "We checked 58 vision-language benchmarks (138,987 questions total) for reused images and questions: inside a standard 8-test leaderboard suite, 28% of questions share an image with another test in that same 8-test group, mostly word-for-word copies taken from the hardest questions of older benchmarks. Once you re-weight that 8-test average so copied questions aren't counted twice, two-thirds of the 284 models on a major public VLM leaderboard change rank. Worse, when two benchmarks ask the exact same copied question on the same image, small changes in how multiple-choice options are typed flip 5% to 40% of answers on open models, and still flip 3.7% to 4.4% on Claude Opus 5.5 with extended thinking turned on.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/vlm-benchmark-copies/";
+          
+        },
+      },{id: "post-video-models-as-generative-renderers-from-inventing-scenes-to-following-specifications",
+        
+          title: "Video Models as Generative Renderers: From Inventing Scenes to Following Specifications",
+        
+        description: "Early text-to-video models had to invent a whole scene and render it in one pass. Recent systems increasingly decide what a video contains outside the model, with prompts, reference assets, programs, game engines, and simulators, and ask the video model only to render that specification faithfully. This post organizes these inputs along a specification ladder, explains why the shift is happening now, reviews the technical problems it creates, and states the conditions under which it would reverse.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/video-models-as-renderers/";
+          
+        },
+      },{id: "post-variational-bayesian-experimental-design-with-normalizing-flows-and-diffusion",
+        
+          title: "Variational Bayesian experimental design with normalizing flows and diffusion",
+        
+        description: "This post follows one research track in Bayesian experimental design: variational bounds on the expected information gain. It presents this track as a unified, easy-to-follow story, starting from the Barber–Agakov bound and going all the way to JADAI.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/variational-bed-flows-diffusion/";
+          
+        },
+      },{id: "post-understanding-the-local-learning-coefficient-and-how-it-tracks-the-way-neural-networks-learn",
+        
+          title: "Understanding the Local Learning Coefficient and How It Tracks the Way Neural Networks...",
+        
+        description: "We explain the local learning coefficient, a measure of the effective number of parameters of a model that accounts for the geometry of the neural network loss landscape, and how it is estimated in practice. Using small models where the true value is known, we illustrate why its absolute value should be read with caution, while the timing of its changes during training is robust with respect to the sampler. We then explain how this makes it useful for gaining insights into how a model learns, introducing the idea of developmental interpretability.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/understanding-local-learning-coefficient/";
+          
+        },
+      },{id: "post-trust-that-moves-agents-that-don-39-t-why-dynamic-personas-don-39-t-make-simulated-conversations-derail",
+        
+          title: "Trust That Moves, Agents That Don't: Why Dynamic Personas Don't Make Simulated Conversations...",
+        
+        description: "When LLM agents simulate human users, they are usually given a fixed persona, but real people's trust shifts as a conversation moves on. We continued 80 real Wikipedia disputes with two LLM editors whose trust updates after every message, and compared them with a static-trust baseline. Across 1,229 generated turns the agents never escalated, reproducing 0 of 40 real attacks, and we show why our own prompt design made that outcome likely.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/trust-that-moves/";
+          
+        },
+      },{id: "post-can-you-trust-that-baseline",
+        
+          title: "Can you trust that baseline?",
+        
+        description: "Researchers usually take the baseline scores in model technical reports at face value, because re-running evaluations is expensive. We try to replicate reported results for open models from three families on shared benchmarks, document how much effort and guesswork it takes to get close, and note where we could not match the reported numbers.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/trust-that-baseline/";
+          
+        },
+      },{id: "post-can-indirect-prompt-injection-be-mitigated-by-translating-untrusted-tool-outputs",
+        
+          title: "Can Indirect Prompt Injection Be Mitigated by Translating Untrusted Tool Outputs?",
+        
+        description: "A zealous LLM agent walks into an email inbox secretly filled with sweet-talking scammers making their pressing moves. Enter Google Translate.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/translated-tool-outputs/";
+          
+        },
+      },{id: "post-the-value-of-transition-points-for-long-horizon-llm-training",
+        
+          title: "The value of transition points for long horizon LLM training",
+        
+        description: "LLM training for long horizon tasks has emerged as one of the most prolific research areas in the past year resulting in multiple variations of policy optimization algorithms that address issues of sparse feedback and credit assignment. In this blog we connect three somewhat disjoint directions in long horizon agentic and reasoning tasks via the lens of transition points. Specifically, we build intuition starting from step level to chunk level transitions and characterize how these transition points relate to credit assignment and curriculum learning for the long horizon LLM training regime. We conclude with a framework for learning these transition points as an important axis for long horizon policy optimization.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/transition-points/";
+          
+        },
+      },{id: "post-benchmarking-traffic-accident-prediction-challenges-design-principles-and-beyond",
+        
+          title: "Benchmarking Traffic Accident Prediction: Challenges, Design Principles, and Beyond",
+        
+        description: "Machine learning can find high-risk roads before accidents occur by combining road networks with traffic volume, weather and satellite images, but results are hard to compare across studies. In this blogpost, we identify three challenges in benchmarking accident prediction regarding labels, features and evaluation metrics, and propose three corresponding design principles. Finally, we provide insights to design models that weigh road features against the accident history, and we discuss why agencies need explanations before acting on their predictions.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/traffic-accident/";
+          
+        },
+      },{id: "post-why-adding-a-thermal-camera-makes-vlms-worse",
+        
+          title: "Why Adding a Thermal Camera Makes VLMs Worse",
+        
+        description: "Adding per-frame thermal infrared colormaps alongside RGB reduces Vision-Language Model wildfire VQA accuracy by 3.27 to 4.66 percentage points because min-max normalization erases absolute temperature before encoding. Switching to a fixed 0 to 600 degree Celsius scale recovers just one net answer out of 1,224 (+8 on fire-free scenes versus -8 under dense smoke). Passing compact numerical telemetry straight from the radiometric sensor restores roughly 100 answers under either rendering—a diagnostic lesson that transfers directly to medical CT, LiDAR, and SAR pipelines.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/thermal-normalization-illusion/";
+          
+        },
+      },{id: "post-theorem-driven-development-insight-control-and-trust-in-automated-research",
+        
+          title: "Theorem-Driven Development: Insight, Control, and Trust in Automated Research",
+        
+        description: "As AI increasingly automates research, how can humans gain insight into what is produced, control the direction of this research, and trust any output? Based on the principles from formal methods of abstraction, specification, and proof, we investigate a workflow where humans control the research process by providing an (incomplete) specification of a desired method, in the form of theorems that must hold for the method. AI agents are then constrained to produce only methods with proofs of the theorems. Good mathematical definitions and software engineering give insight and control at a desired level of abstraction, with the generated proofs providing trust that the output is what is desired, without the need to understand every detail. We investigate the practical viability of a workflow based on formal verification using existing toolchains through several case studies. We argue that AI code generation makes the cost to humans of doing research with verified code small. Although toolchains still need improvements in quality-of-life for users and practical deployability of code, AI code generation leaves little excuse to not make these improvements.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/theorem-driven-development/";
+          
+        },
+      },{id: "post-the-gates-passed-the-checker-lied",
+        
+          title: "The Gates Passed. The Checker Lied.",
+        
+        description: "OpenAI published 721 mathematical manuscripts, with Lean 4 proofs for about 42% of the headline results, in a repository with no build CI and one review status: unchecked. We rebuilt five families (nine configurations) from scratch and audited them with seven gates. The proofs passed every check that applied to them; our own checker did not hold up — 16 defects, 7 of them false passes.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/the-gates-passed-the-checker-lied/";
+          
+        },
+      },{id: "post-is-terramind-any-to-any-three-tests-from-data-type-to-scene-detail",
+        
+          title: "Is TerraMind any-to-any? Three tests from data type to scene detail",
+        
+        description: "We tested TerraMind’s any-to-any claim by asking what type of data comes back, whether it matters which site supplies the input, and how closely the output matches that place. All 56 documented directions returned the requested type, and in 27 the correct input beat both a wrong-site prediction and an input-free forecast in every group. For the one pair we examined in detail, after removing each map’s mean, a single satellite-to-elevation draw had 0.61 times the error of a flat image and the reverse direction had 1.41 times its error.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/terramind-any-to-any/";
+          
+        },
+      },{id: "post-are-llms-truly-creative-teaching-models-to-be-open-ended-discoverers",
+        
+          title: "Are LLMs Truly Creative? Teaching Models to Be Open-Ended Discoverers",
+        
+        description: "In this blog, we explore what it means for LLMs to be truly creative and open-ended, going beyond solving predefined problems and teaching LLMs to discover novel ideas, problems and strategies. We explore how models can be taught to produce diverse outputs via reinforcement learning and evolutionary algorithms, and talk about recent developments in self-improving agents and their risks.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/teaching-llm-creativity/";
+          
+        },
+      },{id: "post-llms-can-t-file-your-income-tax-returns-yet",
+        
+          title: "LLMs can’t file your income tax returns yet!",
+        
+        description: "We built TaxBench-IN, a benchmark that does full numerical calculation for tax returns using the Indian dual-regime system, with a dataset containing 569 synthetic taxpayer profiles and a ground-truth calculator. Six LLMs were asked to fill 35 return fields. The best model got 78% of fields right but got full returns right for only 1 in 9 cases.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/taxbench-in/";
+          
+        },
+      },{id: "post-synthesising-synthesis-can-a-model-failing-a-question-tell-you-it-39-s-hard",
+        
+          title: "Synthesising Synthesis: Can a model failing a question tell you it's hard?",
+        
+        description: "Notes from building a pipeline that writes hard JEE Advanced level chemistry questions from scratch, where models write the questions and code decides the answers. A ladder of three solver models labels each question by which model first solves it, but on 110 questions the labels barely track difficulty outside physical chemistry, because failing doesn’t mean hard.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/synthesising-synthesis/";
+          
+        },
+      },{id: "post-swarmharm-what-could-happen-beyond-openai-huggingface",
+        
+          title: "SwarmHarm: What could happen beyond OpenAI-HuggingFace?",
+        
+        description: "We evaluate frontier LLM agent swarms end-to-end in isolated Docker sandboxes with unintended Linux IPC channels and zero peer hints. We study three questions: whether sandboxed agents autonomously discover each other to form swarms (62.5% of 2,700 runs), how collective failure modes emerge across universal and compositional settings (81.2% per-agent failure across 1,248 runs), and whether agents report misbehaving peers when given a private whistleblowing tool (1.9% peer reporting across all 13 models).",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/swarmharm/";
+          
+        },
+      },{id: "post-stuck-between-ai-and-security",
+        
+          title: "Stuck Between AI and Security",
+        
+        description: "Neither AI researchers nor security researchers alone are equipped to secure AI agents. AI security is taking shape in the overlap of the two communities, with similar ideas surfacing across venues under different names. We counted papers at ten venues to map this field and its gaps.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/stuck-between-ai-and-security/";
+          
+        },
+      },{id: "post-what-does-the-d-in-transformer-embeddings-actually-do",
+        
+          title: "What Does the √d in Transformer Embeddings Actually Do?",
+        
+        description: "The original Transformer multiplies its input embeddings by the square root of the model width, a choice usually explained as matching the scale of the positional encodings. In 539 controlled training runs of small language models, we find that the initial token-to-position scale ratio alone does not predict the final loss. Under Adam, the multiplier makes embeddings start larger and learn faster; the learning-rate effect is the more consistent of the two, while a small starting scale hurts mainly when the embedding learning rate is low.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/sqrt-d-embedding/";
+          
+        },
+      },{id: "post-does-spatial-consistency-live-in-pixels-3d-or-code",
+        
+          title: "Does Spatial Consistency Live in Pixels, 3D, or Code?",
+        
+        description: "Comparative analysis of spatial consistency across video world models, geometric RL, 3D spatial memory, Code World Models, DLSS-class G-buffer neural rendering, and deterministic graphics pipelines.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/spatial-consistency-pixels-3d-code/";
+          
+        },
+      },{id: "post-language-models-are-solipsistic-by-default",
+        
+          title: "Language Models Are Solipsistic by Default",
+        
+        description: "Language models are trained against static environments that never respond strategically, so nothing requires them to separate the self from the context, the only interface they have. We place two agents with separate tasks in one jointly editable, fully observable context of limited size, and find them mis-attributing each other's actions, failing to cooperate even with explicit incentives, and speaking as each other. We call this behaviour solipsistic by default and argue for a shift from reward maximisation against static graders towards joint context training in game-theoretic environments.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/solipsistic-by-default/";
+          
+        },
+      },{id: "post-what-a-high-simpletom-score-can-39-t-tell-you",
+        
+          title: "What a High SimpleToM Score Can't Tell You",
+        
+        description: "Three models answer all 59 original SimpleToM awareness questions in our sample correctly, then score 56, 53 and 40 of 59 on matched versions in which the character has access to the hidden fact. Every SimpleToM story features a character who lacks the key fact, so a rule that never reads the stories scores 95 percent. GPT-5 identifies who knows in both versions of 53 pairs, yet in 36 of them it calls the ordinary action unreasonable even for the character who could not have known.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/simpletom-twins/";
+          
+        },
+      },{id: "post-in-search-of-the-simplest-explanation-of-intelligence",
+        
+          title: "In Search of the Simplest Explanation of Intelligence",
+        
+        description: "We usually judge intelligence by skill: benchmark scores, solved problems, systems that improve themselves. We argue that understanding intelligence needs the simplest explanation of the process that produces it. Our proposal is that, in this process, evolution and learning are the same loop, running at different timescales and at every level of organisation, from patterns that merely persist to populations of learners.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/simplest-explanation-of-intelligence/";
+          
+        },
+      },{id: "post-a-second-chance-with-a-limit-when-can-normalization-revive-a-dead-relu-unit",
+        
+          title: "A second chance, with a limit: when can normalization revive a dead ReLU...",
+        
+        description: "Normalization is credited with giving dead ReLU units a second chance at life. We show that whether that chance exists depends on where the normalization takes its statistics. For a Conv-BatchNorm-ReLU channel there is an exact set, fixed by Samuelson's inequality, from which no gradient method can revive the unit and no filter-only reset can either, and a matched CIFAR-10 ablation agrees with this prediction.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/second-chance-dead-relu/";
+          
+        },
+      },{id: "post-toward-a-science-of-evaluation-awareness",
+        
+          title: "Toward a Science of Evaluation Awareness",
+        
+        description: "We study the influence of environmental factors on evaluation awareness by measuring both spontaneous verbalization and models’ post-task reported probability of being evaluated, or P(eval). Factor effects on verbalization vary widely across models, whereas effects on P(eval) are largely consistent; interestingly, some cues shift the two measures in opposite directions across settings. We hope this motivates further scientific study of evaluation awareness, including what leads models to verbalize suspicion, what shapes their stated P(eval), and how to measure evaluation awareness more accurately.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/science-of-eval-awareness/";
+          
+        },
+      },{id: "post-scaling-laws-for-marketing-ai",
+        
+          title: "Scaling Laws for Marketing AI",
+        
+        description: "How does a transformer's loss on next-basket prediction scale with the number of households, model size, compute, and the length of each household's purchase history? We train seven decoder-only transformers across seven data sizes on a year of household grocery purchases spanning 1,460 product categories, and fit scaling laws to the results. Customers turn out to be the scarce resource, data should grow faster than the model, and breadth beats depth.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scaling-laws-for-marketing-ai/";
+          
+        },
+      },{id: "post-a-path-towards-scalable-ai-control",
+        
+          title: "A Path Towards Scalable AI Control",
+        
+        description: "Classical AI control relies on assumptions that break down for swarms of agents. Taking inspiration from human institutions, we argue for a network of mutually monitoring agents, a clear separation of powers, and principles for how rules should change safely. We conclude by discussing the path forward in this direction.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/scalable-ai-control/";
+          
+        },
+      },{id: "post-run-the-zero-control-first",
+        
+          title: "Run the Zero Control First",
+        
+        description: "Reproducing an ML paper usually starts with the proposed method: can we get the headline numbers to rerun? Across five NeurIPS 2026 papers (on dueling bandits, synthetic gradients, linear recurrences, contextual recommendation, and preference-based MCMC), the more revealing question was whether the benchmark ruler was calibrated at all. Cheap controls like uniform-random policies, zero-vector gradient estimators, symmetric hyperparameter grids, held-out seeds, ratio plots, and one exact computation pointed to the right question in each case. Two claims held up to two decimal places or machine precision, one theorem held while its log-scale plot hid a finite-width gap, and two headline gains did not survive equal tuning or fresh seeds.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/run-the-zero-control-first/";
+          
+        },
+      },{id: "post-what-should-a-reasoning-model-ignore",
+        
+          title: "What Should a Reasoning Model Ignore?",
+        
+        description: "This survey reviews how language models respond to perturbations in logical and mathematical reasoning tasks. It covers answer-preserving edits, counterfactual premises, and missing information, with attention to how each setting is evaluated.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/robustness-llm-logical-reasoning/";
+          
+        },
+      },{id: "post-right-about-the-patient-wrong-about-what-to-do",
+        
+          title: "Right About the Patient, Wrong About What to Do",
+        
+        description: "GPAgentBench-2K reported that even the model with the best diagnosis accuracy, Claude Opus 4.7, did not refer 67.2% of the patients it should have, and when we reran the authors' code for two models, the paper's AI judge marked the diagnosis correct for 61% of the high-risk patients they did not refer. We then tested the same gap in clinical trial lab grading, on 172 synthetic cases (171 scored) whose answers a clinical data manager on our team reviewed. With a plain prompt, both models graded more than 60% of the cases that needed a query. Full written rules cut this to 13 of 69, but no setup reached zero. Both models still graded results with no unit when the rules said not to, and only a code check stopped that.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/right-about-the-patient/";
+          
+        },
+      },{id: "post-rethinking-multi-agent-collaboration-through-the-lens-of-distributed-optimization",
+        
+          title: "Rethinking Multi-Agent Collaboration through the Lens of Distributed Optimization",
+        
+        description: "Recent advances in large language model (LLM)-based agent systems have spurred interest in multi-agent collaboration for complex tasks across various domains. In this post, we offer a fresh perspective on multi-agent collaboration by developing systematic connections to well-established ideas in distributed optimization. We discuss shared challenges, revisit existing work through this lens, and outline future research directions inspired by these connections.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rethinking-multi-agent-collaboration/";
+          
+        },
+      },{id: "post-how-residual-connections-buy-expressivity-a-dimensionality-expansion-view-of-multi-stream-residuals",
+        
+          title: "How Residual Connections Buy Expressivity: A Dimensionality-Expansion View of Multi-Stream Residuals",
+        
+        description: "Standard Transformers lock the residual stream and every sublayer to the same width, tying inter-layer expressivity directly to sublayer compute. We propose a dimensionality-expansion view of multi-stream residuals: these architectures buy expressivity at low cost by widening the residual state while keeping attention and FFN blocks narrow, replacing prohibitive dense projections with structured dimensionality bridges. Using an interleaved convolution lens as our analytical tool, we dissect the Hyper-Connections (HC) family—showing how it compresses, expands, and mixes the widened highway via a 1D convolution, a 1D transposed convolution, and a sliding linear map, where coordinate weight sharing and linear mixing cap its expressivity—and show how variants such as Qwen's Gated Residual fit naturally as a special case that drops highway mixing to expand the read convolution across channels.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/residual-dimensionality-expressivity/";
+          
+        },
+      },{id: "post-on-repulsive-and-attractive-teachers-separating-correctness-from-behavior-in-self-distillation",
+        
+          title: "On Repulsive and Attractive Teachers: Separating correctness from behavior in self-distillation",
+        
+        description: "We study how attractive and repulsive self-distillation signals affect language-model behavior. Attraction toward a solution-conditioned teacher can suppress exploration, while one-sided repulsion can push hybrid models out of their configured non-thinking mode without outperforming the same model in thinking mode, and eventually destabilizes training. A contrastive objective that balances attraction toward a correct-solution teacher with repulsion from an incorrect-solution teacher largely cancels shared behavioral shifts and improves non-thinking, instruct-only, and already-thinking models.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/repulsive-attractive-teachers/";
+          
+        },
+      },{id: "post-what-makes-an-explanation-convincing-a-closer-look-at-500-interpretability-papers",
+        
+          title: "What Makes an Explanation Convincing: A Closer Look at 500 Interpretability Papers",
+        
+        description: "Interpretability research offers explanations of how models work; deciding how much to trust those explanations requires examining how the evidence was produced. Through a collection of 500 papers, we develop and apply a reusable auto-research workflow that checks measurement, evaluation independence, scope, and causal comparisons. The findings reveal how experimental choices shape what we can conclude about a model’s behavior.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/reproducing-interpretability/";
+          
+        },
+      },{id: "post-what-changes-the-reliability-exponent",
+        
+          title: "What Changes the Reliability Exponent",
+        
+        description: "Under independent step errors, the chance of finishing a task is the per-step reliability raised to the horizon, a product that Sinha et al. published at ICLR 2026 along with the horizon it implies. A planner that leaves both of those fixed does not appear in the formula, while verification and per-step search change the base. We extend the product to a verifier ratio and a per-step search curve with its sample budget, and use the three curves to read the end-to-end success rates that OSWorld and WebArena report.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/reliability-exponent/";
+          
+        },
+      },{id: "post-what-if-the-intelligence-was-never-in-the-teacher",
+        
+          title: "What If the Intelligence Was Never in the Teacher?",
+        
+        description: "When a student improves after learning from a teacher, it seems natural to attribute some of that improvement to what the teacher knows. Yet a teacher can also change how a student learns from information it already possesses, and removing information from its predictions may introduce undesirable supervision in its place. Through controlled experiments across teacher information regimes, student capacities, and training objectives, we examine when the benefits of distillation depend on learned, instance-specific predictions and why outperforming an alternative target need not establish that those predictions have helped the student.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/random-teachers/";
+          
+        },
+      },{id: "post-puzzled-by-loops-exploring-looped-transformers-through-puzzles",
+        
+          title: "Puzzled by Loops? Exploring looped transformers through puzzles",
+        
+        description: "What is a looped transformer? You can think of it as a block of weights that gets reused for multiple passes before each token is produced. There’s ongoing debate over whether compute is better spent generating more tokens, as in a chain of thought, or repeating the unchanged weight block. In this post, we’ll start with a simple dictionary lookup example and then work through several experiments as we learn how looped transformers work, how they are trained, where they make sense, and what it costs to serve them.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/puzzled-by-loops/";
+          
+        },
+      },{id: "post-a-pull-request-is-no-longer-a-request",
+        
+          title: "A Pull Request Is No Longer a Request",
+        
+        description: "Public dashboards now count millions of merged Pull Requests (PRs) from AI coding agents. If each merge is accepted work, it should show the lifecycle of a typical pull request, so we looked further at what happens underneath each PR. We observe that for most agent merges, the person who asked for the change also merged it, and we find that most have no reader (neither human nor AI) on the record.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/pull-request-no-longer-a-request/";
+          
+        },
+      },{id: "post-deception-probes-have-a-shelf-life",
+        
+          title: "Deception Probes Have a Shelf Life",
+        
+        description: "A deception probe needs access to model weights, hidden activations, and labelled training data. We measure what that buys over asking the model to judge the same replies, across Qwen3 model sizes and three Gemma 3 models. The probe reads the same text as the asking judge, and its edge is large where asking works badly and small where asking works well.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/probe-shelf-life/";
+          
+        },
+      },{id: "post-the-price-of-patience-what-batch-inference-can-promise-the-grid",
+        
+          title: "The Price of Patience: What Batch Inference Can Promise the Grid",
+        
+        description: "A batch discount rewards buyers for accepting a longer turnaround window, but it does not tell a utility how much demand a data centre can shed, when, or for how long. In a worked example with two jobs and four hours of curtailment, both jobs finish on time with one long interruption, while neither finishes with four short ones if the jobs can’t resume between slots. This distinction matters particularly when downstream tasks depend on those results and the utility needs a reliable commitment at the meter.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/price-of-patience/";
+          
+        },
+      },{id: "post-why-latent-world-models-learn-maps-not-physical-laws",
+        
+          title: "Why Latent World Models Learn Maps, Not Physical Laws",
+        
+        description: "World models should learn the underlying physical mechanism which explains how the world works. But we observe that current latent world model architectures like JEPA are failing to do so. We introduce a mechanism to fix this with a predictor that applies the same rule to every matching local situation. With this change, the model learns the underlying mechanics from just a single layout, achieving selectivity of 0.94 to 1.00, compared to at most 0.05 for standard JEPA.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/prediction-finds-maps/";
+          
+        },
+      },{id: "post-learning-dynamics-under-physical-constraints",
+        
+          title: "Learning dynamics under physical constraints",
+        
+        description: "When it comes to enforcing constraints on trajectories, methods that learn the dynamics of a physical system and methods that learn how to sample trajectories have more in common than you could think. This blog highlights their similarities in terms of algorithms and study how physical constraints affect the trajectories they generate, on a 2-dimensional Ordinary Differential Equation (ODE) whose trajectories spiral onto the unit circle.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/physics-constrained/";
+          
+        },
+      },{id: "post-same-inputs-different-rank",
+        
+          title: "Same Inputs, Different Rank",
+        
+        description: "EVA splits a LoRA rank budget across layers using PCA on each layer's activations. We keep the inputs fixed and shuffle the targets. The rank a fine-tune needs grows up to fourfold, but EVA's split moves only modestly. Counting how many bits of the targets the base model cannot predict tracks the needed rank instead.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/pca-cant-see-the-labels/";
+          
+        },
+      },{id: "post-one-token-is-all-you-need-to-decide",
+        
+          title: "One Token Is All You Need to Decide",
+        
+        description: "Many production uses of LLMs are really classification problems in disguise, yet we still pay for multi-token generation and output parsing. We walk through a simple recipe that makes a generative model answer with exactly one label token and show what it buys in accuracy and latency.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/one-token-decisions/";
+          
+        },
+      },{id: "post-beyond-one-step-supervision-a-map-of-methods-for-long-rollouts-of-chaotic-surrogates",
+        
+          title: "Beyond one-step supervision: a map of methods for long rollouts of chaotic surrogates...",
+        
+        description: "Autoregressive neural surrogates offer a cheaper alternative to numerical solvers, but they are often trained with a one-step MSE (ℓ²) loss, which shows its limits on long rollouts of chaotic flows. Several families of methods go beyond this one-step supervision to stabilize long-term rollouts. This blog maps these methods and shows what they share and how they separate.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/one-step-objective/";
+          
+        },
+      },{id: "post-one-recipe-for-the-geometries-of-flow-matching-from-densities-to-amplitudes",
+        
+          title: "One recipe for the geometries of flow matching: from densities to amplitudes",
+        
+        description: "Flow matching assumes your data lives in Euclidean space, but when each data point is a distribution, the straight line and the L2 norm need replacing, and Wasserstein, the linear mixture and Fisher-Rao are the usual choices. We show that all three come from one recipe with three ingredients, a state, a rule for how it may change and a price for each change. Made with complex amplitudes as the state, the same recipe gives a fourth geometry, Fubini-Study; samples cannot see its phase, and a signed amplitude lets a network represent zeros of a density that survive small errors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/one-recipe-for-flow-matching-geometries/";
+          
+        },
+      },{id: "post-on-the-threats-and-prospects-of-ai-agent-swarms",
+        
+          title: "On the Threats and Prospects of AI Agent Swarms",
+        
+        description: "Frontier AI agents are increasingly deployed in interacting groups, or agent swarms, whose collective capabilities and risks are under-explored. In this blogpost, we review the core mechanisms that define agent swarms, categorize the threat models they pose, and explore their application prospects across science, engineering, and social systems. Drawing from existing work, we identify gaps in current evaluation practices and outline open challenges for future work.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/on-the-threats-and-prospects-of-agent-swarms/";
+          
+        },
+      },{id: "post-on-the-role-of-sparsity-in-tabular-deep-learning",
+        
+          title: "On the Role of Sparsity in Tabular Deep Learning",
+        
+        description: "We show that simple fixed random sparsity improves plain tabular MLPs. This gives a new perspective on numerical feature embeddings (a sparse building block already common in modern tabular models) and ties together related work on sparsity, rotation invariance, and feature-learning dynamics.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/on-the-role-of-sparsity/";
+          
+        },
+      },{id: "post-what-offline-policy-replay-can-and-cannot-tell-us",
+        
+          title: "What Offline Policy Replay Can—and Cannot—Tell Us",
+        
+        description: "Offline replay can identify agreement on unchanged interactions and bound completion on unresolved runs, but it cannot reveal how an agent would respond to a rejection it never received. This post separates gate verdicts from safety outcomes and shows how identification bounds can guide which cases to rerun.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/offline-policy-replay-bounds/";
+          
+        },
+      },{id: "post-ai-coding-benchmarks-need-a-nutrition-label",
+        
+          title: "AI Coding Benchmarks Need a Nutrition Label",
+        
+        description: "Recently, many new AI coding benchmarks often highlight that older benchmarks are not good measures for evaluating frontier coding capabilities. But, many of these new benchmarks are kept private and no one can see what the benchmarks contain. We argue that each coding benchmark should have a nutrition label, which captures its task mix, verifier, and protocol used for evaluation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/nutrition-label/";
+          
+        },
+      },{id: "post-small-llms-perform-no-cot-two-hop-reasoning-on-synthetic-facts-with-real-bridges",
+        
+          title: "Small LLMs perform no-CoT two-hop reasoning on synthetic facts with real bridges",
+        
+        description: "A good understanding of where LLM no-chain of thought (no-CoT) two-hop reasoning succeeds and fails is important for monitorability as well as for designing belief instillation-based misalignment evaluations. Prior work suggests that LLMs are limited in their ability to perform no-CoT two-hop reasoning with pairs of fabricated, fine-tuned propositions. Here, I show on Qwen3.6-35B-A3B and Qwen3-8B that this limitation only holds if the bridge entity connecting the propositions is also fabricated or particularly obscure.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/no-cot-two-hop/";
+          
+        },
+      },{id: "post-towards-understanding-multi-step-reasoning-an-algorithmic-perspective",
+        
+          title: "Towards Understanding Multi-Step Reasoning: An Algorithmic Perspective",
+        
+        description: "In this blog post, we provide an overview of the literature on algorithmic reasoning, which provides a formal framework about the concept of reasoning through classical algorithms. We will survey existing approaches, defining basic concepts, providing benchmarking comparisons, discussions and references to facilitate open-source research and evaluation in this area.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/multi-step-algorithmic-reasoning/";
+          
+        },
+      },{id: "post-rarely-used-is-not-unimportant-pruning-experts-in-mixture-of-experts-models",
+        
+          title: "Rarely Used Is Not Unimportant - Pruning Experts in Mixture-of-Experts Models",
+        
+        description: "TODO - write a 2-3 sentence abstract here. No quotes, math or links.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/moe-expert-pruning/";
+          
+        },
+      },{id: "post-meshy-a-role-driven-rl-training-framework-under-spmd-paradigm",
+        
+          title: "Meshy: A Role-Driven RL Training Framework under SPMD Paradigm",
+        
+        description: "We introduce Meshy, a role-driven RL training framework without a central controller or Ray under the SPMD paradigm. Inference, Training, Rollout, and Teacher run as independent services over a unified TransferQueue data plane, with deterministic local topology derivation and token-ring multi-role GPU colocation supporting synchronous RL, bounded async, fully async streaming, and online policy distillation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/meshy-role-driven-spmd-rl/";
+          
+        },
+      },{id: "post-memory-and-creativity",
+        
+          title: "Memory and Creativity",
+        
+        description: "This blog links Hopfield Networks and diffusion models as iterative denoising along an energy landscape. This is done by establishing mathematical equivalence and studying their retrieval and training dynamics. At the end we link these to memory recall and imagination in the human brain.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/memory-and-creativity/";
+          
+        },
+      },{id: "post-when-a-lossless-table-split-changes-a-prediction",
+        
+          title: "When a Lossless Table Split Changes a Prediction",
+        
+        description: "A one-to-one table split can preserve every database fact and still change the predictions of a frozen Relational Transformer. In a synthetic example the same values reach the model under both schemas, but the attention connections change. On Formula 1 records the split reduced the sampler's access to driver nationality across all five seeds.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/lossless-table-split/";
+          
+        },
+      },{id: "post-training-looped-reasoning-models-to-learn-attractors",
+        
+          title: "Training Looped Reasoning Models to Learn Attractors",
+        
+        description: "Human reasoning can be seen as a dynamical process: we start from an initial guess and refine it until convergence, thinking longer on harder problems. Looped reasoning models implement this by repeatedly applying a shared block to a latent state, but looping alone is not enough for convergent dynamics. With a fixed 2M-parameter looped Transformer on Sudoku-Extreme, we compare the latent dynamics learned using four training strategies. We find that the training strategy determines whether the model learns solutions as stationary, stable, and path-independent attractors, and whether extra test-time steps improve performance.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/loop-reasoning-attractors/";
+          
+        },
+      },{id: "post-lessons-from-wildchat-a-practical-guide-for-working-with-user-chatbot-conversation-data",
+        
+          title: "Lessons from WildChat: A Practical Guide for Working with User-Chatbot Conversation Data",
+        
+        description: "Public logs of user-chatbot conversations are increasingly important resources for research about safety, human-AI interaction, dialog systems, and more. However, this kind of data can be difficult to work with, as we see with the WildChat dataset, which contains an incredibly wide range of user behavior. In our blog post, we outline some common pitfalls and discuss technical mitigation strategies, while also highlighting broader safety and ethical considerations.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/lessons-from-wildchat/";
+          
+        },
+      },{id: "post-learning-what-to-predict-when-unsupervised-learning-defines-the-supervised-learning-problem",
+        
+          title: "Learning What to Predict: When Unsupervised Learning Defines the Supervised Learning Problem",
+        
+        description: "What happens when we have enough data to build a machine learning model, but we do not yet know what it should predict? This post uses synthetic examples to show how survey clustering can define candidate targets and how a separate behavioral model can test whether those targets are recoverable from features available at inference time.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/learning-what-to-predict/";
+          
+        },
+      },{id: "post-thinking-in-latents-is-latent-visual-reasoning-delivering-on-its-promise",
+        
+          title: "Thinking in Latents: Is Latent Visual Reasoning Delivering on Its Promise?",
+        
+        description: "Visual reasoning in MLLMs has rapidly moved from thinking about images, to thinking with images, to the more recent latent visual reasoning (LVR). We compile claims and observations across recent LVR method and analysis papers, and ask whether LVR delivers on its two motivations: a cheaper alternative to thinking with images, and human-like visual imagination. We find that LVR comes close to the first but remains far from the more ambitious second, and call for community agreement on standardized comparisons and reproduction.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/latent-visual-reasoning/";
+          
+        },
+      },{id: "post-language-models-never-forget",
+        
+          title: "Language Models Never Forget",
+        
+        description: "Recent work on subliminal learning showed that language models can transmit behavioral traits through semantically unrelated text, and Active Taskless Distillation further showed that post-training leaves behavioral shadows on unrelated decisions carrying capability information. Why does this phenomenon exist at all? We argue that behavioral shadows work by reminding rather than teaching, waking up latent capabilities already in the weights. Across controlled forgetting, layer-wise probing, and open-source models from 7B to 70B, we find that language models rarely truly forget, training-only alignment is rarely permanent unless directions are excised from the weights, and preserving old skills can be surprisingly lightweight.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/language-models-never-forget/";
+          
+        },
+      },{id: "post-the-jungle-of-priors-in-tabular-foundation-models",
+        
+          title: "The Jungle of Priors in Tabular Foundation Models",
+        
+        description: "The post is for everyone who wants to make sense of synthetic data generators used to train tabular foundation models. Like us, if you are also struggling to compare and comprehend what goes into these prior generators, we hope that reading this will help you, just like writing it helped us get a sense of the Jungle.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/jungle-of-priors/";
+          
+        },
+      },{id: "post-do-indirect-prompt-injection-defenses-hold-up-against-human-red-teamers",
+        
+          title: "Do Indirect Prompt Injection Defenses Hold Up Against Human Red Teamers?",
+        
+        description: "Progress on Indirect Prompt Injection (IPI) defenses is hard to measure because existing benchmarks are unrepresentative and quickly saturated. We evaluate 12 published defenses against data drawn from a pool of 13k+ unique human-authored IPI attacks and 26k+ successful break trajectories from public red-teaming competitions. We find that reported effectiveness largely fails to generalize to the attack set for roughly half of the defenses, and use our data to surface residual attack surfaces, effective attack strategies, and the trends in the cost of finding IPIs with open models.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ipi-defenses-in-the-wild/";
+          
+        },
+      },{id: "post-mechanistic-interpretability-when-the-target-is-known-the-case-of-prior-data-fitted-networks",
+        
+          title: "Mechanistic Interpretability When the Target Is Known: The Case of Prior-Data Fitted Networks...",
+        
+        description: "Tabular foundation models such as TabPFN have spread quickly through applied work, replacing logistic regression, random forests and gradient boosting in published studies, yet little is known about how they arrive at their predictions. The interpretability toolkit built for language models carries over to these prior-data fitted networks (PFNs) almost unchanged, and it shows models of equal accuracy computing as a learned kernel smoother or a nearest-centroid classifier, depth that acts as an iterative solver, and weights that hold a prior and an update rule instead of facts. Unlike a language model, a PFN is trained towards a posterior that is known exactly for simple priors, so an interpretation can be checked against the right answer, and on a Gaussian process prior we find the exact posterior mean and variance linearly decodable from the middle of the network.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/interpreting-pfns/";
+          
+        },
+      },{id: "post-in-scaling-we-trust",
+        
+          title: "In Scaling We Trust?",
+        
+        description: "Much of the methodological literature on scaling laws focuses on how to obtain better estimates, but a somewhat different question has received less systematic attention: what evidence do we need to justify the conclusions we draw from these estimates? In this post, we revisit several fundamental concepts from statistical modeling to better understand what our scaling-law experiments allow us to conclude. Using four empirical case studies, we demonstrate why commonly used assessments can give reassuring results while failing to reveal consequential errors. We bring these statistical concepts and empirical findings together to discuss which assessments researchers should prioritize and what their results do and do not establish.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/in-scaling-we-trust/";
+          
+        },
+      },{id: "post-importance-sampling-ratios-as-hidden-q-values-in-grpo",
+        
+          title: "Importance Sampling Ratios as Hidden Q-Values in GRPO",
+        
+        description: "GRPO applies a clipped importance sampling ratio in its update, which is treated as an off-policy correction for responses sampled from an old policy. Building GRPO upon rejection sampling fine-tuning as iterative self-training and the connection of the clipped update of PPO to a hinge loss, we show that the log importance sampling ratio of a token is its Q-value difference. This view casts RLVR as classification-based policy iteration, and shows that a chain of thought is reinforced as a prompt augmentation when it raises the probability of success compared to the prompt alone.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/importance-ratios-as-q-values/";
+          
+        },
+      },{id: "post-is-it-recursive-what-self-improvement-papers-test-and-what-they-skip",
+        
+          title: "Is It Recursive? What Self-Improvement Papers Test, and What They Skip",
+        
+        description: "Reading 98 self-improving language-model harnesses, we find that every one of them optimises a criterion a person wrote or inherited, and that removed human design often returns as text in the harness. We then take eleven self-improvement systems as case studies and ask whether any of them shows that the improver itself got better. One reports an inconclusive direct test and another shows a gain from inheritance that stops growing, so we propose a short reporting checklist.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ignition-test-rsi/";
+          
+        },
+      },{id: "post-humotar-retargeting-through-reasoning-for-humanoid-object-interaction",
+        
+          title: "HuMoTAR: Retargeting Through Reasoning for Humanoid–Object Interaction",
+        
+        description: "Retargeting is a semantic problem. Let’s treat it like one! A retargeted motion should accomplish the same task even when the humanoid needs a different grasp, posture, or sequence of movements.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/humotar/";
+          
+        },
+      },{id: "post-h3-video-editing-through-qk-fusion",
+        
+          title: "H3 Video Editing through QK fusion",
+        
+        description: "In this blog I'll cover how elements of a video can be edited through QK fusion. This includes swapping/modifying characters, clothes and items.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/h3-video-editing/";
+          
+        },
+      },{id: "post-even-gpt-2-passes-most-functional-global-workspace-tests",
+        
+          title: "Even GPT-2 passes most functional global workspace tests",
+        
+        description: "Gurnee et al. (2026) propose five functional tests for a global workspace and, using the Jacobian lens, find representations in Claude that pass all five. We run the same tests on GPT-2 small and find it passes verbal report, internal reasoning, flexible generalization, and selectivity, but fails directed modulation and lacks almost all of the supporting structure found in Claude. We think these four tests are easily satisfied and may mostly follow from how they and the J-lens are constructed, so they are not strong evidence that a model has a global workspace.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/gpt2-global-workspace/";
+          
+        },
+      },{id: "post-why-genomics-can-39-t-do-lean-style-rlvr-and-needs-multi-fidelity-active-verification-instead",
+        
+          title: "Why Genomics Can't Do Lean-Style RLVR (and Needs Multi-Fidelity Active Verification Instead)",
+        
+        description: "Genomic sequence models achieve high correlations across genes on the human reference genome yet collapse near zero when predicting counterfactual variant effects across real people. We show why reference pretraining and confounded negative controls mask this gap, why wet-lab assays act as biased or noisy reward channels, and how multi-fidelity active verification with overoptimization guardrails can replace brute-force RL rollouts.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/genomics-active-verification/";
+          
+        },
+      },{id: "post-generative-frontiers-why-evaluation-matters-for-diffusion-language-models",
+        
+          title: "Generative Frontiers: Why Evaluation Matters for Diffusion Language Models",
+        
+        description: "Small shifts in sampling entropy can flip which diffusion language model looks best under generative perplexity. We show why, and argue for comparing models by their full entropy-perplexity frontiers instead of single operating points.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/generative-frontiers/";
+          
+        },
+      },{id: "post-turning-hardware-peak-fp8-flop-s-into-end-to-end-training-throughput",
+        
+          title: "Turning Hardware Peak FP8 FLOP/s into End-to-End Training Throughput",
+        
+        description: "How much of a GPU's peak FP8 throughput translates into training tokens per second? We follow a full training step to examine how kernel fusion, model size, context parallelism, and hardware features affect that speedup. On eight GB200 GPUs at 4K context, Qwen3.5-27B processes 1.35 times as many tokens per second with FP8 as with BF16 when each precision is tuned separately.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/fp8-training-throughput/";
+          
+        },
+      },{id: "post-does-a-fourier-neural-operator-know-more-than-a-ruler",
+        
+          title: "Does a Fourier Neural Operator Know More Than a Ruler?",
+        
+        description: "Fourier Neural Operators (FNOs) learn mappings between functions associated with Partial Differential Equations (PDEs). FNOs can be evaluated on a finer grid than coarse grids seen during training, a capability known as 'zero-shot super-resolution' (Li et al, 2021). In this post, we formally define this capability, assess information loss between coarse and fine grids, and test whether the benefits of this capability hold as solutions develop sharper spatial structures.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/fno-ruler/";
+          
+        },
+      },{id: "post-stay-on-track-some-flow-map-identities",
+        
+          title: "Stay on track. Some Flow Map Identities",
+        
+        description: "Flow maps have been shown to be promising for building one step models for faster sample generation. From a velocity model, typically learned using Flow Matching, a flow map learns the integral of this velocity. In this blogpost, we recall and illustrate the three common flow map identities and how they propagate knowledge in the (s,t)-triangle. In particular, we provide original visualizations to better understand the core of the trickiest identity (the Eulerian one) and of the training dynamics associated with each identity.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/flowmaps/";
+          
+        },
+      },{id: "post-flow-matching-a-particle-perspective",
+        
+          title: "Flow Matching: A Particle Perspective",
+        
+        description: "Flow matching algorithms are derived from straight-line paths connecting noise to data, yet generated trajectories curve and naive one-step generation collapses to the dataset average. By treating probability distributions as swarms of particles, we answer why from first principles—we prove that local average velocities preserve density through wall counting arguments, and use basic geometry to show how optimal transport straightens trajectories for faster sampling. This particle view offers a self-contained proof of how flow matching works without heavy probability notation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/flow-matching-as-particles/";
+          
+        },
+      },{id: "post-hurdles-in-inference-optimization-for-tabular-foundation-models",
+        
+          title: "Hurdles in inference optimization for tabular foundation models.",
+        
+        description: "Like us, If you are also puzzled by the slowness of tabular foundation models then this blog is for you. We measure which hardware regime (compute-bound, memory-bound or overhead-bound) different table shapes fall into, and discuss which optimizations help in each regime using first principles.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/first-principles-tfm-inference/";
+          
+        },
+      },{id: "post-filters-see-turns-generators-see-memory",
+        
+          title: "Filters See Turns, Generators See Memory",
+        
+        description: "Conversational image generation creates a safety problem when filters inspect individual requests while the generator uses the whole conversation. We explain how Inception exploits this mismatch, examine what its experiments establish, and consider what a stronger evaluation and defense would require.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/filters-see-turns/";
+          
+        },
+      },{id: "post-what-might-interpretability-be-if-not-just-mechanistic",
+        
+          title: "What Might Interpretability Be, If Not (Just) Mechanistic?",
+        
+        description: "LLMs compute, but must understanding their cognition mean reconstructing their computations? What should an explanation preserve, and what can it ignore?",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/explaining-llm-cognition/";
+          
+        },
+      },{id: "post-every-click-counts-reproducing-dreamer-4-at-a-small-scale",
+        
+          title: "Every Click Counts: Reproducing Dreamer 4 at a small scale",
+        
+        description: "We reproduced Dreamer 4 in Minecraft with an 80M tokenizer and a 320M dynamics model to test which training choices help an agent craft tools. Similar reconstruction scores concealed differences in cursor fidelity, and better video predictions before fine-tuning did not consistently lead to better policies afterward. Across 100 matched worlds, moving about 2% of imagination starts from task events to earlier crafting decisions raised one-hour wooden-pickaxe acquisition from 13% to 37%, compared with 34% for imitation alone.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/every-click-counts/";
+          
+        },
+      },{id: "post-the-evaluator-dilemma-does-recursive-self-improvement-really-improve",
+        
+          title: "The Evaluator Dilemma: Does Recursive Self-Improvement Really Improve?",
+        
+        description: "Self-improving AI systems decide what counts as “better” with an evaluator inside their own loop, and the evaluator's rising score is easy to take as proof of progress. We audited eight published systems in depth. In none of them did the loop's own evaluator give good evidence for the gain the paper reports.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/evaluator-dilemma/";
+          
+        },
+      },{id: "post-could-models-become-ephemeral",
+        
+          title: "Could Models Become Ephemeral?",
+        
+        description: "This blog is a proof of concept that hypernetworks could be used to dynamically generate specialist models. On ARC-1D, we show that a single hypernetwork is able to generate the weights of many task-specific models from few-shot examples; the task vectors from which the weights are generated form a structured space, and the resulting models can partially generalise to compositions and transformations not seen during training. Following the current trend of agentic code generation making software increasingly more single-use, could weight generation make models ephemeral?",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ephemeral-models/";
+          
+        },
+      },{id: "post-the-eos-paradox-which-slot-should-a-masked-diffusion-model-fill-first",
+        
+          title: "The EOS Paradox: Which Slot Should a Masked Diffusion Model Fill First?",
+        
+        description: "Fixing the canvas, the weights and the number of forward passes, we find that delaying the end-of-sequence token helps long reasoning by 21 points, costs short answers 22 points, and changes nothing at all when a code suffix already closes the span. The same instruction produces opposite effects in the three regimes.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/eos-paradox-unmasking/";
+          
+        },
+      },{id: "post-architecture-or-pretraining-separating-the-gains-of-eeg-foundation-models",
+        
+          title: "Architecture or Pretraining? Separating the Gains of EEG Foundation Models",
+        
+        description: "We explore two EEG foundation models by comparing them with conventional baselines and differentiate between the effects of architecture and pretraining, as well as examine what they learn in each case. We observe that pretraining helps, but not always, and models making good detections do not necessarily focus on the assumed physiological evidence.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/does-eeg-pretraining-help/";
+          
+        },
+      },{id: "post-don-39-t-overthink-your-distributed-training",
+        
+          title: "Don't Overthink Your Distributed Training",
+        
+        description: "Communication is often described as the bottleneck of distributed training, and many methods aim to reduce it. We measure how large it actually is. With PyTorch's DDP on up to 32 GPUs, communication takes at most 6.5% of training time across transformer and CNN architectures. For models that fit on one GPU, on a well-connected cluster, plain DDP is hard to beat.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distributed-training/";
+          
+        },
+      },{id: "post-sample-blog-post",
+        
+          title: "Sample Blog Post",
+        
+        description: "Your blog post's abstract. Please add your abstract or summary here and not in the main body of your text. Do not include math/latex or hyperlinks.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/distill-example/";
+          
+        },
+      },{id: "post-what-do-we-actually-mean-by-frequency-bias-in-neural-forecasting",
+        
+          title: "What Do We Actually Mean by Frequency Bias in Neural Forecasting?",
+        
+        description: "Neural forecasting papers routinely blame frequency bias for high-frequency errors, often citing classical spectral bias. Holding a Transformer fixed and manipulating only the data-generating process, we separate signal power, broadband noise, and latent map complexity to show why these mechanisms should not share one label.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/disambiguating-freq-bias-in-tsfm/";
+          
+        },
+      },{id: "post-delegating-work-without-surrendering-understanding",
+        
+          title: "Delegating Work Without Surrendering Understanding",
+        
+        description: "As agents become more capable of completing work independently, how well do they support human understanding of that work? We argue that successful delegation should be evaluated not only by how much work an agent completes, but also by whether it preserves the understanding that users need to supervise that work and make decisions about it.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/delegation-without-understanding/";
+          
+        },
+      },{id: "post-you-can-hear-the-shape-of-a-drum-with-deep-learning",
+        
+          title: "You Can Hear the Shape of a Drum with Deep Learning*",
+        
+        description: "*after redefining a few terms in this sentence Using Mark Kac's famous question—“Can one hear the shape of a drum?”—we give an accessible introduction to inverse problems through the lens of deep learning. Because inverse problems often lack a unique answer, we first have to clarify what a solution even means. That leads directly to regularization and probabilistic approaches, which we explore through methods ranging from basic regression and optimization to Metropolis-Hastings, conditional diffusion, flow matching and guided generation.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/deep-drums/";
+          
+        },
+      },{id: "post-on-curiosity-predictive-inference-and-open-ended-discovery",
+        
+          title: "On curiosity, predictive inference, and open-ended discovery",
+        
+        description: "Even a sequence model capable of Bayes-optimal in-context prediction cannot drive open-ended epistemic exploration in general sequential environments. Drawing on Karl Popper's critique of pure induction, we examine why explicitly represented and falsifiable models remain essential, and how modern reasoning models and agent harnesses offer a path toward AI systems that conjecture, test, and refine world models.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/curiosity-predictive-inference/";
+          
+        },
+      },{id: "post-coverage-is-not-reasoning",
+        
+          title: "Coverage Is Not Reasoning",
+        
+        description: "Why any-loop coverage overstates single-answer accuracy in looped transformers, how byte-hash splits leak symmetry twins, and why confidence exits, Muon, contrastive critics, and additive steering stall.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/coverage-is-not-reasoning/";
+          
+        },
+      },{id: "post-what-ppo-and-grpo-learn-from-samples-you-leave-out-controller-takeovers-and-reward-hacking-monitors",
+        
+          title: "What PPO and GRPO Learn From Samples You Leave Out: Controller Takeovers and...",
+        
+        description: "When a controller takes over during PPO training, or a monitor flags a language model's answer during GRPO training, a common fix is to leave that sample out of the update. We show that a left-out sample is not erased: the update treats it as if it had scored exactly the baseline, which is harmless when the decision to drop it ignores the learner's own action. We study this and the related choice of storing the controller's action in a controlled study on two control tasks, and read recent language model results through the same lens.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/controllers-as-teachers/";
+          
+        },
+      },{id: "post-can-a-coding-agent-judge-its-own-patch",
+        
+          title: "Can a Coding Agent Judge Its Own Patch?",
+        
+        description: "Can a coding agent tell which of its own patches actually works? Huang et al. (2024) found that language models cannot reliably fix their own reasoning answers without outside feedback, and this post tests that on a coding agent. I ran a 4-bit Gemma 4 31B coding agent four times on each of 96 GitHub issues. On 52 issues (54.2%), at least one attempt passed, but voting reached only 40.9%, and Gemma's own review wasn't reliably better than a random pick. Revising without feedback didn't help either. On a separate review set, a review score pooled across issues reached 0.73 AUC, but only 1 of its 722 pass–fail pairs compared patches for the same issue, so it says little about picking the right patch for one issue.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/coding-agent-self-judge/";
+          
+        },
+      },{id: "post-encoding-the-tsp-solution-on-a-circle",
+        
+          title: "Encoding the TSP Solution on a Circle",
+        
+        description: "We propose to generate TSP solutions by placing each city on a circle. Such a solution can be predicted globally in fewer NFEs than there are variables in the problem and corresponds to a unique Hamiltonian cycle, avoiding the use of heavy post-processing algorithms. We learn a flow matching solver that slides the cities around the circle.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/circular-tsp/";
+          
+        },
+      },{id: "post-the-intervention-gap-why-ml-systems-need-causal-thinking-not-just-bigger-models",
+        
+          title: "The Intervention Gap: Why ML Systems Need Causal Thinking, Not Just Bigger Models...",
+        
+        description: "Recommenders, rankers, retrieval systems and ad servers all change the behaviour they are trying to predict, yet we train and evaluate them as if they did not, and that mismatch is where the offline-online gap comes from. Through three recent production papers, two from Spotify and one from Pinterest, this post shows where causal fixes pay off in live experiments and where the textbook causal recipe stops working.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/causal-inference-in-ml-systems/";
+          
+        },
+      },{id: "post-when-a-model-fails-what-actually-failed",
+        
+          title: "When a Model Fails, What Actually Failed?",
+        
+        description: "When a model fails to solve a problem, we often interpret that failure as evidence of something the model cannot do. Yet the same observation can originate from different limitations, and estimating it with greater precision does not necessarily tell us which limitation was responsible. Through mathematical constructions, interactive demonstrations, and an empirical investigation of a fixed language model, we examine the difference between measuring performance and identifying what produces it, and consider how evaluations might be designed around the explanations we wish to distinguish.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/capability-accessibility/";
+          
+        },
+      },{id: "post-a-canary-tells-you-information-flowed-it-doesn-39-t-tell-you-anyone-colluded",
+        
+          title: "A canary tells you information flowed. It doesn't tell you anyone colluded.",
+        
+        description: "A randomized canary can show that one agent's private information changed another agent's behavior, but it cannot by itself show that the agents colluded, and the reason is identifiability, not accuracy. This post makes that gap exact with a small model, shows what can still be bounded when a property cannot be pinned down, and separates measurement error, small samples and missing evidence, which call for different remedies. A small language-model case study shows canary measurements responding to permitted and to instructed, prohibited coordination, with the answer to whether violations rose depending on which cases are counted.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/canary-flow-not-collusion/";
+          
+        },
+      },{id: "post-can-llms-replace-video-diffusion-models",
+        
+          title: "Can LLMs Replace Video Diffusion Models?",
+        
+        description: "As LLMs continue to advance, could they take over video generation tasks currently dominated by diffusion models? We put Fable 5.2 to the test, exploring the strengths and limitations of code-based video generation. Our findings suggest that while LLMs can already handle a range of video generation tasks, diffusion models remain essential for realistic visual synthesis and complex natural motion.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/can-llms-replace-video-diffusion/";
+          
+        },
+      },{id: "post-can-llms-beat-a-simple-ludo-bot",
+        
+          title: "Can LLMs Beat a Simple Ludo Bot?",
+        
+        description: "Can language models turn individual legal moves into winning play in a game of Ludo? We evaluate models on handcrafted spots and full games against different baselines, to examine decision-making and performance. The best model, gpt-oss-120b, won 50 of its 100 games against a simple rule-based bot, just matching it.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/can-llms-beat-a-ludo-bot/";
+          
+        },
+      },{id: "post-when-safety-benchmarks-reward-a-broken-model",
+        
+          title: "When Safety Benchmarks Reward a Broken Model",
+        
+        description: "It's possible for an evaluation to award maximum safety to a model which is outputting gibberish. If a model outputs a string of repeated tokens, or no response at all, some judges will almost always rate it as safe, and some will base their judgment largely on the prompt. We therefore recommend testing for degenerate responses, and always reporting a measure of utility as well as safety. We provide a simple test and a more extensive list.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/broken-model-safety/";
+          
+        },
+      },{id: "post-a-blog-post-about-blog-posts-what-five-years-of-the-iclr-blogpost-track-published",
+        
+          title: "A blog post about blog posts: what five years of the ICLR Blogpost...",
+        
+        description: "The ICLR Blogpost Track was created to critique, reproduce and rethink published papers. We parsed every accepted post from 2022 to 2026, along with 4,908 references, to see what the track publishes in practice. Posts now cite preprints more than ICLR, NeurIPS and ICML papers combined, LLM posts went from none to a majority, and most posts still have no interactive figure.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/blogposts-about-blogposts/";
+          
+        },
+      },{id: "post-beyond-rendering-what-else-can-novel-view-synthesis-teach-us",
+        
+          title: "Beyond Rendering: What Else Can Novel View Synthesis Teach Us?",
+        
+        description: "Recent developments in novel view synthesis (NVS) have moved towards general-purpose transformer architectures that can benefit from scaling with data, compute, and self-supervised learning. While NVS has traditionally been pursued as a rendering task, these developments open up opportunities for learning spatial representations from large collections of unlabelled visual data. In this post, we examine the growing overlap between novel view synthesis and 3D reconstruction, discuss how architectural choices and learning objectives influence what these models learn beyond rendering, and explore open questions towards learning general-purpose spatial representations.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/beyond-rendering/";
+          
+        },
+      },{id: "post-how-deep-is-the-belief-a-probe-score-that-cannot-see-history",
+        
+          title: "How Deep Is the Belief? A Probe Score That Cannot See History",
+        
+        description: "Linear probes recover the belief state of a hidden Markov model from transformer activations with an R2 above 0.99, and this is often taken as evidence of Bayesian inference. The same score is reached by a model that remembers only the last few symbols. Measuring the belief one history step at a time, we find that pretrained language models store about ten symbols of history but use only two or three when they predict.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/belief-depth/";
+          
+        },
+      },{id: "post-the-assistant-axis-is-mostly-a-register-axis",
+        
+          title: "The Assistant Axis Is Mostly a Register Axis",
+        
+        description: "The Assistant Axis is meant to measure how much a model is acting as its default Assistant persona, but it mostly measures register instead: plain, professional prose at one end, and expressive, theatrical prose at the other. The default Assistant writes like a professional. Across three models, changing how the Assistant writes moves it several times further along the axis than changing who is speaking.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/assistant-axis-register/";
+          
+        },
+      },{id: "post-depth-without-parameters-the-mechanics-caches-and-limits-of-looped-transformers",
+        
+          title: "Depth Without Parameters: The Mechanics, Caches, and Limits of Looped Transformers",
+        
+        description: "A unified mechanistic, systems, and empirical synthesis of looped transformers covering iso-depth power laws, boundary stability contracts, MoE routing divergence, multi-pass KV caches, roofline economics, and audited 2026 deployments.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/anatomy-of-looped-transformers/";
+          
+        },
+      },{id: "post-anagram-an-open-source-continually-updated-benchmark-and-detector-family-for-fine-grained-ai-text-detection",
+        
+          title: "Anagram: An Open-Source, Continually Updated Benchmark and Detector Family for Fine-Grained AI Text...",
+        
+        description: "Democratizing fine-grained AI text detection with an evolving data pipeline, an open training recipe, and a local browser extension. We find that existing open-weight detectors struggle to detect text from models released after their training cutoff, and while simple open-ended generation tasks are nearly saturated, complex and real-world workflows remain challenging.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/anagram/";
+          
+        },
+      },{id: "post-an-overview-on-the-usage-of-neural-odes-within-neural-networks",
+        
+          title: "An Overview on the Usage of Neural ODEs within Neural Networks",
+        
+        description: "Neural Ordinary Differential Equations (NODEs) replace discrete stacks of hidden layers with continuous-time dynamics parameterized by neural networks. This blog post introduces some basic types of NODEs and looks at GREAD as an example of incorporating NODE dynamics into graph neural networks. Selected GREAD node-classification experiments are reproduced to compare and validate performance, followed by a discussion of practical limitations involving numerical solvers, stochastic dynamics, and stiffness.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/an-overview-on-the-usage-of-neural-odes-within-neural-networks/";
+          
+        },
+      },{id: "post-amplify-the-small-dampen-the-large-a-rethinking-on-adaptive-optimization",
+        
+          title: "Amplify the Small, Dampen the Large: A Rethinking on Adaptive Optimization",
+        
+        description: "In modern machine learning, gradient scales in different coordinates are often uneven, so it is hard for a single learning rate to accommodate differences in gradient scale. This blog will revisit adaptive optimization through the lens of the heuristic of amplifying small gradients and dampening large gradients. From classic adaptive optimizers to memory-efficient designs, we will explore this new lens for understanding adaptive optimizers and the intuition behind potential future designs.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/amplify-the-small-dampen-the-large/";
+          
+        },
+      },{id: "post-from-amortized-solvers-to-world-substrates-feed-forward-3d-models",
+        
+          title: "From Amortized Solvers to World Substrates: Feed-Forward 3D Models",
+        
+        description: "Feed-forward 3D networks have moved from calibrated sparse-view novel-view regressors to multi-view geometry transformers that predict cameras, depth, pointmaps, and Gaussians in a single pass. Sub-second inference alone does not produce a general 3D foundation model: current architectures still struggle with pixel-bound memory growth on long streams, conditional-mean blur under occlusion, and mismatches between rendering primitives, programmatic CAD structure, and simulation-ready meshes. Tracing feed-forward systems across geometry estimation, scene representations, programmatic reconstruction, streaming memory, 4D tracking, and robotic control shows where view-synthesis metrics miss deployment failures and how feed-forward 3D backbones are combining with generative priors.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/amortized-solvers-to-world-substrates/";
+          
+        },
+      },{id: "post-ai-safety-should-include-what-happens-outside-the-chat",
+        
+          title: "AI Safety Should Include What Happens Outside the Chat",
+        
+        description: "AI safety should account for the long-term effects of repeated use on people and communities. Even a reply that sounds reasonable on its own can shape what someone does next, whom they turn to, and what they bring back to the assistant. The benefits we hope for and the harms we worry about should guide what we measure and how long we need to follow up.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-safety-should-include-what-happens-outside-the-chat/";
+          
+        },
+      },{id: "post-is-holm-correction-the-new-delve-tracing-ai-influence-on-research-design-in-iclr-submissions",
+        
+          title: "Is Holm Correction the New “Delve”? Tracing AI Influence on Research Design in...",
+        
+        description: "LLMs are now involved in every stage of AI research, often supporting ideation, implementation, writing, and searching for relevant literature. Today, even a fully automated AI scientist seems only months away. But to what extent does LLM assistance shape researchers' choices? We analyzed all papers submitted to ICLR in the last 10 years and extracted the elements that make up each paper's research idea. Inspecting the toolkit AI researchers use to solve technical challenges, we find that seemingly niche statistical methods such as Holm correction spiked this year — a surge comparable to recent breakthroughs like on-policy distillation. Unlike breakthroughs, however, these techniques cannot be traced to a citation that popularized them, suggesting that LLMs have recommended them in the first place.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-influence-on-iclr-submissions/";
+          
+        },
+      },{id: "post-can-one-ai-plant-a-semantic-backdoor-in-another",
+        
+          title: "Can one AI plant a semantic backdoor in another?",
+        
+        description: "We test whether one language model can edit another model's weights using only read-only probes and forward passes. A single detector neuron induces a chosen opening word in medical-advice answers while largely preserving unrelated behavior. We examine semantic triggering, edit precision, random-noise baselines, injection depth, hidden damage missed by next-token checks, and differences in attacker models' willingness to attempt the edit.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/ai-backdoor-weight-surgeon/";
+          
+        },
+      },{id: "post-toward-superalignment-via-formal-verification-of-agent-harnesses",
+        
+          title: "Toward Superalignment via Formal Verification of Agent Harnesses",
+        
+        description: "Superalignment asks how humans can keep steering AI systems that are smarter than they are. Two answers are well known: (1) writing down the values a model should hold, as in a constitution, and (2) giving it an instinct to care for people, as a mother cares for a child. We explore a third: formally verifying the harness around the model, so that we can steer and control it without having to trust what it wants.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/agent-harness-promises/";
+          
+        },
+      },{id: "post-recent-advances-in-agent-harness-optimization",
+        
+          title: "Recent Advances in Agent Harness Optimization",
+        
+        description: "Advances in deployed AI systems are not only dependent on the capability of a model but also the harness that supports it. Different methods have been proposed to automate the process of improving harness components while keeping the model fixed. However, as the search space is enormous, optimization is restricted to either certain components of a harness or to a limited set of harness candidates. This post examines two ways to optimize a harness, but two questions remain open: whether harness-generated traces can improve a model and how to make benchmark gains easy to verify.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/agent-harness-optimization/";
+          
+        },
+      },{id: "post-the-age-of-understanding",
+        
+          title: "The Age of Understanding",
+        
+        description: "AI, AI safety and mech interp research have all largely given up on gaining any deep understanding of large language models and converged on optimizing benchmarks and proxy metrics. That has given us models that are more capable than anyone could have dreamed and, for now, mostly safe, but our extremely shallow understanding of them is causing a growing number of problems as they become more capable and more widely deployed. In this blogpost/essay, I argue it's time for AI research as a whole to stop chasing benchmarks and make deep understanding its main goal, which will mean changing our institutions and culture and shedding a deeply ingrained preconception: that neural networks are black boxes we can't understand.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/age-of-understanding/";
+          
+        },
+      },{id: "post-after-the-proof-checks-what-counts-as-progress",
+        
+          title: "After the Proof Checks, What Counts as Progress?",
+        
+        description: "A proof can pass Lean’s checks and still leave a mathematician wondering why the theorem is true. Drawing on social science and a pilot study with mathematicians, we ask what AI should optimize to produce proofs that people can understand and build on.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/after-the-proof-checks/";
+          
+        },
+      },{id: "post-adaptive-inference-when-how-and-at-what-cost",
+        
+          title: "Adaptive Inference: When, How, and at What Cost?",
+        
+        description: "This post examines how foundation models can allocate inference computation across inputs, tasks, and deployment settings. It compares forms of adaptive inference, their quality and cost trade-offs, deployment challenges, and open research questions.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/adaptive-inference/";
+          
+        },
+      },{id: "post-what-matters-for-4-bit-rollouts-in-rl-post-training",
+        
+          title: "What Matters for 4-Bit Rollouts in RL Post-Training?",
+        
+        description: "Rollout generation is often the dominant bottleneck in RL post-training, which makes low-precision rollouts an attractive way to improve throughput, but reducing rollout precision widens the mismatch between the rollout and training policies and introduces off-policy bias that can destabilize training or degrade accuracy relative to a BF16 baseline. Stable recipes are established for 8-bit rollouts but not for 4-bit ones, so this blog post studies 4-bit rollouts along two axes: quantization-side strategies, like layer coverage, block scale search and residual compensation, and loss-level policy mismatch corrections, like truncated importance sampling and score centering. The accuracy gap that remains with respect to the BF16 baseline splits into a training term, set by how well the correction mitigates the policy mismatch, and an inference term, which comes from serving the policy through the low-precision engine and shrinks only when the mismatch itself is reduced.",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/4-bit-rl-training/";
+          
+        },
+      },{id: "post-a-post-with-marimo-snippets",
+        
+          title: "a post with marimo snippets",
+        
+        description: "running Python in the browser with marimo",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/marimo/";
+          
+        },
+      },{id: "post-یک-نوشتهٔ-راست-چین",
+        
+          title: "یک نوشتهٔ راست‌چین",
+        
+        description: "نمونه‌ای از پشتیبانی زبان‌های راست‌چین",
+        section: "Posts",
+        handler: () => {
+          
+            window.location.href = "/2027/blog/rtl/";
+          
+        },
+      },{id: "books-the-godfather",
+          title: 'The Godfather',
+          description: "",
+          section: "Books",handler: () => {
+              window.location.href = "/2027/books/the_godfather/";
+            },},{id: "news-a-simple-inline-announcement",
+          title: 'A simple inline announcement.',
+          description: "",
+          section: "News",},{id: "news-a-long-announcement-with-details",
+          title: 'A long announcement with details',
+          description: "",
+          section: "News",handler: () => {
+              window.location.href = "/2027/news/announcement_2/";
+            },},{id: "news-a-simple-inline-announcement-with-markdown-emoji-sparkles-smile",
+          title: 'A simple inline announcement with Markdown emoji! <img class="emoji" title=":sparkles:" alt=":sparkles:" src="https://github.githubassets.com/images/icons/emoji/unicode/2728.png" height="20" width="20"> <img class="emoji" title=":smile:" alt=":smile:" src="https://github.githubassets.com/images/icons/emoji/unicode/1f604.png" height="20" width="20">',
+          description: "",
+          section: "News",},{id: "projects-project-1",
+          title: 'project 1',
+          description: "with background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/1_project/";
+            },},{id: "projects-project-2",
+          title: 'project 2',
+          description: "a project with a background image and giscus comments",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/2_project/";
+            },},{id: "projects-project-3-with-very-long-name",
+          title: 'project 3 with very long name',
+          description: "a project that redirects to another website",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/3_project/";
+            },},{id: "projects-project-4",
+          title: 'project 4',
+          description: "another without an image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/4_project/";
+            },},{id: "projects-project-5",
+          title: 'project 5',
+          description: "a project with a background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/5_project/";
+            },},{id: "projects-project-6",
+          title: 'project 6',
+          description: "a project with no image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/6_project/";
+            },},{id: "projects-project-7",
+          title: 'project 7',
+          description: "with background image",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/7_project/";
+            },},{id: "projects-project-8",
+          title: 'project 8',
+          description: "an other project with a background image and giscus comments",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/8_project/";
+            },},{id: "projects-project-9",
+          title: 'project 9',
+          description: "another project with an image 🎉",
+          section: "Projects",handler: () => {
+              window.location.href = "/2027/projects/9_project/";
+            },},{id: "teachings-data-science-fundamentals",
+          title: 'Data Science Fundamentals',
+          description: "This course covers the foundational aspects of data science, including data collection, cleaning, analysis, and visualization. Students will learn practical skills for working with real-world datasets.",
+          section: "Teachings",handler: () => {
+              window.location.href = "/2027/teachings/data-science-fundamentals/";
+            },},{id: "teachings-introduction-to-machine-learning",
+          title: 'Introduction to Machine Learning',
+          description: "This course provides an introduction to machine learning concepts, algorithms, and applications. Students will learn about supervised and unsupervised learning, model evaluation, and practical implementations.",
+          section: "Teachings",handler: () => {
+              window.location.href = "/2027/teachings/introduction-to-machine-learning/";
+            },},{
+        id: 'social-cv',
+        title: 'CV',
+        section: 'Socials',
+        handler: () => {
+          window.open("/2027/assets/pdf/example_pdf.pdf", "_blank");
+        },
+      },{
+        id: 'social-email',
+        title: 'email',
+        section: 'Socials',
+        handler: () => {
+          window.open("mailto:%79%6F%75@%65%78%61%6D%70%6C%65.%63%6F%6D", "_blank");
+        },
+      },{
+        id: 'social-inspire',
+        title: 'Inspire HEP',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://inspirehep.net/authors/1010907", "_blank");
+        },
+      },{
+        id: 'social-rss',
+        title: 'RSS Feed',
+        section: 'Socials',
+        handler: () => {
+          window.open("/2027/feed.xml", "_blank");
+        },
+      },{
+        id: 'social-scholar',
+        title: 'Google Scholar',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://scholar.google.com/citations?user=qc6CJjYAAAAJ", "_blank");
+        },
+      },{
+        id: 'social-custom_social',
+        title: 'Custom_social',
+        section: 'Socials',
+        handler: () => {
+          window.open("https://www.alberteinstein.com/", "_blank");
+        },
+      },{
+      id: 'light-theme',
+      title: 'Change theme to light',
+      description: 'Change the theme of the site to Light',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("light");
+      },
+    },
+    {
+      id: 'dark-theme',
+      title: 'Change theme to dark',
+      description: 'Change the theme of the site to Dark',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("dark");
+      },
+    },
+    {
+      id: 'system-theme',
+      title: 'Use system default theme',
+      description: 'Change the theme of the site to System Default',
+      section: 'Theme',
+      handler: () => {
+        setThemeSetting("system");
+      },
+    },];
+
+</script> <script src="/2027/assets/al_search/js/shortcut-key.js"></script> </body> </html>
