@@ -36,7 +36,7 @@ toc:
   - name: Appendix
 
 _styles: >
-  .takeaway { border-left: 4px solid #4c72b0; background: #f4f6fb; padding: 0.6em 1em; margin: 1.2em 0; }
+  .takeaway { border-left: 4px solid #4c72b0; background: rgba(76, 114, 176, 0.12); color: inherit; padding: 0.6em 1em; margin: 1.2em 0; }
 ---
 
 ## Introduction
@@ -106,7 +106,7 @@ GRPO samples $$G$$ responses $$o_1,\dots,o_G$$ to a prompt and gives each the ad
 
 <p>$$\hat A_i = \frac{r_i - \mathrm{mean}(r)}{\mathrm{std}(r)}.$$</p>
 
-With a random reward, the $$r_i$$ are independent of the responses, so $$\mathbb{E}[\hat A_i \mid o_1,\dots,o_G] = 0$$. With ratio 1 (on-policy), the expected gradient $$\sum_i \hat A_i \nabla_\theta \tfrac{1}{|o_i|}\sum_t \log\pi_\theta(o_{i,t})$$ is exactly zero. In other words, the reward is a compass pointing north or south at random, going nowhere in particular.
+With a random reward, the $$r_i$$ are independent of the responses, so $$\mathbb{E}[\hat A_i \mid o_1,\dots,o_G] = 0$$. With ratio 1 (on-policy), the expected gradient $$\sum_i \hat A_i \nabla_\theta \tfrac{1}{\lvert o_i\rvert}\sum_t \log\pi_\theta(o_{i,t})$$ is exactly zero. In other words, the reward is a compass pointing north or south at random, going nowhere in particular.
 
 The only thing here that could move the policy is the variance of zero-mean updates, or the optimizer itself: the clip term can only act when the ratio departs from 1. Similarly, the one-shot reward is just as hollow: once every sample of $$\pi_1$$ is correct, the group gets no advantage.
 
