@@ -90,7 +90,7 @@ The steganographic gap offers a way to quantify whether hidden information in a 
   <iframe id="cite-net" src="{{ 'assets/html/2027-04-30-steganographic-potential/citation-network.html' | relative_url }}" frameborder="0" scrolling="no" height="900px" width="100%"></iframe>
 </div>
 <div class="caption">
-  Figure 2. The literature this survey synthesises. The 45 surveyed works (steganography papers ringed and named) sit within their citation neighbourhood: warm nodes are references shared by several surveyed works, green nodes are later works citing several of them, and each grey fan holds the references and citing works linked to one surveyed work only. Data from OpenAlex, retrieved 7 December 2026; blog posts are not indexed. Click any node for details.
+  Figure 2. Citation network of the 45 works surveyed. Steganography papers are highlighted and labelled. Warm nodes denote references shared across multiple surveyed works; green nodes denote subsequent works citing multiple surveyed works. Grey clusters show references and citing works unique to individual publications. Data retrieved from OpenAlex on 7 December 2026; blog posts are not indexed. Nodes are interactive.
 </div>
 
 ## A Taxonomy of Steganography
