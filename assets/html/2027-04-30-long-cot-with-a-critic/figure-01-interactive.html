@@ -1,0 +1,1315 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Recipe training and MiniCPM5-2B performance</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --page-bg: #ffffff;
+        --paper: #ffffff;
+        --ink: #181a1f;
+        --muted: #6c737f;
+        --grid: #eceef2;
+        --border: #e4e7ec;
+        --soft: #f6f7f9;
+        --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+        --baseline: #64778c;
+        --recipe: #c25638;
+        --before: #e0822b;
+        --after: #c25638;
+        --qwen2: #24292f;
+        --qwen4: #3b6ea5;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --page-bg: #1c1c1d;
+        --paper: #22252a;
+        --ink: #eceff4;
+        --muted: #98a0ad;
+        --grid: #2f333b;
+        --border: #3a3f48;
+        --soft: #2a2e35;
+        --shadow: 0 8px 26px rgba(0, 0, 0, 0.48);
+        --baseline: #8ea6bf;
+        --recipe: #e47d60;
+        --before: #f2a65a;
+        --after: #e47d60;
+        --qwen2: #c9d1d9;
+        --qwen4: #6ca6e0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+      }
+      .panels {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        padding: 2px;
+        overflow: clip;
+      }
+      .panel {
+        min-width: 0;
+        padding: 15px 14px 10px;
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        transition:
+          opacity 420ms ease,
+          transform 420ms ease;
+      }
+      h2 {
+        margin: 0 0 10px;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+      h2 span {
+        color: var(--muted);
+        font-weight: 500;
+        margin-right: 5px;
+      }
+      .plot {
+        position: relative;
+      }
+      svg {
+        width: 100%;
+        display: block;
+        touch-action: pan-y;
+        border-radius: 3px;
+      }
+      svg text {
+        fill: var(--muted);
+        font:
+          12px -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+      }
+      .grid-line {
+        fill: none;
+        stroke: var(--grid);
+        stroke-width: 1;
+      }
+      .axis-line {
+        fill: none;
+        stroke: var(--border);
+        stroke-width: 1;
+      }
+      .trend {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 3;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .baseline .trend {
+        stroke-width: 2.2;
+        opacity: 0.8;
+      }
+      .annotation {
+        fill: currentColor;
+        font-weight: 600;
+        paint-order: stroke;
+        stroke: var(--paper);
+        stroke-width: 4px;
+        stroke-linejoin: round;
+      }
+      .metric {
+        fill: var(--ink);
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .gain {
+        fill: var(--after);
+        font-size: 11px;
+      }
+      .limit {
+        font-size: 10px;
+      }
+      .cursor-line {
+        stroke: var(--muted);
+        stroke-width: 1;
+        stroke-dasharray: 3 4;
+      }
+      .cursor-dot {
+        stroke: var(--paper);
+        stroke-width: 2;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 5px;
+        margin-top: 8px;
+        align-content: start;
+      }
+      #radar-legend {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      button {
+        color: var(--ink);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        text-align: left;
+        min-height: 36px;
+        padding: 5px 6px;
+        background: none;
+        border: 1px solid transparent;
+        border-radius: 6px;
+      }
+      button:hover {
+        background: var(--soft);
+      }
+      button[aria-pressed="false"] {
+        opacity: 0.42;
+      }
+      button:focus-visible,
+      svg:focus-visible {
+        outline: 2px solid var(--recipe);
+        outline-offset: 2px;
+      }
+      .swatch {
+        flex: 0 0 23px;
+        width: 23px;
+        height: 12px;
+      }
+      .tooltip {
+        position: absolute;
+        z-index: 2;
+        pointer-events: none;
+        width: max-content;
+        max-width: calc(100% - 8px);
+        padding: 10px 12px;
+        background: var(--paper);
+        color: var(--ink);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        box-shadow: var(--shadow);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tooltip-heading {
+        color: var(--muted);
+        font-size: 11px;
+        margin-bottom: 6px;
+      }
+      .tooltip-row {
+        display: grid;
+        grid-template-columns: 7px minmax(0, 1fr) auto;
+        gap: 7px;
+        align-items: baseline;
+        padding: 3px 0;
+      }
+      .tooltip-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--series);
+      }
+      .tooltip-value {
+        font-weight: 650;
+      }
+      .tooltip-detail {
+        display: block;
+        color: var(--muted);
+        font-size: 10px;
+      }
+      .tooltip-note {
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .sr-only {
+        position: absolute;
+        top: 0;
+        left: 0;
+        margin: 0;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+      }
+      .motion-ready .panel[data-state="pending"] {
+        opacity: 0;
+        transform: translateY(12px);
+        pointer-events: none;
+      }
+      .panel[data-state="visible"] .trend {
+        stroke-dashoffset: 0;
+        transition: stroke-dashoffset 800ms ease 70ms;
+      }
+      .panel.instant,
+      .panel.instant .trend {
+        transition: none;
+      }
+      @media (max-width: 720px) {
+        .panels {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 14px;
+        }
+        .panel {
+          padding: 12px 10px 8px;
+        }
+        h2 {
+          font-size: 14px;
+        }
+      }
+      @media (max-width: 380px) {
+        #radar-legend {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .motion-ready .panel[data-state="pending"],
+        .panel {
+          opacity: 1;
+          transform: none;
+          transition: none;
+          pointer-events: auto;
+        }
+        .panel .trend {
+          stroke-dashoffset: 0 !important;
+          transition: none !important;
+        }
+      }
+      @media print {
+        .motion-ready .panel[data-state="pending"],
+        .panel {
+          opacity: 1;
+          transform: none;
+          transition: none;
+        }
+        .panel .trend {
+          stroke-dashoffset: 0 !important;
+          transition: none !important;
+        }
+        .tooltip {
+          display: none;
+        }
+      }
+    
+      /* === Editorial Terracotta Aesthetic Polish === */
+      body {
+        background: var(--page-bg);
+        font-variant-numeric: tabular-nums;
+        -webkit-font-smoothing: antialiased;
+      }
+      .panel,
+      .chart-shell {
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.045);
+      }
+      :root[data-theme="dark"] .panel,
+      :root[data-theme="dark"] .chart-shell {
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      }
+      h2 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+        color: var(--ink);
+      }
+      .series-button {
+        border-radius: 6px;
+        transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+      }
+      .series-button:hover {
+        background: var(--soft);
+        border-color: var(--border);
+      }
+      input[type="range"] {
+        accent-color: var(--recipe, var(--teal, var(--blue, #c25638)));
+      }
+      .axis-line {
+        stroke: var(--border);
+        stroke-width: 1.15;
+      }
+      .grid-line {
+        stroke: var(--grid);
+        stroke-width: 1;
+      }
+      .tooltip {
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: var(--shadow);
+        font-variant-numeric: tabular-nums;
+      }
+      .gain-band {
+        fill: var(--recipe, #c25638);
+        opacity: 0.10;
+        pointer-events: none;
+      }
+      :root[data-theme="dark"] .gain-band {
+        opacity: 0.14;
+      }
+      .hint {
+        margin: 8px 2px 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="panels" aria-label="Recipe training and benchmark performance">
+      <section class="panel" id="curve-panel" aria-labelledby="curve-title" data-state="pending">
+        <h2 id="curve-title"><span>(a)</span>Recipe vs. baseline</h2>
+        <div class="plot">
+          <svg id="curve" tabindex="0" role="group" aria-label="AIME 2025 accuracy over training" aria-describedby="curve-help"></svg>
+          <div class="tooltip" hidden aria-hidden="true"></div>
+        </div>
+        <div class="legend" id="curve-legend" role="group" aria-label="Training series visibility"></div>
+      </section>
+      <section class="panel" id="radar-panel" aria-labelledby="radar-title" data-state="pending">
+        <h2 id="radar-title"><span>(b)</span>Performance gain from RL</h2>
+        <div class="plot">
+          <svg
+            id="radar"
+            tabindex="0"
+            role="group"
+            aria-label="Six benchmarks: MiniCPM5-2B before and after RL, Qwen3.5-2B and 4B"
+            aria-describedby="radar-help"
+          ></svg>
+          <div class="tooltip" hidden aria-hidden="true"></div>
+        </div>
+        <div class="legend" id="radar-legend" role="group" aria-label="Benchmark series visibility"></div>
+      </section>
+    </main>
+    <p class="hint">Hover or tap to inspect interactive charts. Use arrow keys to move between points, or click legend items to toggle series.</p>
+    <p id="curve-help" class="sr-only">
+      Use arrow keys to inspect evaluation steps, Home and End for the first and last step, and Escape to dismiss. Dots are measured evaluations;
+      lines use a centered ±15-step mean with a shared derived origin and pooled first three evaluations. Legend buttons toggle series.
+    </p>
+    <p id="radar-help" class="sr-only">
+      Use arrow keys to inspect benchmarks, Home and End for the first and last benchmark, and Escape to dismiss. Each axis has its own maximum. The
+      normalized inner 60 percent occupies 40 percent of the radius. Readouts give original percentage scores, and RL gains are percentage points.
+      Legend buttons toggle models.
+    </p>
+    <div id="announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <noscript
+      ><style>
+        .panels {
+          display: none;
+        }</style
+      ><img
+        src="../../img/2027-04-30-long-cot-with-a-critic/figure-01.png"
+        alt="Recipe versus critic-free baseline training accuracy; MiniCPM5-2B benchmark gains after RL compared with Qwen3.5-2B and 4B."
+        style="width: 100%; height: auto"
+    /></noscript>
+    <!-- Canonical numeric payload, including raw/prepared/smoothed curves and SHA-256 source provenance.
+       No interpolation of missing evaluation steps. Radar radii are warped; scores are not. -->
+    <script id="chart-data" type="application/json">
+      {
+        "provenance": {
+          "sources": [
+            { "file": "gen_fig_hero.py", "sha256": "90cac6a05e54e289167f0ae0776a875b65eec035d13b832e36cc9dfaa70118c4" },
+            { "file": "gen_fig_metric_radar.py", "sha256": "5e18b3cd5ec1d7aa8ee5e203beb7ccf5e9563579ce2a6b9add23e692efefc9c2" },
+            { "file": "data_trace_vs_baseline.json", "sha256": "a68739cf7b019fea1ae3e1d3abb04cfb52edb3aed6a133a2a99df99f2763b366" }
+          ],
+          "curve": "Canonical prepare() and smooth(): horizon 390, shared mean of raw evaluations at step <=30, first three evaluations pooled by index, centered inclusive +/-15-step mean at original sample positions. Faint dots retain raw values; the step-zero point is derived, not an evaluation.",
+          "radar": "Canonical metric order, axis maxima and clockwise spoke angles; warp normalized radius 0..60 to 0..40, then 60..100 to 40..100. Tooltips report unwarped percentage scores."
+        },
+        "curve": {
+          "horizon": 390,
+          "smoothHalf": 15,
+          "sharedOrigin": 0.6138888888888889,
+          "series": [
+            {
+              "key": "baseline",
+              "name": "Critic-free baseline",
+              "prepared": [
+                [0, 0.6138888888888889, true],
+                [4, 0.62083, false, 0.60833],
+                [9, 0.62917, false, 0.66667],
+                [14, 0.6083350000000001, false, 0.59167],
+                [19, 0.625, false],
+                [24, 0.575, false],
+                [29, 0.60833, false],
+                [34, 0.60833, false],
+                [39, 0.65, false],
+                [44, 0.56667, false],
+                [49, 0.65833, false],
+                [54, 0.58333, false],
+                [59, 0.675, false],
+                [64, 0.63333, false],
+                [69, 0.61667, false],
+                [74, 0.65833, false],
+                [79, 0.625, false],
+                [84, 0.625, false],
+                [89, 0.63333, false],
+                [94, 0.7, false],
+                [99, 0.65, false],
+                [104, 0.71667, false],
+                [109, 0.74167, false],
+                [114, 0.70833, false],
+                [119, 0.7, false],
+                [124, 0.71667, false],
+                [129, 0.725, false],
+                [134, 0.725, false],
+                [139, 0.71667, false],
+                [144, 0.775, false],
+                [149, 0.74167, false],
+                [154, 0.75833, false],
+                [159, 0.73333, false],
+                [164, 0.73333, false],
+                [169, 0.75, false],
+                [174, 0.70833, false],
+                [179, 0.75833, false],
+                [184, 0.70833, false],
+                [189, 0.74167, false],
+                [194, 0.7, false],
+                [199, 0.74167, false],
+                [204, 0.73333, false],
+                [209, 0.74167, false],
+                [214, 0.7, false],
+                [219, 0.70833, false],
+                [224, 0.725, false],
+                [229, 0.70833, false],
+                [234, 0.675, false],
+                [239, 0.69167, false],
+                [244, 0.71667, false],
+                [249, 0.725, false],
+                [254, 0.73333, false],
+                [259, 0.71667, false],
+                [264, 0.675, false],
+                [269, 0.73333, false],
+                [274, 0.78333, false],
+                [279, 0.70833, false],
+                [284, 0.71667, false],
+                [289, 0.725, false],
+                [294, 0.73333, false],
+                [299, 0.75833, false],
+                [304, 0.71667, false],
+                [309, 0.74167, false],
+                [314, 0.69167, false],
+                [319, 0.70833, false],
+                [324, 0.75833, false],
+                [329, 0.725, false],
+                [334, 0.7, false],
+                [339, 0.725, false],
+                [344, 0.74167, false],
+                [349, 0.71667, false],
+                [354, 0.75833, false],
+                [359, 0.75833, false],
+                [364, 0.76667, false],
+                [369, 0.73333, false],
+                [374, 0.74167, false],
+                [379, 0.71667, false],
+                [384, 0.725, false],
+                [389, 0.75833, false]
+              ],
+              "raw": [
+                [4.0, 0.60833],
+                [9.0, 0.66667],
+                [14.0, 0.59167],
+                [19.0, 0.625],
+                [24.0, 0.575],
+                [29.0, 0.60833],
+                [34.0, 0.60833],
+                [39.0, 0.65],
+                [44.0, 0.56667],
+                [49.0, 0.65833],
+                [54.0, 0.58333],
+                [59.0, 0.675],
+                [64.0, 0.63333],
+                [69.0, 0.61667],
+                [74.0, 0.65833],
+                [79.0, 0.625],
+                [84.0, 0.625],
+                [89.0, 0.63333],
+                [94.0, 0.7],
+                [99.0, 0.65],
+                [104.0, 0.71667],
+                [109.0, 0.74167],
+                [114.0, 0.70833],
+                [119.0, 0.7],
+                [124.0, 0.71667],
+                [129.0, 0.725],
+                [134.0, 0.725],
+                [139.0, 0.71667],
+                [144.0, 0.775],
+                [149.0, 0.74167],
+                [154.0, 0.75833],
+                [159.0, 0.73333],
+                [164.0, 0.73333],
+                [169.0, 0.75],
+                [174.0, 0.70833],
+                [179.0, 0.75833],
+                [184.0, 0.70833],
+                [189.0, 0.74167],
+                [194.0, 0.7],
+                [199.0, 0.74167],
+                [204.0, 0.73333],
+                [209.0, 0.74167],
+                [214.0, 0.7],
+                [219.0, 0.70833],
+                [224.0, 0.725],
+                [229.0, 0.70833],
+                [234.0, 0.675],
+                [239.0, 0.69167],
+                [244.0, 0.71667],
+                [249.0, 0.725],
+                [254.0, 0.73333],
+                [259.0, 0.71667],
+                [264.0, 0.675],
+                [269.0, 0.73333],
+                [274.0, 0.78333],
+                [279.0, 0.70833],
+                [284.0, 0.71667],
+                [289.0, 0.725],
+                [294.0, 0.73333],
+                [299.0, 0.75833],
+                [304.0, 0.71667],
+                [309.0, 0.74167],
+                [314.0, 0.69167],
+                [319.0, 0.70833],
+                [324.0, 0.75833],
+                [329.0, 0.725],
+                [334.0, 0.7],
+                [339.0, 0.725],
+                [344.0, 0.74167],
+                [349.0, 0.71667],
+                [354.0, 0.75833],
+                [359.0, 0.75833],
+                [364.0, 0.76667],
+                [369.0, 0.73333],
+                [374.0, 0.74167],
+                [379.0, 0.71667],
+                [384.0, 0.725],
+                [389.0, 0.75833]
+              ],
+              "trend": [
+                [0.0, 0.6180559722222223],
+                [4.0, 0.6194447777777778],
+                [9.0, 0.6120373148148149],
+                [14.0, 0.6115076984126985],
+                [19.0, 0.6107135714285715],
+                [24.0, 0.6148807142857143],
+                [29.0, 0.6059521428571429],
+                [34.0, 0.6130942857142857],
+                [39.0, 0.6071414285714285],
+                [44.0, 0.6214271428571428],
+                [49.0, 0.6249985714285715],
+                [54.0, 0.62619],
+                [59.0, 0.6273800000000002],
+                [64.0, 0.6357128571428571],
+                [69.0, 0.6309514285714286],
+                [74.0, 0.6380942857142857],
+                [79.0, 0.6416657142857142],
+                [84.0, 0.6440471428571428],
+                [89.0, 0.658332857142857],
+                [94.0, 0.6702385714285715],
+                [99.0, 0.6821428571428572],
+                [104.0, 0.692857142857143],
+                [109.0, 0.7047628571428571],
+                [114.0, 0.7083342857142857],
+                [119.0, 0.7190485714285714],
+                [124.0, 0.7190485714285714],
+                [129.0, 0.7238100000000001],
+                [134.0, 0.7285728571428571],
+                [139.0, 0.7369057142857143],
+                [144.0, 0.7392857142857144],
+                [149.0, 0.7404757142857142],
+                [154.0, 0.7440471428571429],
+                [159.0, 0.7428557142857143],
+                [164.0, 0.7404742857142858],
+                [169.0, 0.7357114285714286],
+                [174.0, 0.7333314285714286],
+                [179.0, 0.7285700000000002],
+                [184.0, 0.7297614285714287],
+                [189.0, 0.7273800000000001],
+                [194.0, 0.7321428571428573],
+                [199.0, 0.7238100000000002],
+                [204.0, 0.7238100000000001],
+                [209.0, 0.7214285714285714],
+                [214.0, 0.7226185714285714],
+                [219.0, 0.7130942857142857],
+                [224.0, 0.7071428571428572],
+                [229.0, 0.7035714285714285],
+                [234.0, 0.7071428571428571],
+                [239.0, 0.7107142857142856],
+                [244.0, 0.7095242857142857],
+                [249.0, 0.7047628571428571],
+                [254.0, 0.7130957142857144],
+                [259.0, 0.7261900000000001],
+                [264.0, 0.7249985714285715],
+                [269.0, 0.7238085714285714],
+                [274.0, 0.7226185714285714],
+                [279.0, 0.7249985714285714],
+                [284.0, 0.7369028571428572],
+                [289.0, 0.7345228571428571],
+                [294.0, 0.7285714285714285],
+                [299.0, 0.7261914285714285],
+                [304.0, 0.725],
+                [309.0, 0.7297614285714287],
+                [314.0, 0.7285714285714285],
+                [319.0, 0.7202385714285714],
+                [324.0, 0.7214285714285714],
+                [329.0, 0.7214285714285714],
+                [334.0, 0.725],
+                [339.0, 0.7321428571428571],
+                [344.0, 0.7321428571428571],
+                [349.0, 0.7380957142857143],
+                [354.0, 0.742857142857143],
+                [359.0, 0.7452385714285714],
+                [364.0, 0.7416671428571427],
+                [369.0, 0.7428571428571428],
+                [374.0, 0.7428571428571429],
+                [379.0, 0.7402783333333334],
+                [384.0, 0.7350000000000001],
+                [389.0, 0.7354175000000001]
+              ],
+              "peak": [154.0, 0.7440471428571429]
+            },
+            {
+              "key": "recipe",
+              "name": "Complete recipe",
+              "prepared": [
+                [0, 0.6138888888888889, true],
+                [9, 0.62083, false, 0.63333],
+                [19, 0.62917, false, 0.59167],
+                [29, 0.6083350000000001, false, 0.625],
+                [39, 0.64167, false],
+                [49, 0.625, false],
+                [59, 0.66667, false],
+                [69, 0.70833, false],
+                [79, 0.68333, false],
+                [89, 0.625, false],
+                [99, 0.73333, false],
+                [109, 0.66667, false],
+                [119, 0.70833, false],
+                [129, 0.68333, false],
+                [139, 0.725, false],
+                [149, 0.7, false],
+                [159, 0.74167, false],
+                [169, 0.76667, false],
+                [179, 0.73333, false],
+                [189, 0.73333, false],
+                [199, 0.75, false],
+                [209, 0.775, false],
+                [219, 0.75833, false],
+                [229, 0.71667, false],
+                [239, 0.73333, false],
+                [249, 0.74167, false],
+                [259, 0.76667, false],
+                [269, 0.81667, false],
+                [279, 0.80833, false],
+                [289, 0.76667, false],
+                [294, 0.78333, false],
+                [299, 0.8, false],
+                [304, 0.80833, false],
+                [309, 0.79167, false],
+                [314, 0.78333, false],
+                [319, 0.81667, false],
+                [324, 0.83333, false],
+                [329, 0.80833, false],
+                [334, 0.79167, false],
+                [339, 0.81667, false],
+                [344, 0.78333, false],
+                [349, 0.8, false],
+                [354, 0.78333, false],
+                [359, 0.78333, false],
+                [364, 0.825, false],
+                [369, 0.79167, false],
+                [374, 0.75, false],
+                [379, 0.81667, false],
+                [384, 0.8, false],
+                [389, 0.84167, false]
+              ],
+              "raw": [
+                [9.0, 0.63333],
+                [19.0, 0.59167],
+                [29.0, 0.625],
+                [39.0, 0.64167],
+                [49.0, 0.625],
+                [59.0, 0.66667],
+                [69.0, 0.70833],
+                [79.0, 0.68333],
+                [89.0, 0.625],
+                [99.0, 0.73333],
+                [109.0, 0.66667],
+                [119.0, 0.70833],
+                [129.0, 0.68333],
+                [139.0, 0.725],
+                [149.0, 0.7],
+                [159.0, 0.74167],
+                [169.0, 0.76667],
+                [179.0, 0.73333],
+                [189.0, 0.73333],
+                [199.0, 0.75],
+                [209.0, 0.775],
+                [219.0, 0.75833],
+                [229.0, 0.71667],
+                [239.0, 0.73333],
+                [249.0, 0.74167],
+                [259.0, 0.76667],
+                [269.0, 0.81667],
+                [279.0, 0.80833],
+                [289.0, 0.76667],
+                [294.0, 0.78333],
+                [299.0, 0.8],
+                [304.0, 0.80833],
+                [309.0, 0.79167],
+                [314.0, 0.78333],
+                [319.0, 0.81667],
+                [324.0, 0.83333],
+                [329.0, 0.80833],
+                [334.0, 0.79167],
+                [339.0, 0.81667],
+                [344.0, 0.78333],
+                [349.0, 0.8],
+                [354.0, 0.78333],
+                [359.0, 0.78333],
+                [364.0, 0.825],
+                [369.0, 0.79167],
+                [374.0, 0.75],
+                [379.0, 0.81667],
+                [384.0, 0.8],
+                [389.0, 0.84167]
+              ],
+              "trend": [
+                [0.0, 0.6173594444444445],
+                [9.0, 0.6212962962962963],
+                [19.0, 0.619445],
+                [29.0, 0.6263916666666667],
+                [39.0, 0.6250016666666667],
+                [49.0, 0.6444466666666666],
+                [59.0, 0.6666666666666666],
+                [69.0, 0.6861099999999999],
+                [79.0, 0.6722199999999999],
+                [89.0, 0.6805533333333335],
+                [99.0, 0.6749999999999999],
+                [109.0, 0.7027766666666667],
+                [119.0, 0.6861099999999999],
+                [129.0, 0.7055533333333334],
+                [139.0, 0.7027766666666665],
+                [149.0, 0.7222233333333333],
+                [159.0, 0.7361133333333333],
+                [169.0, 0.7472233333333334],
+                [179.0, 0.7444433333333333],
+                [189.0, 0.7388866666666667],
+                [199.0, 0.7527766666666666],
+                [209.0, 0.76111],
+                [219.0, 0.75],
+                [229.0, 0.73611],
+                [239.0, 0.7305566666666667],
+                [249.0, 0.7472233333333334],
+                [259.0, 0.7750033333333333],
+                [269.0, 0.7972233333333333],
+                [279.0, 0.79375],
+                [289.0, 0.793332],
+                [294.0, 0.793055],
+                [299.0, 0.7888883333333333],
+                [304.0, 0.7928571428571428],
+                [309.0, 0.80238],
+                [314.0, 0.8059514285714285],
+                [319.0, 0.8047614285714285],
+                [324.0, 0.8059528571428572],
+                [329.0, 0.8047614285714287],
+                [334.0, 0.8071428571428572],
+                [339.0, 0.8023800000000001],
+                [344.0, 0.795237142857143],
+                [349.0, 0.7976185714285714],
+                [354.0, 0.7976185714285714],
+                [359.0, 0.7880942857142857],
+                [364.0, 0.7928571428571428],
+                [369.0, 0.7928571428571428],
+                [374.0, 0.8011914285714284],
+                [379.0, 0.8041683333333333],
+                [384.0, 0.8000019999999999],
+                [389.0, 0.802085]
+              ],
+              "peak": [334.0, 0.8071428571428572]
+            }
+          ]
+        },
+        "radar": {
+          "metrics": ["AIME 2025", "LiveCodeBench v6", "HLE", "GPQA-Diamond", "LCR", "IFBench"],
+          "maxima": [100.0, 80.0, 10.0, 80.0, 70.0, 70.0],
+          "degrees": [30, 90, 150, 210, 270, 330],
+          "knee": 60.0,
+          "kneeRadius": 40.0,
+          "series": [
+            { "key": "before", "name": "MiniCPM5-2B \u00b7 before RL", "values": [66.46, 58.67, 5.28, 48.59, 48.0, 50.67], "dash": "7 4" },
+            { "key": "after", "name": "MiniCPM5-2B \u00b7 after RL", "values": [86.46, 69.14, 8.9, 70.2, 59.0, 66.33], "dash": "" },
+            { "key": "qwen2", "name": "Qwen3.5-2B", "values": [29.6, 20.2, 2.6, 45.6, 28.7, 46.0], "dash": "10 6" },
+            { "key": "qwen4", "name": "Qwen3.5-4B", "values": [78.8, 56.4, 9.9, 77.1, 61.0, 59.0], "dash": "2 5" }
+          ]
+        }
+      }
+    </script>
+    <script>
+      (() => {
+        "use strict";
+        const data = JSON.parse(document.getElementById("chart-data").textContent);
+        const ns = "http://www.w3.org/2000/svg";
+        const motion = matchMedia("(prefers-reduced-motion: reduce)");
+        const scheme = matchMedia("(prefers-color-scheme: dark)");
+        const announcement = document.getElementById("announcement");
+        const models = ["curve", "radar"].map((id) => ({
+          id,
+          panel: document.getElementById(`${id}-panel`),
+          svg: document.getElementById(id),
+          legend: document.getElementById(`${id}-legend`),
+          series: data[id].series,
+          selected: null,
+          revealed: false,
+          timer: null,
+          width: 0,
+        }));
+        let host = window,
+          frame = null,
+          visibilityFrame = 0,
+          nextReveal = 0;
+        try {
+          if (window.frameElement && parent.document) {
+            frame = window.frameElement;
+            host = parent;
+          }
+        } catch (_) {}
+        const node = (tag, attrs, parent) => {
+          const el = document.createElementNS(ns, tag);
+          for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+          parent.append(el);
+          return el;
+        };
+        const label = (value, x, y, attrs, parent) => {
+          const el = node("text", { x, y, ...attrs }, parent);
+          el.textContent = value;
+          return el;
+        };
+        const closest = (points, step) => points.reduce((best, p) => (Math.abs(p[0] - step) < Math.abs(best[0] - step) ? p : best));
+        const color = (key) => `var(--${key})`;
+        const percent = (value) => `${(value * 100).toFixed(1)}%`;
+        const path = (points) => points.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ");
+        const warp = (value) =>
+          value <= data.radar.knee
+            ? (value * data.radar.kneeRadius) / data.radar.knee
+            : data.radar.kneeRadius + ((value - data.radar.knee) * (100 - data.radar.kneeRadius)) / (100 - data.radar.knee);
+
+        function syncTheme() {
+          let theme = scheme.matches ? "dark" : "light";
+          try {
+            if (frame) theme = host.document.documentElement.getAttribute("data-theme") || theme;
+          } catch (_) {}
+          document.documentElement.dataset.theme = theme;
+        }
+        function resizeFrame() {
+          if (frame) frame.style.height = `${Math.ceil(document.body.getBoundingClientRect().height + 2)}px`;
+          scheduleVisibility();
+        }
+        function reveal(model, instant = false) {
+          if (model.revealed) return;
+          clearTimeout(model.timer);
+          model.timer = null;
+          model.revealed = true;
+          if (instant) model.panel.classList.add("instant");
+          model.panel.dataset.state = "visible";
+        }
+        function scheduleVisibility() {
+          if (motion.matches) return models.forEach((m) => reveal(m, true));
+          if (visibilityFrame) return;
+          visibilityFrame = requestAnimationFrame(() => {
+            visibilityFrame = 0;
+            if (motion.matches) return models.forEach((m) => reveal(m, true));
+            const offset = frame ? frame.getBoundingClientRect().top : 0;
+            for (const model of models) {
+              if (model.revealed || model.timer !== null) continue;
+              const rect = model.panel.getBoundingClientRect();
+              const visible = Math.min(offset + rect.bottom, host.innerHeight - 20) - Math.max(offset + rect.top, 0);
+              if (visible < Math.min(60, rect.height * 0.18)) continue;
+              const now = performance.now(),
+                delay = Math.max(0, nextReveal - now);
+              nextReveal = Math.max(nextReveal, now) + 180;
+              model.timer = setTimeout(() => reveal(model), delay);
+            }
+          });
+        }
+        function clear(model) {
+          model.selected = null;
+          model.cursor?.replaceChildren();
+          model.tip.hidden = true;
+          announcement.textContent = "";
+        }
+        function tooltip(model, heading, rows, note, x, y, announce) {
+          model.tip.replaceChildren();
+          const title = document.createElement("div");
+          title.className = "tooltip-heading";
+          title.textContent = heading;
+          model.tip.append(title);
+          for (const row of rows) {
+            const el = document.createElement("div");
+            el.className = "tooltip-row";
+            el.style.setProperty("--series", color(row.key));
+            const dot = document.createElement("span");
+            dot.className = "tooltip-dot";
+            const name = document.createElement("span");
+            name.textContent = row.name;
+            const detail = document.createElement("span");
+            detail.className = "tooltip-detail";
+            detail.textContent = row.detail || "";
+            const value = document.createElement("span");
+            value.className = "tooltip-value";
+            value.textContent = row.value;
+            name.append(detail);
+            el.append(dot, name, value);
+            model.tip.append(el);
+          }
+          if (note) {
+            const el = document.createElement("div");
+            el.className = "tooltip-note";
+            el.textContent = note;
+            model.tip.append(el);
+          }
+          model.tip.hidden = false;
+          const tw = model.tip.offsetWidth,
+            th = model.tip.offsetHeight,
+            g = model.geometry;
+          model.tip.style.left = `${Math.max(4, Math.min(g.width - tw - 4, x > g.width / 2 ? x - tw - 12 : x + 12))}px`;
+          model.tip.style.top = `${Math.max(4, Math.min(g.height - th - 4, y < g.height / 2 ? y + 20 : y - th - 20))}px`;
+          if (announce) announcement.textContent = [heading, ...rows.map((r) => `${r.name}, ${r.value}, ${r.detail || ""}`), note].join(". ");
+        }
+        function inspect(model, selection, announce = false) {
+          reveal(model, true);
+          model.selected = selection;
+          model.cursor.replaceChildren();
+          const g = model.geometry,
+            rows = [];
+          if (model.id === "curve") {
+            node("line", { x1: g.sx(selection), x2: g.sx(selection), y1: g.top, y2: g.bottom, class: "cursor-line" }, model.cursor);
+            for (const series of model.series.filter((s) => s.visible)) {
+              const point = closest(series.trend, selection);
+              const raw = series.raw.find((p) => p[0] === point[0]);
+              const prepared = series.prepared.find((p) => p[0] === point[0]);
+              node("circle", { cx: g.sx(point[0]), cy: g.sy(point[1]), r: 4.7, fill: color(series.key), class: "cursor-dot" }, model.cursor);
+              rows.push({
+                key: series.key,
+                name: series.name,
+                value: percent(point[1]),
+                detail: `Step ${point[0]} · smoothed${raw ? ` · measured ${percent(raw[1])}` : " · derived origin"}${prepared.length > 3 ? " · pooled early input" : ""}`,
+              });
+            }
+            const origin =
+              selection === 0 ? `Shared derived input: ${percent(data.curve.sharedOrigin)}; the centered mean also includes nearby points.` : "";
+            tooltip(model, `AIME 2025 · step ${selection}`, rows, origin, g.sx(selection), g.top, announce);
+          } else {
+            const i = selection;
+            const [x, y] = g.xy(i, 100);
+            node("line", { x1: g.cx, y1: g.cy, x2: x, y2: y, class: "cursor-line" }, model.cursor);
+            for (const series of model.series.filter((s) => s.visible)) {
+              const [px, py] = g.xy(i, warp((series.values[i] / data.radar.maxima[i]) * 100));
+              node("circle", { cx: px, cy: py, r: 5.4, fill: color(series.key), class: "cursor-dot" }, model.cursor);
+              rows.push({ key: series.key, name: series.name, value: `${series.values[i].toFixed(2)}%` });
+            }
+            const gain = (model.series[1].values[i] - model.series[0].values[i]).toFixed(2);
+            tooltip(
+              model,
+              `${data.radar.metrics[i]} · axis max ${data.radar.maxima[i]}%`,
+              rows,
+              `MiniCPM5-2B RL gain: +${gain} percentage points`,
+              x,
+              y,
+              announce
+            );
+          }
+        }
+        function drawCurve(model) {
+          const { svg } = model,
+            width = model.plot.clientWidth,
+            height = 340;
+          const left = 45,
+            right = width - 13,
+            top = 28,
+            bottom = height - 43;
+          const sx = (x) => left + (x / 404) * (right - left);
+          const sy = (y) => bottom - ((y - 0.56) / (0.85 - 0.56)) * (bottom - top);
+          model.geometry = { width, height, left, right, top, bottom, sx, sy };
+          svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+          svg.setAttribute("height", height);
+          svg.replaceChildren();
+          label("AIME 2025 accuracy", left, 13, {}, svg);
+          for (const y of [0.6, 0.7, 0.8]) {
+            node("line", { x1: left, x2: right, y1: sy(y), y2: sy(y), class: "grid-line" }, svg);
+            node("line", { x1: left - 4, x2: left, y1: sy(y), y2: sy(y), class: "axis-line" }, svg);
+            label(`${Math.round(y * 100)}%`, left - 8, sy(y) + 4, { "text-anchor": "end" }, svg);
+          }
+          for (const x of [0, 100, 200, 300, 400]) {
+            node("line", { x1: sx(x), x2: sx(x), y1: bottom, y2: bottom + 4, class: "axis-line" }, svg);
+            label(x, sx(x), bottom + 22, { "text-anchor": "middle" }, svg);
+          }
+          node("line", { x1: left, x2: left, y1: top, y2: bottom, class: "axis-line" }, svg);
+          node("line", { x1: left, x2: right, y1: bottom, y2: bottom, class: "axis-line" }, svg);
+          label("Training step", (left + right) / 2, height - 3, { "text-anchor": "middle" }, svg);
+          const clip = node("clipPath", { id: "curve-clip" }, node("defs", {}, svg));
+          node("rect", { x: left - 3, y: top - 3, width: right - left + 6, height: bottom - top + 6 }, clip);
+          const sBase = model.series.find((s) => s.key === "baseline");
+          const sRec = model.series.find((s) => s.key === "recipe");
+          if (sBase && sRec && sBase.visible && sRec.visible && sBase.trend && sRec.trend) {
+            const interp = (pts, x) => {
+              if (x <= pts[0][0]) return pts[0][1];
+              if (x >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+              for (let k = 1; k < pts.length; k++) {
+                if (pts[k][0] >= x) {
+                  const t = (x - pts[k - 1][0]) / (pts[k][0] - pts[k - 1][0]);
+                  return pts[k - 1][1] + t * (pts[k][1] - pts[k - 1][1]);
+                }
+              }
+              return pts[pts.length - 1][1];
+            };
+            const xs = [];
+            for (let xv = 154; xv <= 390; xv += 4) xs.push(xv);
+            const topP = xs.map((xv) => `${sx(xv).toFixed(1)},${sy(Math.max(interp(sRec.trend, xv), interp(sBase.trend, xv))).toFixed(1)}`);
+            const botP = xs.slice().reverse().map((xv) => `${sx(xv).toFixed(1)},${sy(interp(sBase.trend, xv)).toFixed(1)}`);
+            node("path", { d: `M${topP.join(" L")} L${botP.join(" L")} Z`, class: "gain-band", "clip-path": "url(#curve-clip)" }, svg);
+          }
+          for (const series of model.series) {
+            const group = node(
+              "g",
+              { class: series.key, color: color(series.key), "data-series": series.key, visibility: series.visible ? "visible" : "hidden" },
+              svg
+            );
+            const marks = node("g", { "clip-path": "url(#curve-clip)" }, group);
+            for (const [x, y] of series.raw)
+              node("circle", { cx: sx(x), cy: sy(y), r: 2.2, fill: "currentColor", opacity: 0.25, "data-step": x }, marks);
+            const line = node("path", { d: path(series.trend.map(([x, y]) => [sx(x), sy(y)])), class: "trend" }, marks);
+            if (!model.revealed && !motion.matches) {
+              const n = line.getTotalLength();
+              line.setAttribute("stroke-dasharray", n);
+              line.setAttribute("stroke-dashoffset", n);
+            }
+            const [x, y] = series.peak;
+            node("circle", { cx: sx(x), cy: sy(y), r: 5.7, fill: "currentColor", class: "cursor-dot" }, group);
+            label(
+              `${Math.round(y * 100)}% · step ${x}`,
+              sx(x) + (series.key === "baseline" ? 0 : 6),
+              sy(y) - 14,
+              { class: "annotation", "text-anchor": series.key === "baseline" ? "middle" : "end" },
+              group
+            );
+          }
+          model.cursor = node("g", { "aria-hidden": "true" }, svg);
+        }
+        function drawRadar(model) {
+          const { svg } = model,
+            width = model.plot.clientWidth,
+            height = 340;
+          const cx = width / 2,
+            cy = 168,
+            radius = Math.min((width - 66) / 2, 128);
+          const xy = (i, r) => {
+            const angle = (data.radar.degrees[i] * Math.PI) / 180;
+            return [cx + ((radius * r) / 100) * Math.sin(angle), cy - ((radius * r) / 100) * Math.cos(angle)];
+          };
+          model.geometry = { width, height, cx, cy, radius, xy };
+          svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+          svg.setAttribute("height", height);
+          svg.replaceChildren();
+          for (const level of [20, 40, 60, 80, 100])
+            node(
+              "path",
+              {
+                d: path(data.radar.metrics.map((_, i) => xy(i, warp(level)))) + " Z",
+                class: level === 100 ? "axis-line" : "grid-line",
+                "data-level": level,
+              },
+              svg
+            );
+          for (let i = 0; i < 6; i++) {
+            const [x, y] = xy(i, 100);
+            node("line", { x1: cx, y1: cy, x2: x, y2: y, class: "grid-line" }, svg);
+          }
+          // Same draw order, normalized radii and line patterns as the canonical radar.
+          for (const key of ["qwen4", "qwen2", "before", "after"]) {
+            const series = model.series.find((s) => s.key === key);
+            const group = node("g", { "data-series": key, visibility: series.visible ? "visible" : "hidden" }, svg);
+            const points = series.values.map((v, i) => xy(i, warp((v / data.radar.maxima[i]) * 100)));
+            node(
+              "path",
+              {
+                d: path(points) + " Z",
+                fill: key === "qwen2" ? "none" : color(key),
+                "fill-opacity": key === "after" ? 0.16 : key === "before" ? 0.1 : 0.045,
+                stroke: color(key),
+                "stroke-width": key === "after" ? 3 : 2,
+                "stroke-dasharray": series.dash,
+                "stroke-linejoin": "round",
+              },
+              group
+            );
+            points.forEach(([x, y], i) =>
+              node(
+                "circle",
+                {
+                  cx: x,
+                  cy: y,
+                  r: key === "after" ? 4.1 : 3.2,
+                  fill: key === "after" ? color(key) : "var(--paper)",
+                  stroke: key === "after" ? "var(--paper)" : color(key),
+                  "stroke-width": 1.7,
+                  "data-metric": i,
+                  "data-value": series.values[i],
+                },
+                group
+              )
+            );
+          }
+          // Labels stay outside the hexagon except the two side labels, which sit above/below their spoke.
+          const labels = [
+            [cx + radius * 0.5 + 8, cy - radius * 0.866 - 34, "middle"],
+            [width - 3, cy + 26, "end"],
+            [cx + radius * 0.5 + 8, cy + radius * 0.866 + 24, "middle"],
+            [cx - radius * 0.5 - 8, cy + radius * 0.866 + 24, "middle"],
+            [3, cy - 37, "start"],
+            [cx - radius * 0.5 - 8, cy - radius * 0.866 - 34, "middle"],
+          ];
+          data.radar.metrics.forEach((metric, i) => {
+            const [x, y, anchor] = labels[i],
+              attrs = { "text-anchor": anchor };
+            label(i === 1 && width < 420 ? "LCB v6" : metric, x, y, { ...attrs, class: "metric" }, svg);
+            label(`+${(model.series[1].values[i] - model.series[0].values[i]).toFixed(2)} pp`, x, y + 15, { ...attrs, class: "gain" }, svg);
+            const [lx, ly] = xy(i, 106);
+            label(
+              `${data.radar.maxima[i]}%`,
+              lx,
+              ly + (i === 2 || i === 3 ? 6 : -4),
+              { "text-anchor": i === 1 ? "start" : i === 4 ? "end" : "middle", class: "limit" },
+              svg
+            );
+          });
+          model.cursor = node("g", { "aria-hidden": "true" }, svg);
+        }
+        function draw(model) {
+          (model.id === "curve" ? drawCurve : drawRadar)(model);
+          if (model.selected !== null) inspect(model, model.selected);
+        }
+        for (const model of models) {
+          model.plot = model.svg.parentElement;
+          model.tip = model.plot.querySelector(".tooltip");
+          model.series.forEach((series) => {
+            series.visible = true;
+            const button = document.createElement("button");
+            button.type = "button";
+            button.setAttribute("aria-pressed", "true");
+            button.setAttribute("aria-controls", model.id);
+            button.setAttribute("aria-label", `${series.name}, toggle visibility`);
+            button.dataset.series = series.key;
+            const swatch = node("svg", { class: "swatch", viewBox: "0 0 23 12", "aria-hidden": "true" }, button);
+            node(
+              "line",
+              { x1: 0, x2: 23, y1: 6, y2: 6, stroke: color(series.key), "stroke-width": 3, "stroke-dasharray": series.dash || "" },
+              swatch
+            );
+            button.append(document.createTextNode(series.name));
+            model.legend.append(button);
+            button.addEventListener("focus", () => reveal(model, true));
+            button.addEventListener("click", () => {
+              if (series.visible && model.series.filter((s) => s.visible).length === 1) {
+                announcement.textContent = "At least one series stays visible.";
+                return;
+              }
+              series.visible = !series.visible;
+              button.setAttribute("aria-pressed", String(series.visible));
+              model.svg.querySelector(`[data-series="${series.key}"]`).setAttribute("visibility", series.visible ? "visible" : "hidden");
+              if (model.selected !== null) inspect(model, model.selected, true);
+              else announcement.textContent = `${series.name} ${series.visible ? "shown" : "hidden"}.`;
+            });
+          });
+          draw(model);
+          model.steps =
+            model.id === "curve" ? [...new Set(model.series.flatMap((s) => s.trend.map((p) => p[0])))].sort((a, b) => a - b) : [0, 1, 2, 3, 4, 5];
+          function pointer(event) {
+            const rect = model.svg.getBoundingClientRect(),
+              g = model.geometry;
+            const x = ((event.clientX - rect.left) * g.width) / rect.width,
+              y = ((event.clientY - rect.top) * g.height) / rect.height;
+            if (model.id === "curve") {
+              if (x < g.left || x > g.right || y < g.top || y > g.bottom) return clear(model);
+              const step = ((x - g.left) / (g.right - g.left)) * 404;
+              const selected = model.steps.reduce((best, s) => (Math.abs(s - step) < Math.abs(best - step) ? s : best));
+              inspect(model, selected, event.pointerType === "touch");
+            } else {
+              const angle = ((Math.atan2(x - g.cx, -(y - g.cy)) * 180) / Math.PI + 360) % 360;
+              const i = Math.round(((angle - 30 + 360) % 360) / 60) % 6;
+              inspect(model, i, event.pointerType === "touch");
+            }
+          }
+          model.svg.addEventListener("pointermove", (e) => {
+            if (e.pointerType !== "touch" || e.buttons) pointer(e);
+          });
+          model.svg.addEventListener("pointerdown", pointer);
+          model.svg.addEventListener("pointerleave", (e) => {
+            if (e.pointerType !== "touch") clear(model);
+          });
+          model.svg.addEventListener("focus", () => reveal(model, true));
+          model.svg.addEventListener("blur", () => clear(model));
+          model.svg.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") return clear(model);
+            if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            let i = model.selected === null ? -1 : model.steps.indexOf(model.selected);
+            if (event.key === "Home") i = 0;
+            else if (event.key === "End") i = model.steps.length - 1;
+            else i = Math.max(0, Math.min(model.steps.length - 1, i + (["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1)));
+            inspect(model, model.steps[i], true);
+          });
+          new ResizeObserver(() => {
+            if (Math.abs(model.width - model.plot.clientWidth) > 0.5) {
+              model.width = model.plot.clientWidth;
+              draw(model);
+              resizeFrame();
+            }
+          }).observe(model.plot);
+        }
+        syncTheme();
+        document.documentElement.classList.add("motion-ready");
+        if (frame) new MutationObserver(syncTheme).observe(host.document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+        scheme.addEventListener("change", syncTheme);
+        motion.addEventListener("change", () => {
+          if (motion.matches) models.forEach((m) => reveal(m, true));
+          else scheduleVisibility();
+        });
+        function connect() {
+          host.addEventListener("scroll", scheduleVisibility, { passive: true });
+          host.addEventListener("resize", scheduleVisibility, { passive: true });
+          resizeFrame();
+        }
+        window.addEventListener("pageshow", connect);
+        window.addEventListener("pagehide", () => {
+          host.removeEventListener("scroll", scheduleVisibility);
+          host.removeEventListener("resize", scheduleVisibility);
+          models.forEach((m) => {
+            clearTimeout(m.timer);
+            m.timer = null;
+          });
+          cancelAnimationFrame(visibilityFrame);
+          visibilityFrame = 0;
+          nextReveal = 0;
+        });
+        new ResizeObserver(resizeFrame).observe(document.body);
+        connect();
+      })();
+    </script>
+  </body>
+</html>
