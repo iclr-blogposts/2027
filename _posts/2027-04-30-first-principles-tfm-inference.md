@@ -27,6 +27,11 @@ toc:
   - name: "Tall Tables"
   - name: "How rounding-off values effect accuracy?"
   - name: "Conclusion"
+# figure captions: the distill template fixes them to dark grey; make them light grey in dark mode
+_styles: >
+  html[data-theme="dark"] d-article figcaption {
+    color: rgba(255, 255, 255, 0.6);
+  }
 ---
 
 *If you are also puzzled by the slowness of tabular foundation models then this blog is for you. We started dissecting the inference of Tabular foundation models and explored if the first principle approach can yield any benefits. We realized that Some tricks worked, some made things worse. Replacing GeLU with ReLU in TabICL <d-cite key="qu2025tabicl"></d-cite> made one kernel 6% faster. But why? Cheap arithmetic is supposed to run free against matrix multiplication. Were we aiming at the wrong bottlenecks?*
