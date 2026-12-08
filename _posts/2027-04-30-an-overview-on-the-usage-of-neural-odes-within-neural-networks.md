@@ -33,7 +33,7 @@ authors:
 #       name: IAS, Princeton
 
 # must be the exact same name as your blogpost
-bibliography: 2027-04-30-[An Overview on the usage of Neural ODEs within Neural Networks].bib
+bibliography: 2027-04-30-an-overview-on-the-usage-of-neural-odes-within-neural-networks.bib
 
 # Add a table of contents to your post.
 #   - make sure that TOC names match the actual section names
