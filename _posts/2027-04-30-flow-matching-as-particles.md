@@ -3,7 +3,7 @@ layout: distill
 title: "Flow Matching: A Particle Perspective"
 description: Flow matching algorithms are typically derived from straight-line paths that carry prior samples to data samples at constant velocity.
   But why does learning the average of these velocities work, why do the generated trajectories curve, and what conditions do we need for straighter trajectories?
-  By modeling probability distributions as swarms of particles and counting the particles that cross each cell's walls, we answer all of them without heavy probability theory, only taking the continuum approximation for fluids as an assumption.
+  By modeling probability distributions as swarms of particles and counting the particles that cross each cell's walls, we provide answers to all of these without heavy probability theory, only taking the continuum approximation for fluids as an assumption.
 date: 2027-04-30
 future: true
 htmlwidgets: true
