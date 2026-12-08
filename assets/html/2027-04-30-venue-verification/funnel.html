@@ -1,0 +1,766 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From decisions to papers</title>
+<link rel="stylesheet" href="fig-base.css">
+<style>
+  .rail { display: grid; grid-template-columns: 1fr 22px 1fr 22px 1fr 22px 1fr; margin: 0 0 10px;
+    border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .rail button.unit { border: none; border-bottom: 3px solid transparent; background: var(--bg);
+    text-align: left; padding: 6px 4px 4px; min-height: 0; display: flex; flex-direction: column; }
+  .rail button.unit[aria-current="step"] { border-bottom-color: var(--ink); }
+  .rail .u-num { font-size: 22px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .rail .u-of { font-size: 14px; font-weight: 400; color: var(--ink-2); }
+  .rail .u-lab { font-size: 13px; color: var(--ink-2); line-height: 1.25; margin-top: 2px; }
+  .rail .arw { display: flex; align-items: center; justify-content: center; }
+  .rail .arw svg { width: 100%; max-width: 18px; }
+  .cap { font-size: 14px; margin: 0 0 6px; }
+  .step-label { min-width: 23ch; }
+  #chartwrap { width: 100%; }
+  #chart text { font-size: 13px; }
+  #chart .muted { fill: var(--ink-2); }
+  #chart .strong { font-weight: 700; }
+  #textview table.data td.sub, #textview table.data th.sub { padding-left: 20px; }
+  #textview table.data td.lvl { font-weight: 700; }
+  #textview table.data td { white-space: nowrap; }
+  #textview table.data tr:last-child th { border-bottom: 1px solid var(--ink); }
+  .pager { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+  .pager .pg-lab { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; margin-left: 4px; }
+  .fig.textmode #view { display: none; }
+  .fig.textmode .controls > button:not(.tv), .fig.textmode .step-label { display: none; }
+  .fig-note b { font-weight: 700; color: var(--ink-2); }
+  @media (max-width: 560px) {
+    .rail { grid-template-columns: 0.9fr 12px 0.9fr 12px 1fr 12px 1.3fr; }
+    .rail button.unit { padding: 5px 2px 3px; }
+    .controls { gap: 5px; }
+    .controls button { font-size: 13px; padding: 4px 8px; }
+    .rail .u-num { font-size: 18px; }
+    .rail .u-of { font-size: 12px; }
+    .rail .u-lab { font-size: 12px; }
+    .cap { font-size: 13px; }
+    #chart text { font-size: 12px; }
+    #textview table.data th, #textview table.data td { padding-top: 3px; padding-bottom: 3px; }
+  }
+  @media (max-width: 320px) {
+    #textview table.data td:last-child { white-space: normal; }
+    .rail { grid-template-columns: minmax(0, 0.85fr) 8px minmax(0, 1fr) 8px minmax(0, 1.05fr) 8px minmax(0, 1.1fr); }
+    .rail button.unit { padding-left: 1px; padding-right: 1px; }
+    #textview table.data th, #textview table.data td { padding-left: 4px; padding-right: 4px; }
+  }
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <p class="fig-title" id="ttl">From decisions to upheld findings to papers</p>
+  <p class="fig-sub" id="sub">Decisions on proposed findings in the sampled papers.</p>
+  <div class="rail" id="rail" role="group" aria-label="Four counts. Each button jumps to its step."></div>
+  <div id="ctl"></div>
+  <div id="view">
+    <p class="cap" id="cap" aria-live="polite"></p>
+    <div id="chartwrap">
+      <svg id="chart" role="img" aria-labelledby="chart-t chart-d">
+        <title id="chart-t">Chart from decisions to upheld findings to papers</title>
+        <desc id="chart-d">Each square is one decision or one upheld finding.</desc>
+      </svg>
+    </div>
+  </div>
+  <div id="textview" hidden></div>
+  <p class="fig-note" id="note"></p>
+</div>
+<script src="fig-base.js"></script>
+<script>
+(function () {
+  'use strict';
+  var fig = document.getElementById('fig');
+  var svg = document.getElementById('chart');
+  var wrap = document.getElementById('chartwrap');
+  var capEl = document.getElementById('cap');
+  var noteEl = document.getElementById('note');
+  var tip = FB.tooltip();
+
+  function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  function rgbOf(hex) {
+    var h = hex.replace('#', '');
+    if (h.length === 3) h = h.replace(/(.)/g, '$1$1');
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function rgbStr(a) { return 'rgb(' + Math.round(a[0]) + ',' + Math.round(a[1]) + ',' + Math.round(a[2]) + ')'; }
+  function lerp(a, b, p) { return a + (b - a) * p; }
+  function prog(t, w) { if (!w || w[1] <= 0) return t >= (w ? w[0] : 0) ? 1 : 0; return Math.max(0, Math.min(1, (t - w[0]) / w[1])); }
+  function r2(x) { return Math.round(x * 100) / 100; }
+  function f(x) { return FB.fmt(x); }
+
+  fetch('data/panel.json')
+    .then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.json(); })
+    .then(init)
+    .catch(function () { noteEl.textContent = 'The sample data failed to load.'; });
+
+  function init(D) {
+    var S = D.summary;
+    var SEV = ['Critical', 'Major', 'Minor', 'Cosmetic'];
+    var SEV_LABEL = { Critical: 'Critical', Major: 'Major', Minor: 'Minor', Cosmetic: 'Cosmetic' };
+    var RANK = { Critical: 0, Major: 1, Minor: 2, Cosmetic: 3 };
+    var SUBST = { Critical: true, Major: true };
+    var CAT = { PROOF: 'Proof', ASSUMPTION: 'Assumption', SPECIFICATION: 'Specification', PAPER_CODE: 'Paper vs code',
+      CODE: 'Code', EXPERIMENT: 'Experiment', REPRODUCTION: 'Reproduction', ROBUSTNESS: 'Robustness',
+      NOVELTY: 'Novelty', ATTRIBUTION: 'Attribution', TYPO: 'Typo' };
+    var COL = { row: rgbOf(cssVar('--ink-2')), bg: rgbOf(cssVar('--bg')) };
+    SEV.forEach(function (k) { COL[k] = rgbOf(cssVar('--sev-' + k.toLowerCase())); });
+    var STROKE = cssVar('--ink-3');
+    var INK = cssVar('--ink');
+    var DIM = 0.32, PLAIN = 0.8;
+
+    /* ---------- data ---------- */
+    var papers = D.papers.slice().sort(function (a, b) { return a.year - b.year || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
+    var years = [];
+    papers.forEach(function (p) { if (years.indexOf(p.year) < 0) years.push(p.year); });
+    var finals = papers.filter(function (p) { return p.final_table; });
+    var missing = papers.filter(function (p) { return !p.final_table; });
+    var rootsBy = {};
+    D.roots.forEach(function (r) { (rootsBy[r.paper] = rootsBy[r.paper] || []).push(r); });
+
+    var SQ = [], pstat = {};
+    finals.forEach(function (p, pi) {
+      var rs = rootsBy[p.id] || [];
+      var st = { id: p.id, pi: pi, roots: rs.length, subst: 0, sev: { Critical: 0, Major: 0, Minor: 0, Cosmetic: 0 },
+        dup: p.n_duplicate || 0, unr: p.n_unresolved || 0, rej: p.n_rejected || 0 };
+      rs.forEach(function (r) {
+        SQ.push({ kind: 'C', paper: p.id, pi: pi, sev: r.severity, cat: r.category });
+        st.sev[r.severity]++;
+        if (SUBST[r.severity]) st.subst++;
+      });
+      var k;
+      for (k = 0; k < st.dup; k++) SQ.push({ kind: 'D', paper: p.id, pi: pi });
+      for (k = 0; k < st.unr; k++) SQ.push({ kind: 'U', paper: p.id, pi: pi });
+      for (k = 0; k < st.rej; k++) SQ.push({ kind: 'R', paper: p.id, pi: pi });
+      st.rows = st.roots + st.dup + st.unr + st.rej;
+      pstat[p.id] = st;
+    });
+
+    var DR = S.decision_rows, CS = S.confirmed_by_severity;
+    var N = {
+      rows: DR.CONFIRMED + DR.DUPLICATE + DR.UNRESOLVED + DR.REJECTED,
+      roots: S.confirmed_total, dup: DR.DUPLICATE, unr: DR.UNRESOLVED, rej: DR.REJECTED,
+      subst: CS.Critical + CS.Major, papSub: S.papers_any_substantial, papInv: S.papers_any_critical,
+      final: S.papers_with_final_table, panel: S.panel_papers,
+      pendRows: S.pending_critical_rows, pendPapers: S.pending_critical_papers
+    };
+    N.shelf = N.unr + N.rej;
+    N.papNone = N.final - N.papSub;
+
+    /* Cross-check the per-row build against the summary. Any mismatch is shown in the note. */
+    var problems = [];
+    function chk(name, a, b) { if (a !== b) problems.push(name + ' ' + a + ' vs ' + b); }
+    function countKind(k) { return SQ.filter(function (q) { return q.kind === k; }).length; }
+    chk('decisions', SQ.length, N.rows);
+    chk('upheld', countKind('C'), N.roots);
+    chk('upheld total', DR.CONFIRMED, N.roots);
+    chk('duplicate', countKind('D'), N.dup);
+    chk('unresolved', countKind('U'), N.unr);
+    chk('rejected', countKind('R'), N.rej);
+    SEV.forEach(function (k) { chk(SEV_LABEL[k], SQ.filter(function (q) { return q.sev === k; }).length, CS[k]); });
+    chk('papers with a substantial finding', finals.filter(function (p) { return pstat[p.id].subst > 0; }).length, N.papSub);
+    chk('papers with a Critical finding', finals.filter(function (p) { return pstat[p.id].sev.Critical > 0; }).length, N.papInv);
+    chk('papers with a final table', finals.length, N.final);
+    chk('sampled papers', papers.length, N.panel);
+
+    var missingIds = missing.map(function (p) { return p.id; });
+    var missingText = missingIds.join(' and ');
+
+    /* ---------- static text ---------- */
+    document.getElementById('sub').textContent =
+      'Decisions on proposed findings in ' + f(N.panel) + ' papers.';
+
+    var note = 'Tap or hover a square to highlight its paper.';
+    noteEl.textContent = note;
+    if (problems.length) {
+      noteEl.textContent = 'Data check failed: ' + problems.join(', ') + '. ' + note;
+    }
+
+    var STEPS = ['Decisions', 'Upheld', 'Severity', 'Substantial', 'Papers'];
+    var CAPS = [
+      'Each square is one decision on a proposed finding. The review made ' + f(N.rows) + ' decisions in ' + f(N.final) + ' papers.',
+      'We merged ' + f(N.dup) + ' duplicates and set aside ' + f(N.shelf) + ' rejected or unresolved findings. That left ' + f(N.roots) + ' upheld findings.',
+      'We color the ' + f(N.roots) + ' upheld findings by severity: ' + SEV.map(function (k) { return f(CS[k]) + ' ' + SEV_LABEL[k]; }).join(', ') + '.',
+      f(N.subst) + ' of the ' + f(N.roots) + ' upheld findings were substantial, meaning Major or ' + SEV_LABEL.Critical + '.',
+      f(N.papSub) + ' of ' + f(N.final) + ' papers had a substantial finding, ' + f(N.papInv) + ' of them a ' + SEV_LABEL.Critical + ' one. We outline each paper with a substantial finding.'
+    ];
+    document.getElementById('chart-d').textContent =
+      'The final review made ' + f(N.rows) + ' decisions. We merged ' + f(N.dup) + ' duplicates into findings already counted and set aside ' +
+      f(N.shelf) + ' rejected or unresolved findings. That left ' + f(N.roots) + ' upheld findings. ' +
+      f(N.subst) + ' of them were substantial. ' + f(N.papSub) + ' of ' + f(N.final) + ' papers had at least one substantial finding. ' + f(N.papInv) + ' papers had a ' + SEV_LABEL.Critical + ' finding.';
+
+    /* Unit rail: four counts of the same review, each a button that jumps to its step. */
+    var rail = document.getElementById('rail');
+    var UNITS = [
+      { step: 0, num: f(N.rows), of: '', lab: 'Decisions' },
+      { step: 1, num: f(N.roots), of: '', lab: 'Upheld findings' },
+      { step: 3, num: f(N.subst), of: '', lab: 'Substantial findings' },
+      { step: 4, num: f(N.papSub), of: ' of ' + f(N.final), lab: 'Papers with a substantial finding' }
+    ];
+    var STEP_UNIT = [0, 1, 1, 2, 3];
+    var unitBtns = [];
+    var stepper = null;
+    UNITS.forEach(function (u, k) {
+      if (k) {
+        var a = FB.el('svg', { width: 18, height: 12, viewBox: '0 0 18 12', 'aria-hidden': 'true' }, [
+          FB.el('line', { x1: 1, y1: 6, x2: 12, y2: 6, stroke: INK, 'stroke-width': 1.5 }),
+          FB.el('polygon', { points: '11,2 17,6 11,10', fill: INK })
+        ]);
+        rail.appendChild(FB.el('span', { class: 'arw' }, [a]));
+      }
+      var b = FB.el('button', { type: 'button', class: 'unit', 'aria-label': 'Go to step ' + (u.step + 1) + ': ' + u.lab + ', ' + u.num + u.of },
+        [FB.el('span', { class: 'u-num' }, [u.num, u.of ? FB.el('span', { class: 'u-of', text: u.of }) : null]),
+         FB.el('span', { class: 'u-lab', text: u.lab })]);
+      b.addEventListener('click', function () { if (stepper) { stepper.stop(); stepper.go(u.step, true); } });
+      rail.appendChild(b);
+      unitBtns.push(b);
+    });
+
+    /* Text version table. */
+    var tv = document.getElementById('textview');
+    var TROWS = [
+      ['Decisions', N.rows, 'Total', 'lvl'],
+      ['Duplicate', N.dup, 'Merged', 'sub'],
+      ['Unresolved', N.unr, 'Set aside', 'sub'],
+      ['Rejected', N.rej, 'Set aside', 'sub'],
+      ['Upheld findings', N.roots, 'Counted', 'lvl']
+    ];
+    SEV.forEach(function (k) { TROWS.push([SEV_LABEL[k], CS[k], SUBST[k] ? 'Substantial' : 'Not substantial', 'sub']); });
+    TROWS.push(['Substantial findings', N.subst, 'Major or ' + SEV_LABEL.Critical, 'lvl']);
+    TROWS.push(['Papers with a substantial finding', f(N.papSub) + ' of ' + f(N.final), 'By paper', 'lvl']);
+    TROWS.push(['Papers with a ' + SEV_LABEL.Critical + ' finding', f(N.papInv) + ' of ' + f(N.final), 'By paper', 'lvl']);
+    var tbl = FB.el('table', { class: 'data' }, [
+      FB.el('caption', { text: 'Counts at each step' }),
+      FB.el('thead', null, [FB.el('tr', null, [FB.el('th', { scope: 'col', text: 'What we count' }), FB.el('th', { scope: 'col', class: 'num', text: 'Count' }), FB.el('th', { scope: 'col', text: 'Status' })])]),
+      FB.el('tbody')
+    ]);
+    var tbody = tbl.querySelector('tbody');
+    var TR = TROWS.map(function (r) {
+      var th = FB.el('th', { scope: 'row', class: r[3] === 'sub' ? 'sub' : '', text: r[0] });
+      th.style.fontWeight = r[3] === 'sub' ? '400' : '700';
+      return FB.el('tr', null, [th,
+        FB.el('td', { class: 'num' + (r[3] === 'lvl' ? ' lvl' : ''), text: typeof r[1] === 'number' ? f(r[1]) : r[1] }),
+        FB.el('td', { text: r[2] })]);
+    });
+    /* Pager. Rows per page are fitted so the text view stays within 1.12 times the chart view's height. */
+    var pgPrev = FB.el('button', { type: 'button', text: 'Previous', 'aria-label': 'Previous page', 'aria-controls': 'textview' });
+    var pgNext = FB.el('button', { type: 'button', text: 'Next', 'aria-label': 'Next page', 'aria-controls': 'textview' });
+    var pgLab = FB.el('span', { class: 'pg-lab', 'aria-live': 'polite' });
+    tv.appendChild(FB.el('div', { class: 'pager', role: 'group', 'aria-label': 'Table pages' }, [pgPrev, pgNext, pgLab]));
+    tv.appendChild(tbl);
+    var perPage = TR.length, page = 0, defH = 0;
+    function pageCount() { return Math.ceil(TR.length / perPage); }
+    function showPage(k) {
+      var n = pageCount();
+      page = Math.max(0, Math.min(n - 1, k));
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      TR.slice(page * perPage, (page + 1) * perPage).forEach(function (tr) { tbody.appendChild(tr); });
+      pgLab.textContent = 'Page ' + (page + 1) + ' of ' + n;
+      pgPrev.disabled = page === 0;
+      pgNext.disabled = page === n - 1;
+    }
+    function fitPages() {
+      var budget = defH * 1.12, first = page * perPage, most, even;
+      function fits() {
+        for (var k = 0; k < pageCount(); k++) { showPage(k); if (fig.getBoundingClientRect().height > budget) return false; }
+        return true;
+      }
+      for (perPage = TR.length; perPage > 1 && !fits(); perPage--);
+      /* Same page count, rows spread evenly. */
+      most = perPage; even = Math.ceil(TR.length / pageCount());
+      if (even < most) { perPage = even; if (!fits()) perPage = most; }
+      showPage(Math.floor(first / perPage));
+    }
+    pgPrev.addEventListener('click', function () { showPage(page - 1); if (pgPrev.disabled) pgNext.focus(); });
+    pgNext.addEventListener('click', function () { showPage(page + 1); if (pgNext.disabled) pgPrev.focus(); });
+
+    /* ---------- drawing ---------- */
+    var gBelow = FB.el('g'), gSq = FB.el('g'), gAbove = FB.el('g', { 'pointer-events': 'none' });
+    svg.appendChild(gBelow); svg.appendChild(gSq); svg.appendChild(gAbove);
+    SQ.forEach(function (q, i) {
+      q.el = FB.el('rect', { 'data-i': i, stroke: STROKE, 'stroke-width': 0, 'shape-rendering': 'geometricPrecision' });
+      gSq.appendChild(q.el);
+    });
+
+    var L = null, T = null, OV = [], cur = -1, gen = 0, hl = null, textMode = false, needBuild = false;
+
+    function measure(txt, size, weight) {
+      var t = FB.el('text', { x: 0, y: -50, 'font-size': size, 'font-weight': weight || 400, text: txt });
+      svg.appendChild(t);
+      var w = t.getComputedTextLength();
+      svg.removeChild(t);
+      return w;
+    }
+    function txt(x, y, s, cls, extra) {
+      var a = { x: r2(x), y: r2(y), text: s, class: cls || null };
+      if (extra) Object.keys(extra).forEach(function (k) { a[k] = extra[k]; });
+      return FB.el('text', a);
+    }
+    function outlineSwatch(g, x, y) {
+      g.appendChild(FB.el('rect', { x: x - 0.5, y: y - 11.5, width: 11, height: 12, fill: 'none', stroke: INK, 'stroke-width': 1 }));
+      g.appendChild(FB.el('rect', { x: x + 1, y: y - 10, width: 8, height: 4, fill: rgbStr(COL.Minor), opacity: DIM }));
+      g.appendChild(FB.el('rect', { x: x + 1, y: y - 5, width: 8, height: 4, fill: rgbStr(COL.Major) }));
+    }
+    function addOv(el, ops, below) { (below ? gBelow : gAbove).appendChild(el); var o = { el: el, op: ops, cur: 0 }; OV.push(o); return o; }
+
+    function build() {
+      var W = Math.max(260, Math.floor(wrap.clientWidth));
+      var narrow = W < 600;
+      /* Under 560 px the set-aside records become two bars and each paper's Minor and Cosmetic roots become one segment. */
+      var compact = narrow && window.innerWidth < 560;
+      var nSlots = papers.length + years.length - 1;
+      var c = narrow ? Math.min(6, Math.floor((W - 4) / nSlots * 2) / 2) : Math.min(12, Math.floor((W - 28) / (nSlots + 10)));
+      var s = c - 2;
+      var fs = narrow ? 12 : 13;
+      var shelfCols = 10;
+      var shelfHdr = 'Set aside';
+      var hdrW = Math.ceil(measure(shelfHdr, fs, 700)) + 2;
+      var shelfX = W - Math.max(shelfCols * c, hdrW);
+      var mainW = narrow ? W : shelfX - 28;
+      while (!narrow && nSlots * c > mainW && c > 6) {
+        c -= 0.5;
+        shelfX = W - Math.max(shelfCols * c, hdrW);
+        mainW = shelfX - 28;
+      }
+      s = c - 2;
+      var lineH = fs + 5;
+
+      while (gBelow.firstChild) gBelow.removeChild(gBelow.firstChild);
+      while (gAbove.firstChild) gAbove.removeChild(gAbove.firstChild);
+      OV = [];
+
+      /* Legends, one per step, flowed and wrapped to the width. */
+      var LEG = [
+        [{ sw: 'row' }, 'One decision'],
+        [{ sw: 'row' }, 'Upheld finding', { sw: 'hollow' }, 'Set aside'],
+        [{ sw: 'sev' }, 'Upheld finding, by severity', { sw: 'hollow' }, 'Set aside'],
+        [{ sw: 'Critical' }, SEV_LABEL.Critical, { sw: 'Major' }, 'Major', { sw: 'Minor', dim: true }, 'Minor', { sw: 'Cosmetic', dim: true }, 'Cosmetic'],
+        [{ sw: 'Critical' }, SEV_LABEL.Critical, { sw: 'Major' }, 'Major', { sw: 'Minor', dim: true }, 'Minor', { sw: 'Cosmetic', dim: true }, 'Cosmetic']
+      ];
+      /* The outline key sits under the year axis when it clears the missing-paper label, otherwise in the legend. */
+      if (compact) LEG[4] = [{ sw: 'Critical' }, SEV_LABEL.Critical, { sw: 'Major' }, 'Major', { sw: 'Minor', dim: true }, 'Minor or Cosmetic'];
+      var keyLab = 'Paper with a substantial finding';
+      var keyW = 11 + 5 + measure(keyLab, fs);
+      var missLab = missing.map(function (p) {
+        var k = papers.indexOf(p), lx = (k + years.indexOf(p.year)) * c + s / 2, lab = p.id + ' missing', lw = measure(lab, fs);
+        var end = lx + 4 + lw > W;
+        return { p: p, lx: lx, lab: lab, end: end, left: end ? lx + 4 - lw : lx - 4 };
+      });
+      var keyBelow = missLab.every(function (m) { return keyW + 12 < m.left; });
+      if (!keyBelow) LEG[4].push({ sw: 'outline' }, keyLab);
+      function legW(items) {
+        var x = 0;
+        for (var k = 0; k < items.length; k += 2) x += (items[k].sw === 'sev' ? 44 : 11) + 5 + measure(items[k + 1], fs) + 16;
+        return x - 16;
+      }
+      [f(N.dup) + ' duplicates, merged into findings', f(N.dup) + ' duplicates, merged', 'Merged ' + f(N.dup)].some(function (lab) {
+        var cand = LEG[1].concat([{ sw: 'dup' }, lab]);
+        if (legW(cand) > W) return false;
+        LEG[1] = cand;
+        return true;
+      });
+      var legLines = 1;
+      var legendGroups = LEG.map(function (items) {
+        var g = FB.el('g'), x = 0, line = 0;
+        for (var k = 0; k < items.length; k += 2) {
+          var sw = items[k], label = items[k + 1];
+          var swW = sw.sw === 'sev' ? 4 * 11 : 11;
+          var w = swW + 5 + measure(label, fs) + 16;
+          if (x > 0 && x + w - 16 > W) { x = 0; line++; }
+          var y = 13 + line * lineH;
+          if (sw.sw === 'sev') {
+            SEV.forEach(function (sk, j) { g.appendChild(FB.el('rect', { x: x + j * 11, y: y - 10, width: 9, height: 9, fill: rgbStr(COL[sk]) })); });
+          } else if (sw.sw === 'hollow') {
+            g.appendChild(FB.el('rect', { x: x + 0.5, y: y - 9.5, width: 8, height: 8, fill: rgbStr(COL.bg), stroke: STROKE, 'stroke-width': 1 }));
+          } else if (sw.sw === 'outline') {
+            outlineSwatch(g, x, y);
+          } else if (sw.sw === 'dup') {
+            g.appendChild(FB.el('rect', { x: x, y: y - 10, width: 9, height: 9, fill: rgbStr(COL.row) }));
+            g.appendChild(FB.el('rect', { x: x + 3, y: y - 7, width: 3, height: 3, fill: rgbStr(COL.bg) }));
+          } else {
+            g.appendChild(FB.el('rect', { x: x, y: y - 10, width: 9, height: 9, fill: rgbStr(COL[sw.sw]), opacity: sw.dim ? DIM : 1 }));
+          }
+          g.appendChild(txt(x + swW + 5, y, label, 'muted', { 'font-size': fs }));
+          x += w;
+        }
+        legLines = Math.max(legLines, line + 1);
+        return g;
+      });
+      var legendH = legLines * lineH;
+      var fieldTop = legendH + 10;
+
+      /* Step 1 field: all rows, column-major, in paper order. */
+      var R1 = Math.ceil(N.rows / Math.floor(mainW / c));
+
+      /* Severity bands with labels on the left and a bracket on the right. */
+      var nameW = Math.max.apply(null, SEV.map(function (k) { return measure(SEV_LABEL[k], fs); }));
+      var cntW = Math.max.apply(null, SEV.map(function (k) { return measure(f(CS[k]), fs, 700); }));
+      var LG = Math.ceil(nameW + cntW + 18);
+      var brLab = ['Substantial', f(N.subst) + ' findings'];
+      var brW = Math.ceil(Math.max(measure(brLab[0], fs), measure(brLab[1], fs, 700))) + 16;
+      var BC = Math.floor((mainW - LG - brW) / c);
+      var bandGap = narrow ? 9 : 12;
+      var bandRows = {}, bandsH = 0;
+      SEV.forEach(function (k, j) { bandRows[k] = Math.ceil(CS[k] / BC); bandsH += bandRows[k] * c + (j ? bandGap : 0); });
+
+      /* Paper columns. */
+      var maxRoots = Math.max.apply(null, finals.map(function (p) { return pstat[p.id].roots; }));
+      var colsH = maxRoots * c;
+
+      /* Shelf. */
+      var uRows = Math.ceil(N.unr / shelfCols), rRows = Math.ceil(N.rej / shelfCols);
+      var shelfH = narrow ? 0 : (uRows + rRows) * c + 3 * (lineH + 4) + 4;
+
+      var fieldH = Math.ceil(Math.max(R1 * c, bandsH, colsH, shelfH));
+      var baseline = fieldTop + fieldH;
+      var axisY1 = baseline + fs + 4, axisY2 = axisY1 + lineH;
+      var axisBottom = axisY2 + 5;
+      var H, shelfTop = 0;
+      var barRow = lineH + 2, barH = 9, barX = 0, barScale = 0, barTop = 0;
+      if (compact) { shelfTop = axisBottom + 8; barTop = shelfTop + lineH + 4; H = barTop + 2 * barRow + 5; }
+      else if (narrow) { shelfTop = axisBottom + 8; H = shelfTop + 2 * lineH + 8 + 3 * c + 2; }
+      else H = axisBottom + 2;
+      H = Math.ceil(H);
+
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+      svg.setAttribute('width', W);
+      svg.setAttribute('height', H);
+
+      /* Positions ---------------------------------------------------- */
+      function pos0(j) { return { x: Math.floor(j / R1) * c, y: baseline - R1 * c + (j % R1) * c }; }
+      var shelfPos;
+      var uTop, rTop, rX0 = 0, blocksTop = 0;
+      if (compact) {
+        barX = Math.ceil(Math.max(measure('Unresolved ' + f(N.unr), fs), measure('Rejected ' + f(N.rej), fs))) + 8;
+        barScale = (W - barX - 1) / Math.max(N.unr, N.rej, 1);
+        shelfPos = function (kind, j) {
+          return { x: barX + (j + 0.5) * barScale, y: barTop + (kind === 'U' ? 1 : 2) * barRow - barH / 2 };
+        };
+      } else if (narrow) {
+        blocksTop = shelfTop + 2 * lineH + 8;
+        var uCols = Math.ceil(N.unr / 3);
+        rX0 = uCols * c + 18;
+        shelfPos = function (kind, j) {
+          var x0 = kind === 'U' ? 0 : rX0;
+          return { x: x0 + Math.floor(j / 3) * c, y: blocksTop + (j % 3) * c };
+        };
+      } else {
+        rTop = baseline - rRows * c;
+        uTop = rTop - (lineH + 4) - uRows * c;
+        shelfPos = function (kind, j) {
+          var y0 = kind === 'U' ? uTop : rTop;
+          return { x: shelfX + (j % shelfCols) * c, y: y0 + Math.floor(j / shelfCols) * c };
+        };
+      }
+      var bandTop = {}, yb = baseline - bandsH;
+      SEV.forEach(function (k) { bandTop[k] = yb; yb += bandRows[k] * c + bandGap; });
+      var slotX = {};
+      papers.forEach(function (p, k) { slotX[p.id] = (k + years.indexOf(p.year)) * c; });
+
+      function st(x, y, size, fill, op, sw) { return { x: x, y: y, s: size, h: size, f: fill.slice(), op: op, sw: sw }; }
+
+      T = [[], [], [], [], []];
+      var jC = 0, jU = 0, jR = 0, jB = { Critical: 0, Major: 0, Minor: 0, Cosmetic: 0 };
+      var sums = {};
+      SQ.forEach(function (q, i) {
+        var p = pos0(i);
+        T[0][i] = st(p.x, p.y, s, COL.row, 1, 0);
+        if (q.kind === 'C') {
+          var sm = sums[q.paper] || (sums[q.paper] = { x: 0, y: 0, n: 0 });
+          sm.x += p.x + s / 2; sm.y += p.y + s / 2; sm.n++;
+        }
+      });
+      var colFill = {};
+      SQ.forEach(function (q, i) {
+        var a, b;
+        if (q.kind === 'C') {
+          a = pos0(jC); jC++;
+          T[1][i] = st(a.x, a.y, s, COL.row, 1, 0);
+          var jb = jB[q.sev]++;
+          b = { x: LG + (jb % BC) * c, y: bandTop[q.sev] + Math.floor(jb / BC) * c };
+          T[2][i] = st(b.x, b.y, s, COL[q.sev], 1, 0);
+          var op3 = SUBST[q.sev] ? 1 : DIM;
+          T[3][i] = st(b.x, b.y, s, COL[q.sev], op3, 0);
+          T[4][i] = { x: slotX[q.paper], y: 0, s: s, h: s, f: COL[q.sev].slice(), op: pstat[q.paper].subst > 0 ? op3 : PLAIN, sw: 0, _rank: RANK[q.sev] };
+          (colFill[q.paper] = colFill[q.paper] || []).push(i);
+        } else if (q.kind === 'D') {
+          var sm2 = sums[q.paper];
+          var cx = sm2 ? sm2.x / sm2.n : T[0][i].x, cy = sm2 ? sm2.y / sm2.n : T[0][i].y;
+          for (var k = 1; k < 5; k++) T[k][i] = st(cx, cy, 0, COL.row, 0, 0);
+        } else {
+          var sp = shelfPos(q.kind, q.kind === 'U' ? jU++ : jR++);
+          q.shelfIdx = jU + jR - 1;
+          for (var k2 = 1; k2 < 5; k2++) T[k2][i] = st(sp.x, sp.y, compact ? 0 : s, COL.bg, 1, 1);
+        }
+      });
+      /* Stack each paper's roots from the baseline: Critical lowest, then Major, Minor, Cosmetic. */
+      Object.keys(colFill).forEach(function (pid) {
+        var idx = colFill[pid].slice().sort(function (a, b) { return T[4][a]._rank - T[4][b]._rank || a - b; });
+        idx.forEach(function (i, k) { T[4][i].y = baseline - (k + 1) * c; });
+        if (!compact) return;
+        /* One grey segment per paper: the first Minor or Cosmetic root grows to the full run and the others close up. */
+        var low = idx.filter(function (i) { return !SUBST[SQ[i].sev]; });
+        low.forEach(function (i, k) {
+          var t = T[4][i];
+          t.f = COL.Minor.slice();
+          if (k === 0) { t.y = baseline - idx.length * c; t.h = low.length * c - (c - s); }
+          else t.h = 0;
+        });
+      });
+
+      /* Overlays ----------------------------------------------------- */
+      legendGroups.forEach(function (g, k) { var ops = {}; ops[k] = 1; addOv(g, ops); });
+
+      // Shelf, steps 2 to 5.
+      var SH = { 1: 1, 2: 1, 3: 1, 4: 1 };
+      var sg = FB.el('g');
+      if (compact) {
+        sg.appendChild(FB.el('line', { x1: 0, y1: shelfTop + 0.5, x2: W, y2: shelfTop + 0.5, stroke: INK, 'stroke-width': 1 }));
+        sg.appendChild(txt(0, shelfTop + lineH, shelfHdr, 'strong', { 'font-size': fs }));
+        [['Unresolved', N.unr], ['Rejected', N.rej]].forEach(function (b, k) {
+          var yb = barTop + (k + 1) * barRow;
+          sg.appendChild(txt(0, yb, b[0] + ' ' + f(b[1]), 'muted', { 'font-size': fs }));
+          sg.appendChild(FB.el('rect', { x: barX + 0.5, y: yb - barH + 0.5, width: r2(Math.max(1, b[1] * barScale - 1)), height: barH - 1, fill: rgbStr(COL.bg), stroke: STROKE, 'stroke-width': 1 }));
+        });
+      } else if (narrow) {
+        sg.appendChild(FB.el('line', { x1: 0, y1: shelfTop + 0.5, x2: W, y2: shelfTop + 0.5, stroke: INK, 'stroke-width': 1 }));
+        sg.appendChild(txt(0, shelfTop + lineH, shelfHdr, 'strong', { 'font-size': fs }));
+        sg.appendChild(txt(0, shelfTop + 2 * lineH + 3, 'Unresolved ' + f(N.unr), 'muted', { 'font-size': fs }));
+        sg.appendChild(txt(rX0, shelfTop + 2 * lineH + 3, 'Rejected ' + f(N.rej), 'muted', { 'font-size': fs }));
+      } else {
+        var hdrY = uTop - (lineH + 4) - 6;
+        var ruleX = shelfX - 14;
+        sg.appendChild(FB.el('line', { x1: ruleX + 0.5, y1: hdrY - fs - 2, x2: ruleX + 0.5, y2: baseline, stroke: INK, 'stroke-width': 1 }));
+        sg.appendChild(txt(shelfX, hdrY, shelfHdr, 'strong', { 'font-size': fs }));
+        sg.appendChild(txt(shelfX, uTop - 6, 'Unresolved ' + f(N.unr), 'muted', { 'font-size': fs }));
+        sg.appendChild(txt(shelfX, rTop - 6, 'Rejected ' + f(N.rej), 'muted', { 'font-size': fs }));
+      }
+      addOv(sg, SH);
+
+      // Band labels, steps 3 and 4.
+      SEV.forEach(function (k) {
+        var cy = bandTop[k] + (bandRows[k] * c - 2) / 2;
+        var g = FB.el('g', null, [
+          txt(0, cy, SEV_LABEL[k], null, { 'font-size': fs, dy: '0.35em' }),
+          txt(LG - 10, cy, f(CS[k]), 'strong', { 'font-size': fs, dy: '0.35em', 'text-anchor': 'end' })
+        ]);
+        addOv(g, { 2: 1, 3: SUBST[k] ? 1 : 0.45 });
+      });
+      // Substantial bracket, step 4.
+      var bx = LG + BC * c + 6, by1 = bandTop.Critical, by2 = bandTop.Major + bandRows.Major * c - 2, bm = (by1 + by2) / 2;
+      addOv(FB.el('g', null, [
+        FB.el('path', { d: 'M' + (bx - 4) + ' ' + by1 + ' H' + bx + ' V' + by2 + ' H' + (bx - 4), fill: 'none', stroke: INK, 'stroke-width': 1.25 }),
+        txt(bx + 8, bm - 3, brLab[0], null, { 'font-size': fs }),
+        txt(bx + 8, bm + fs + 1, brLab[1], 'strong', { 'font-size': fs })
+      ]), { 3: 1 });
+
+      // Paper columns, step 5: outlines, missing slot, year axis, hit areas.
+      var og = FB.el('g');
+      finals.forEach(function (p) {
+        var P = pstat[p.id];
+        if (P.subst > 0) og.appendChild(FB.el('rect', { x: slotX[p.id] - 1, y: baseline - P.roots * c - 1, width: c, height: P.roots * c, fill: 'none', stroke: INK, 'stroke-width': 1 }));
+      });
+      missLab.forEach(function (m) {
+        var x = slotX[m.p.id], lx = m.lx;
+        og.appendChild(FB.el('rect', { x: x - 0.5, y: baseline - colsH - 0.5, width: s + 1, height: colsH - 1, fill: 'none', stroke: STROKE, 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+        og.appendChild(FB.el('line', { x1: lx, y1: baseline + 2, x2: lx, y2: axisY2 - fs, stroke: STROKE, 'stroke-width': 1 }));
+        og.appendChild(txt(m.end ? lx + 4 : lx - 4, axisY2, m.lab, 'muted', { 'font-size': fs, 'text-anchor': m.end ? 'end' : 'start' }));
+      });
+      if (keyBelow) {
+        outlineSwatch(og, 0, axisY2);
+        og.appendChild(txt(16, axisY2, keyLab, 'muted', { 'font-size': fs }));
+        var noneLab = 'No substantial finding: ' + f(N.papNone) + ' papers';
+        var nx = Math.ceil(keyW) + 18;
+        if (missLab.every(function (m) { return nx + 16 + measure(noneLab, fs) + 12 < m.left; })) {
+          og.appendChild(FB.el('rect', { x: nx, y: axisY2 - 10, width: 9, height: 4, fill: rgbStr(COL.Minor), opacity: PLAIN }));
+          og.appendChild(FB.el('rect', { x: nx, y: axisY2 - 5, width: 9, height: 4, fill: rgbStr(COL.Minor), opacity: PLAIN }));
+          og.appendChild(txt(nx + 16, axisY2, noneLab, 'muted', { 'font-size': fs }));
+        }
+      }
+      years.forEach(function (y) {
+        var ps = papers.filter(function (p) { return p.year === y; });
+        var x0 = slotX[ps[0].id] - 1, x1 = slotX[ps[ps.length - 1].id] + s + 1;
+        og.appendChild(FB.el('line', { x1: x0, y1: baseline + 2.5, x2: x1, y2: baseline + 2.5, stroke: INK, 'stroke-width': 1 }));
+        og.appendChild(txt(x0, axisY1, String(y), 'strong', { 'font-size': fs }));
+      });
+      addOv(og, { 4: 1 });
+      var hg = FB.el('g');
+      papers.forEach(function (p) {
+        hg.appendChild(FB.el('rect', { x: slotX[p.id] - 1, y: fieldTop, width: c, height: baseline - fieldTop + 3, fill: 'none', 'pointer-events': 'all', 'data-col': p.id }));
+      });
+      addOv(hg, { 4: 1 }, true);
+
+      L = { W: W, H: H, c: c, s: s, mainW: mainW, narrow: narrow, compact: compact };
+
+      /* Reserve the caption height of the longest caption. */
+      capEl.style.minHeight = '0px';
+      var keep = capEl.textContent, mh = 0;
+      CAPS.forEach(function (t) { capEl.textContent = t; mh = Math.max(mh, capEl.offsetHeight); });
+      capEl.textContent = keep;
+      capEl.style.minHeight = mh + 'px';
+    }
+
+    /* ---------- painting and motion ---------- */
+    function paint(q) {
+      var a = q.st, sw = a.sw, w = Math.max(0, a.s - sw), hh = Math.max(0, a.h - sw), el = q.el;
+      el.setAttribute('x', r2(a.x + sw / 2));
+      el.setAttribute('y', r2(a.y + sw / 2));
+      el.setAttribute('width', r2(w));
+      el.setAttribute('height', r2(hh));
+      el.setAttribute('fill', rgbStr(a.f));
+      el.setAttribute('stroke-width', r2(sw));
+      var o = a.op;
+      if (hl && q.paper !== hl) o *= 0.2;
+      el.setAttribute('opacity', Math.round(o * 1000) / 1000);
+      el.setAttribute('pointer-events', (a.op < 0.05 || a.s < 1 || a.h < 1) ? 'none' : 'all');
+    }
+    function paintAll() { for (var i = 0; i < SQ.length; i++) paint(SQ[i]); }
+    function paintOv(o) {
+      o.el.setAttribute('opacity', Math.round(o.cur * 1000) / 1000);
+      o.el.style.visibility = o.cur < 0.01 ? 'hidden' : 'visible';
+    }
+    function clone(a) { return { x: a.x, y: a.y, s: a.s, h: a.h, f: a.f.slice(), op: a.op, sw: a.sw }; }
+
+    /* Per-square timing windows [delay, duration] in ms for position (p), color (c) and opacity (o). All linear. */
+    function plan(from, to) {
+      var fwd = to === from + 1, none = [0, 0];
+      if (fwd && to === 1) {
+        return { total: 1850, w: function (q) {
+          if (q.kind === 'D') return { p: [0, 650], c: [0, 650], o: [0, 650] };
+          if (q.kind === 'C') return { p: [1200, 650], c: none, o: none };
+          var d = 350 + 500 * (q.shelfIdx / Math.max(1, N.shelf - 1));
+          return { p: [d, 700], c: [d, 700], o: none };
+        } };
+      }
+      if (fwd && to === 2) {
+        return { total: 2200, w: function (q, i) {
+          if (q.kind !== 'C') return { p: none, c: none, o: none };
+          var a = T[1][i];
+          var dc = 600 * (a.x / Math.max(1, L.mainW));
+          var dp = 1000 + RANK[q.sev] * 130;
+          return { p: [dp, 810], c: [dc, 300], o: none };
+        } };
+      }
+      if (fwd && to === 3) return { total: 700, w: function () { return { p: none, c: none, o: [0, 700] }; } };
+      if (fwd && to === 4) {
+        return { total: 1550, w: function (q) { var d = q.kind === 'C' ? q.pi * 10 : 0; return { p: [d, 900], c: [d, 900], o: none }; } };
+      }
+      return { total: 700, w: function () { return { p: [0, 700], c: [0, 700], o: [0, 700] }; } };
+    }
+
+    function chrome(step) {
+      capEl.textContent = CAPS[step];
+      unitBtns.forEach(function (b, k) { if (k === STEP_UNIT[step]) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+    }
+
+    function render(step, animate) {
+      var prev = cur;
+      cur = step;
+      chrome(step);
+      var my = ++gen;
+      var tgt = T[step];
+      if (!animate || prev < 0 || Math.abs(step - prev) !== 1) {
+        SQ.forEach(function (q, i) { q.st = clone(tgt[i]); });
+        OV.forEach(function (o) { o.cur = o.op[step] || 0; paintOv(o); });
+        paintAll();
+        return;
+      }
+      var from = SQ.map(function (q) { return clone(q.st); });
+      var ovFrom = OV.map(function (o) { return o.cur; });
+      var P = plan(prev, step);
+      var win = SQ.map(function (q, i) { return P.w(q, i); });
+      FB.tween(0, P.total, P.total, function (t) {
+        if (my !== gen) return;
+        for (var i = 0; i < SQ.length; i++) {
+          var a = from[i], b = tgt[i], w = win[i];
+          var pp = prog(t, w.p), pc = prog(t, w.c), po = prog(t, w.o);
+          SQ[i].st = { x: lerp(a.x, b.x, pp), y: lerp(a.y, b.y, pp), s: lerp(a.s, b.s, pp), h: lerp(a.h, b.h, pp),
+            f: [lerp(a.f[0], b.f[0], pc), lerp(a.f[1], b.f[1], pc), lerp(a.f[2], b.f[2], pc)],
+            sw: lerp(a.sw, b.sw, pc), op: lerp(a.op, b.op, po) };
+        }
+        OV.forEach(function (o, j) {
+          var to = o.op[step] || 0, fr = ovFrom[j];
+          var p = to > fr ? prog(t, [P.total - 350, 350]) : prog(t, [0, 200]);
+          o.cur = lerp(fr, to, p);
+          paintOv(o);
+        });
+        paintAll();
+      });
+    }
+
+    /* ---------- tooltips and linked highlight ---------- */
+    function ladder(P) { return 'This paper: ' + P.rows + ' decisions, ' + P.roots + ' upheld (' + P.subst + ' substantial)'; }
+    function tipSq(q) {
+      var P = pstat[q.paper], lines = ['<b>' + q.paper + '</b>'];
+      if (q.kind === 'C') lines.push('Upheld finding', 'Severity: ' + SEV_LABEL[q.sev], 'Category: ' + (CAT[q.cat] || q.cat));
+      else {
+        lines.push(q.kind === 'D' ? 'Duplicate finding, merged into a counted finding' : (q.kind === 'U' ? 'Unresolved' : 'Rejected') + ' finding, set aside');
+        lines.push('Only upheld findings have a severity and a category');
+      }
+      lines.push(ladder(P));
+      return lines.join('<br>');
+    }
+    function tipCol(id) {
+      var P = pstat[id];
+      if (!P) return '<b>' + id + '</b><br>No decisions to show';
+      return ['<b>' + id + '</b>', P.rows + ' decisions, ' + P.roots + ' upheld (' + P.subst + ' substantial)',
+        SEV.map(function (k) { return SEV_LABEL[k] + ' ' + P.sev[k]; }).join(', '),
+        P.subst > 0 ? 'Outlined: at least one substantial finding' : 'No substantial finding'].join('<br>');
+    }
+    function setHL(pid) { if (pid === hl) return; hl = pid; paintAll(); }
+    function onPtr(e) {
+      var t = e.target, i = t.getAttribute ? t.getAttribute('data-i') : null, col = t.getAttribute ? t.getAttribute('data-col') : null;
+      if (i !== null) { var q = SQ[+i]; setHL(q.paper); tip.show(L.compact && cur === 4 && q.kind === 'C' && !SUBST[q.sev] ? tipCol(q.paper) : tipSq(q), e); }
+      else if (col) { setHL(pstat[col] ? col : null); tip.show(tipCol(col), e); }
+      else { setHL(null); tip.hide(); }
+    }
+    svg.addEventListener('pointermove', onPtr);
+    svg.addEventListener('pointerdown', onPtr);
+    /* A finger lifting fires pointerleave, so touch keeps the tip until the next tap elsewhere. */
+    svg.addEventListener('pointerleave', function (e) { if (e.pointerType === 'touch') return; setHL(null); tip.hide(); });
+    document.addEventListener('pointerdown', function (e) { if (!svg.contains(e.target)) { setHL(null); tip.hide(); } });
+
+    /* ---------- controls ---------- */
+    build();
+    var ctl = document.getElementById('ctl');
+    stepper = FB.stepper({ root: fig, host: ctl, steps: STEPS, render: render, interval: 3400 });
+    var bar = ctl.querySelector('.controls');
+    var tvBtn = FB.el('button', { type: 'button', class: 'tv', text: 'Text version', 'aria-pressed': 'false', 'aria-controls': 'textview' });
+    bar.appendChild(tvBtn);
+    tvBtn.addEventListener('click', function () {
+      textMode = !textMode;
+      if (textMode) defH = fig.getBoundingClientRect().height;
+      tvBtn.setAttribute('aria-pressed', String(textMode));
+      fig.classList.toggle('textmode', textMode);
+      tv.hidden = !textMode;
+      tip.hide();
+      if (textMode) { stepper.stop(); page = 0; fitPages(); }
+      else if (needBuild) { needBuild = false; gen++; build(); render(cur, false); }
+    });
+
+    var rt = null, lastW = Math.floor(wrap.clientWidth);
+    window.addEventListener('resize', function () {
+      clearTimeout(rt);
+      rt = setTimeout(function () {
+        if (textMode) {
+          /* Swap the chart back in for one synchronous layout pass, rebuild it at the new width and remeasure. */
+          fig.classList.remove('textmode'); tv.hidden = true;
+          lastW = Math.floor(wrap.clientWidth); needBuild = false; gen++; build(); render(cur, false);
+          defH = fig.getBoundingClientRect().height;
+          fig.classList.add('textmode'); tv.hidden = false;
+          fitPages();
+          return;
+        }
+        var w = Math.floor(wrap.clientWidth);
+        if (w === lastW) return;
+        lastW = w; gen++; build(); render(cur, false);
+      }, 120);
+    });
+  }
+})();
+</script>
+</body>
+</html>

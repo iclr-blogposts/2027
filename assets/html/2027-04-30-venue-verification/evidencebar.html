@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence levels and requests</title>
+<link rel="stylesheet" href="fig-base.css">
+<style>
+  .head-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+  .pick { margin: 0 0 8px; }
+  .pick { display: flex; align-items: center; gap: 8px; }
+  .pick label { font-size: 14px; font-weight: 700; color: var(--ink); }
+  .pick select { flex: 1 1 auto; min-width: 0; max-width: 380px; font-size: 14px; }
+  .stairs { position: relative; padding-top: 0; }
+  #stairsvg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+  #stairsvg text { font-size: 14px; font-weight: 700; }
+  .lv, .hdr { display: grid; grid-template-columns: 1.2fr 1fr 104px; gap: 0 16px; padding: 5px 0 5px 120px; }
+  .hdr { padding-top: 0; padding-bottom: 3px; font-size: 12px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+  .hdr .lvh { position: absolute; left: 0; }
+  .lv { position: relative; font-size: 14px; line-height: 1.36; color: var(--ink-2); }
+  .lv.on::before { content: ""; position: absolute; left: 112px; top: 5px; bottom: 4px; width: 2px; background: var(--ink); }
+  .panel .ph { display: none; }
+  .lv .ev, .lv .rq { margin: 0; }
+  .lv .ex { color: var(--ink-3); }
+  .lv .st { font-variant-numeric: tabular-nums; }
+  .lv.on { color: var(--ink); }
+  .lv.on .ex { color: var(--ink-2); }
+  .lv.on .st { font-weight: 700; }
+  .rq .arw { display: none; }
+  .panel { border-top: 1.5px solid var(--ink); margin-top: 8px; padding-top: 6px; }
+  .panel p { margin: 0 0 4px; font-size: 14px; line-height: 1.4; }
+  .panel b { font-weight: 700; }
+  @media (max-width: 560px) {
+    .pick { flex-direction: column; align-items: stretch; gap: 2px; }
+    .pick label { font-size: 13px; }
+    .pick select { max-width: none; }
+    .hdr { display: none; }
+    .stairs { padding-top: 2px; }
+    .lv { grid-template-columns: 1fr; gap: 0; padding: 4px 0 4px 60px; font-size: 13px; line-height: 1.32; }
+    .lv .ex, .lv .st { display: none; }
+    .lv.on .st { display: block; order: -1; }
+    .lv.on::before { left: 55px; top: 4px; bottom: 3px; }
+    .rq .arw { display: inline; }
+    .panel .ph { display: block; }
+    .fig-sub { display: none; }
+    #stairsvg text { font-size: 13px; }
+    .panel p { font-size: 13px; line-height: 1.36; margin-bottom: 3px; }
+  }
+</style>
+</head>
+<body>
+<div class="fig" id="fig" role="figure" aria-label="Illustration of a proposed policy. A staircase of four levels of evidence, each paired with the request the venue would make. Pick an example to place it on its level.">
+  <div class="head-row"><h2 class="fig-title">Levels of evidence and the matching venue requests</h2><span class="illustration-tag">Illustration of a proposed policy</span></div>
+  <p class="fig-sub">The venue would make each request only as strong as the evidence behind it. Pick an example to see its level.</p>
+  <div class="pick" id="pick"></div>
+  <div class="stairs" id="stairs">
+    <svg id="stairsvg" aria-hidden="true"></svg>
+    <div class="hdr" aria-hidden="true"><span class="lvh">Level</span><span>Evidence</span><span>Venue request</span><span>This example</span></div>
+  </div>
+  <div class="panel" id="panel" aria-live="polite"></div>
+  <p class="fig-note" id="note"></p>
+</div>
+<script src="fig-base.js"></script>
+<script>
+(function () {
+  'use strict';
+  var noteEl = document.getElementById('note');
+  var stairs = document.getElementById('stairs');
+  var svg = document.getElementById('stairsvg');
+  var panel = document.getElementById('panel');
+
+  function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  function lc(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
+  function r2(x) { return Math.round(x * 100) / 100; }
+
+  fetch('data/cases.json')
+    .then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.json(); })
+    .then(init)
+    .catch(function () { noteEl.textContent = 'The case data failed to load.'; });
+
+  function init(C) {
+    var INK = cssVar('--ink'), INK3 = cssVar('--ink-3'), RULE = cssVar('--rule');
+
+    /* ---------- levels, bottom to top ---------- */
+    var LEVELS = [
+      { k: 1, ev: 'The AI system suspects a problem but shows nothing the authors can check', ex: '',
+        rq: 'Ask the authors a question.' },
+      { k: 2, ev: 'The AI system points to two parts of the paper or code that disagree', ex: '',
+        rq: 'Ask the authors to explain the difference.' },
+      { k: 3, ev: 'Evidence anyone can check, such as a counterexample or a failing test',
+        ex: '. Separate model sessions would first uphold it.',
+        rq: 'Ask for a correction, with a test that shows whether the fix works.' },
+      { k: 4, ev: 'A possible integrity concern, such as copied text, whatever the evidence', ex: '',
+        rq: 'Program chairs would decide after hearing the authors.' }
+    ];
+    var TOP3 = 'This is the highest level for an error. Level 4 is only for integrity concerns.';
+
+    /* ---------- examples, numbers computed from the case data ---------- */
+    var P = C.proof, M = C.mismatch, D = C.dropout;
+
+    var w = P.witness;
+    var proofEv = w.note + '. The objective in the theorem falls from ' + w.values[0] + ' to ' + w.values[w.values.length - 1] +
+      ' as one rank-one matrix is scaled from ' + w.scales[0] + ' to ' + w.scales[w.scales.length - 1] + '.';
+    var proofAct = 'Ask for a correction to part (2). Test for the fix: the repaired statement holds against the same counterexample.';
+
+    var nPaper = (M.table_row.match(/N' = ([^,\s]+)/) || [])[1];
+    var cfgVa = M.config.filter(function (l) { return /^s_va\s*=/.test(l); })[0];
+    var mmEv = 'The paper sets N\' = ' + nPaper + ' (' + M.paper_locator + '). The released configuration sets ' + cfgVa +
+      '. The validation data loaded from the release has ' + FB.fmt(M.arrays.valid[0]) + ' samples. We do not know which data produced the published estimates.';
+    var mmAct = 'Ask the authors: ' + lc(M.open_question.split('?')[0]) + '?';
+
+    var fx = D.fixture;
+    var dpEv = 'A failing test on the released model code. In evaluation mode, two runs on the same input differ by up to ' +
+      fx.max_repeat_difference_p05 + ' at dropout ' + D.default_rate + ' and by ' + fx.max_repeat_difference_p0 + ' at dropout 0.';
+    var fixArg = (D.fixed_line.match(/training=[\w.]+/) || [''])[0];
+    var dpAct = 'Ask for a correction: pass ' + fixArg + ' to the dropout call. Test for the fix: repeated runs in evaluation mode match exactly.';
+
+    var EX = [
+      { lab: 'Counterexample to a theorem', lvl: 3, met: [1, 1, 1, 0], ev: proofEv, act: proofAct, up: TOP3 },
+      { lab: 'Paper and released code disagree on a count', lvl: 2, met: [1, 1, 0, 0], ev: mmEv, act: mmAct,
+        up: 'A record showing which data produced the published estimates would justify asking for a correction.' },
+      { lab: 'Dropout left on at test time', lvl: 3, met: [1, 1, 1, 0], ev: dpEv, act: dpAct, up: TOP3 },
+      { lab: 'The AI system doubts the novelty', lvl: 1, met: [1, 0, 0, 0],
+        ev: 'An AI judgment without a cited passage from the paper or from prior work.',
+        act: 'Ask the authors a question. Reviewers would judge novelty.',
+        up: 'Quoting the claim next to the matching passage in earlier work would justify asking the authors to explain.' },
+      { lab: 'The AI system suspects copied text', lvl: 4, met: [1, 0, 0, 1],
+        ev: 'The AI system flags possible copied text. Any integrity concern would go to level 4, whatever the evidence.',
+        act: 'Program chairs would decide after hearing the authors.',
+        up: 'This is the highest level. The concern would stay out of the report.' }
+    ];
+
+    /* ---------- control: one labelled select at every width ---------- */
+    var pick = document.getElementById('pick');
+    var cur = 0;
+    var sel = FB.el('select', { id: 'exsel' },
+      EX.map(function (e, k) { return FB.el('option', { value: String(k), text: e.lab }); }));
+    sel.addEventListener('change', function () { setState(+sel.value); });
+    pick.appendChild(FB.el('label', { for: 'exsel', text: 'Example' }));
+    pick.appendChild(sel);
+
+    /* ---------- rows, top level first ---------- */
+    var rowEls = {}, stEls = {};
+    LEVELS.slice().reverse().forEach(function (L) {
+      var st = FB.el('span', { class: 'st' });
+      var row = FB.el('div', { class: 'lv', 'data-k': String(L.k) }, [
+        FB.el('p', { class: 'ev' }, [FB.el('span', { class: 'sr-only', text: 'Level ' + L.k + '. ' }), L.ev,
+          L.ex ? FB.el('span', { class: 'ex', text: L.ex }) : null]),
+        st,
+        FB.el('p', { class: 'rq' }, [FB.el('span', { class: 'arw', 'aria-hidden': 'true', text: '→ ' }), L.rq])
+      ]);
+      /* desktop column order: evidence, request, status */
+      row.insertBefore(row.querySelector('.rq'), st);
+      stairs.appendChild(row);
+      rowEls[L.k] = row; stEls[L.k] = st;
+    });
+    function phone() { return window.matchMedia('(max-width: 560px)').matches; }
+    function placeStatus() {
+      /* phone grid: evidence and status share row one, the request spans row two */
+      LEVELS.forEach(function (L) {
+        var row = rowEls[L.k], st = stEls[L.k], rq = row.querySelector('.rq');
+        if (phone()) row.insertBefore(st, rq); else row.appendChild(st);
+      });
+    }
+
+    function statusText(e, k) {
+      if (k === e.lvl) return 'Its level';
+      if (k === 4) return e.met[3] ? 'Raised' : 'Not raised';
+      return e.met[k - 1] ? 'Reached' : 'Not reached';
+    }
+
+    function metText(e) {
+      var ks = [1, 2, 3].filter(function (k) { return e.met[k - 1]; });
+      var list = ks.length > 1 ? ks.slice(0, -1).join(', ') + ' and ' + ks[ks.length - 1] : String(ks[0]);
+      return list + (e.met[3] ? '. Integrity concern raised.' : '.');
+    }
+    function panelNodes(e) {
+      return [
+        FB.el('p', null, [FB.el('b', { text: 'What the venue would ask. ' }), e.act]),
+        FB.el('p', null, [FB.el('b', { text: 'Evidence. ' }), e.ev]),
+        FB.el('p', { class: 'ph' }, [FB.el('b', { text: 'Levels reached. ' }), metText(e)]),
+        FB.el('p', null, [FB.el('b', { text: 'What would raise it. ' }), e.up])
+      ];
+    }
+    function fitPanel() {
+      /* reserve the tallest example so the layout holds still between examples */
+      panel.style.minHeight = '0px';
+      var mx = 0;
+      EX.forEach(function (e) {
+        panel.textContent = '';
+        panelNodes(e).forEach(function (n) { panel.appendChild(n); });
+        mx = Math.max(mx, panel.offsetHeight);
+      });
+      panel.style.minHeight = mx + 'px';
+    }
+
+    /* ---------- staircase drawing ---------- */
+    function geom() {
+      var s = phone() ? 13 : 27;
+      var Y = {};
+      LEVELS.forEach(function (L) { Y[L.k] = rowEls[L.k].offsetTop; });
+      var bottom = rowEls[1].offsetTop + rowEls[1].offsetHeight;
+      return { s: s, Y: Y, bottom: bottom, W: stairs.clientWidth };
+    }
+    function draw() {
+      var G = geom(), e = EX[cur], k;
+      svg.setAttribute('width', G.W); svg.setAttribute('height', G.bottom + 2);
+      svg.setAttribute('viewBox', '0 0 ' + G.W + ' ' + (G.bottom + 2));
+      svg.textContent = '';
+      /* row rules to the right of the stair */
+      for (k = 1; k <= 4; k++) {
+        svg.appendChild(FB.el('line', { x1: k * G.s, y1: G.Y[k], x2: G.W, y2: G.Y[k], stroke: RULE, 'stroke-width': 1 }));
+      }
+      svg.appendChild(FB.el('line', { x1: 0, y1: G.bottom, x2: G.W, y2: G.bottom, stroke: RULE, 'stroke-width': 1 }));
+      /* stair outline: straight risers and treads */
+      var pts = [[0, G.bottom]];
+      for (k = 1; k <= 4; k++) { pts.push([(k - 1) * G.s, G.Y[k]]); pts.push([k * G.s, G.Y[k]]); }
+      pts.push([4 * G.s, G.Y[4]]);
+      svg.appendChild(FB.el('polyline', { points: pts.map(function (p) { return r2(p[0]) + ',' + r2(p[1]); }).join(' '),
+        fill: 'none', stroke: INK, 'stroke-width': 1.5, 'stroke-linejoin': 'miter' }));
+      /* level numerals inside each step */
+      for (k = 1; k <= 4; k++) {
+        svg.appendChild(FB.el('text', { x: r2((k - 1) * G.s + G.s / 2), y: r2(G.Y[k] + (phone() ? 16 : 19)), 'text-anchor': 'middle',
+          fill: k === e.lvl ? INK : INK3, text: String(k) }));
+      }
+      /* lit tread for the reached level */
+      svg.appendChild(FB.el('line', { x1: (e.lvl - 1) * G.s, y1: G.Y[e.lvl], x2: G.W, y2: G.Y[e.lvl], stroke: INK, 'stroke-width': 3 }));
+    }
+
+    function setState(k) {
+      cur = k;
+      var e = EX[k];
+      sel.value = String(k);
+      LEVELS.forEach(function (L) {
+        rowEls[L.k].classList.toggle('on', L.k === e.lvl);
+        stEls[L.k].textContent = statusText(e, L.k);
+      });
+      panel.textContent = '';
+      panelNodes(e).forEach(function (n) { panel.appendChild(n); });
+      draw();
+    }
+
+    noteEl.textContent = '';
+
+    function layout() { placeStatus(); fitPanel(); setState(cur); }
+    layout();
+    var lastW = stairs.clientWidth;
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { if (stairs.clientWidth !== lastW) { lastW = stairs.clientWidth; layout(); } }).observe(stairs);
+    } else {
+      window.addEventListener('resize', layout);
+    }
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Critical findings by pattern</title>
+<link rel="stylesheet" href="fig-base.css">
+<style>
+  /* Title and the two controls share one line when they fit. */
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 8px; }
+  .head .fig-title { flex: 1 1 300px; min-width: 0; margin: 0; line-height: 1.3; }
+  .acts { display: flex; gap: 6px; flex: 0 0 auto; }
+  .acts button { font-size: 13px; padding: 4px 10px; min-height: 30px; }
+
+  /* One table for all errors. It scrolls inside this box, and the box never grows past the iframe. */
+  .box { position: relative; overflow: auto; max-height: 560px; border-bottom: 1px solid var(--ink); }
+  table.errs { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; font-size: 13px; line-height: 1.38; }
+  table.errs th, table.errs td { overflow-wrap: anywhere; border-bottom: 0; }
+  table.errs tr:last-child td { border-bottom: 0; }
+  table.errs tr[hidden] { display: none !important; }
+  table.errs thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); font-size: 12.5px; line-height: 1.25;
+    padding: 6px 6px 5px; vertical-align: bottom; border-bottom: 1.5px solid var(--ink); }
+  table.errs col.c-yr { width: 7%; }
+  table.errs col.c-desc { width: 42%; }
+  table.errs col.c-holds { width: 33%; }
+  table.errs col.c-rep { width: 18%; }
+
+  /* Group header: one button per pattern, with its count. */
+  table.errs tr.gh th { padding: 0; border-top: 1px solid var(--ink-3); background: var(--bg); }
+  table.errs tbody:first-of-type tr.gh th { border-top: 0; }
+  button.gbtn { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 0; margin: 0; padding: 7px 6px;
+    border: 0; background: var(--bg); color: var(--ink); text-align: left; font: inherit; font-size: 13.5px; font-weight: 700; line-height: 1.3; }
+  button.gbtn:hover { background: var(--bg); }
+  button.gbtn:hover .pn { text-decoration: underline; }
+  button.gbtn:focus-visible { outline-offset: -2px; }
+  .tri { flex: 0 0 10px; display: flex; justify-content: center; align-self: center; }
+  .tri::before { content: ""; width: 0; height: 0; border-style: solid; border-width: 4.5px 0 4.5px 7px;
+    border-color: transparent transparent transparent var(--ink); }
+  button.gbtn[aria-expanded="true"] .tri::before { border-width: 7px 4.5px 0 4.5px; border-color: var(--ink) transparent transparent transparent; }
+  .pn { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .gn { flex: 0 0 auto; font-weight: 400; color: var(--ink-2); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  /* Error rows. */
+  table.errs tr.er td { padding: 5px 6px 6px; border-top: 1px solid #e6e6e6; vertical-align: top; }
+  table.errs td.yr { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  table.errs td.holds, table.errs td.rep, table.errs td.eff { color: var(--ink-2); }
+
+  @media (max-width: 640px) {
+    .head { margin-bottom: 6px; }
+    .acts button { font-size: 12.5px; padding: 3px 9px; min-height: 28px; }
+    /* Each error becomes a block: the year on the left, the text on the right with inline labels. */
+    table.errs thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    table.errs, table.errs tbody, table.errs tr.gh, table.errs tr.gh th { display: block; width: 100%; }
+    table.errs tbody:first-of-type tr.gh th { border-top: 1.5px solid var(--ink); }
+    button.gbtn { font-size: 13px; padding: 7px 4px; }
+    table.errs tr.er { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 3px;
+      padding: 6px 4px 7px; border-top: 1px solid #e6e6e6; }
+    table.errs tr.er td { display: block; padding: 0; border: 0; font-size: 13px; }
+    table.errs td.yr { grid-column: 1; grid-row: 1 / span 4; }
+    table.errs td.desc, table.errs td.holds, table.errs td.rep, table.errs td.eff { grid-column: 2; }
+    table.errs td[data-label]::before { content: attr(data-label) ": "; color: var(--ink-3); }
+  }
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <div class="head">
+    <p class="fig-title" id="title">Critical findings grouped by pattern</p>
+    <div class="acts" role="group" aria-label="Show or hide the findings of every pattern">
+      <button type="button" id="openall">Expand all</button>
+      <button type="button" id="closeall">Collapse all</button>
+    </div>
+  </div>
+  <div class="box" id="box" role="region" aria-labelledby="title">
+    <table class="data errs" id="errs" aria-labelledby="title">
+      <colgroup><col class="c-yr"><col class="c-desc"><col class="c-holds"><col class="c-rep"></colgroup>
+      <thead><tr>
+        <th scope="col">Year</th><th scope="col">Error</th><th scope="col">What still holds</th>
+        <th scope="col">Possible repair</th>
+      </tr></thead>
+    </table>
+  </div>
+  <p class="fig-note" id="msg" hidden></p>
+</div>
+<script src="fig-base.js"></script>
+<script>
+(function () {
+  'use strict';
+  var titleEl = document.getElementById('title');
+  var box = document.getElementById('box');
+  var table = document.getElementById('errs');
+  var openAllBtn = document.getElementById('openall');
+  var closeAllBtn = document.getElementById('closeall');
+  var msgEl = document.getElementById('msg');
+  var CAP = 560, FLOOR = 180;
+
+  /* Data values of empirical_results_affected, in display words. */
+  var EFFECT = { 'no': 'None', 'not established': 'Not shown', 'yes': 'Changed' };
+
+  /* Display text comes straight from data/invalidating.json. */
+  var PLAIN = {};
+  function say(s) {
+    if (s === null || s === undefined) return 'Missing';
+    s = String(s);
+    return Object.prototype.hasOwnProperty.call(PLAIN, s) ? PLAIN[s] : s;
+  }
+  function plural(n, one, many) { return n === 1 ? one : many; }
+  function phone() { return window.matchMedia('(max-width: 640px)').matches; }
+
+  var groups = [];
+
+  Promise.all([
+    fetch('data/invalidating.json').then(function (r) { if (!r.ok) throw new Error('invalidating.json ' + r.status); return r.json(); }),
+    fetch('data/panel.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+  ]).then(function (res) { build(res[0], res[1]); })
+    .catch(function (err) {
+      if (window.console) console.warn(err);
+      msgEl.textContent = 'The data for this figure did not load.';
+      msgEl.hidden = false;
+      fit();
+    });
+
+  function build(data, panel) {
+    var items = (data.items || []).map(function (d, i) { return { d: d, i: i }; });
+    var n = items.length, nPapers = data.n_papers;
+
+    /* Patterns ordered by count, with "Other" last. */
+    var byName = {};
+    items.forEach(function (it) {
+      var p = it.d.pattern;
+      if (!byName[p]) { byName[p] = { name: p, items: [], first: it.i }; groups.push(byName[p]); }
+      byName[p].items.push(it);
+    });
+    groups.sort(function (a, b) {
+      var ao = a.name === 'Other' ? 1 : 0, bo = b.name === 'Other' ? 1 : 0;
+      if (ao !== bo) return ao - bo;
+      return (b.items.length - a.items.length) || (a.first - b.first);
+    });
+
+    titleEl.textContent = 'The ' + n + ' Critical ' + plural(n, 'finding', 'findings') + ' in ' + nPapers + ' ' +
+      plural(nPapers, 'paper', 'papers') + ', grouped by pattern';
+
+    groups.forEach(function (g, k) {
+      var tb = FB.el('tbody', { class: 'grp' });
+      var ids = g.items.map(function (it, j) { return 'e' + k + '-' + j; });
+      var cnt = g.items.length;
+      g.btn = FB.el('button', { type: 'button', class: 'gbtn', 'aria-expanded': 'false', 'aria-controls': ids.join(' ') }, [
+        FB.el('span', { class: 'tri', 'aria-hidden': 'true' }),
+        FB.el('span', { class: 'pn', text: say(g.name) }),
+        FB.el('span', { class: 'gn', text: cnt + ' ' + plural(cnt, 'finding', 'findings') })
+      ]);
+      g.head = FB.el('tr', { class: 'gh' }, [FB.el('th', { colspan: '4', scope: 'rowgroup' }, [g.btn])]);
+      tb.appendChild(g.head);
+      g.rows = g.items.map(function (it, j) {
+        var d = it.d;
+        var tr = FB.el('tr', { class: 'er', id: ids[j], hidden: 'hidden' }, [
+          FB.el('td', { class: 'yr', text: String(d.year) }),
+          FB.el('td', { class: 'desc', text: say(d.plain) }),
+          FB.el('td', { class: 'holds', 'data-label': 'What still holds', text: say(d.survives) }),
+          FB.el('td', { class: 'rep', 'data-label': 'Possible repair', text: say(d.repair) })
+        ]);
+        tb.appendChild(tr);
+        return tr;
+      });
+      g.open = false;
+      g.btn.addEventListener('click', function () {
+        setOpen(g, !g.open);
+        if (g.open) reveal(g);
+      });
+      table.appendChild(tb);
+    });
+
+    openAllBtn.addEventListener('click', function () { groups.forEach(function (g) { setOpen(g, true); }); });
+    closeAllBtn.addEventListener('click', function () { groups.forEach(function (g) { setOpen(g, false); }); box.scrollTop = 0; });
+
+    /* Cross-check against the sample summary. Problems go to the console, not into the figure. */
+    var s = panel && panel.summary ? panel.summary : null;
+    if (s && window.console) {
+      if (s.confirmed_by_severity && s.confirmed_by_severity.Critical !== n)
+        console.warn('invalidating.json lists ' + n + ' Critical errors, and panel.json lists ' + s.confirmed_by_severity.Critical + '.');
+      if (s.papers_any_critical !== undefined && s.papers_any_critical !== nPapers)
+        console.warn('invalidating.json lists ' + nPapers + ' papers with a Critical error, and panel.json lists ' + s.papers_any_critical + '.');
+    }
+
+    fit();
+    window.addEventListener('resize', fit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+  }
+
+  function setOpen(g, on) {
+    g.open = on;
+    g.btn.setAttribute('aria-expanded', String(on));
+    g.rows.forEach(function (r) { r.hidden = !on; });
+  }
+
+  /* After one group opens, scroll the box just enough to show its rows, without moving its header under the column headers. */
+  function reveal(g) {
+    var b = box.getBoundingClientRect();
+    var top = b.top + (phone() ? 0 : table.tHead.getBoundingClientRect().height);
+    var bottom = b.top + box.clientHeight;
+    var last = g.rows[g.rows.length - 1].getBoundingClientRect();
+    if (last.bottom <= bottom) return;
+    var room = g.head.getBoundingClientRect().top - top;
+    box.scrollTop += Math.max(0, Math.min(room, last.bottom - bottom));
+  }
+
+  /* The box takes the height left in the window, up to CAP. Inside the post's iframe, the window is the iframe. */
+  function fit() {
+    var below = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+    if (!msgEl.hidden) below += msgEl.getBoundingClientRect().height + 8;
+    var top = box.getBoundingClientRect().top + window.pageYOffset;
+    var avail = window.innerHeight - top - below;
+    box.style.maxHeight = Math.max(FLOOR, Math.min(CAP, avail)).toFixed(2) + 'px';
+  }
+})();
+</script>
+</body>
+</html>
