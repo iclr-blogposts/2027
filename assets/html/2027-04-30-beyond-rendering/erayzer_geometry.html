@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RayZer vs E-RayZer</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #0b0b0b; --fg2: #52514e; --muted: #898781;
+    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11, 11, 11, 0.10); --tip: #ffffff;
+    --s1: #2a78d6; --s2: #eb6834; --other: #c3c2b7;
+  }
+  :root[data-theme="dark"] {
+    --bg: #1a1a19; --fg: #f0efec; --fg2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10); --tip: #232321;
+    --s1: #3987e5; --s2: #d95926; --other: #52514e;
+  }
+  html, body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { padding: 4px 0 2px; position: relative; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 8px 2px; color: var(--fg2); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; }
+  .row.one { grid-template-columns: 1fr; margin-top: 10px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+  h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--fg); }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  svg { display: block; overflow: visible; }
+  svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  svg .val { fill: var(--fg2); }
+  .tip { position: absolute; pointer-events: none; background: var(--tip); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    font-size: 12px; white-space: nowrap; display: none; z-index: 2; }
+  details { margin-top: 8px; color: var(--fg2); }
+  summary { cursor: pointer; color: var(--muted); }
+  table { border-collapse: collapse; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums; width: 100%; }
+  th, td { padding: 3px 8px; border-bottom: 1px solid var(--grid); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <div class="legend">
+    <span><i style="background:var(--s2)"></i>RayZer (implicit latent scene)</span>
+    <span><i style="background:var(--s1)"></i>E-RayZer (explicit 3D Gaussians)</span>
+  </div>
+  <div class="row">
+    <div><h4>Novel view synthesis</h4><div class="sub">PSNR (dB), higher is better</div><div id="pa"></div></div>
+    <div><h4>Camera pose accuracy</h4><div class="sub">Relative poses within 5° (%), higher is better</div><div id="pb"></div></div>
+  </div>
+  <div class="row one">
+    <div><h4>Frozen-feature depth probing on ScanNet++</h4><div class="sub">AbsRel, lower is better</div><div id="pc"></div></div>
+  </div>
+  <div class="tip" id="tip"></div>
+  <details>
+    <summary>Show data</summary>
+    <table id="table"></table>
+  </details>
+</div>
+<script>
+// E-RayZer (Zhao et al., arXiv 2512.10950). Panels A/B: Table 1, both models trained on DL3DV, fully self-supervised.
+// Panel C: Table 3, frozen backbone + DPT depth head trained on ScanNet++.
+const SETS = ['DL3DV', 'ScanNet++', 'WildRGB-D'];
+const PSNR = { RayZer: [21.4, 20.5, 25.9], 'E-RayZer': [20.3, 20.1, 24.3] };
+const RPA5 = { RayZer: [0.0, 0.0, 0.0], 'E-RayZer': [72.0, 7.7, 84.5] };
+const DEPTH = [
+  ['Perception Encoder', 0.203], ['CroCo v2', 0.203], ['DINOv3', 0.201], ['DINOv2', 0.193],
+  ['VideoMAE V2', 0.175], ['RayZer', 0.161], ['E-RayZer', 0.116],
+];
+const COLOR = { RayZer: '--s2', 'E-RayZer': '--s1' };
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const wrap = document.getElementById('wrap'), tip = document.getElementById('tip');
+
+function hover(node, html) {
+  node.addEventListener('mousemove', ev => {
+    const r = wrap.getBoundingClientRect();
+    tip.innerHTML = html; tip.style.display = 'block';
+    const tw = tip.offsetWidth; let x = ev.clientX - r.left + 12;
+    if (x + tw > r.width) x = ev.clientX - r.left - tw - 12;
+    tip.style.left = Math.max(0, x) + 'px'; tip.style.top = (ev.clientY - r.top + 12) + 'px';
+  });
+  node.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+}
+
+// grouped vertical bars, y from zero
+function grouped(host, data, ymax, ticks, fmt, unit) {
+  host.innerHTML = '';
+  const W = Math.max(260, host.clientWidth), H = 210, m = { l: 34, r: 4, t: 16, b: 24 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const svg = el('svg', { width: W, height: H }, host);
+  const y = v => m.t + ih - v / ymax * ih;
+  ticks.forEach(v => {
+    el('line', { x1: m.l, x2: m.l + iw, y1: y(v), y2: y(v), stroke: css(v ? '--grid' : '--axis'), 'stroke-width': 1 }, svg);
+    el('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, svg).textContent = v;
+  });
+  const gw = iw / SETS.length, bw = Math.min(28, gw / 3.2), gap = 2;
+  SETS.forEach((s, i) => {
+    const cx = m.l + gw * (i + 0.5);
+    el('text', { x: cx, y: H - 6, 'text-anchor': 'middle' }, svg).textContent = s;
+    ['RayZer', 'E-RayZer'].forEach((k, j) => {
+      const v = data[k][i], x = cx + (j ? gap / 2 : -bw - gap / 2), h = Math.max(0, ih - (y(v) - m.t));
+      const bar = el('path', { d: roundTop(x, y(v), bw, h), fill: css(COLOR[k]) }, svg);
+      el('text', { x: x + bw / 2, y: y(v) - 4, 'text-anchor': 'middle', class: 'val' }, svg).textContent = fmt(v);
+      const hit = el('rect', { x: x - 1, y: m.t, width: bw + 2, height: ih, fill: 'transparent' }, svg);
+      hover(hit, `<b>${k}</b> · ${s}<br>${fmt(v)}${unit}`);
+    });
+  });
+}
+function roundTop(x, y, w, h) {
+  const r = Math.min(4, h, w / 2);
+  if (h <= 0) return '';
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+
+// horizontal bars from zero
+function horizontal(host) {
+  host.innerHTML = '';
+  const W = Math.max(260, host.clientWidth), rowH = 24, m = { l: 126, r: 40, t: 4, b: 22 };
+  const H = m.t + m.b + rowH * DEPTH.length, iw = W - m.l - m.r, xmax = 0.25;
+  const svg = el('svg', { width: W, height: H }, host);
+  const x = v => m.l + v / xmax * iw;
+  [0, 0.05, 0.10, 0.15, 0.20, 0.25].forEach(v => {
+    el('line', { x1: x(v), x2: x(v), y1: m.t, y2: H - m.b, stroke: css(v ? '--grid' : '--axis'), 'stroke-width': 1 }, svg);
+    el('text', { x: x(v), y: H - 6, 'text-anchor': 'middle' }, svg).textContent = v.toFixed(2);
+  });
+  DEPTH.forEach(([name, v], i) => {
+    const yy = m.t + i * rowH + 4, bh = rowH - 8;
+    const c = COLOR[name] ? css(COLOR[name]) : css('--other');
+    el('text', { x: m.l - 8, y: yy + bh / 2 + 4, 'text-anchor': 'end', class: COLOR[name] ? 'val' : '' }, svg).textContent = name;
+    const w = x(v) - m.l, r = Math.min(4, bh / 2);
+    el('path', { d: `M${m.l},${yy}H${m.l + w - r}Q${m.l + w},${yy} ${m.l + w},${yy + r}V${yy + bh - r}Q${m.l + w},${yy + bh} ${m.l + w - r},${yy + bh}H${m.l}Z`, fill: c }, svg);
+    el('text', { x: x(v) + 6, y: yy + bh / 2 + 4, class: 'val' }, svg).textContent = v.toFixed(3);
+    const hit = el('rect', { x: 0, y: yy - 3, width: W, height: rowH, fill: 'transparent' }, svg);
+    hover(hit, `<b>${name}</b><br>AbsRel ${v.toFixed(3)} (frozen)`);
+  });
+}
+
+document.getElementById('table').innerHTML =
+  '<tr><th>Eval set (trained on DL3DV)</th><th>RayZer PSNR</th><th>E-RayZer PSNR</th><th>RayZer RPA@5°</th><th>E-RayZer RPA@5°</th></tr>' +
+  SETS.map((s, i) => `<tr><td>${s}</td><td>${PSNR.RayZer[i].toFixed(1)}</td><td>${PSNR['E-RayZer'][i].toFixed(1)}</td><td>${RPA5.RayZer[i].toFixed(1)}</td><td>${RPA5['E-RayZer'][i].toFixed(1)}</td></tr>`).join('') +
+  '<tr><th>Frozen depth probe, ScanNet++</th><th colspan="4" style="text-align:left">AbsRel</th></tr>' +
+  DEPTH.slice().reverse().map(([n, v]) => `<tr><td>${n}</td><td colspan="4" style="text-align:left">${v.toFixed(3)}</td></tr>`).join('');
+
+function draw() {
+  grouped(document.getElementById('pa'), PSNR, 30, [0, 10, 20, 30], v => v.toFixed(1), ' dB');
+  grouped(document.getElementById('pb'), RPA5, 100, [0, 25, 50, 75, 100], v => v.toFixed(1), '%');
+  horizontal(document.getElementById('pc'));
+}
+
+// ---------- theme: follow the blog's light/dark setting ----------
+function currentTheme() {
+  let t = null;
+  try { if (window.parent !== window) t = window.parent.document.documentElement.getAttribute('data-theme'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return t;
+}
+function applyTheme() { document.documentElement.dataset.theme = currentTheme(); draw(); }
+try { new MutationObserver(applyTheme).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) {}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+// ---------- keep the iframe as tall as its content ----------
+function fitFrame() {
+  try { if (window.frameElement) window.frameElement.style.height = Math.ceil(document.body.getBoundingClientRect().height) + 'px'; } catch (e) {}
+}
+let lastW = 0;
+new ResizeObserver(() => { if (wrap.clientWidth !== lastW) { lastW = wrap.clientWidth; draw(); } fitFrame(); }).observe(document.body);
+applyTheme();
+</script>
+</body>
+</html>
