@@ -248,7 +248,7 @@ Meshy's structure naturally supports fully asynchronous training while remaining
 
 Using PPO <d-cite key="ppo2017"></d-cite> as an example, a round of traditional RLHF training looks roughly like this:
 
-<div class="ms-fig l-page" id="fig-rlhf">
+<div class="ms-fig l-body" id="fig-rlhf">
   <img src="{{ 'assets/img/2027-04-30-meshy-role-driven-spmd-rl/rlhf_pipeline.svg' | relative_url }}" alt="Classic synchronous RLHF (PPO) pipeline" class="img-fluid">
   <div class="caption"><strong>Figure 1. Classic synchronous RLHF (PPO) pipeline.</strong> Prompts enter Actor Rollout to generate a complete batch of trajectories, which are evaluated in parallel by the Reference, Reward, and Critic models before Advantage Estimation and parameter updates produce updated weights for the next iteration.</div>
 </div>
@@ -353,7 +353,7 @@ COLOCATIONS = [
 
 In Meshy, no central controller explicitly orchestrates the execution order of services. Upstream and downstream relationships are implicitly expressed by data availability in TransferQueue: producers write certain columns, consumers declare the columns they need, and a sample is taken only when all of its dependency columns exist. Data itself therefore carries the signal that advances the workflow. The technical details of TransferQueue are introduced in the Data Transfer and Workflow Control section below.
 
-<div class="ms-fig l-page" id="fig-arch">
+<div class="ms-fig l-body" id="fig-arch">
   {% include figure.liquid path="assets/img/2027-04-30-meshy-role-driven-spmd-rl/architecture.png" class="img-fluid" zoomable=true %}
   <div class="caption"><strong>Figure 2. Meshy system architecture.</strong> A single declarative recipe feeds the SPMD Ignitor on every GPU. Independent services (Rollout, Inference, Training, Teacher, or custom roles) wrap their own backend engines and cooperate through TransferQueue channels (<code>Samples</code>, <code>Gate</code>, and <code>GPU token</code>) alongside lightweight HTTP and checkpoint interfaces.</div>
 </div>
@@ -384,7 +384,7 @@ Unlike Single-Controller, Meshy has no central loop that calls Rollout, Teacher,
 
 The complete data flow is as follows:
 
-<div class="ms-fig l-page" id="fig-dataflow">
+<div class="ms-fig l-body" id="fig-dataflow">
   {% include figure.liquid path="assets/img/2027-04-30-meshy-role-driven-spmd-rl/dataflow.png" class="img-fluid" zoomable=true %}
   <div class="caption"><strong>Figure 3. End-to-end Meshy data and control flow.</strong> Rollout pulls prompts according to its pacing window, requests generations from Inference over HTTP, and writes samples tagged with <code>weight_version</code> into TransferQueue's <code>samples</code> partition. Training polls for ready rows, updates weights, clears consumed samples, and writes a compact gate signal to <code>gen-gate</code> while publishing updated weights for Inference.</div>
 </div>
