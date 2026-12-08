@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>From classification to GRPO and back</title>
+<style>
+html,body{margin:0;background:transparent;font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif}
+#wrap{position:relative;max-width:500px;margin:6px auto;width:calc(100% - 12px);box-sizing:border-box;background:transparent;overflow:hidden;--ink:#1f2933;--gry:#7b8694}
+svg{display:block;width:100%;height:auto}
+text{font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;fill:var(--ink)}
+.t{font-size:14px;font-weight:700}
+.e{font-size:12.5px;font-weight:600}
+.f{transition:opacity .6s}
+.n rect{transition:stroke-width .3s,fill .3s}
+#ctl{position:absolute;right:8px;bottom:0;color:var(--gry);font-size:12px}
+#ctl button{background:none;border:0;color:var(--gry);font:12px -apple-system,Helvetica,Arial,sans-serif;cursor:pointer;padding:2px 4px}
+#ctl button:hover{color:var(--ink)}
+</style></head><body>
+<div id="wrap">
+<svg id="svg" role="img" aria-label="A column of five methods with one arrow from each method to the next, and one arrow from the last method back to the first. Classification, then supervised fine-tuning with the cross-entropy loss, then rejection sampling fine-tuning on self-generated data with correct responses only, then GRPO, which adds the incorrect responses, then RLVR as classification-based policy iteration, in which the clip is a hinge loss. The policy is a classifier, so the last method returns to classification."></svg>
+<div id="ctl"><button id="pp" type="button" aria-label="pause or play">▶</button></div>
+</div>
+<script>
+/* From classification to GRPO and back (v17, 2026-12-07). A map of the post for the introduction.
+   One column of five boxes, read from the top, and one arrow from the last box back to the first.
+   The only text is the names of the boxes and the labels of the arrows. No text appears or changes.
+   Every arrow label is one line and every box name is one line. A red dot follows "+ incorrect responses".
+   New in v12: all boxes have the same width and height. The width is the width that the mark and the longest name
+   need, and the width of the figure follows from it. A name is centred on the axis of the arrows; the longest name
+   starts after its mark. The last name has a colon after "RLVR". The hinge mark has ten dots and they grow less.
+   New in v15: the button shows a symbol only, with no word.
+   New in v14: all boxes have the blue outline.
+   New in v13: the hinge mark has four green and four red dots (two inside and two beyond the margin for each colour);
+   in the GRPO mark the red dots become less small, each by a different amount.
+   The arrows are at the centre of the boxes, with the label at the right of the arrow.
+   New in v09: the box names are centred on the same axis as the arrows; the second label is "self-generated data:"
+   with a green dot; in the hinge mark some dots stay inside the margin and keep their colour.
+   The column is built one time when the figure comes into view. After that only the five small marks move, without end,
+   each with its own start time so that they do not all start again together. The button stops and starts all motion.
+   Marks (a response or a token is a dot; green is correct, red is incorrect, grey has no part in the update):
+     classification   mixed dots travel across a fixed line until the green dots are on one side and the red on the other
+     SFT              the given responses arrive one at a time; all of them are correct, so all dots are green
+     rejection        the responses arrive one at a time, then the incorrect responses become grey
+     Group relative advantage   (v17) three groups, one per line, arrive one after the other: all correct, all incorrect, mixed. The two groups
+                      with one outcome become grey. In the mixed group the correct responses become large and
+                      the incorrect responses become small. In v16 the dots of the last two marks also arrive and
+                      go, as in the first three marks
+     hinge (RLVR)     no dot moves. The margin is fixed; green dots are at the left of the line and red
+                      dots at the right, and all start with their colour and the same size. The dots beyond the
+                      margin have no update: they turn grey in place. The dots inside the margin have an update
+                      that the group advantage multiplies: the green dots become large and the red dots small,
+                      each by a different amount
+   The figure has the background of the page: a light palette by default and a dark palette when the page is in dark
+   mode (the theme attribute of the parent page, else the setting of the system, or ?theme=dark).
+   Test: ?still=1 shows the complete figure at rest, ?step=1..6&still=1 one step of the build,
+   &c=0..1 puts every mark at one point of its cycle. */
+var NAME='fig_intro_loop_v19.html', NS='http://www.w3.org/2000/svg', svg=document.getElementById('svg'), wrap=document.getElementById('wrap');
+var PAL={
+ light:{cls:'#c08a00',llm:'#1f78b4',green:'#3a9a4b',red:'#d6453d',gry:'#7b8694',ink:'#1f2933',dim:'#5b6673',tok:'#b3bcc8',box:'#f5f7fa',sel:'#e6edf7'},
+ dark:{cls:'#f4d345',llm:'#58c4dd',green:'#83c167',red:'#fc6255',gry:'#7d8696',ink:'#ece6e2',dim:'#9aa3b2',tok:'#566072',box:'#141a24',sel:'#1d2634'}};
+var qs=new URLSearchParams(location.search), MQ=matchMedia('(prefers-color-scheme: dark)');
+function pageTheme(){var t=qs.get('theme');
+  try{if(!t&&parent!==window)t=parent.document.documentElement.getAttribute('data-theme');}catch(e){}
+  return t?(t==='dark'?'dark':'light'):(MQ.matches?'dark':'light');}
+var TH=pageTheme(), C=PAL[TH];
+var N=[
+ {t:['Classification'],c:'llm',g:'cls'},
+ {t:['Supervised fine-tuning'],c:'llm',g:'sft'},
+ {t:['Rejection sampling fine-tuning'],c:'llm',g:'rs'},
+ {t:['GRPO: group relative advantage'],c:'llm',g:'grpo'},
+ {t:['RLVR: classification-based policy iteration'],c:'llm',g:'hinge',k:1.1}]; /* k: scale of the mark */
+var E=['cross-entropy loss','self-generated data:','+ incorrect responses','clipped importance ratio as hinge loss','policy as classifier'];
+var VW=540, W=0, H=50, GAP=36, BX=62, CX=0, VH=6+5*H+4*GAP+26;
+var PL=12, MW=62, MG=10, PR=16, TW=[]; /* a box: left pad, mark, gap, name, right pad. TW is the width of each name */
+var ng=[], eg=[], rect=[], line=[], elab=[], mu=[], step=5, hov=-1;
+function mk(t,a,p){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e;}
+function cl(v){return v<0?0:v>1?1:v;}
+function st(c,a,b){return cl((c-a)/(b-a));}
+function ez(p){return p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;}
+/* A mark gives back a function u(c). c is the position in its cycle, from 0 to 1. */
+function mark(kind,x,y,par,k){
+  var g=mk('g',{transform:'translate('+x+','+y+') scale('+k+')'},par);
+  function dot(col,r,cx,cy){return mk('circle',{r:r,fill:col,cx:cx||0,cy:cy||0},g);}
+  function sep(d,col,dash){var a={x1:-3+d,y1:19,x2:3+d,y2:-19,stroke:col,'stroke-width':(dash?1:1.6)/k,'stroke-linecap':'round'};if(dash)a['stroke-dasharray']='3 3';mk('line',a,g);}
+  var X=[-26.25,-15.75,-5.25,5.25,15.75,26.25], OK=[1,1,0,1,0,0];
+  if(kind==='cls'){
+    var S=[[10,-13],[-14,-2],[22,6],[-9,14],[-22,-12],[23,-3],[-10,5],[-21,13]],
+        F=[[-22,-11],[-12,-3],[-24,5],[-13,13],[13,-13],[24,-4],[12,4],[22,12]],
+        d=S.map(function(s,i){return dot(i<4?C.green:C.red,3);});
+    sep(0,C.ink);
+    return function(c){var f=cl(Math.min(1,c/.05,(1-c)/.07));d.forEach(function(e,i){var m=ez(st(c,.10+.025*i,.48+.025*i));
+      e.setAttribute('cx',S[i][0]+(F[i][0]-S[i][0])*m);e.setAttribute('cy',S[i][1]+(F[i][1]-S[i][1])*m);e.setAttribute('opacity',f);});};}
+  if(kind==='sft'){
+    var ds=X.map(function(v){return dot(C.green,3.6,v);});
+    return function(c){var out=cl((1-c)/.07);ds.forEach(function(e,i){e.setAttribute('opacity',st(c,.04+.05*i,.09+.05*i)*out);});};}
+  if(kind==='rs'){
+    var gy=X.map(function(v){return dot(C.tok,3.6,v);}), co=X.map(function(v,i){return dot(OK[i]?C.green:C.red,3.6,v);});
+    return function(c){var out=cl((1-c)/.07), q=ez(st(c,.50,.70));
+      co.forEach(function(e,i){var a=st(c,.04+.05*i,.09+.05*i)*out;e.setAttribute('opacity',OK[i]?a:a*(1-q));gy[i].setAttribute('opacity',OK[i]?0:a*q*.9);});};}
+  if(kind==='grpo'){
+    /* three groups, one per line: all correct, all incorrect, mixed. Only the mixed group has an advantage that is not zero */
+    var GX=[-16.5,-5.5,5.5,16.5], G=[[1,1,1,1],[0,0,0,0],[1,1,0,0]], GD=[.9,.5,-.8,-.5], cells=[];
+    G.forEach(function(row,j){row.forEach(function(ok,i){var y=(j-1)*12;
+      cells.push({j:j,i:i,g:j!==2?dot(C.tok,3,GX[i],y):null,c:dot(ok?C.green:C.red,3,GX[i],y)});});});
+    return function(c){var out=cl((1-c)/.07), q=ez(st(c,.45,.62)), w=ez(st(c,.60,.80));
+      cells.forEach(function(o){var t0=.04+.12*o.j+.02*o.i, a=st(c,t0,t0+.05)*out; /* the groups arrive one after the other */
+        if(o.j!==2){o.c.setAttribute('opacity',a*(1-q));o.g.setAttribute('opacity',a*q*.9);}
+        else{o.c.setAttribute('opacity',a);o.c.setAttribute('r',3+GD[o.i]*w);}});};}
+  /* hinge */
+  sep(-12,C.gry,1);sep(12,C.gry,1);sep(0,C.ink);
+  function at(a){return -3*a[0]/19+a[1];}
+  var O=[[-9,-19,C.green],[-7,21,C.red],[7,-21,C.green],[9,19,C.red]].map(function(a){var x=at(a);return {g:dot(C.tok,2.6,x,a[0]),c:dot(a[2],2.6,x,a[0])};});
+  var I=[[-8,-6.5,3.5,C.green],[-8,6,2.3,C.red],[8,-6.5,2.9,C.green],[8,5.5,1.9,C.red]].map(function(a){return {e:dot(a[3],2.6,at(a),a[0]),r:a[2]};});
+  return function(c){var out=cl((1-c)/.07);
+    O.forEach(function(o,i){var a=st(c,.04+.03*i,.09+.03*i)*out, q=ez(st(c,.38+.04*i,.58+.04*i));o.c.setAttribute('opacity',a*(1-q));o.g.setAttribute('opacity',a*q);});
+    I.forEach(function(o,i){var a=st(c,.16+.03*i,.21+.03*i)*out, w=ez(st(c,.48+.03*i,.76+.03*i));o.e.setAttribute('opacity',a);o.e.setAttribute('r',2.6+(o.r-2.6)*w);});};
+}
+function build(){
+  while(svg.firstChild)svg.removeChild(svg.firstChild);
+  ng=[];eg=[];rect=[];line=[];elab=[];mu=[];
+  wrap.style.setProperty('--ink',C.ink);wrap.style.setProperty('--gry',C.gry);
+  document.documentElement.style.colorScheme=TH; /* same scheme as the page, so that the frame stays transparent */
+  /* all boxes have the same width: the width that the mark and the longest name need */
+  function tlen(s,k){var t=mk('text',{'class':k});t.textContent=s;var w=t.getComputedTextLength();svg.removeChild(t);return w;}
+  TW=N.map(function(n){return tlen(n.t[0],'t');});
+  W=Math.ceil(PL+MW+MG+Math.max.apply(null,TW)+PR);
+  var lmax=Math.max.apply(null,E.slice(0,4).map(function(s){return tlen(s,'e');}));
+  CX=BX+W/2;VW=Math.ceil(Math.max(CX+W/2+8,CX+14+lmax+22));
+  wrap.style.maxWidth=VW+'px';
+  svg.setAttribute('viewBox','0 0 '+VW+' '+VH);
+  var defs=mk('defs',{}), Y=N.map(function(n,i){return 6+H/2+i*(H+GAP);});
+  [['ah',C.gry],['ahs',C.ink]].forEach(function(m){var k=mk('marker',{id:m[0],viewBox:'0 0 10 10',refX:8.5,refY:5,markerWidth:7,markerHeight:7,orient:'auto'},defs);mk('path',{d:'M0 0 L10 5 L0 10 z',fill:m[1]},k);});
+  N.forEach(function(n,i){var g=mk('g',{'class':'f'}),l,grp=[];
+    if(i<4){l=mk('line',{x1:CX,y1:Y[i]+H/2+5,x2:CX,y2:Y[i+1]-H/2-6,'stroke-width':1.8},g);
+      var t=mk('text',{x:CX+14,y:Y[i]+H/2+GAP/2+4,'class':'e'},g);t.textContent=E[i];grp.push(t);
+      if(i===1||i===2)mk('circle',{cx:CX+14+t.getComputedTextLength()+10,cy:Y[i]+H/2+GAP/2,r:4,fill:i===1?C.green:C.red},g);} /* green dot: correct responses; red dot: incorrect responses */
+    else{l=mk('path',{d:'M'+(BX-5)+' '+Y[4]+' H44 Q30 '+Y[4]+' 30 '+(Y[4]-14)+' V'+(Y[0]+14)+' Q30 '+Y[0]+' 44 '+Y[0]+' H'+(BX-7),fill:'none','stroke-width':1.8},g);
+      var t=mk('text',{x:0,y:0,'text-anchor':'middle','class':'e',transform:'translate(18,'+((Y[0]+Y[4])/2)+') rotate(-90)'},g);t.textContent=E[4];grp.push(t);}
+    eg.push(g);line.push(l);elab.push(grp);});
+  N.forEach(function(n,i){var g=mk('g',{'class':'f n'});
+    rect.push(mk('rect',{x:BX,y:Y[i]-H/2,width:W,height:H,rx:12,stroke:C[n.c]},g));
+    mu.push(mark(n.g,BX+PL+MW/2,Y[i],g,n.k||1));
+    /* a name is centred on the axis of the arrows; a name that is too long for that starts after the mark */
+    var t=mk('text',{x:Math.max(CX-TW[i]/2,BX+PL+MW+MG),y:Y[i]+5,'class':'t'},g);t.textContent=n.t[0];
+    g.addEventListener('mouseenter',function(){hov=i;render();});
+    g.addEventListener('mouseleave',function(){hov=-1;render();});
+    ng.push(g);});
+  render();rest();size();
+}
+/* step 0..4: the boxes up to this one are shown; step 5: the complete figure */
+function render(){
+  var who=hov>=0?hov:(step<5?step:-1);
+  N.forEach(function(n,i){var sel=i===who;ng[i].style.opacity=i<=step?1:.16;rect[i].setAttribute('stroke-width',sel?3:1.5);rect[i].setAttribute('fill',sel?C.sel:C.box);});
+  E.forEach(function(e,i){var sel=hov>=0?i===(hov+4)%5:(step<5&&i===step-1);
+    eg[i].style.opacity=i<step?1:0;line[i].setAttribute('stroke',sel?C.ink:C.gry);line[i].setAttribute('marker-end','url(#'+(sel?'ahs':'ah')+')');
+    elab[i].forEach(function(t){t.setAttribute('style','fill:'+(sel?C.ink:C.dim));});});
+}
+/* motion of the marks */
+var T=4200, OFF=[0,.2,.4,.6,.8], REST=[.85,.85,.85,.85,.85], t0=0, tp=0, raf=0, timer=0, running=false;
+function rest(){var c=qs.get('c');mu.forEach(function(u,i){u(c!==null?+c:REST[i]);});}
+function frame(now){var t=(now-t0)/T;mu.forEach(function(u,i){u((t+OFF[i])%1);});raf=requestAnimationFrame(frame);}
+function nx(){timer=setTimeout(function(){step++;render();if(step<5)nx();},1300);}
+function btn(){document.getElementById('pp').textContent=running?'❚❚':'▶';}
+function run(on){cancelAnimationFrame(raf);clearTimeout(timer);running=on;btn();
+  if(!on){tp=performance.now();return;}
+  t0=t0?t0+performance.now()-tp:performance.now();raf=requestAnimationFrame(frame);if(step<5)nx();}
+document.getElementById('pp').onclick=function(){run(!running);};
+var still=!!qs.get('still');
+if(qs.get('step'))step=Math.min(5,Math.max(0,(+qs.get('step'))-1));
+if(still)document.getElementById('ctl').style.display='none';
+function size(){parent.postMessage({rlvrFig:NAME,h:document.documentElement.scrollHeight},'*');}
+build();btn();
+if(!still&&!matchMedia('(prefers-reduced-motion:reduce)').matches)
+  new IntersectionObserver(function(en,o){if(en[0].isIntersecting){o.disconnect();step=0;render();run(true);}},{threshold:.35}).observe(svg);
+addEventListener('load',size);
+addEventListener('resize',size);
+/* follow the light and dark switch of the page */
+function retheme(){var t=pageTheme();if(t!==TH){TH=t;C=PAL[t];build();}}
+try{if(parent!==window)new MutationObserver(retheme).observe(parent.document.documentElement,{attributes:true,attributeFilter:['data-theme']});}catch(e){}
+MQ.addEventListener('change',retheme);
+</script></body></html>
