@@ -19,7 +19,7 @@ authors:
   - name: Anonymous
 
 # must be the exact same name as your blogpost
-bibliography: 2027-04-30-memory-and-creativity.bib
+bibliography: 2027-04-30-memory-creativity-denoising.bib
 
 # Add a table of contents to your post.
 #   - make sure that TOC names match the actual section names
@@ -155,10 +155,10 @@ $$
 $\xi_{\mu}$ is a stored memory in the network, $s$ is the state of the network, $s_t$ is the state at time $t$ and $b$ is the bias, with $\xi_{\mu}, s \in \lbrace -1, 1 \rbrace^{d}$.
 
 <div class="l-body-outset">
-  {% include figure.liquid path="assets/img/2027-04-30-memory-and-creativity/hopfield_binary_denoising.gif" class="img-fluid rounded z-depth-1" avoid_scaling=true zoomable=true %}
+  {% include figure.liquid path="assets/img/2027-04-30-memory-creativity-denoising/hopfield_binary_denoising.gif" class="img-fluid rounded z-depth-1" avoid_scaling=true zoomable=true %}
   <div class="caption compact-caption">
     <strong>Binary memory retrieval.</strong>
-    Starting with a partly corrupted $10 \times 10$ pattern, the network updates each cell using the rule shown above. The pattern eventually matches the stored memory $\xi_1$ in this example. (AIprose)
+    Starting with a partly corrupted $10 \times 10$ pattern, the network updates each cell using the rule shown above. The pattern eventually matches the stored memory $\xi_1$ in this example.
   </div>
 </div>
 
@@ -177,10 +177,10 @@ $$
 Here $\xi$ is a matrix of memories stored in the network, and memories belong to $\mathbb{R}^{d}$, $d$ being the dimension of the state vector and memories.
 
 <div class="l-body-outset">
-  {% include figure.liquid path="assets/img/2027-04-30-memory-and-creativity/hopfield_softmax_denoising.gif" class="img-fluid rounded z-depth-1" avoid_scaling=true zoomable=true %}
+  {% include figure.liquid path="assets/img/2027-04-30-memory-creativity-denoising/hopfield_softmax_denoising.gif" class="img-fluid rounded z-depth-1" avoid_scaling=true zoomable=true %}
   <div class="caption compact-caption">
     <strong>Continuous memory retrieval.</strong>
-    The network starts from a noisy state and repeatedly updates it using the rule shown above. The state moves toward the stored memory $\xi_1$ as its similarity to that memory increases. (AIprose)
+    The network starts from a noisy state and repeatedly updates it using the rule shown above. The state moves toward the stored memory $\xi_1$ as its similarity to that memory increases.
   </div>
 </div>
 
@@ -266,10 +266,10 @@ The above conditions are assumed because patterns with higher norms dig deeper v
 
 <div class="wrap-section" markdown="1">
 <div class="wrap-fig-right">
-  {% include figure.liquid path="assets/img/2027-04-30-memory-and-creativity/hopfield_energy_temperature.png" class="img-fluid rounded z-depth-1" zoomable=true %}
+  {% include figure.liquid path="assets/img/2027-04-30-memory-creativity-denoising/hopfield_energy_temperature.png" class="img-fluid rounded z-depth-1" zoomable=true %}
   <div class="caption">
     <strong>Hopfield energy landscape and trajectories.</strong>
-    Energy values (left) and example retrieval paths from noisy starting states (right) for four evenly spaced memories (red). At high temperature, the state is pulled toward their average; at lower temperatures, separate energy valleys form around the memories. (AIprose)
+    Energy values (left) and example retrieval paths from noisy starting states (right) for four evenly spaced memories (red). At high temperature, the state is pulled toward their average; at lower temperatures, separate energy valleys form around the memories.
   </div>
 </div>
 
@@ -288,10 +288,10 @@ The above are intuitive explanations of these phases devised in <d-cite key="ami
 </div>
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-memory-and-creativity/hopfield_landscape_interactive.html' | relative_url }}" frameborder="0" scrolling="no" height="480px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-memory-creativity-denoising/hopfield_landscape_interactive.html' | relative_url }}" frameborder="0" scrolling="no" height="480px" width="100%"></iframe>
   <div class="caption compact-caption">
     <strong>Interactive Hopfield Landscape Explorer.</strong>
-    Change the inverse temperature $\beta$ and number or spacing of memories, then click to choose a noisy starting state. Watch how the state moves across the energy landscape and toward a memory or the average of several memories. (AIprose)
+    Change the inverse temperature $\beta$ and number or spacing of memories, then click to choose a noisy starting state. Watch how the state moves across the energy landscape and toward a memory or the average of several memories.
   </div>
 </div>
 
@@ -299,10 +299,10 @@ To obtain closed-form dynamical phase transitions, we now switch from the varian
 
 <div class="wrap-section" markdown="1">
 <div class="wrap-fig-right">
-  {% include figure.liquid path="assets/img/2027-04-30-memory-and-creativity/diffusion_trajectory_evolution.png" class="img-fluid rounded z-depth-1" zoomable=true %}
+  {% include figure.liquid path="assets/img/2027-04-30-memory-creativity-denoising/diffusion_trajectory_evolution.png" class="img-fluid rounded z-depth-1" zoomable=true %}
   <div class="caption">
     <strong>How the denoising landscape changes over time.</strong>
-    The panels show the energy landscape, arrows for the denoising direction, the two data groups (blue and red), and sample paths. Early paths have not yet separated by group; later they settle into one group, and near the end they approach individual training samples. (AIprose)
+    The panels show the energy landscape, arrows for the denoising direction, the two data groups (blue and red), and sample paths. Early paths have not yet separated by group; later they settle into one group, and near the end they approach individual training samples.
   </div>
 </div>
 
@@ -326,10 +326,10 @@ To obtain closed-form dynamical phase transitions, we now switch from the varian
 
 <div class="wrap-section" markdown="1">
 <div class="wrap-fig-right">
-  {% include figure.liquid path="assets/img/2027-04-30-memory-and-creativity/shapes3d_manifold.png" class="img-fluid rounded z-depth-1" zoomable=true %}
+  {% include figure.liquid path="assets/img/2027-04-30-memory-creativity-denoising/shapes3d_manifold.png" class="img-fluid rounded z-depth-1" zoomable=true %}
   <div class="caption">
     <strong>Six varying attributes in a Shapes3D-style image set.</strong>
-    Each row changes one attribute while holding the others fixed: floor color, wall color, object color, scale, shape, or orientation. The examples illustrate how images with many pixel values can vary along a smaller number of underlying attributes. (AIprose)
+    Each row changes one attribute while holding the others fixed: floor color, wall color, object color, scale, shape, or orientation. The examples illustrate how images with many pixel values can vary along a smaller number of underlying attributes.
   </div>
 </div>
 
@@ -357,20 +357,20 @@ To obtain closed-form dynamical phase transitions, we now switch from the varian
 Putting $t_S$ and $t_C$ together yields the full dynamical picture summarized below. In the interactive simulator beneath it, scrub the denoising time $t$ and click to replicate stochastic trajectories from any state to observe the ~50/50 split before $T - t_S$, diverse class synthesis after $T - t_S$, and memorization collapse as $N$ increases.
 
 <div class="l-body-outset">
-  {% include figure.liquid path="assets/img/2027-04-30-memory-and-creativity/dynamical_regimes_overview.png" class="img-fluid rounded z-depth-1" zoomable=true %}
+  {% include figure.liquid path="assets/img/2027-04-30-memory-creativity-denoising/dynamical_regimes_overview.png" class="img-fluid rounded z-depth-1" zoomable=true %}
   <div class="caption compact-caption">
     <strong>Three stages of diffusion denoising.</strong>
     <strong>A.</strong> The entropy difference used to estimate when paths begin settling near individual training samples; its zero crossing marks the estimated collapse time.
     <strong>B.</strong> The probability that repeated paths settle into the same data group or the same training sample as denoising proceeds.
-    <strong>C.</strong> First the paths separate by data group, then finer data features emerge, and finally paths approach individual training samples. (AIprose)
+    <strong>C.</strong> First the paths separate by data group, then finer data features emerge, and finally paths approach individual training samples.
   </div>
 </div>
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-memory-and-creativity/diffusion_regimes_interactive.html' | relative_url }}" frameborder="0" scrolling="no" height="480px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-memory-creativity-denoising/diffusion_regimes_interactive.html' | relative_url }}" frameborder="0" scrolling="no" height="480px" width="100%"></iframe>
   <div class="caption compact-caption">
     <strong>Interactive Diffusion Denoising Explorer.</strong>
-    Move through denoising time or click the landscape to start 16 paths from the same point. The blue and red dots show two data groups; paths first separate by group and later approach individual training samples. Increase the number of training samples to see the estimated onset of this final stage move earlier in denoising. (AIprose)
+    Move through denoising time or click the landscape to start 16 paths from the same point. The blue and red dots show two data groups; paths first separate by group and later approach individual training samples. Increase the number of training samples to see the estimated onset of this final stage move earlier in denoising.
   </div>
 </div>
 
@@ -406,19 +406,19 @@ There is a threshold $\beta^*$ that constitutes a phase transition in how the no
 The initial query is at an angle $\theta$ away from the target memory, both on a hypersphere, and a single step of gradient descent recovers the target memory. The maximum such angle is called the critical basin angle $\theta_c$, and the set of such points is called the basin of attraction. The phase diagram below maps the boundaries $\alpha_1(\beta)$ and $\beta^*(\alpha)$, and in the interactive explorer beneath it you can vary $\alpha$ and $\beta$ (or click inside the hypersphere) to watch the attraction cone $[-\theta_c, +\theta_c]$ widen, saturate, or vanish.
 
 <div class="l-body-outset">
-  {% include figure.liquid path="assets/img/2027-04-30-memory-and-creativity/hopfield_basin_phase.png" class="img-fluid rounded z-depth-1" zoomable=true %}
+  {% include figure.liquid path="assets/img/2027-04-30-memory-creativity-denoising/hopfield_basin_phase.png" class="img-fluid rounded z-depth-1" zoomable=true %}
   <div class="caption compact-caption">
     <strong>How memory load and interaction strength affect retrieval.</strong>
     <strong>A.</strong> The boundaries show where a randomly chosen stored memory can still be retrieved as the number of memories and interaction strength change. Beyond the retrieval boundary, retrieval is no longer reliable.
-    <strong>B.</strong> The largest starting angle from which a query returns to its target memory. This angle generally shrinks as the memory load increases and can reach zero at the retrieval boundary. (AIprose)
+    <strong>B.</strong> The largest starting angle from which a query returns to its target memory. This angle generally shrinks as the memory load increases and can reach zero at the retrieval boundary.
   </div>
 </div>
 
 <div class="l-page">
-  <iframe src="{{ 'assets/html/2027-04-30-memory-and-creativity/hopfield_basin_interactive.html' | relative_url }}" frameborder="0" scrolling="no" height="480px" width="100%"></iframe>
+  <iframe src="{{ 'assets/html/2027-04-30-memory-creativity-denoising/hopfield_basin_interactive.html' | relative_url }}" frameborder="0" scrolling="no" height="480px" width="100%"></iframe>
   <div class="caption compact-caption">
     <strong>Interactive Memory Retrieval Explorer.</strong>
-    Change the number of stored memories and interaction strength to see how the range of starting angles that return to a target memory changes. Click a point on the circle to test whether that starting state returns to the target or is drawn toward another memory. (AIprose)
+    Change the number of stored memories and interaction strength to see how the range of starting angles that return to a target memory changes. Click a point on the circle to test whether that starting state returns to the target or is drawn toward another memory.
   </div>
 </div>
 
@@ -433,9 +433,9 @@ Here, I would like to introduce a sample classification criterion from the persp
 If we view these from the perspective of basins of attraction, memorized samples obviously have a basin of attraction around them, so they appear multiple times in synthetic data. Spurious samples have a well-defined basin of attraction around them whose minimum does not contain a training example. Generalized samples lie on a low-energy flat manifold rather than at the bottom of a basin of attraction. That is why they do not repeat in the synthetic set. You can see all three regimes—isolated training wells, merged spurious intermediate states, and a flat generalizing manifold—illustrated below with CIFAR-10 frog samples. 
 
 <div class="l-body-outset">
-  {% include figure.liquid path="assets/img/2027-04-30-memory-and-creativity/frog_energy_states.png" class="img-fluid rounded z-depth-1" zoomable=true %}
+  {% include figure.liquid path="assets/img/2027-04-30-memory-creativity-denoising/frog_energy_states.png" class="img-fluid rounded z-depth-1" zoomable=true %}
   <div class="caption compact-caption">
-    Energy landscapes and example generated samples as the training set grows, adapted from Pham et al. <d-cite key="pham2026memorization"></d-cite>. In the <strong>Memorization</strong> example (left), paths repeatedly reach training images. In the <strong>Spurious</strong> example (center), paths reach a repeated image that is not in the training set. In the <strong>Generalization</strong> example (right), paths produce varied images that are not exact repeats of training examples. These panels illustrate the three behaviors discussed in the cited study. (AIprose)
+    Energy landscapes and example generated samples as the training set grows, adapted from Pham et al. <d-cite key="pham2026memorization"></d-cite>. In the <strong>Memorization</strong> example (left), paths repeatedly reach training images. In the <strong>Spurious</strong> example (center), paths reach a repeated image that is not in the training set. In the <strong>Generalization</strong> example (right), paths produce varied images that are not exact repeats of training examples. These panels illustrate the three behaviors discussed in the cited study.
   </div>
 </div>
 
@@ -462,7 +462,7 @@ When the model is trained on real-world data, it operates in two regions: **dens
 The training dynamics of Hopfield Networks on real-world datasets were analyzed in <d-cite key="achilli2025capacity"></d-cite>, demonstrating how the whole manifold turns into a single attractor. That paper uses the hidden manifold model <d-cite key="goldt2020modeling"></d-cite>, data in this model is defined as $x = \sigma(Fc)$, essentially projecting a lower dimension latent vector $c \in \mathbb{R}^d_{\text{eff}} $, into a higher dimension $d$ using $F$, and introducing non-linearity in the manifold using $\sigma$ (activation functions like ReLU, linear or tanh). This model defines a ratio $\alpha_D = \frac{d_{\text{eff}}}{d}$. As $\alpha_D$ decreases, the curve of $\alpha_1(\beta)$ shifts downward, meaning a model generalizes at smaller dataset sizes when the latent dimension of the data is lower compared to the embedding dimension. This happens because low-dimensional features force basins to overlap at much smaller dataset sizes.
 
 <div class="l-body-outset">
-  {% include figure.liquid path="assets/img/2027-04-30-memory-and-creativity/hmm_capacity_curves.png" class="img-fluid rounded z-depth-1" zoomable=true %}
+  {% include figure.liquid path="assets/img/2027-04-30-memory-creativity-denoising/hmm_capacity_curves.png" class="img-fluid rounded z-depth-1" zoomable=true %}
   <div class="caption compact-caption">
     <strong>How data structure affects memory retrieval capacity.</strong>
     Results from Achilli et al. <d-cite key="achilli2025capacity"></d-cite> for three choices of activation function: ReLU (left), linear (center), and tanh (right). Each panel shows the maximum memory load ($\alpha$) at which a stored pattern can still be retrieved for different interaction strengths. As the ratio of latent to full data dimension decreases, this retrieval limit also decreases.
