@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Particles crossing cell walls</title>
+<style>
+:root {
+  --bg: #ffffff; --text: #191919; --text2: #666666; --grid: #d9d9d9; --accent: #257de0;
+  --hl: #f47230; --warn: #dc3c3d; --prior: #257de0; --data: #00a888; --ink: #2b2b2b; --net: #6a4ce2; --pos: #ec4647; --neg: #257de0; --btn: #f2f2f2; --btnb: #cfcfcf; --sel: #191919; --selt: #ffffff;
+}
+:root[data-theme="dark"] {
+  --bg: #1c1c1d; --text: #e8e8e8; --text2: #9c9c9c; --grid: #3a3a3c; --accent: #338ced;
+  --hl: #e76624; --warn: #eb6263; --prior: #338ced; --data: #00a888; --ink: #e6e6e6; --net: #9887ef; --pos: #eb6263; --neg: #338ced; --btn: #2a2a2c; --btnb: #4a4a4e; --sel: #e8e8e8; --selt: #1c1c1d;
+}
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); overflow: hidden; }
+body { font-family: Roboto, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+       font-size: 14px; line-height: 1.35; -webkit-text-size-adjust: 100%; }
+.fig { box-sizing: border-box; width: 100%; padding: 4px 2px 6px; }
+.panels { display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: center; align-items: flex-start; }
+.panel { flex: 1 1 300px; min-width: 0; max-width: 500px; }
+.panel.wide { max-width: 1000px; }
+.ptitle { font-size: 13.5px; font-weight: 500; text-align: center; margin: 0 0 3px; }
+.psub { font-size: 12px; color: var(--text2); text-align: center; margin: 0 0 4px; }
+canvas { display: block; width: 100%; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 10px 4px 0; font-size: 13.5px; }
+.ctrl { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-width: 0; }
+.ctrl label, .ctrl .lab { white-space: nowrap; color: var(--text2); }
+.ctrl input[type=range] { flex: 1 1 auto; min-width: 60px; accent-color: var(--accent); margin: 0; height: 22px; }
+.val { font-variant-numeric: tabular-nums; min-width: 3.2em; white-space: nowrap; }
+button { font: inherit; font-size: 13px; color: var(--text); background: var(--btn); border: 1px solid var(--btnb);
+         border-radius: 6px; padding: 3px 10px; cursor: pointer; line-height: 1.4; }
+button:hover { border-color: var(--text2); }
+button.play { width: 34px; padding: 3px 0; text-align: center; flex: 0 0 auto; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.seg button { padding: 2px 8px; }
+.seg button.on { background: var(--sel); color: var(--selt); border-color: var(--sel); }
+.legend { display: flex; flex-wrap: wrap; gap: 3px 14px; justify-content: center; font-size: 12.5px; color: var(--text2); margin: 6px 4px 0; }
+.legend span.k { white-space: nowrap; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.swl { display: inline-block; width: 16px; height: 0; border-top: 2px solid; margin-right: 5px; vertical-align: 3px; }
+.readout { font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.note { font-size: 12.5px; color: var(--text2); text-align: center; margin: 6px 4px 0; }
+.warn { color: var(--warn); font-weight: 500; }
+.hl { color: var(--hl); font-weight: 500; }
+table.nums { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; margin: 0 auto; }
+table.nums td, table.nums th { padding: 2px 8px; text-align: right; }
+table.nums th { font-weight: 500; color: var(--text2); }
+table.nums td:first-child, table.nums th:first-child { text-align: left; }
+@media (max-width: 480px) {
+  body { font-size: 13px; }
+  .controls { gap: 6px 10px; font-size: 13px; }
+  .ctrl { flex-basis: 100%; }
+  .legend { font-size: 12px; gap: 2px 10px; }
+}
+
+
+</style>
+</head>
+<body>
+<div id="fig" class="fig">
+
+</div>
+<script>
+const PALETTE={"light":{"bg":"#ffffff","text":"#191919","text2":"#666666","grid":"#d9d9d9","cellline":"#c8c8c8","prior":"#257de0","data":"#00a888","hl":"#f47230","ink":"#2b2b2b","net":"#6a4ce2","neg":"#257de0","pos":"#ec4647","mid":"#efefef","warn":"#dc3c3d"},"dark":{"bg":"#1c1c1d","text":"#e8e8e8","text2":"#9c9c9c","grid":"#3a3a3c","cellline":"#4a4a4e","prior":"#338ced","data":"#00a888","hl":"#e76624","ink":"#e6e6e6","net":"#9887ef","neg":"#338ced","pos":"#eb6263","mid":"#383838","warn":"#eb6263"}};
+const DATA={"x0":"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","x1":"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","cell":0.5,"dt":0.02};
+/* Shared runtime for every interactive figure (inlined into each HTML file).
+   - theme: follows the parent page's <html data-theme>, live; falls back to light
+   - size:  resizes its own <iframe> (same-origin) to the figure's real height
+   - Plot:  HiDPI canvas with world coordinates
+   - small UI helpers (slider, play button, segmented buttons) */
+"use strict";
+const FM = (function () {
+  const root = document.documentElement;
+  const fig = document.getElementById("fig");
+  let theme = null;
+  let C = PALETTE.light;
+  const themeCbs = [];
+  const drawCbs = [];
+
+  function detect() {
+    let t = "light";
+    try {
+      const pd = window.parent && window.parent !== window ? window.parent.document : null;
+      if (pd) {
+        const a = pd.documentElement.getAttribute("data-theme");
+        if (a === "dark" || a === "light") t = a;
+      }
+    } catch (e) { /* cross-origin or no parent: keep light */ }
+    try {
+      const q = new URLSearchParams(window.location.search).get("theme");
+      if (q === "dark" || q === "light") t = q;
+    } catch (e) {}
+    return t;
+  }
+  function applyTheme() {
+    const t = detect();
+    if (t === theme) return;
+    theme = t;
+    C = PALETTE[t];
+    root.setAttribute("data-theme", t);
+    themeCbs.forEach((f) => f(t));
+    redraw();
+  }
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(applyTheme).observe(window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["data-theme"] });
+    }
+  } catch (e) {}
+
+  // ---- iframe auto-height -------------------------------------------------
+  function fit() {
+    try {
+      const fe = window.frameElement;
+      if (!fe) return;
+      const h = Math.ceil(fig.getBoundingClientRect().height) + 2;
+      if (Math.abs(fe.getBoundingClientRect().height - h) > 1) {
+        fe.style.height = h + "px";
+        fe.setAttribute("height", h + "px");
+      }
+    } catch (e) {}
+  }
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(fig);
+  window.addEventListener("load", fit);
+
+  // ---- redraw on width change ---------------------------------------------
+  let lastW = -1;
+  function redraw() { drawCbs.forEach((f) => f()); fit(); }
+  function onWidth() {
+    const w = fig.clientWidth;
+    if (w === lastW) return;
+    lastW = w;
+    plots.forEach((p) => p.resize());
+    redraw();
+  }
+  window.addEventListener("resize", onWidth);
+
+  // ---- colours ------------------------------------------------------------
+  function hex2rgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+  function mix(a, b, t) {
+    const A = hex2rgb(a), B = hex2rgb(b);
+    return "rgb(" + A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(",") + ")";
+  }
+  function rgba(h, a) { const c = hex2rgb(h); return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; }
+  // diverging blue <-> neutral <-> red, s in [-1, 1]
+  function diverging(s) {
+    s = Math.max(-1, Math.min(1, s));
+    const mid = hex2rgb(C.mid);
+    const end = hex2rgb(s < 0 ? C.neg : C.pos);
+    const a = Math.pow(Math.abs(s), 0.85);
+    return [0, 1, 2].map((i) => Math.round(mid[i] + (end[i] - mid[i]) * a));
+  }
+
+  // ---- data decoding ------------------------------------------------------
+  function bytes(b64) {
+    const s = atob(b64);
+    const u = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u;
+  }
+  function i16(b64, scale) {
+    scale = scale || 1000;
+    const u = bytes(b64);
+    const v = new Int16Array(u.buffer, u.byteOffset, u.byteLength >> 1);
+    const out = new Float32Array(v.length);
+    for (let i = 0; i < v.length; i++) out[i] = v[i] / scale;
+    return out;
+  }
+  function f32(b64) { const u = bytes(b64); return new Float32Array(u.buffer, u.byteOffset, u.byteLength >> 2); }
+  function u8(b64) { return bytes(b64); }
+
+  // ---- Plot ---------------------------------------------------------------
+  const plots = [];
+  class Plot {
+    constructor(canvas, opt) {
+      opt = opt || {};
+      this.cv = canvas;
+      this.ctx = canvas.getContext("2d");
+      this.xlim = opt.xlim || [-4, 4];
+      this.ylim = opt.ylim || [-4, 4];
+      this.ticks = opt.ticks === undefined ? [-4, -2, 0, 2, 4] : opt.ticks;
+      this.yticks = opt.yticks === undefined ? this.ticks : opt.yticks;
+      this.pad = Object.assign({ l: this.ticks ? 22 : 4, r: 6, t: 6, b: this.ticks ? 18 : 4 }, opt.pad || {});
+      this.aspect = opt.aspect || (this.ylim[1] - this.ylim[0]) / (this.xlim[1] - this.xlim[0]);
+      this.maxH = opt.maxH || 0;
+      plots.push(this);
+      this.resize();
+    }
+    resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      let w = this.cv.clientWidth || this.cv.parentElement.clientWidth;
+      let pw = w - this.pad.l - this.pad.r;
+      let ph = pw * this.aspect;
+      if (this.maxH && ph + this.pad.t + this.pad.b > this.maxH) ph = this.maxH - this.pad.t - this.pad.b;
+      const h = ph + this.pad.t + this.pad.b;
+      this.cv.style.height = h + "px";
+      this.cv.width = Math.round(w * dpr);
+      this.cv.height = Math.round(h * dpr);
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.W = w; this.H = h; this.pw = pw; this.ph = ph;
+      this.sx = pw / (this.xlim[1] - this.xlim[0]);
+      this.sy = ph / (this.ylim[1] - this.ylim[0]);
+    }
+    X(x) { return this.pad.l + (x - this.xlim[0]) * this.sx; }
+    Y(y) { return this.pad.t + (this.ylim[1] - y) * this.sy; }
+    inv(px, py) { return [this.xlim[0] + (px - this.pad.l) / this.sx, this.ylim[1] - (py - this.pad.t) / this.sy]; }
+    clear() {
+      const c = this.ctx;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.fillStyle = C.bg;
+      c.fillRect(0, 0, this.cv.width, this.cv.height);
+      const dpr = this.cv.width / this.W;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    clip(on) {
+      const c = this.ctx;
+      if (on) { c.save(); c.beginPath(); c.rect(this.pad.l, this.pad.t, this.pw, this.ph); c.clip(); }
+      else c.restore();
+    }
+    frame() {
+      const c = this.ctx;
+      c.strokeStyle = C.cellline; c.lineWidth = 1;
+      c.strokeRect(this.pad.l + 0.5, this.pad.t + 0.5, this.pw - 1, this.ph - 1);
+      if (!this.ticks) return;
+      c.fillStyle = C.text2; c.font = "10.5px " + FONT;
+      c.textAlign = "center"; c.textBaseline = "top";
+      this.ticks.forEach((v) => { c.fillText(fmtTick(v), this.X(v), this.pad.t + this.ph + 4); });
+      c.textAlign = "right"; c.textBaseline = "middle";
+      this.yticks.forEach((v) => { c.fillText(fmtTick(v), this.pad.l - 4, this.Y(v)); });
+    }
+    cells(cell, color, lw) {
+      const c = this.ctx;
+      c.strokeStyle = color || C.grid; c.lineWidth = lw || 0.75;
+      c.beginPath();
+      for (let x = Math.ceil(this.xlim[0] / cell) * cell; x <= this.xlim[1] + 1e-9; x += cell) {
+        const px = Math.round(this.X(x)) + 0.5; c.moveTo(px, this.pad.t); c.lineTo(px, this.pad.t + this.ph);
+      }
+      for (let y = Math.ceil(this.ylim[0] / cell) * cell; y <= this.ylim[1] + 1e-9; y += cell) {
+        const py = Math.round(this.Y(y)) + 0.5; c.moveTo(this.pad.l, py); c.lineTo(this.pad.l + this.pw, py);
+      }
+      c.stroke();
+    }
+    // xy: flat Float32Array [x0,y0,x1,y1,...]; idx: optional index list
+    points(xy, color, r, alpha, idx) {
+      const c = this.ctx;
+      c.globalAlpha = alpha === undefined ? 1 : alpha;
+      c.fillStyle = color;
+      c.beginPath();
+      const n = idx ? idx.length : xy.length / 2;
+      for (let k = 0; k < n; k++) {
+        const i = idx ? idx[k] : k;
+        const px = this.X(xy[2 * i]), py = this.Y(xy[2 * i + 1]);
+        c.moveTo(px + r, py); c.arc(px, py, r, 0, 6.2832);
+      }
+      c.fill();
+      c.globalAlpha = 1;
+    }
+    // fast square dots for very large sets
+    dots(xy, color, s, alpha) {
+      const c = this.ctx;
+      c.globalAlpha = alpha === undefined ? 1 : alpha;
+      c.fillStyle = color;
+      const h = s / 2;
+      for (let i = 0; i < xy.length; i += 2) c.fillRect(this.X(xy[i]) - h, this.Y(xy[i + 1]) - h, s, s);
+      c.globalAlpha = 1;
+    }
+    arrow(x0, y0, x1, y1, color, lw, head) { arrowPx(this.ctx, this.X(x0), this.Y(y0), this.X(x1), this.Y(y1), color, lw, head); }
+  }
+  function arrowPx(c, ax, ay, bx, by, color, lw, head) {
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
+    if (L < 0.5) return;
+    head = Math.min(head || 6, L * 0.45);
+    const ux = dx / L, uy = dy / L;
+    c.strokeStyle = color; c.fillStyle = color; c.lineWidth = lw || 1.5; c.lineCap = "round";
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx - ux * head * 0.8, by - uy * head * 0.8); c.stroke();
+    c.beginPath();
+    c.moveTo(bx, by);
+    c.lineTo(bx - ux * head - uy * head * 0.5, by - uy * head + ux * head * 0.5);
+    c.lineTo(bx - ux * head + uy * head * 0.5, by - uy * head - ux * head * 0.5);
+    c.closePath(); c.fill();
+  }
+  function fmtTick(v) { return (v < 0 ? "−" : "") + Math.abs(v); }
+  const FONT = getComputedStyle(document.body).fontFamily;
+
+  // ---- UI helpers -----------------------------------------------------------
+  function el(tag, attrs, parent) {
+    const e = document.createElement(tag);
+    if (attrs) for (const k in attrs) {
+      if (k === "text") e.textContent = attrs[k];
+      else if (k === "html") e.innerHTML = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    }
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  // slider: {parent, label, min, max, step, value, fmt, onInput}
+  function slider(o) {
+    const wrap = el("div", { class: "ctrl" }, o.parent);
+    const id = "s" + Math.random().toString(36).slice(2, 8);
+    let playBtn = null;
+    if (o.play) playBtn = el("button", { class: "play", type: "button", "aria-label": "Play" }, wrap);
+    el("label", { for: id, text: o.label }, wrap);
+    const inp = el("input", { type: "range", id: id, min: o.min, max: o.max, step: o.step, value: o.value }, wrap);
+    const val = el("span", { class: "val" }, wrap);
+    const show = () => { val.textContent = o.fmt ? o.fmt(+inp.value) : inp.value; };
+    inp.addEventListener("input", () => { show(); o.onInput && o.onInput(+inp.value); });
+    show();
+    const api = {
+      wrap, input: inp, val,
+      get: () => +inp.value,
+      set: (v, fire) => { inp.value = v; show(); if (fire !== false && o.onInput) o.onInput(+inp.value); },
+      setRange: (min, max, step) => { inp.min = min; inp.max = max; if (step !== undefined) inp.step = step; show(); },
+      refresh: show,
+    };
+    if (playBtn) api.player = player(playBtn, api, o.play);
+    return api;
+  }
+  // play button driving a slider; o: {speed (units/s), loop, onStop}
+  // keeps its own continuous value so sliders with a coarse step (which snap) still advance
+  function player(btn, s, o) {
+    let raf = null, last = 0, cur = 0;
+    const setIcon = () => { btn.textContent = raf ? "\u275A\u275A" : "\u25B6"; btn.setAttribute("aria-label", raf ? "Pause" : "Play"); };
+    function tick(ts) {
+      if (!raf) return;
+      const dtw = Math.min(0.1, (ts - last) / 1000); last = ts;
+      const min = +s.input.min, max = +s.input.max;
+      cur += dtw * (o.speed || (max - min) / 4);
+      if (cur >= max) {
+        if (o.loop) cur = min; else { s.set(max); stop(); return; }
+      }
+      s.set(cur);
+      raf = requestAnimationFrame(tick);
+    }
+    function start() {
+      if (s.get() >= +s.input.max - 1e-9) s.set(+s.input.min);
+      cur = s.get();
+      raf = requestAnimationFrame((ts) => { last = ts; raf = requestAnimationFrame(tick); });
+      setIcon();
+    }
+    function stop() { if (raf) cancelAnimationFrame(raf); raf = null; setIcon(); o.onStop && o.onStop(); }
+    btn.addEventListener("click", () => (raf ? stop() : start()));
+    s.input.addEventListener("pointerdown", () => raf && stop());
+    setIcon();
+    return { start, stop, playing: () => !!raf };
+  }
+  // segmented buttons: {parent, label, options:[{label,value}], value, onChange}
+  function seg(o) {
+    const wrap = el("div", { class: "ctrl" }, o.parent);
+    if (o.label) el("span", { class: "lab", text: o.label }, wrap);
+    const box = el("div", { class: "seg", role: "group" }, wrap);
+    let cur = o.value;
+    const btns = o.options.map((opt) => {
+      const b = el("button", { type: "button", text: opt.label }, box);
+      b.addEventListener("click", () => { set(opt.value); });
+      return [opt.value, b];
+    });
+    function paint() { btns.forEach(([v, b]) => { b.classList.toggle("on", v === cur); b.setAttribute("aria-pressed", v === cur); }); }
+    function set(v, fire) { cur = v; paint(); if (fire !== false && o.onChange) o.onChange(v); }
+    paint();
+    return { wrap, get: () => cur, set };
+  }
+  function fmt(x, d) { const s = x.toFixed(d === undefined ? 2 : d); return s.replace("-", "−"); }
+
+  applyTheme();
+  return {
+    get C() { return C; }, get theme() { return theme; },
+    onTheme: (f) => themeCbs.push(f),
+    onDraw: (f) => { drawCbs.push(f); },
+    redraw, fit, mix, rgba, diverging, hex2rgb, i16, f32, u8, Plot, arrowPx, el, slider, seg, fmt, FONT,
+    start: () => { lastW = -1; onWidth(); },
+  };
+})();
+
+// Figure 14: a 4 x 4 block of cells; particles of the training swarm cross the walls.
+// Counts are live; particles that crossed a wall during the last step (t - dt, t] are flagged.
+(function () {
+  const x0 = FM.i16(DATA.x0), x1 = FM.i16(DATA.x1);
+  const n = x0.length / 2, d = DATA.cell, G = 4, lo = -G * d / 2, dt = DATA.dt;
+  const fig = document.getElementById("fig");
+  const panels = FM.el("div", { class: "panels" }, fig);
+  const pa = FM.el("div", { class: "panel" }, panels);
+  pa.style.maxWidth = "520px";
+  FM.el("div", { class: "ptitle", text: "16 cells; numbers are particle counts (click a cell to follow it)" }, pa);
+  const ca = FM.el("canvas", {}, pa);
+  ca.style.cursor = "pointer";
+  const side = FM.el("div", { class: "panel" }, panels);
+  side.style.maxWidth = "290px"; side.style.flexBasis = "220px"; side.style.alignSelf = "center";
+  const info = FM.el("div", { class: "readout" }, side);
+  FM.el("div", { class: "legend", html:
+    "<span class='k'><span class='sw' style='background:var(--hl)'></span>crossed a wall during the last step</span>" +
+    "<span class='k'><b>+</b> entered / <b>−</b> left the selected cell</span>" }, fig);
+  const controls = FM.el("div", { class: "controls" }, fig);
+  const view = [lo - 0.3, -lo + 0.3];
+  const A = new FM.Plot(ca, { xlim: view, ylim: view, ticks: [-1, -0.5, 0, 0.5, 1] });
+
+  function cellOf(i, t) {
+    const x = (1 - t) * x0[2 * i] + t * x1[2 * i], y = (1 - t) * x0[2 * i + 1] + t * x1[2 * i + 1];
+    const ix = Math.floor((x - lo) / d), iy = Math.floor((y - lo) / d);
+    return ix >= 0 && ix < G && iy >= 0 && iy < G ? iy * G + ix : -1;
+  }
+  let t = 0, sel = 5;   // cell (col 1, row 1)
+  const sl = FM.slider({ parent: controls, label: "t", min: 0, max: 1, step: 0.001, value: 0, fmt: (v) => v.toFixed(2),
+                         onInput: (v) => { t = v; draw(); }, play: { speed: 0.045 } });
+  ca.addEventListener("click", (e) => {
+    const r = ca.getBoundingClientRect();
+    const [wx, wy] = A.inv(e.clientX - r.left, e.clientY - r.top);
+    const ix = Math.floor((wx - lo) / d), iy = Math.floor((wy - lo) / d);
+    if (ix >= 0 && ix < G && iy >= 0 && iy < G) { sel = iy * G + ix; draw(); }
+  });
+
+  function draw() {
+    const C = FM.C, c = A.ctx;
+    const tp = Math.max(0, t - dt);                          // window [t - dt, t]
+    A.clear();
+    // cells
+    for (let j = 0; j < G * G; j++) {
+      const ix = j % G, iy = Math.floor(j / G);
+      c.strokeStyle = C.cellline; c.lineWidth = 1;
+      c.strokeRect(A.X(lo + ix * d), A.Y(lo + (iy + 1) * d), d * A.sx, d * A.sy);
+    }
+    // particles at continuous time t
+    const crossed = new Uint8Array(n);
+    let enter = 0, leave = 0;
+    const counts = new Int32Array(G * G), prevCounts = new Int32Array(G * G);
+    for (let i = 0; i < n; i++) {
+      const a = cellOf(i, tp), b = cellOf(i, t);
+      if (b >= 0) counts[b]++;
+      if (a >= 0) prevCounts[a]++;
+      if (a !== b) crossed[i] = 1;
+      if (a !== sel && b === sel) { enter++; crossed[i] = 2; }
+      if (a === sel && b !== sel) { leave++; crossed[i] = 3; }
+    }
+    const col = FM.mix(C.prior, C.data, t);
+    c.save(); c.beginPath(); c.rect(A.pad.l, A.pad.t, A.pw, A.ph); c.clip();
+    for (let i = 0; i < n; i++) {
+      const x = (1 - t) * x0[2 * i] + t * x1[2 * i], y = (1 - t) * x0[2 * i + 1] + t * x1[2 * i + 1];
+      const inside = x >= lo && x < -lo && y >= lo && y < -lo;
+      const px = A.X(x), py = A.Y(y);
+      if (crossed[i]) {
+        // short trail over the last step
+        const xp = (1 - tp) * x0[2 * i] + tp * x1[2 * i], yp = (1 - tp) * x0[2 * i + 1] + tp * x1[2 * i + 1];
+        c.strokeStyle = FM.rgba(C.hl, 0.6); c.lineWidth = 1.5;
+        c.beginPath(); c.moveTo(A.X(xp), A.Y(yp)); c.lineTo(px, py); c.stroke();
+        c.fillStyle = C.hl; c.beginPath(); c.arc(px, py, 3.6, 0, 6.283); c.fill();
+        if (crossed[i] >= 2) {
+          c.fillStyle = C.text; c.font = "bold 13px " + FM.FONT; c.textAlign = "left"; c.textBaseline = "bottom";
+          c.fillText(crossed[i] === 2 ? "+" : "−", px + 4, py - 1);
+        }
+      } else {
+        c.globalAlpha = inside ? 0.85 : 0.3;
+        c.fillStyle = col; c.beginPath(); c.arc(px, py, 2.6, 0, 6.283); c.fill();
+        c.globalAlpha = 1;
+      }
+    }
+    c.restore();
+    // selected cell
+    const sx = sel % G, sy = Math.floor(sel / G);
+    c.strokeStyle = C.text; c.lineWidth = 2.5;
+    c.strokeRect(A.X(lo + sx * d), A.Y(lo + (sy + 1) * d), d * A.sx, d * A.sy);
+    // count labels
+    for (let j = 0; j < G * G; j++) {
+      const ix = j % G, iy = Math.floor(j / G);
+      const px = A.X(lo + ix * d) + 4, py = A.Y(lo + (iy + 1) * d) + 3;
+      const s = String(counts[j]);
+      c.font = (j === sel ? "bold " : "500 ") + "13px " + FM.FONT; c.textAlign = "left"; c.textBaseline = "top";
+      const w = c.measureText(s).width;
+      c.fillStyle = FM.rgba(C.bg, 0.85); c.fillRect(px - 2, py - 1, w + 4, 16);
+      c.fillStyle = j === sel ? C.text : C.text2; c.fillText(s, px, py);
+    }
+    A.frame();
+    const tk = t.toFixed(2), tkp = tp.toFixed(2);
+    info.innerHTML = t < 1e-9
+      ? "<div>Press ▶ to let the particles move. Each step is <b>dt = " + dt + "</b>; counts update continuously.</div>" +
+        "<div style='margin-top:6px'>Selected cell (bold outline): <b>" + counts[sel] + "</b> particles at t = 0.</div>"
+      : "<div><b>Selected cell</b>, during the last step (t = " + tkp + " → " + tk + "):</div>" +
+        "<div style='margin-top:4px'><span class='hl'>+" + enter + "</span> entered, <span class='hl'>−" + leave + "</span> left</div>" +
+        "<div style='margin-top:4px'>count " + prevCounts[sel] + " → <b>" + counts[sel] + "</b></div>" +
+        "<div style='margin-top:4px'>Δcount = " + enter + " − " + leave + " = <b>" + (counts[sel] - prevCounts[sel]) + "</b></div>" +
+        "<div class='note' style='text-align:left;margin:8px 0 0'>No particle jumps a whole cell in one step, so every change " +
+        "in a count comes from a particle crossing one of the cell's four walls.</div>";
+  }
+  FM.onDraw(draw);
+  FM.start();
+})();
+
+</script>
+</body>
+</html>
