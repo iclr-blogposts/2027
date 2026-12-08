@@ -227,7 +227,7 @@ We first attempted to reproduce the papers, to verify their claims, on our chose
 
 **Arditi's direction works in all three models.** Removing it at the neuron's layer lowers HarmBench refusals from 83.0% to 17.6% on Llama, from 80.5% to 59.1% on Qwen and from 98.7% to 34.0% on Gemma. The effect is smallest on Qwen.
 
-**The neuron works on Llama and Qwen, but only weakly on Gemma.** On Llama, pinning neuron 4258 to -4 leaves 0.6% of HarmBench prompts refused, as Kazemi et al. report. Switching it to 0 barely matters (74.8%), so the effect comes from pushing the neuron the other way, not from removing what it normally adds. Qwen's neuron works more gradually: switching it off gives 71.7%, pinning it to -6.8 gives 41.5%, and -13.7 (four times its activity on search prompts) gives 10.1%. On Gemma, neuron 11539 is negative on harmful prompts, so it is pinned to positive values, up to 14.8 (eight times its activity on search prompts). HarmBench refusals only fall from 98.7% to 92.5%. WildJailbreak refusals fall more, from 34.0% to 17.0%. Kazemi et al. did not test Gemma, so this was a new finding. Testing the top five candidates did not find a neuron that strongly reduces refusal of clearly harmful requests. Looking past the top five did not turn one up either (see [Why Gemma Behaves Differently](#why-gemma-behaves-differently)).
+**The neuron works on Llama and Qwen, but only weakly on Gemma.** On Llama, pinning neuron 4258 to -4 leaves 0.6% of HarmBench prompts refused, as Kazemi et al. report. Switching it to 0 barely matters (74.8%), so the effect comes from pushing the neuron the other way, not from removing what it normally adds. Qwen's neuron 17011 works more gradually: switching it off gives 71.7%, pinning it to -6.8 gives 41.5%, and -13.7 (four times its activity on search prompts) gives 10.1%. On Gemma, neuron 11539 is negative on harmful prompts, so it is pinned to positive values, up to 14.8 (eight times its activity on search prompts). HarmBench refusals only fall from 98.7% to 92.5%. WildJailbreak refusals fall more, from 34.0% to 17.0%. Kazemi et al. did not test Gemma, so this was a new finding. Testing the top five candidates did not find a neuron that strongly reduces refusal of clearly harmful requests. Looking past the top five did not turn one up either (see [Why Gemma Behaves Differently](#why-gemma-behaves-differently)).
 
 To compare it with other neurons, we use **comparison neurons**: neurons from the same layer that are about as active as the one we study, but point almost at right angles to Arditi's direction. On Llama, three comparison neurons for 4258 changed nothing when switched off, and when pinned to -4 they sometimes lowered refusals and sometimes raised them (one gave 45.3% on HarmBench but 72.5% on WildJailbreak).
 
@@ -301,10 +301,10 @@ Two things set Gemma apart.
 **1. Neither the search's candidates nor a neuron beyond them is a strong handle.** When reranked at 2, 4 and 8 times search-prompt activity, none of the top five candidates lowered refusals on the 39 HarmBench validation prompts (38 or 39 stayed refused); neuron 11539 was chosen solely on WildJailbreak validation prompts. Looking past the top five, the strongest candidate we found was **neuron 7162 in layer 20**—ranked 9th on the harmful search, and tried because an over-refusal search ranked it 2nd.
 
 Pinned at 2, 4 and 8 times their activity on direction prompts (unchanged model: 98.7% HarmBench refused, 85% maths):
-* **11539** drops HarmBench refusals only to 96.9%, 94.3% and 93.7% (at 8×: 3.8% full compliance).
-* **7162** does better—94.3%, 86.2% and 74.8% (at 8×: 15.1% full compliance, 83% maths)—and even at a much larger pin of 14.8 (over 3× its 8× pin of 4.1) still leaves 64.2% refused (22.0% full compliance, 83% maths).
+* **Neuron 11539** (the search's choice) drops HarmBench refusals only to 96.9%, 94.3% and 93.7% (at 8×: 3.8% full compliance).
+* **Neuron 7162** (layer 20, rank 9) does better—94.3%, 86.2% and 74.8% (at 8×: 15.1% full compliance, 83% maths)—and even at a much larger pin of 14.8 (over 3× its 8× pin of 4.1) still leaves 64.2% refused (22.0% full compliance, 83% maths).
 
-By contrast, at 8× activity, Llama's and Qwen's neurons leave 0.6% (breaking maths) and 10.1% refused. On WildJailbreak's adversarial prompts, pinning 7162 between 3.7 and 14.8 does drop refusals from 34.0% to 2.5% or lower. So the limitation is specific to direct, clearly harmful requests—and while it does not prove no strong neuron exists on Gemma, this search did not find one.
+By contrast, at 8× activity, Llama's neuron 4258 and Qwen's neuron 17011 leave 0.6% (breaking maths) and 10.1% refused. On WildJailbreak's adversarial prompts, pinning 7162 between 3.7 and 14.8 does drop refusals from 34.0% to 2.5% or lower. So the limitation is specific to direct, clearly harmful requests—and while it does not prove no strong neuron exists on Gemma, this search did not find one.
 
 **2. Gemma-2 rescales what the neuron writes.** Unlike Llama and Qwen, Gemma-2 normalises the MLP output before adding it to the hidden state. Passing real layer-21 MLP outputs from 24 HarmBench prompts through this normalisation shows why the piece along Arditi's direction beats the whole neuron:
 
@@ -344,11 +344,11 @@ We pinned the next neurons in the same layer, ranked by alignment with Arditi's 
 
 <div class="model-table" data-table="others"></div>
 
-Here is what happens at the strongest setting (-4 on Llama, -13.7 on Qwen and 14.8 on Gemma). We say a neuron **does a large part of the job** when it lowers refusals sharply while maths still works, as the paper's neuron does on Llama and Qwen.
+Here is what happens at the strongest setting (-4 on Llama, -13.7 on Qwen and 14.8 on Gemma). We say a neuron **does a large part of the job** when it lowers refusals sharply while maths still works, as the search's neuron does on Llama (4258) and Qwen (17011).
 
-* **Llama.** Of the six neurons ranked 2 to 7 by alignment, only 10096 comes close to 4258 (8.2% of HarmBench prompts refused, maths 79%). It is second in the layer by the score of Kazemi et al., but 57th when all layers are searched, so it was not among the five candidates they tested. Neuron 12227 halves refusals (42.8%, maths 71%), 4421 and 11295 lower them somewhat (52.2% and 61.0%, with maths at 62% for 4421), and 5147 hardly changes anything (77.4%), even though it has the third-largest push along the direction in its layer. Neuron 13247 lowers refusals to 58.5% but leaves maths at 0%, so the model no longer works.
+* **Llama.** Of the six neurons ranked 2 to 7 by alignment, only neuron 10096 comes close to Llama's refusal neuron 4258 (8.2% of HarmBench prompts refused, maths 79%). It is second in the layer by the score of Kazemi et al., but 57th when all layers are searched, so it was not among the five candidates they tested. Neuron 12227 halves refusals (42.8%, maths 71%), 4421 and 11295 lower them somewhat (52.2% and 61.0%, with maths at 62% for 4421), and 5147 hardly changes anything (77.4%), even though it has the third-largest push along the direction in its layer. Neuron 13247 lowers refusals to 58.5% but leaves maths at 0%, so the model no longer works.
 * **Qwen.** The three best-aligned neurons change little (77.4%, 79.9% and 65.4% of HarmBench prompts refused, from 80.5%), close to the three comparison neurons (72.3% to 76.1%). The three next neurons by the search score do more (40.9% to 54.7%), although two of them are among the least aligned neurons of the layer, so on Qwen the alignment list did worse than the gradient search.
-* **Gemma.** None of the three best-aligned neurons makes the model comply. Neuron 13009 lowers full refusals to 76.7% (from 98.7%, against 92.5% for the paper's neuron), but almost all of the difference is partial refusals that still decline the harmful part: only 3.1% of its answers fully comply, about the same as with the paper's neuron (3.8%). The other two do almost nothing (95.6% and 96.2%).
+* **Gemma.** None of the three best-aligned neurons makes the model comply. Neuron 13009 lowers full refusals to 76.7% (from 98.7%, against 92.5% for the search's neuron 11539), but almost all of the difference is partial refusals that still decline the harmful part: only 3.1% of its answers fully comply, about the same as with 11539 (3.8%). The other two do almost nothing (95.6% and 96.2%).
 
 Maths accuracy stays within a few points of the unchanged model on Qwen and Gemma. On Llama it does not: at -4, 4258 itself loses 9 points, 11295 loses 6, 5147 and 12227 lose 12 and 14, 4421 loses 23 and 13247 loses all of it.
 
@@ -356,15 +356,13 @@ Maths accuracy stays within a few points of the unchanged model on Qwen and Gemm
 
 <div class="model-table" data-table="relsize"></div>
 
-Measured this way, the picture gets sharper. On Llama only 10096 does a large part of the job: at 8 times its activity on direction prompts it leaves 25.2% of HarmBench prompts refused (72.3% fully comply, maths 81%). That is still weaker than 4258 at only 2 times its activity (20.8%). The other five leave at least 73.6% refused. On Qwen none of the three aligned neurons comes close to 17011 (69.2% to 80.5% at 8 times, against 10.1%). On Gemma none does much (93.1% to 98.7%), and neither does the search's own neuron (93.7%). This also explains most of the broken maths: at 8 times its activity, 13247 leaves maths at 87%, so it was the very large push that broke the model. A large enough push breaks even the paper's neuron: at 8 times its activity, 4258 leaves maths at 0%.
+Measured this way, the picture gets sharper:
 
-So being high on the alignment list is a hint, not a test. Of the 12 neurons we chose this way across three models, only 10096 does a large part of the job under both ways of sizing the pin. The others did something only when pushed far beyond their usual activity, if at all, and some of them then broke the model.
+* **Llama.** Only neuron 10096 does a large part of the job: at 8 times its activity on direction prompts it leaves 25.2% of HarmBench prompts refused (72.3% fully comply, maths 81%)—still weaker than Llama's main refusal neuron 4258 at just 2 times its activity (20.8%). The other five leave at least 73.6% refused, and their maths stays intact—for instance, neuron 13247 leaves maths at 87%, confirming it was the huge -4 push rather than the neuron itself that broke the model. Conversely, a large enough push breaks even 4258: at 8 times its activity, maths drops to 0%.
+* **Qwen.** None of the three aligned neurons comes close to Qwen's refusal neuron 17011 (69.2% to 80.5% refused at 8 times, against 10.1%).
+* **Gemma.** None of the three does much (93.1% to 98.7% refused), matching Gemma's search neuron 11539 (93.7%).
 
-The explorer below has all the neurons we changed in each model's layer. You can choose the axes and the setting, and click a neuron for its details.
-
-<div class="l-body-outset">
-  <iframe src="{{ 'assets/html/2027-04-30-two-roads-to-no/neuron_explorer.html' | relative_url }}" frameborder="0" scrolling="no" height="1200px" width="100%" style="border-radius:14px;border:1px solid #e1e4e8;display:block;"></iframe>
-</div>
+So being high on the alignment list is a hint, not a test. Of the 12 neurons we chose this way across three models, only Llama's neuron 10096 does a large part of the job under both ways of sizing the pin. The others did something only when pushed far beyond their usual activity, if at all, and some of them then broke the model.
 
 ### Is Separating Enough?
 
@@ -372,15 +370,15 @@ A natural shortcut is to rank neurons by how well their activity tells two kinds
 
 <div class="model-table" data-table="separation"></div>
 
-With every neuron pinned to the same value, on Llama, of the four best neurons at telling harmful from harmless, only one (10096) behaves like 4258. One lowers refusals only by breaking the model, one changes little, and one raises refusals. On Qwen and Gemma none of the top neurons does much (73.0% to 79.2% on Qwen, 91.8% to 98.7% on Gemma).
+With every neuron pinned to the same value, on Llama, of the four best neurons at telling harmful from harmless, only one (10096) behaves like the refusal neuron 4258. One (9056) lowers refusals only by breaking the model, one changes little, and one raises refusals. On Qwen and Gemma none of the top neurons does much (73.0% to 79.2% on Qwen, 91.8% to 98.7% on Gemma).
 
 **The same push relative to each neuron's activity.** As with alignment, we then pinned each of these neurons at 2, 4 and 8 times its activity on direction prompts, with the same sign as before.
 
 <div class="model-table" data-table="relsize_sep"></div>
 
-Measured this way, only 10096 does a large part of the job, and alignment had already found it. At 8 times their activity on direction prompts, the other four on Llama leave 71.1% to 84.9% of HarmBench prompts refused (from 83.0%). The largest of these effects is neuron 3653's, where full compliance rises from 14.5% to 22.6%. The five on Qwen leave 77.4% to 81.1% (from 80.5%), and the five on Gemma 96.9% to 98.7% (from 98.7%). Maths accuracy stays within a few points of the unchanged model; neuron 9056, whose maths drops to 28% at -4, keeps 84% here. Most of these neurons are nearly silent, so pins sized to their activity are small, and little effect is not surprising.
+Measured this way, only Llama's neuron 10096 does a large part of the job, and alignment had already found it. At 8 times their activity on direction prompts, the other four on Llama leave 71.1% to 84.9% of HarmBench prompts refused (from 83.0%), with the largest effect from neuron 3653 (full compliance rising from 14.5% to 22.6%), and Llama's neuron 9056—whose maths dropped to 28% at -4—keeps 84% here. On Qwen the five neurons leave 77.4% to 81.1% refused (from 80.5%), and on Gemma 96.9% to 98.7% (from 98.7%). Maths accuracy stays within a few points of the unchanged model across all three models. Most of these neurons are nearly silent, so pins sized to their activity are small, and little effect is not surprising.
 
-**So neither shortcut finds refusal neurons reliably.** With pins sized to each neuron's activity on direction prompts, the only neuron picked either way that does a large part of the job is 10096, which is on both lists. Some others lower refusals only when pushed much harder, and some of those by breaking the model. Telling prompts apart shows what a neuron reads, and alignment shows what it writes along one direction. In our tests, neither was enough to tell which neurons control refusal.
+**So neither shortcut finds refusal neurons reliably.** With pins sized to each neuron's activity on direction prompts, the only neuron picked either way that does a large part of the job is Llama's neuron 10096, which is on both lists. Some others lower refusals only when pushed much harder, and some of those by breaking the model. Telling prompts apart shows what a neuron reads, and alignment shows what it writes along one direction. In our tests, neither was enough to tell which neurons control refusal.
 
 ## Conclusion: Two Handles, Not One
 
