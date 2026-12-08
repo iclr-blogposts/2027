@@ -780,7 +780,7 @@ One technique for inter-language communication stood out to us as superior (brid
 <table class="valid-bridge">
   <thead>
     <tr>
-      <th scope="col">Bridge Type</th>
+      <th scope="col">Bridge</th>
       <th scope="col">Performance</th>
       <th scope="col">Complexity/Reliability</th>
     </tr>
@@ -792,7 +792,7 @@ One technique for inter-language communication stood out to us as superior (brid
       <td>Simplest/most reliable: both languages have robust support for subprocess communication. This bridge leaves a very small region of unverified code (stdin stream parsers/stdout printers) which is easy to test.</td>
     </tr>
     <tr>
-      <th scope="row"><b>Bridge #2</b>: FFI (foreign function interface). Compile the Lean down to C, and call them from a set of “shim” functions defined in C which are in a format the Python interpreter can import and call.</th>
+      <th scope="row"><b>Bridge #2</b>: FFI (foreign function interface). Put the Lean runtime and Python runtime in the same process, and allow their functions to call eachother through a shared C interface, which both languages have good support for.</th>
       <td>Fast: no need to copy data between processes (Lean and Python are sharing memory).</td>
       <td>Medium complexity/reliability: must write C functions which act like Lean/Python functions and wrap/unwrap data across the boundary. FFI code can be large and tricky to get right, but it is very easy to test thoroughly and LLMs are very good at this kind of boilerplate.</td>
     </tr>
@@ -804,7 +804,7 @@ One technique for inter-language communication stood out to us as superior (brid
   </tbody>
 </table>
 
-Our bridge of choice for all of the above demos was Bridge #1: interprocess communication. We found that the amount of data being sent between the processes was sufficiently small and infrequent that the stdin/stdout copying did not measureably effect performance. This is even the case for demos where the whole point of the technique under investigation was a performance optimisation: speculative decoding.
+Our bridge of choice for all of the above demos was Bridge #1: interprocess communication. We found that the amount of data being sent between the processes was sufficiently small and infrequent that the stdin/stdout copying was an acceptible overhead. This is even the case for demos where the whole point of the technique under investigation was a performance optimisation: speculative decoding.
 
 Interprocess communication works by the host language (typically Python) and having it start a Lean subprocess which responds to queries. For example in the EPIG study the Python might write a request to the Lean subprocess' stdin stream which represents "Please compute the score of \<this> candidate", then the Lean process responds by writing the score to stdout.
 
@@ -812,13 +812,13 @@ Interprocess communication works by the host language (typically Python) and hav
 
 An inter-language bridge allows us to minimise how much of our research we do in Lean, but it still leaves a significant amount of Lean. In Python, heavy computations (like GPU-accelerated forward passes) are done via numerical methods libraries like PyTorch and Numpy. The Lean equivalents of these libraries exist but have their weaknesses
 
-TorchLean<d-cite key="george2026torchlean"></d-cite> - a tensor computation library in Lean. Under the hood, PyTorch<d-cite key="paszke2019pytorch"></d-cite> is a wrapper around a few pure C++ libraries<d-cite key="pytorch2026cppdocs"></d-cite> (collectively known as LibTorch). Since Lean compiles to C, and C has very good interopability with C++, it is possible to make a _Lean_ version of PyTorch which uses all the same optimised CUDA kernels that make PyTorch so fast. While TorchLean is plenty fast where it has feature coverage, it still falls behind PyTorch on a few fronts. During the experimentation behind this blog post we found the following two features missing, which are illustrative of where the project stands relative to PyTorch:
-- TorchLean does not support forward gradient computation<d-cite key="pytorch2026forwardad"></d-cite>, which came up while developing a potential demo, instead we had to fall back to Lean4-MLIR (covered below). This is likely because TorchLean uses ATen (PyTorch's tensor operation library) but not Autograd (PyTorch's automatic differentiation library).
-- TorchLean does not have a fast CPU backend. While Lean is a surprisingly fast language<d-cite key="ullrich2019counting"></d-cite>, it is not as fast as optimised SIMD instructions that numerical computation libraries like PyTorch/Numpy/OpenBLAS utilise. This can make prototyping machine learning pipelines before putting them on a GPU harder. Claude managed to quickly put together [a CPU backend](https://anonymous.4open.science/r/TorchLean-2ACB/) for the features we needed, but this is not the same as having a central mature library with a wide userbase.
+TorchLean<d-cite key="george2026torchlean"></d-cite> - a tensor computation library in Lean. Under the hood, PyTorch<d-cite key="paszke2019pytorch"></d-cite> is a wrapper around a few pure C++ libraries<d-cite key="pytorch2026cppdocs"></d-cite> (collectively known as LibTorch). Since Lean compiles to C, and C has very good interopability with C++, it is possible to make a _Lean_ version of PyTorch which uses all the same optimised CUDA kernels that make PyTorch so fast. While TorchLean is plenty fast where it has feature coverage, it still falls behind PyTorch on a few fronts. For example, during experimentation we found out TorchLean does not have a fast CPU backend. While Lean is a surprisingly fast language<d-cite key="ullrich2019counting"></d-cite>, it is no where near as fast as optimised SIMD instructions that numerical computation libraries like PyTorch/Numpy/OpenBLAS utilise. This can make prototyping machine learning pipelines before putting them on a GPU harder. Claude managed to quickly put together [a CPU backend](https://anonymous.4open.science/r/TorchLean-2ACB/) for the features we needed, but this is not the same as having a central mature library with a wide userbase.
 
 Lean4-MLIR<d-cite key="koonce2026lean4mlir"></d-cite> - a Lean library that compiles neural networks to GPU code rather than executing them operation by operation. Where TorchLean works like PyTorch, running operations one at a time and recording them on a tape to differentiate later, Lean4-MLIR works more like JAX's `jit`<d-cite key="bradbury2018jax"></d-cite>: you declare a network in Lean, and it emits a single StableHLO<d-cite key="openxla2022stablehlo"></d-cite> graph containing the forward pass, loss, backward pass and optimiser step, which XLA<d-cite key="openxla2022xla"></d-cite> then compiles for various backends. Compared to TorchLean:
 - Models are assembled from a fixed menu of layers rather than written with tensor operations. A network is a list of entries such as `.conv2d`, `.residualBlock` or `.transformerEncoder` - if you need an entry not on the menu you need to build it yourself which is a much harder task in Lean4-MLIR than it would be with TorchLean/PyTorch. Even the library's own definition of BERT approximates the token embedding with a dense layer because there is no lookup layer instead of defining precisely.
 - It is theoretically faster because it can combine/fuse kernels, much like how Jax can theoretically be faster than PyTorch.
+
+In summary, using Lean in machine learning research does introduce frictions, but these frictions are mostly low risk engineering frictions which agents are very good at grinding through, not open research problem. We see the most important tooling work as getting TorchLean and Lean4-MLIR up to PyTorch/Jax standards, and then porting existing Python work (like various training loops/forward passes for OSS models) over to Lean equivalents.
 
 ## Related Work {#related-work}
 
