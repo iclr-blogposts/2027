@@ -1,0 +1,944 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checking one paper</title>
+<link rel="stylesheet" href="fig-base.css">
+<style>
+  #dg { width: 100%; height: auto; }
+  #dg .nd { cursor: pointer; outline: none; }
+  #dg .bx { fill: #ffffff; stroke-width: 1.5; }
+  #dg .bx.fz { stroke-width: 2; }
+  #dg .nd:hover .bx { stroke-width: 2.4; }
+  #dg text { font-family: var(--font); }
+  #dg .nm { font-weight: 700; }
+  #dg .sb { fill: var(--ink-2); }
+  #dg .lab { fill: var(--ink-3); }
+  #dg .lab.b { font-weight: 700; fill: var(--ink); }
+  #dg .ghost .bx, #dg .ghost .pg, #dg .pov .bx, #dg .dim .bx { stroke: #d9d9d9 !important; }
+  #dg .ghost text, #dg text.ghost, #dg .pov text, #dg text.pov, #dg .dim text, #dg text.dim,
+  #dg .ghost tspan, #dg .pov tspan, #dg .dim tspan { fill: #c2c2c2 !important; }
+  #dg .ghost line, #dg line.ghost, #dg line.pov, #dg line.dim, #dg .pov line, #dg .dim line { stroke: #d9d9d9 !important; }
+  #dg line.hot { stroke-width: 3; }
+  #dg .hot .bx { stroke-width: 3; }
+  #dg .ring { fill: none; stroke: var(--ink); stroke-width: 2; pointer-events: none; }
+  #dg .tok polygon { fill: #ffffff; stroke-width: 1.4; }
+  #dg .tok polyline, #dg .tok line { fill: none; stroke-width: 1.1; }
+  .panel { border-top: 1.5px solid var(--ink); padding: 8px 2px 0; margin-top: 6px; }
+  .head-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+  .p-hint { margin: 0; font-size: 14px; color: var(--ink-2); }
+  .p-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .p-name { font-weight: 700; font-size: 15px; }
+  .p-tag { font-size: 12px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+  .p-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 24px; margin-top: 3px; }
+  .p-cols p { margin: 0; font-size: 14px; line-height: 1.4; }
+  .p-lab { font-weight: 700; }
+  .p-data { font-size: 13px; color: var(--ink-2); margin: 6px 0 0; line-height: 1.4; }
+  .p-route { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; font-size: 13px; color: var(--ink-2); }
+  .p-route .seg button { font-size: 13px; padding: 4px 9px; min-height: 30px; }
+  #ctrl .controls { margin-bottom: 6px; }
+  @media (max-width: 560px) {
+    .p-cols { grid-template-columns: 1fr; }
+    .p-cols p { font-size: 13px; line-height: 1.38; }
+    .p-data { font-size: 12.5px; }
+    .fig-sub { font-size: 13.5px; }
+    .p-data { margin-top: 4px; }
+    .p-route { margin-top: 5px; }
+    .fig-note { margin-top: 4px; }
+  }
+</style>
+</head>
+<body>
+<div class="fig" id="fig" role="figure" aria-label="Illustration of how we checked one paper, with step controls and a details panel">
+  <div class="head-row"><h2 class="fig-title">How we checked each paper</h2><span class="illustration-tag">Illustration</span></div>
+  <p class="fig-sub">The manuscript check did not see any author code until it saved its own result. Model sessions reviewed each finding. Reviewers and area chairs would decide.</p>
+  <div id="ctrl"></div>
+  <div id="dgwrap">
+    <svg id="dg" role="group" aria-labelledby="dg-title dg-desc">
+      <title id="dg-title">How we checked each paper, an illustration</title>
+      <desc id="dg-desc">Each paper went to a manuscript check and a code check. The manuscript check could not see the author code until it had saved its own code and first result. In both checks, each experiment ran as a separate job with its own log. Both checks handed over their saved evidence. A referee session and a verifier session reviewed each finding. An adjudicator session settled any disagreement and reviewed every proposed Critical finding. Under our proposal, the report would then go to the authors for a response. Reviewers and area chairs would decide.</desc>
+    </svg>
+  </div>
+  <div id="panel" class="panel" aria-live="polite"></div>
+  <p class="fig-note" id="note"></p>
+  <ol class="sr-only" id="srlist"></ol>
+</div>
+<script src="fig-base.js"></script>
+<script>
+(function () {
+  'use strict';
+  var css = getComputedStyle(document.documentElement);
+  function cv(n) { return css.getPropertyValue(n).trim(); }
+  var COL = { ms: cv('--lane-manuscript'), code: cv('--lane-code'), comp: cv('--lane-compute'), ink: cv('--ink'), crit: cv('--sev-critical'), ghost: '#d9d9d9' };
+
+  /* Stated limits from the check protocol. These policy caps are the only typed numbers. */
+  var LIMITS = { sessionHours: 2, cpu: 100, gpu: 10 };
+
+  var STEPS = ['Paper', 'Claims', 'Checks', 'Review', 'Decision'];
+  var NARR = ['paper', 'ms_claims', 'ms_freeze', 'verifier', 'overview'];
+  var ROUTES = ['all', 'agree', 'disagree', 'critical'];
+
+  function listAnd(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+  function f(x) { return FB.fmt(x); }
+  /* Stage and denominator sentence, both numbers computed from the panel data. */
+  function AT(D) {
+    var s = D.P.summary;
+    return 'In our ' + f(D.P.papers.length) + ' papers, ';
+  }
+
+  /* Content of every stage. name and sub label the box, the rest fills the panel. */
+  var N = {
+    paper: { name: 'Paper', sub: 'with appendices and released code', psub: 'with appendices and code', phase: 0,
+      tag: 'Input, Paper step',
+      does: 'Each check started from the paper and its appendices. Only the code check also received the released code.',
+      rec: 'The version of the manuscript and of the author code.',
+      data: function (D) {
+        var P = D.P.papers, by = {}, ty = {};
+        P.forEach(function (p) { by[p.year] = (by[p.year] || 0) + 1; ty[p.tier] = (ty[p.tier] || 0) + 1; });
+        var yrs = Object.keys(by).sort(), cnt = yrs.map(function (y) { return by[y]; });
+        var same = cnt.every(function (c) { return c === cnt[0]; });
+        var yearTxt = same ? f(cnt[0]) + ' from each of ICLR ' + listAnd(yrs) : listAnd(yrs.map(function (y) { return f(by[y]) + ' from ICLR ' + y; }));
+        return 'We checked ' + f(P.length) + ' papers, ' + yearTxt + '.';
+      } },
+    ms_lane: { name: 'Manuscript check', sub: 'author code hidden until its first result', psub: 'paper only at first', phase: 0,
+      tag: 'One of two checks',
+      does: 'A model session read the paper and its appendices. It could also search the cited literature. It could not open the author code until it had saved its own code and first result.',
+      rec: 'A list of the inputs open to each session, so a reader can confirm the order.',
+      data: function (D) {
+        var s = D.P.summary, a = s.access_lanes, lit = a.literature ? a.literature.total : 0;
+        return AT(D) + f(a.manuscript.total + lit) + ' of the ' + f(s.confirmed_total) + ' upheld findings needed only the manuscript or a literature search. Of these, ' + f(lit) + ' needed the literature search.';
+      } },
+    code_lane: { name: 'Code check', sub: 'reads and runs the released code', psub: 'paper and released code', phase: 0,
+      tag: 'One of two checks',
+      does: 'A model session read the paper and one fixed version of the author code. It ran the code as released before it tried any fix.',
+      rec: 'A map from each part of the paper to the code that computes it, plus a log for every run.',
+      data: function (D) {
+        var s = D.P.summary;
+        return AT(D) + f(s.access_lanes.code.total) + ' of the ' + f(s.confirmed_total) + ' upheld findings needed the author code.';
+      } },
+    wall: { name: 'Author code hidden', phase: 0,
+      tag: 'Separation rule',
+      does: 'Author code stayed hidden from the manuscript check until that check saved its own result. A result built after reading the code would no longer test the paper text on its own.',
+      rec: 'A list of the inputs open to each session.',
+      extra: 'While this stage is selected, the parts hidden from the manuscript check turn grey.' },
+    ms_read: { name: 'Read paper and appendices', sub: 'plus cited literature', phase: 1,
+      tag: 'Manuscript check, Claims step',
+      does: 'A model session read the full paper and every appendix. It could also read the cited literature.',
+      rec: 'Notes tied to section, equation, table and figure numbers.' },
+    ms_claims: { name: 'List claims', sub: 'each with its location', phase: 1,
+      tag: 'Manuscript check, Claims step',
+      does: 'The session listed each claim and each reported result. It named a test for each one.',
+      rec: 'A list of claims and reported results, each with its location.' },
+    code_map: { name: 'Match paper to code', sub: 'equations and definitions', phase: 1,
+      tag: 'Code check, Claims step',
+      does: 'The session matched each equation and definition in the paper to the code that computes it. It did the same for pseudocode. Each mismatch became a proposed finding.',
+      rec: 'A map from each equation to its code, with locations in both the paper and the code.' },
+    ms_proofs: { name: 'Test proofs', sub: 'search for gaps and counterexamples', phase: 2,
+      tag: 'Manuscript check, Checks step',
+      does: 'The session tested each proof and each stated assumption. It looked for gaps between steps and for counterexamples.',
+      rec: 'Each failing step with its location. A counterexample where one exists.' },
+    ms_impl: { name: 'Write own code', sub: 'from the paper text alone', phase: 2,
+      tag: 'Manuscript check, Checks step',
+      does: 'Where the text allowed, the session wrote its own code from the paper alone. It noted each detail the paper left open.',
+      rec: 'Its own code and a log for each job. A list of the details the paper left open.' },
+    code_run: { name: 'Run author code as released', sub: 'before any fix', phase: 2,
+      tag: 'Code check, Checks step',
+      does: 'The session ran the released code as published before any fix. The first result stayed in the log even when the run failed.',
+      rec: 'The first attempt with its log and outputs.' },
+    code_sep: { name: 'Separate environment fixes from scientific changes', sub: 'each change labeled by type', phase: 2,
+      tag: 'Code check, Checks step',
+      does: 'Installing a missing package counted as an environment fix. Changing a loss function or a dataset counted as a scientific change.',
+      rec: 'Each change labeled as an environment fix or a scientific change.' },
+    compute: { name: 'Compute', phase: 2,
+      tag: 'Shared by both checks, Checks step',
+      does: 'Each experiment ran as a separate job with fixed resource limits. The first attempt was kept apart from any retry after a failed run.',
+      rec: 'A log per job with the fixed command, seed, outputs and resource limits.',
+      data: function (D) {
+        var e = D.P.summary.effort.all, cpu = e.cpu_core_hours;
+        return 'In our sample of ' + f(cpu.n) + ' papers, experiments used a median of ' + f(cpu.median) + ' CPU core-hours per paper. ' + f(e.gpu_papers) + ' of the papers needed GPU time.';
+      } },
+    ms_freeze: { name: 'Save own code and first result', sub: 'before author code', phase: 2,
+      tag: 'Manuscript check, Checks step',
+      does: 'The session saved a fixed copy of its code and first result, with the settings used. Only then could it see the author code.',
+      rec: 'The fixed copy, with the log of the job behind the result.' },
+    frozen: { name: 'Saved evidence', sub: 'from both checks, fixed before review', psub: 'fixed before review', phase: 3,
+      tag: 'Review step',
+      does: 'Both checks handed over their proposed findings and the evidence for each. The referee started from this fixed set and the original sources.',
+      rec: 'Each proposed finding with its check, location, evidence and logs.' },
+    referee: { name: 'Referee', sub: 'inspects the saved evidence', rsub: 'inspects evidence', phase: 3,
+      tag: 'Model session, Review step', route: true,
+      does: 'A separate model session inspected the saved evidence and the original sources. It decided whether each finding held.',
+      rec: 'A decision and a severity for each finding, with reasons.' },
+    verifier: { name: 'Verifier', sub: 'looks for evidence against it', rsub: 'tests each decision', phase: 3,
+      tag: 'Model session, Review step', route: true,
+      does: 'A second model session looked for evidence against each decision. When it agreed and the finding was not Critical, the finding was settled.',
+      rec: 'Its own decision and any evidence against the finding.',
+      data: function (D) {
+        var s = D.P.summary, r = s.decision_rows, tot = (r.CONFIRMED || 0) + (r.REJECTED || 0) + (r.UNRESOLVED || 0) + (r.DUPLICATE || 0);
+        return AT(D) + 'the review made ' + f(tot) + ' decisions: ' + f(r.CONFIRMED) + ' upheld, ' + f(r.REJECTED) + ' rejected, ' + f(r.UNRESOLVED) + ' unresolved and ' + f(r.DUPLICATE) + ' duplicates.';
+      } },
+    adjudicator: { name: 'Adjudicator', sub: 'for disagreements and every Critical finding', psub: 'conflict or Critical', critSub: 'Critical: fresh third review', pcritSub: 'fresh third review', phase: 3,
+      tag: 'Model session, Review step', route: true,
+      does: 'A third model session settled any disagreement between the first two. It also reviewed every proposed Critical finding, even when the first two agreed.',
+      rec: 'The final decision on each finding sent to it.' },
+    output: { name: 'Report', sub: 'location, evidence, repair, test of the repair', rsub: 'evidence and repair', phase: 4,
+      tag: 'Model output, Decision step',
+      does: 'For each upheld finding, the report gave its location, its evidence, a proposed repair and a test for the repair. Under our proposal, the venue would receive this report.',
+      rec: 'Each finding with its severity.',
+      data: function (D) {
+        var s = D.P.summary, v = s.confirmed_by_severity;
+        return AT(D) + 'the review upheld ' + f(s.confirmed_total) + ' findings: ' + f(v.Critical) + ' Critical, ' + f(v.Major) + ' Major, ' + f(v.Minor) + ' Minor and ' + f(v.Cosmetic) + ' Cosmetic.';
+      } },
+    author: { name: 'Author response', sub: 'answers each finding', rsub: 'answers findings', phase: 4,
+      tag: 'People, Decision step',
+      does: 'Authors would answer each finding in the rebuttal. They could accept it or correct the paper or code. They could also point to evidence the check missed.',
+      rec: 'The reply to each finding, kept next to its original evidence.',
+      fixed: 'Our study stopped before this stage.' },
+    human: { name: 'Human decision', sub: 'reviewers and area chair', rsub: 'reviewers and area chair', phase: 4,
+      tag: 'People, Decision step',
+      does: 'Reviewers and the area chair would weigh each finding against the author response. The area chair would decide each disputed finding. People would make every decision about the paper.',
+      rec: 'The decision and its reasons, kept with the venue’s usual review documents.',
+      fixed: 'Our study stopped before this stage.' }
+  };
+  var PROMPT = 'Click a stage to see its task and its record.';
+  var ORDER = ['paper', 'ms_lane', 'wall', 'code_lane', 'ms_read', 'ms_claims', 'ms_proofs', 'ms_impl', 'code_map', 'code_run', 'code_sep', 'compute', 'ms_freeze', 'frozen', 'referee', 'verifier', 'adjudicator', 'output', 'author', 'human'];
+
+  var fig = document.getElementById('fig');
+  var wrapEl = document.getElementById('dgwrap');
+  var svg = document.getElementById('dg');
+  var panel = document.getElementById('panel');
+  var state = { step: 4, sel: null, panel: 'overview', route: 0, D: null, L: null, epoch: 0, rev: {}, W: 0, toks: {} };
+  var EL = {};
+  var meas = null;
+
+  /* ---------- text measurement ---------- */
+  function tw(text, size, weight) {
+    meas.setAttribute('font-size', size);
+    meas.setAttribute('font-weight', weight || 400);
+    meas.textContent = text;
+    return meas.getComputedTextLength();
+  }
+  function wrap(text, maxW, size, weight) {
+    var words = text.split(' '), out = [], cur = '';
+    words.forEach(function (w) {
+      var t = cur ? cur + ' ' + w : w;
+      if (cur && tw(t, size, weight) > maxW) { out.push(cur); cur = w; } else cur = t;
+    });
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  /* ---------- layout ---------- */
+  function layout(W) {
+    var ph = W < 860;
+    var S = ph ? { n: 12.5, s: 12, ln: 14.5, ls: 14, px: 7, py: 6, lab: 12 } : { n: 13.5, s: 12.5, ln: 16, ls: 15, px: 10, py: 8, lab: 12.5 };
+    var x0 = ph ? 10 : 14, x1 = W - 4;
+    var gap = ph ? 22 : 40;
+    var colW = (x1 - x0 - gap) / 2;
+    var msX = x0, cdX = x0 + colW + gap, wallX = x0 + colW + gap / 2;
+    var B = {}, A = [], T = [], C = {}, X = { ph: ph, S: S, x0: x0, x1: x1, colW: colW, msX: msX, cdX: cdX, wallX: wallX };
+
+    function txt(id, w, opt) {
+      opt = opt || {};
+      var nd = N[id];
+      var nm = nd.name;
+      var sb = ph ? (nd.psub || null) : (nd.sub || null);
+      if (opt.noSub) sb = null;
+      if (opt.rowSub) sb = nd.rsub || null;
+      if (opt.inline && sb && tw(nm, S.n, 700) + 12 + tw(sb, S.s, 400) <= w - 2 * S.px) {
+        return { nl: [nm], sl: [], inl: sb, h: 2 * S.py + S.ln + 2 };
+      }
+      var nl = wrap(nm, w - 2 * S.px, S.n, 700);
+      var sl = sb ? wrap(sb, w - 2 * S.px, S.s, 400) : [];
+      return { nl: nl, sl: sl, h: 2 * S.py + nl.length * S.ln + sl.length * S.ls };
+    }
+    function put(id, x, y, w, h, t, extra) {
+      var b = { id: id, x: x, y: y, w: w, h: h, nl: t ? t.nl : [], sl: t ? t.sl : [], inl: t ? t.inl : null, kind: 'box', lane: 'ink' };
+      Object.keys(extra || {}).forEach(function (k) { b[k] = extra[k]; });
+      B[id] = b; return b;
+    }
+    function arrow(x1_, y1_, x2_, y2_, c, w, more) {
+      var a = { x1: x1_, y1: y1_, x2: x2_, y2: y2_, c: c, w: w };
+      Object.keys(more || {}).forEach(function (k) { a[k] = more[k]; });
+      A.push(a); return a;
+    }
+    function label(x, y, text, w, more) {
+      var t = { x: x, y: y, text: text, w: w, anchor: 'start', size: S.lab };
+      Object.keys(more || {}).forEach(function (k) { t[k] = more[k]; });
+      T.push(t); return t;
+    }
+
+    /* Paper */
+    var pw = ph ? Math.min(260, W - 40) : 420;
+    var pt = txt('paper', pw, { inline: true });
+    var Pp = put('paper', (x0 + x1) / 2 - pw / 2, 8, pw, pt.h, pt, { kind: 'paper' });
+    var pb = Pp.y + Pp.h, pcx = Pp.x + pw / 2;
+    var forkH = ph ? 30 : 40;
+    var hy = pb + forkH;
+
+    /* Lane headers */
+    var h1 = txt('ms_lane', colW), h2 = txt('code_lane', colW);
+    var hh = Math.max(h1.h, h2.h) + 2;
+    put('ms_lane', msX, hy, colW, hh, h1, { kind: 'head', lane: 'ms' });
+    put('code_lane', cdX, hy, colW, hh, h2, { kind: 'head', lane: 'code' });
+    arrow(pcx - 44, pb, msX + colW / 2, hy, 'ms', 'ms_lane');
+    arrow(pcx + 44, pb, cdX + colW / 2, hy, 'code', 'code_lane', { side: 'code' });
+    if (!ph) {
+      label(msX, hy - 8, 'gets manuscript and appendices', 'ms_lane');
+      label(x1, hy - 8, 'gets manuscript and released code', 'code_lane', { anchor: 'end', side: 'code' });
+    }
+    var wallTop = pb + (ph ? 20 : 26);
+    label(wallX, wallTop - 6, 'Code hidden', 'wall', { anchor: 'middle', bold: true });
+
+    /* Lane steps */
+    var sy = hy + hh + (ph ? 12 : 14);
+    var msIds = ['ms_read', 'ms_claims', 'ms_proofs', 'ms_impl'], cdIds = ['code_map', 'code_run', 'code_sep'];
+    var msT = msIds.map(function (id) { return txt(id, colW, { inline: !ph }); }), cdT = cdIds.map(function (id) { return txt(id, colW, { inline: !ph }); });
+    var gmin = ph ? 9 : 15;
+    function sum(a) { return a.reduce(function (s, t) { return s + t.h; }, 0); }
+    var span = Math.max(sum(msT) + 3 * gmin, sum(cdT) + 2 * gmin);
+    var gMs = (span - sum(msT)) / 3, gCd = (span - sum(cdT)) / 2;
+    var yy = sy, prev = B.ms_lane;
+    msIds.forEach(function (id, k) {
+      var b = put(id, msX, yy, colW, msT[k].h, msT[k], { lane: 'ms' });
+      arrow(msX + colW / 2, prev.y + prev.h, msX + colW / 2, b.y, 'ms', id);
+      prev = b; yy += b.h + gMs;
+    });
+    var msLast = prev;
+    yy = sy; prev = B.code_lane;
+    cdIds.forEach(function (id, k) {
+      var b = put(id, cdX, yy, colW, cdT[k].h, cdT[k], { lane: 'code', side: 'code' });
+      arrow(cdX + colW / 2, prev.y + prev.h, cdX + colW / 2, b.y, 'code', id, { side: 'code' });
+      prev = b; yy += b.h + gCd;
+    });
+    var cdLast = prev;
+    var stepsBottom = sy + span;
+
+    /* Compute strip with first attempt and recovery cells per lane */
+    var st = stepsBottom + (ph ? 18 : 22);
+    var legH = ph ? 12 : 14;
+    var cells = [];
+    var CT = ph ? { ms1: ['First try'], ms2: ['Retries'], cd1: ['First try'], cd2: ['Retries'] }
+      : { ms1: ['First attempt', 'own code'], ms2: ['Retries', 'kept apart'], cd1: ['First attempt', 'released code as is'], cd2: ['Retries', 'fixes, kept apart'] };
+    function cellT(k, w) {
+      var nl = wrap(CT[k][0], w - 2 * S.px, ph ? S.s : S.s + 0.5, ph ? 400 : 700);
+      var sl = CT[k][1] ? wrap(CT[k][1], w - 2 * S.px, S.s, 400) : [];
+      return { nl: nl, sl: sl, h: 2 * (S.py - 1) + nl.length * S.ls + sl.length * S.ls };
+    }
+    var cpad = ph ? 6 : 8, cgap = ph ? 12 : 28;
+    var cw = (colW - 2 * cpad - cgap) / 2;
+    var ct = ['ms1', 'ms2', 'cd1', 'cd2'].map(function (k) { return cellT(k, cw); });
+    var ch = Math.max.apply(null, ct.map(function (t) { return t.h; }));
+    var cy = st + legH;
+    [[msX + cpad, 'ms1', 0], [msX + cpad + cw + cgap, 'ms2', 1], [cdX + cpad, 'cd1', 2], [cdX + cpad + cw + cgap, 'cd2', 3]].forEach(function (q) {
+      cells.push({ k: q[1], x: q[0], y: cy, w: cw, h: ch, nl: ct[q[2]].nl, sl: ct[q[2]].sl, side: q[1].slice(0, 2) === 'cd' ? 'code' : null });
+    });
+    arrow(cells[0].x + cw, cy + ch / 2, cells[1].x, cy + ch / 2, 'comp', 'compute');
+    arrow(cells[2].x + cw, cy + ch / 2, cells[3].x, cy + ch / 2, 'comp', 'compute', { side: 'code' });
+    var sh = legH + ch + (ph ? 9 : 12);
+    put('compute', x0, st, x1 - x0, sh, null, { kind: 'strip', lane: 'comp', cells: cells });
+    var c1 = cells[0], c3 = cells[2];
+    arrow(c1.x + 18, msLast.y + msLast.h, c1.x + 18, c1.y, 'ms', 'compute');
+    arrow(c3.x + 18, cdLast.y + cdLast.h, c3.x + 18, c3.y, 'code', 'compute', { side: 'code' });
+    X.legend = ph ? [{ x: c1.x + 30, parts: [['Compute', 1]] }, { x: c3.x + 30, parts: [[W < 340 ? 'log per job' : 'one log per job', 0]] }]
+      : [{ x: c1.x + 32, parts: [['Compute', 1], [': each experiment is a separate job', 0]] }, { x: c3.x + 32, parts: [['One log per job: command, seed, outputs, limits', 0]] }];
+
+    /* Freeze, wall end and frozen evidence */
+    var fy = st + sh + (ph ? 14 : 18);
+    var ftT = txt('ms_freeze', colW, { inline: !ph });
+    var Fz = put('ms_freeze', msX, fy, colW, ftT.h + 2, ftT, { kind: 'freeze', lane: 'ms' });
+    arrow(msX + colW / 2, st + sh, msX + colW / 2, fy, 'ms', 'ms_freeze');
+    X.wall = { x: wallX, y1: wallTop, y2: fy + Fz.h };
+    if (ph) {
+      label(wallX + 11, fy + Fz.h / 2 - 2, 'Code shown', 'ms_freeze');
+      label(wallX + 11, fy + Fz.h / 2 + 12, 'after the save', 'ms_freeze');
+    } else {
+      label(wallX + 12, fy + Fz.h / 2 + 4, 'Code shown after the save', 'ms_freeze');
+    }
+    var exitX = ph ? x1 - 22 : cdX + colW / 2;
+    var shy = fy + Fz.h + (ph ? 14 : 18);
+    var shT = txt('frozen', x1 - x0, { inline: true });
+    var Sh = put('frozen', x0, shy, x1 - x0, shT.h + 2, shT, { kind: 'shelf' });
+    arrow(msX + colW / 2, fy + Fz.h, msX + colW / 2, shy, 'ms', 'frozen');
+    arrow(exitX, st + sh, exitX, shy, 'code', 'frozen', { side: 'code' });
+    var shB = shy + Sh.h;
+
+    /* Review chain */
+    var rowTop, H;
+    if (!ph) {
+      var gaps = [24, 84, 44, 24];
+      var ids = ['referee', 'verifier', 'output', 'author', 'human'];
+      var avail = x1 - x0 - gaps.reduce(function (a, b) { return a + b; }, 0);
+      var nat = ids.map(function (id) { return Math.max(tw(N[id].name, S.n, 700), tw(N[id].rsub || '', S.s, 400)) + 2 * S.px + 4; });
+      var extra = (avail - nat.reduce(function (a, b) { return a + b; }, 0)) / ids.length;
+      var natSum = nat.reduce(function (a, b) { return a + b; }, 0);
+      var bws;
+      if (extra >= 0) bws = nat.map(function (n) { return n + extra; });
+      else {
+        /* too narrow for one-line sub labels: keep every name on one line and let the sub labels wrap */
+        var nm = ids.map(function (id) {
+          var longest = Math.max.apply(null, (N[id].rsub || '').split(' ').map(function (wd) { return tw(wd, S.s, 400); }));
+          return Math.max(tw(N[id].name, S.n, 700), longest) + 2 * S.px + 4;
+        });
+        var nmSum = nm.reduce(function (a, b) { return a + b; }, 0);
+        bws = nm.map(function (n) { return n + Math.max(0, avail - nmSum) / ids.length; });
+      }
+      var rt = ids.map(function (id, k) { return txt(id, bws[k], { rowSub: true }); });
+      var rh = Math.max.apply(null, rt.map(function (t) { return t.h; }));
+      var xx = x0, xs = [];
+      ids.forEach(function (id, k) { xs.push(xx); xx += bws[k] + (gaps[k] || 0); });
+      var adjX = xs[1] + 20, adjW = xs[2] + bws[2] - 20 - adjX;
+      var adjT = txt('adjudicator', adjW);
+      var adjTop = shB + 14;
+      rowTop = adjTop + adjT.h + 24;
+      ids.forEach(function (id, k) { put(id, xs[k], rowTop, bws[k], rh, rt[k]); });
+      var R = B.referee, V = B.verifier, O = B.output, Au = B.author, Hu = B.human;
+      put('adjudicator', adjX, adjTop, adjW, adjT.h, adjT, { adj: true });
+      var my = rowTop + rh / 2;
+      arrow(R.x + R.w / 2, shB, R.x + R.w / 2, rowTop, 'ink', 'referee');
+      arrow(R.x + R.w, my, V.x, my, 'ink', 'verifier');
+      arrow(V.x + V.w, my, O.x, my, 'ink', 'output', { route: 'direct' });
+      label(V.x + V.w + gaps[1] / 2, my - 8, 'agree', 'output', { anchor: 'middle', route: 'direct' });
+      var upX = V.x + V.w - 16, dnX = O.x + 16;
+      arrow(upX, rowTop, upX, adjTop + adjT.h, 'ink', 'adjudicator', { route: 'detour' });
+      arrow(dnX, adjTop + adjT.h, dnX, rowTop, 'ink', 'output', { route: 'detour' });
+      arrow(O.x + O.w, my, Au.x, my, 'ink', 'author');
+      arrow(Au.x + Au.w, my, Hu.x, my, 'ink', 'human');
+      var sepX = O.x + O.w + gaps[2] / 2;
+      X.sep = { x1: sepX, y1: rowTop - 22, x2: sepX, y2: rowTop + rh + 26, w: 'author' };
+      label(sepX - 10, rowTop + rh + 22, 'Model sessions', 'referee', { anchor: 'end' });
+      label(sepX + 10, rowTop + rh + 22, 'People', 'author', { bold: true });
+      C.referee = [R.x, rowTop]; C.verifier = [V.x, rowTop]; C.output = [O.x, rowTop];
+      C.author = [Au.x, rowTop]; C.human = [Hu.x, rowTop];
+      C.adj = [adjX + adjW / 2, adjTop + adjT.h / 2];
+      var ay = adjTop + adjT.h / 2;
+      X.detourPts = [[R.x + R.w / 2, my], [V.x + V.w / 2, my], [upX, my], [upX, ay], [dnX, ay], [dnX, my], [O.x + O.w / 2, my]];
+      X.directPts = [[R.x + R.w / 2, my], [V.x + V.w / 2, my], [O.x + O.w / 2, my]];
+      H = rowTop + rh + 30;
+    } else {
+      var w1 = 88, w2 = 88, g1 = 14, g2 = 34;
+      var w3 = x1 - x0 - w1 - w2 - g1 - g2;
+      var r1 = txt('referee', w1, { noSub: true }), r2 = txt('verifier', w2, { noSub: true }), r3 = txt('output', w3, { noSub: true });
+      var rh1 = Math.max(r1.h, r2.h, r3.h);
+      var vX = x0 + w1 + g1, oX = vX + w2 + g2;
+      var aX = vX + 22, aW = (oX + 60) - aX;
+      var adjT2 = txt('adjudicator', aW);
+      var adjTop2 = shB + 12;
+      rowTop = adjTop2 + adjT2.h + 22;
+      put('referee', x0, rowTop, w1, rh1, r1);
+      put('verifier', vX, rowTop, w2, rh1, r2);
+      put('output', oX, rowTop, w3, rh1, r3);
+      put('adjudicator', aX, adjTop2, aW, adjT2.h, adjT2, { adj: true });
+      var rb = rowTop + rh1;
+      var ruleY = rb + 19;
+      var row2 = ruleY + 20;
+      var a1 = txt('author', 188, { noSub: true }), hm = txt('human', x1 - (x0 + 222), { noSub: true });
+      var rh2 = Math.max(a1.h, hm.h);
+      put('author', x0, row2, 188, rh2, a1);
+      put('human', x0 + 222, row2, x1 - (x0 + 222), rh2, hm);
+      arrow(x0 + w1 / 2, shB, x0 + w1 / 2, rowTop, 'ink', 'referee');
+      arrow(x0 + w1, rowTop + rh1 / 2, vX, rowTop + rh1 / 2, 'ink', 'verifier');
+      arrow(vX + w2, rowTop + rh1 / 2, oX, rowTop + rh1 / 2, 'ink', 'output', { route: 'direct' });
+      label(vX + w2 + g2 / 2, rowTop - 7, 'agree', 'output', { anchor: 'middle', route: 'direct' });
+      arrow(vX + w2 - 12, rowTop, vX + w2 - 12, adjTop2 + adjT2.h, 'ink', 'adjudicator', { route: 'detour' });
+      arrow(oX + 16, adjTop2 + adjT2.h, oX + 16, rowTop, 'ink', 'output', { route: 'detour' });
+      arrow(oX + 30, rb, x0 + 188 - 30, row2, 'ink', 'author');
+      arrow(x0 + 188, row2 + rh2 / 2, x0 + 222, row2 + rh2 / 2, 'ink', 'human');
+      X.sep = { x1: x0, y1: ruleY, x2: x1, y2: ruleY, w: 'author' };
+      label(x0, ruleY - 5, 'Model sessions above', 'referee');
+      label(x0, ruleY + 14, 'People below', 'author', { bold: true });
+      C.referee = [x0, rowTop]; C.verifier = [vX, rowTop]; C.output = [oX, rowTop];
+      C.author = [x0 + 188, row2]; C.human = [x0 + 222, row2];
+      var ry = rowTop + rh1 / 2;
+      X.detourPts = [[x0 + w1 / 2, ry], [vX + w2 / 2, ry], [vX + w2 - 12, ry], [vX + w2 - 12, adjTop2 + adjT2.h / 2], [oX + 16, adjTop2 + adjT2.h / 2], [oX + 16, ry], [oX + w3 / 2, ry]];
+      X.directPts = [[x0 + w1 / 2, ry], [vX + w2 / 2, ry], [oX + w3 / 2, ry]];
+      H = row2 + rh2 + 6;
+    }
+
+    /* Token rest points: just above the top left corner of each stage */
+    C.paper = [Pp.x, Pp.y];
+    C.msHead = [msX, hy]; C.cdHead = [cdX, hy];
+    msIds.concat(cdIds).forEach(function (id) { C[id] = [B[id].x, B[id].y]; });
+    C.ms1 = [c1.x, c1.y]; C.cd1 = [c3.x, c3.y];
+    C.ms_freeze = [msX, fy];
+    C.shelf = [x0, shy];
+    C.cdDown = [c3.x, shy];
+    Object.keys(C).forEach(function (k) { if (k !== 'adj') C[k] = [C[k][0], C[k][1] - 3]; });
+
+    /* Point-of-view overlay for the wall: what the manuscript lane cannot see */
+    var ovLines = wrap('Hidden from the manuscript check until it saved its first result', colW - (ph ? 36 : 120), S.lab + 0.5, 700);
+    var ovTop = B.code_lane.y + B.code_lane.h + 3, ovBot = st + sh - 5;
+    var ovH = ovLines.length * 16 + 14, ovW = Math.min(colW - 24, Math.max.apply(null, ovLines.map(function (t) { return tw(t, S.lab + 0.5, 700); })) + 28);
+    X.ov = { rx: wallX + 9, ry: ovTop, rw: x1 + 2 - (wallX + 9), rh: ovBot - ovTop, x: cdX + colW / 2 - ovW / 2, y: (ovTop + ovBot) / 2 - ovH / 2, w: ovW, h: ovH, lines: ovLines };
+
+    X.B = B; X.A = A; X.T = T; X.C = C; X.W = W; X.H = H;
+    return X;
+  }
+
+  /* ---------- drawing ---------- */
+  function laneColor(l) { return l === 'ms' ? COL.ms : l === 'code' ? COL.code : l === 'comp' ? COL.comp : COL.ink; }
+  function markerId(c) { return 'ah-' + c; }
+
+  function drawTextBlock(g, b, S, opt) {
+    opt = opt || {};
+    if (b.inl) {
+      var it = FB.el('text', { x: b.x + S.px, y: b.y + b.h / 2 + S.n * 0.36, 'font-size': S.n });
+      it.appendChild(FB.el('tspan', { class: 'nm', text: b.nl[0] }));
+      it.appendChild(FB.el('tspan', { class: 'sb', 'font-size': S.s, dx: 12, text: b.inl }));
+      g.appendChild(it);
+      return;
+    }
+    var padX = opt.padX === undefined ? S.px : opt.padX;
+    var lnN = opt.lnN || S.ln, lnS = opt.lnS || S.ls;
+    var content = b.nl.length * lnN + b.sl.length * lnS;
+    var top = b.y + (b.h - content) / 2;
+    var y = top + lnN * 0.74;
+    b.nl.forEach(function (t) {
+      g.appendChild(FB.el('text', { x: b.x + padX, y: y, class: opt.plainN ? null : 'nm', 'font-size': opt.sizeN || S.n, fill: opt.fillN || null, text: t }));
+      y += lnN;
+    });
+    y = y - lnN + lnS + (b.sl.length ? 0 : 0);
+    if (b.nl.length) y = top + b.nl.length * lnN + lnS * 0.74;
+    b.sl.forEach(function (t, k) {
+      g.appendChild(FB.el('text', { x: b.x + padX, y: y, class: 'sb' + (opt.subClass ? ' ' + opt.subClass : ''), 'font-size': opt.sizeS || S.s, text: t }));
+      y += lnS;
+    });
+  }
+
+  function nodeGroup(id) {
+    var nd = N[id];
+    var g = FB.el('g', { class: 'nd', tabindex: '0', role: 'button', 'aria-label': nd.name + '. Show the task and record for this stage.', 'data-id': id });
+    g.addEventListener('click', function () { select(id); });
+    g.addEventListener('focus', function () { select(id); focusRing(id); });
+    g.addEventListener('blur', function () { focusRing(null); });
+    g.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(id); }
+    });
+    return g;
+  }
+
+  function draw() {
+    var L = state.L, S = L.S;
+    while (svg.lastChild && svg.lastChild.tagName !== 'desc' && svg.lastChild.tagName !== 'title') svg.removeChild(svg.lastChild);
+    svg.appendChild(meas);
+    svg.setAttribute('viewBox', '0 0 ' + L.W + ' ' + L.H);
+    svg.setAttribute('width', L.W);
+    svg.setAttribute('height', L.H);
+    FB.arrowDefs(svg, 'ah-ink', COL.ink);
+    FB.arrowDefs(svg, 'ah-ms', COL.ms);
+    FB.arrowDefs(svg, 'ah-code', COL.code);
+    FB.arrowDefs(svg, 'ah-comp', COL.comp);
+    FB.arrowDefs(svg, 'ah-ghost', COL.ghost);
+    FB.arrowDefs(svg, 'ah-crit', COL.crit);
+    FB.arrowDefs(svg, 'ah-ink-hot', COL.ink);
+    FB.arrowDefs(svg, 'ah-crit-hot', COL.crit);
+    ['ah-ink-hot', 'ah-crit-hot'].forEach(function (id) { var m = svg.querySelector('#' + id); m.setAttribute('markerWidth', '3.6'); m.setAttribute('markerHeight', '3.6'); });
+    EL = { nodes: {}, dep: [], arrows: [], subs: {}, toks: {} };
+
+    var gA = FB.el('g'), gN = FB.el('g'), gW = FB.el('g'), gT = FB.el('g'), gO = FB.el('g'), gK = FB.el('g'), gR = FB.el('g');
+    [gA, gN, gW, gT, gO, gK, gR].forEach(function (g) { svg.appendChild(g); });
+
+    /* arrows */
+    L.A.forEach(function (a) {
+      var ln = FB.el('line', { x1: a.x1, y1: a.y1, x2: a.x2, y2: a.y2, stroke: laneColor(a.c), 'stroke-width': 1.5, 'marker-end': 'url(#' + markerId(a.c) + ')', 'data-w': a.w, 'data-c': a.c, 'data-side': a.side || null, 'data-route': a.route || null });
+      gA.appendChild(ln); EL.dep.push(ln); EL.arrows.push(ln);
+    });
+    if (L.sep) {
+      var sp = FB.el('line', { x1: L.sep.x1, y1: L.sep.y1, x2: L.sep.x2, y2: L.sep.y2, stroke: COL.ink, 'stroke-width': 1, 'stroke-dasharray': '4 4', 'data-w': L.sep.w });
+      gA.appendChild(sp); EL.dep.push(sp);
+    }
+
+    /* nodes */
+    var w = L.wall;
+    ORDER.forEach(function (id) {
+      if (id === 'wall') {
+        /* focusable hit area sits in tab order after the manuscript lane, the visible wall is drawn above the strip */
+        var wh = nodeGroup('wall');
+        wh.appendChild(FB.el('rect', { x: w.x - 10, y: w.y1 - 18, width: 20, height: w.y2 - w.y1 + 18, fill: '#ffffff', 'fill-opacity': 0, 'pointer-events': 'all', stroke: 'none' }));
+        gN.appendChild(wh);
+        EL.nodes.wall = wh;
+        return;
+      }
+      var b = L.B[id], g = nodeGroup(id), col = laneColor(b.lane);
+      if (b.side) g.setAttribute('data-side', b.side);
+      if (b.kind === 'paper') {
+        var fx = b.x + b.w - 12, fy = b.y + 12;
+        g.appendChild(FB.el('polygon', { class: 'bx pg', points: [b.x + ',' + b.y, fx + ',' + b.y, (b.x + b.w) + ',' + fy, (b.x + b.w) + ',' + (b.y + b.h), b.x + ',' + (b.y + b.h)].join(' '), stroke: col }));
+        g.appendChild(FB.el('polyline', { points: fx + ',' + b.y + ' ' + fx + ',' + fy + ' ' + (b.x + b.w) + ',' + fy, fill: 'none', stroke: col, 'stroke-width': 1.2, class: 'pgf' }));
+        drawTextBlock(g, b, S);
+      } else if (b.kind === 'head') {
+        g.appendChild(FB.el('rect', { x: b.x, y: b.y, width: b.w, height: b.h, fill: '#ffffff', 'fill-opacity': 0, 'pointer-events': 'all', stroke: 'none' }));
+        g.appendChild(FB.el('line', { x1: b.x, y1: b.y + 1.5, x2: b.x + b.w, y2: b.y + 1.5, stroke: col, 'stroke-width': 3 }));
+        drawTextBlock(g, { x: b.x, y: b.y + 3, h: b.h - 3, nl: b.nl, sl: b.sl }, S, { padX: 0, fillN: col, sizeN: S.n + 1 });
+      } else if (b.kind === 'strip') {
+        g.appendChild(FB.el('rect', { class: 'bx', x: b.x, y: b.y, width: b.w, height: b.h, stroke: col, 'fill-opacity': 0 }));
+        b.cells.forEach(function (c) {
+          var cg = FB.el('g', { 'data-side': c.side || null, class: 'cell' });
+          cg.appendChild(FB.el('rect', { class: 'bx', x: c.x, y: c.y, width: c.w, height: c.h, stroke: col, 'stroke-width': 1.2 }));
+          drawTextBlock(cg, c, S, { lnN: S.ls, lnS: S.ls, sizeN: L.ph ? S.s : S.s + 0.5, sizeS: S.s, plainN: L.ph });
+          g.appendChild(cg);
+        });
+        L.legend.forEach(function (lg) {
+          var t = FB.el('text', { x: lg.x, y: b.y + 4, 'font-size': S.lab, class: 'lab' });
+          lg.parts.forEach(function (p) { t.appendChild(FB.el('tspan', { 'font-weight': p[1] ? 700 : 400, fill: p[1] ? COL.comp : null, text: p[0] })); });
+          g.appendChild(t);
+          var bb = { w: 0 };
+          lg.parts.forEach(function (p) { bb.w += tw(p[0], S.lab, p[1] ? 700 : 400); });
+          var bg = FB.el('rect', { x: lg.x - 4, y: b.y - 2, width: bb.w + 8, height: 4, fill: '#ffffff', stroke: 'none' });
+          g.insertBefore(bg, t);
+        });
+      } else {
+        g.appendChild(FB.el('rect', { class: 'bx', x: b.x, y: b.y, width: b.w, height: b.h, stroke: col, 'stroke-width': b.kind === 'shelf' ? 2 : null }));
+        if (b.kind === 'freeze') {
+          /* one 2px outline with the word freeze set into its top edge */
+          g.lastChild.setAttribute('class', 'bx fz');
+          var fzw = tw('saved', S.lab, 700);
+          g.appendChild(FB.el('rect', { x: b.x + b.w - 10 - fzw - 4, y: b.y - 3, width: fzw + 8, height: 6, fill: '#ffffff', stroke: 'none' }));
+          g.appendChild(FB.el('text', { x: b.x + b.w - 10, y: b.y + 4, 'text-anchor': 'end', 'font-size': S.lab, 'font-weight': 700, style: 'fill:' + col, text: 'saved' }));
+        }
+        drawTextBlock(g, b, S, { subClass: b.adj ? 'adjsub' : null });
+      }
+      gN.appendChild(g);
+      EL.nodes[id] = g;
+    });
+
+    /* wall: thick rule from the fork to the freeze, with an end cap */
+    var wg = FB.el('g', { 'data-w': 'wall', 'pointer-events': 'none' });
+    wg.appendChild(FB.el('line', { x1: w.x, y1: w.y1, x2: w.x, y2: w.y2, stroke: COL.ink, 'stroke-width': 4 }));
+    var hk = L.ph ? 5 : 7;
+    for (var hy2 = w.y1 + 6; hy2 + hk < w.y2 - 2; hy2 += (L.ph ? 9 : 10)) {
+      wg.appendChild(FB.el('line', { x1: w.x + 2, y1: hy2 + hk, x2: w.x + 2 + hk, y2: hy2, stroke: COL.ink, 'stroke-width': 1 }));
+    }
+    wg.appendChild(FB.el('line', { x1: w.x - 9, y1: w.y2, x2: w.x + 9, y2: w.y2, stroke: COL.ink, 'stroke-width': 2.5, 'data-w': 'ms_freeze', class: 'wallcap' }));
+    gW.appendChild(wg);
+    EL.dep.push(wg);
+    EL.dep.push(wg.querySelector('.wallcap'));
+
+    /* labels */
+    L.T.forEach(function (t) {
+      var el = FB.el('text', { x: t.x, y: t.y, 'text-anchor': t.anchor, 'font-size': t.size, class: 'lab' + (t.bold ? ' b' : ''), 'data-w': t.w, 'data-side': t.side || null, 'data-route': t.route || null, text: t.text });
+      if (t.w === 'wall') { el.style.cursor = 'pointer'; el.addEventListener('click', function () { select('wall'); }); }
+      gT.appendChild(el); EL.dep.push(el);
+    });
+
+    /* point of view overlay */
+    var ov = L.ov;
+    var og = FB.el('g', { 'pointer-events': 'none', visibility: 'hidden' });
+    og.appendChild(FB.el('rect', { x: ov.rx, y: ov.ry, width: ov.rw, height: ov.rh, fill: '#ffffff', stroke: COL.ink, 'stroke-width': 1, 'stroke-dasharray': '5 4' }));
+    og.appendChild(FB.el('rect', { x: ov.x, y: ov.y, width: ov.w, height: ov.h, fill: '#ffffff', stroke: COL.ink, 'stroke-width': 1.5 }));
+    ov.lines.forEach(function (ln, k) {
+      og.appendChild(FB.el('text', { x: ov.x + ov.w / 2, y: ov.y + 7 + 12 + k * 16, 'text-anchor': 'middle', 'font-size': S.lab + 0.5, 'font-weight': 700, text: ln }));
+    });
+    gO.appendChild(og); EL.ov = og;
+
+    /* tokens: a small paper sheet, drawn with straight lines only */
+    function token(color) {
+      var g = FB.el('g', { class: 'tok', 'pointer-events': 'none', visibility: 'hidden' });
+      g.appendChild(FB.el('polygon', { points: '-6,-7.5 2,-7.5 6,-3.5 6,7.5 -6,7.5', stroke: color }));
+      g.appendChild(FB.el('polyline', { points: '2,-7.5 2,-3.5 6,-3.5', stroke: color }));
+      [-0.5, 2.5, 5].forEach(function (yy) { g.appendChild(FB.el('line', { x1: -3.5, y1: yy, x2: 3.5, y2: yy, stroke: color })); });
+      gK.appendChild(g); return g;
+    }
+    EL.toks.P = token(COL.ink); EL.toks.M = token(COL.ms); EL.toks.C = token(COL.code);
+    var fz = FB.el('g', { class: 'tok', 'pointer-events': 'none', visibility: 'hidden' });
+    fz.appendChild(FB.el('rect', { x: -5, y: -5, width: 10, height: 10, fill: '#ffffff', stroke: COL.ink, 'stroke-width': 2 }));
+    gK.appendChild(fz); EL.toks.F = fz;
+
+    /* selection ring */
+    EL.ring = FB.el('rect', { class: 'ring', visibility: 'hidden' });
+    gR.appendChild(EL.ring);
+    EL.fring = FB.el('rect', { class: 'ring', 'stroke-width': 1.5, 'stroke-dasharray': '3 3', visibility: 'hidden' });
+    gR.appendChild(EL.fring);
+  }
+
+  /* ---------- state application ---------- */
+  function setTok(name, pt) {
+    var g = EL.toks[name]; if (!g) return;
+    state.toks[name] = pt;
+    if (!pt) { g.setAttribute('visibility', 'hidden'); return; }
+    g.setAttribute('visibility', 'visible');
+    g.setAttribute('transform', 'translate(' + pt[0].toFixed(1) + ',' + pt[1].toFixed(1) + ')');
+  }
+  function markerFor(el) {
+    var c = el.getAttribute('data-c');
+    var cl = el.classList;
+    if (cl.contains('ghost') || cl.contains('pov') || cl.contains('dim')) return 'ah-ghost';
+    if (cl.contains('crit')) return 'ah-crit-hot';
+    if (cl.contains('hot')) return markerId(c) + '-hot';
+    return markerId(c);
+  }
+  function applyVis() {
+    Object.keys(EL.nodes).forEach(function (id) { EL.nodes[id].classList.toggle('ghost', !state.rev[id]); });
+    EL.dep.forEach(function (el) { el.classList.toggle('ghost', !state.rev[el.getAttribute('data-w')]); });
+    applyRoute(false);
+    applyPOV();
+    EL.arrows.forEach(function (el) { el.setAttribute('marker-end', 'url(#' + markerFor(el) + ')'); });
+    updateRing();
+  }
+  function applyRoute(animate) {
+    var r = ROUTES[state.route];
+    var on = !!state.rev.verifier && !!state.rev.output;
+    var adj = EL.nodes.adjudicator;
+    EL.dep.forEach(function (el) { if (el.hasAttribute('data-route')) { el.classList.remove('hot', 'crit', 'dim'); el.removeAttribute('stroke-width-hot'); } });
+    adj.classList.remove('hot', 'dim');
+    var bx = adj.querySelector('.bx'); bx.removeAttribute('stroke');
+    bx.setAttribute('stroke', COL.ink);
+    var subs = adj.querySelectorAll('.adjsub');
+    var L = state.L, nd = N.adjudicator;
+    var normalSub = L.ph ? nd.psub : nd.sub, critSub = L.ph ? nd.pcritSub : nd.critSub;
+    var useCrit = on && r === 'critical';
+    if (subs.length) {
+      subs[0].textContent = useCrit ? critSub : normalSub;
+      for (var k = 1; k < subs.length; k++) subs[k].textContent = useCrit ? '' : (state.L.B.adjudicator.sl[k] || '');
+      if (!useCrit) state.L.B.adjudicator.sl.forEach(function (s, k) { if (subs[k]) subs[k].textContent = s; });
+      subs[0].style.fill = useCrit ? COL.crit : '';
+    }
+    if (!on || r === 'all') { finishArrowMarkers(); return; }
+    EL.dep.forEach(function (el) {
+      var rt = el.getAttribute('data-route'); if (!rt) return;
+      if (r === 'agree') el.classList.add(rt === 'direct' ? 'hot' : 'dim');
+      else { el.classList.add(rt === 'detour' ? 'hot' : 'dim'); if (rt === 'detour' && r === 'critical') el.classList.add('crit'); }
+    });
+    EL.arrows.forEach(function (el) { if (el.classList.contains('crit') && !el.classList.contains('ghost')) el.setAttribute('stroke', COL.crit); else el.setAttribute('stroke', laneColor(el.getAttribute('data-c'))); });
+    if (r === 'agree') adj.classList.add('dim');
+    else { adj.classList.add('hot'); if (r === 'critical') bx.setAttribute('stroke', COL.crit); }
+    finishArrowMarkers();
+    if (animate) sendFinding(r);
+  }
+  function finishArrowMarkers() {
+    EL.arrows.forEach(function (el) {
+      if (!el.classList.contains('crit')) el.setAttribute('stroke', laneColor(el.getAttribute('data-c')));
+      el.setAttribute('marker-end', 'url(#' + markerFor(el) + ')');
+    });
+  }
+  function applyPOV() {
+    var on = state.sel === 'wall' || state.sel === 'ms_lane';
+    svg.querySelectorAll('[data-side="code"]').forEach(function (el) { el.classList.toggle('pov', on); });
+    EL.ov.setAttribute('visibility', on ? 'visible' : 'hidden');
+  }
+  function ringBox(id, o) {
+    var L = state.L;
+    if (id === 'wall') return [L.wall.x - 4 - o, L.wall.y1 - o, 8 + 2 * o, L.wall.y2 - L.wall.y1 + 2 * o];
+    var b = L.B[id];
+    return [b.x - o, b.y - o, b.w + 2 * o, b.h + 2 * o];
+  }
+  function focusRing(id) {
+    var r = EL.fring; if (!r) return;
+    if (!id) { r.setAttribute('visibility', 'hidden'); return; }
+    var q = ringBox(id, 8);
+    r.setAttribute('x', q[0]); r.setAttribute('y', q[1]); r.setAttribute('width', q[2]); r.setAttribute('height', q[3]);
+    r.setAttribute('visibility', 'visible');
+  }
+  function updateRing() {
+    var id = state.sel, r = EL.ring, L = state.L;
+    if (!id || id === 'overview') { r.setAttribute('visibility', 'hidden'); return; }
+    var x, y, w, h, o = 4;
+    if (id === 'wall') { x = L.wall.x - 7; y = L.wall.y1 - 3; w = 14; h = L.wall.y2 - L.wall.y1 + 7; }
+    else { var b = L.B[id]; x = b.x - o; y = b.y - o; w = b.w + 2 * o; h = b.h + 2 * o; }
+    r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', w); r.setAttribute('height', h);
+    r.setAttribute('visibility', 'visible');
+  }
+
+  /* ---------- motion ---------- */
+  function polyMove(name, pts, dur, ep, arrive) {
+    return new Promise(function (res) {
+      var cum = [0];
+      for (var i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      var tot = cum[cum.length - 1], next = 1;
+      if (arrive && arrive[0]) reveal(arrive[0]);
+      setTok(name, pts[0]);
+      if (tot === 0) { res(ep === state.epoch); return; }
+      FB.tween(0, tot, dur, function (d) {
+        if (ep !== state.epoch) return;
+        while (next < pts.length && cum[next] <= d + 0.01) { if (arrive && arrive[next]) reveal(arrive[next]); next++; }
+        var k = 1; while (k < pts.length - 1 && cum[k] < d) k++;
+        var seg = cum[k] - cum[k - 1], u = seg ? (d - cum[k - 1]) / seg : 1;
+        u = Math.max(0, Math.min(1, u));
+        setTok(name, [pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * u, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * u]);
+      }, function () { res(ep === state.epoch); });
+    });
+  }
+  function pause(ms, ep) { return new Promise(function (res) { setTimeout(function () { res(ep === state.epoch); }, ms); }); }
+  function reveal(ids) { ids.forEach(function (id) { state.rev[id] = true; }); applyVis(); }
+
+  function endTokens(i) {
+    var C = state.L.C;
+    ['P', 'M', 'C', 'F'].forEach(function (k) { setTok(k, null); });
+    if (i === 0) { setTok('M', C.msHead); setTok('C', C.cdHead); }
+    else if (i === 1) { setTok('M', C.ms_claims); setTok('C', C.code_map); }
+    else if (i === 2) { setTok('M', C.ms_freeze); setTok('C', C.cd1); }
+    else if (i === 3) setTok('P', C.verifier);
+    /* the final frame shows no token, so the default view has no unlabeled mark */
+  }
+
+  function runStep(i, ep) {
+    var C = state.L.C;
+    if (i === 0) {
+      setTok('P', C.paper); reveal(['paper']);
+      return pause(450, ep).then(function (ok) {
+        if (!ok) return;
+        setTok('P', null); reveal(['wall']);
+        return Promise.all([
+          polyMove('M', [C.paper, C.msHead], 1000, ep, [null, ['ms_lane']]),
+          polyMove('C', [C.paper, C.cdHead], 1000, ep, [null, ['code_lane']])
+        ]);
+      });
+    }
+    if (i === 1) {
+      return Promise.all([
+        polyMove('M', [C.msHead, C.ms_read, C.ms_claims], 1500, ep, [null, ['ms_read'], ['ms_claims']]),
+        polyMove('C', [C.cdHead, C.code_map], 1500, ep, [null, ['code_map']])
+      ]);
+    }
+    if (i === 2) {
+      return Promise.all([
+        polyMove('M', [C.ms_claims, C.ms_proofs, C.ms_impl, C.ms1, C.ms_freeze], 2100, ep, [null, ['ms_proofs'], ['ms_impl'], ['compute'], ['ms_freeze']]),
+        polyMove('C', [C.code_map, C.code_run, C.code_sep, C.cd1], 2100, ep, [null, ['code_run'], ['code_sep'], ['compute']])
+      ]);
+    }
+    if (i === 3) {
+      return Promise.all([
+        polyMove('M', [C.ms_freeze, C.shelf], 700, ep, [null, null]),
+        polyMove('C', [C.cd1, C.cdDown, C.shelf], 700, ep, [null, null, null])
+      ]).then(function (r) {
+        if (ep !== state.epoch) return;
+        setTok('M', null); setTok('C', null); reveal(['frozen']);
+        return polyMove('P', [C.shelf, C.referee, C.verifier], 1100, ep, [null, ['referee'], ['verifier', 'adjudicator']]);
+      });
+    }
+    return polyMove('P', [C.verifier, C.output, C.author, C.human], 1700, ep, [null, ['output'], ['author'], ['human']]);
+  }
+
+  function sendFinding(r) {
+    if (FB.reducedMotion()) return;
+    var L = state.L, ep = state.epoch;
+    var tok = EL.toks.F;
+    tok.querySelector('rect').setAttribute('stroke', r === 'critical' ? COL.crit : COL.ink);
+    var pts = r === 'agree' ? L.directPts : L.detourPts;
+    var myEp = ++state.routeEpoch;
+    var cum = [0];
+    for (var i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    var tot = cum[cum.length - 1];
+    setTok('F', pts[0]);
+    FB.tween(0, tot, 1300, function (d) {
+      if (myEp !== state.routeEpoch || ep !== state.epoch) return;
+      var k = 1; while (k < pts.length - 1 && cum[k] < d) k++;
+      var seg = cum[k] - cum[k - 1], u = seg ? (d - cum[k - 1]) / seg : 1;
+      u = Math.max(0, Math.min(1, u));
+      setTok('F', [pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * u, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * u]);
+    }, function () { if (myEp === state.routeEpoch) setTimeout(function () { if (myEp === state.routeEpoch) setTok('F', null); }, 500); });
+  }
+  state.routeEpoch = 0;
+
+  /* ---------- panel ---------- */
+  function limitsText() {
+    return 'Limits: ' + LIMITS.sessionHours + ' hours per model session. No run used more than ' + LIMITS.cpu + ' CPU core-hours or ' + LIMITS.gpu + ' GPU-hours. Most runs used far less.';
+  }
+  function fillPanel(id) {
+    panel.innerHTML = '';
+    if (id === 'overview') { panel.appendChild(FB.el('p', { class: 'p-hint', text: PROMPT })); return; }
+    var nd = N[id];
+    var head = FB.el('div', { class: 'p-head' }, [FB.el('span', { class: 'p-name', text: nd.name }), FB.el('span', { class: 'p-tag', text: nd.tag })]);
+    panel.appendChild(head);
+    var cols = FB.el('div', { class: 'p-cols' }, [
+      FB.el('p', null, [FB.el('span', { class: 'p-lab', text: 'Task. ' }), nd.does]),
+      FB.el('p', null, [FB.el('span', { class: 'p-lab', text: 'Record. ' }), nd.rec])
+    ]);
+    panel.appendChild(cols);
+    var extra = [];
+    if (nd.extra) extra.push(nd.extra);
+    if (nd.limits) extra.push(limitsText());
+    if (nd.fixed) extra.push(nd.fixed);
+    if (nd.data && state.D) { try { var t = nd.data(state.D); if (t) extra.push(t); } catch (e) { /* data line stays out */ } }
+    if (extra.length) panel.appendChild(FB.el('p', { class: 'p-data', text: extra.join(' ') }));
+    if (nd.route) {
+      var seg = FB.segmented(['Every path', 'Sessions agree', 'Sessions disagree', 'Critical finding'], function (k) {
+        state.route = k;
+        if (!state.rev.verifier || !state.rev.output) {
+          /* the route needs the whole review chain, so jump to the final frame and reopen this stage */
+          var keep = state.panel;
+          stepper.go(STEPS.length - 1, false);
+          state.route = k;
+          state.sel = null; select(keep);
+          var nb = panel.querySelector('.p-route button[aria-pressed="true"]');
+          if (nb) nb.focus();
+        }
+        applyRoute(true); updateRing();
+      }, state.route, 'Path of one finding');
+      panel.appendChild(FB.el('div', { class: 'p-route' }, [FB.el('span', { text: 'Path of a finding:' }), seg]));
+    }
+  }
+  function showPanel(id) { state.panel = id; fillPanel(id); }
+  function select(id) {
+    if (state.sel === id && state.panel === id) return;
+    if (id !== 'overview' && !N[id].route && state.route !== 0) {
+      /* a route highlight belongs to the review chain panels only */
+      state.route = 0; state.routeEpoch++; setTok('F', null); applyRoute(false);
+    }
+    state.sel = id; showPanel(id); applyPOV(); updateRing();
+  }
+
+  /* ---------- render for the stepper ---------- */
+  function render(i, animate) {
+    state.step = i;
+    var ep = ++state.epoch;
+    state.routeEpoch++;
+    state.route = 0;
+    setTok('F', null);
+    Object.keys(N).forEach(function (id) {
+      var p = N[id].phase;
+      state.rev[id] = p < i || (!animate && p === i);
+    });
+    state.sel = NARR[i] === 'overview' ? null : NARR[i];
+    showPanel(NARR[i]);
+    if (animate) {
+      if (i > 0) endTokens(i - 1); else ['P', 'M', 'C'].forEach(function (k) { setTok(k, null); });
+      applyVis();
+      runStep(i, ep);
+    } else {
+      endTokens(i);
+      applyVis();
+    }
+  }
+
+  /* ---------- build ---------- */
+  function build() {
+    var W = Math.round(wrapEl.clientWidth || 900);
+    if (W === state.W && state.L) return;
+    state.W = W;
+    while (svg.lastChild && svg.lastChild.tagName !== 'desc' && svg.lastChild.tagName !== 'title') svg.removeChild(svg.lastChild);
+    svg.setAttribute('viewBox', '0 0 ' + W + ' 100');
+    meas = FB.el('text', { x: -1000, y: -1000, visibility: 'hidden' });
+    svg.appendChild(meas);
+    state.L = layout(W);
+    draw();
+  }
+
+  build();
+  document.getElementById('note').textContent = limitsText();
+  var sr = document.getElementById('srlist');
+  ORDER.forEach(function (id) { sr.appendChild(FB.el('li', { text: N[id].name + '. ' + N[id].does + ' Record: ' + N[id].rec })); });
+
+  var stepper = FB.stepper({ root: fig, host: document.getElementById('ctrl'), steps: STEPS, render: render, interval: 2900, autoplay: false });
+
+  var lastW = state.W, rt = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(rt);
+    rt = setTimeout(function () {
+      var W = Math.round(wrapEl.clientWidth || 900);
+      if (W === lastW) return;
+      lastW = W; state.W = 0; build();
+      render(stepper.index(), false);
+    }, 120);
+  });
+
+  fetch('data/panel.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (panel) {
+    if (!panel) return;
+    state.D = { P: panel };
+    fillPanel(state.panel);
+  }).catch(function () { /* the diagram works without the panel counts */ });
+})();
+</script>
+</body>
+</html>

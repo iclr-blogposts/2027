@@ -1,0 +1,377 @@
+<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kernel law coordinates</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"><style>:root {
+  --bg: #FFFFFF; --fg: #1C232B; --muted: #5F6B78; --faint: #9AA5B1; --rule: #E3E7EC; --panel: #F6F8FA;
+  --map: #1D4E89; --law: #D2502A; --base: #8A94A3;
+  --a0: #1D4E89; --a1: #2E9E6A; --a2: #C98204; --a3: #8E44AD; --blocked: #2B2D42;
+  --wall: #2B2D42; --floor: #F1F1EC; --good: #2E9E6A; --bad: #C8102E;
+  --f-head: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161B; --fg: #E6EAEF; --muted: #9AA6B3; --faint: #5F6B78; --rule: #2A323C; --panel: #1A2027;
+    --map: #6FA8E8; --law: #F07A55; --base: #7B8794;
+    --a0: #6FA8E8; --a1: #4CC38A; --a2: #E8A93A; --a3: #B98AD6; --blocked: #E6EAEF;
+    --wall: #0B0D10; --floor: #2A323C; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161B; --fg: #E6EAEF; --muted: #9AA6B3; --faint: #5F6B78; --rule: #2A323C; --panel: #1A2027;
+  --map: #6FA8E8; --law: #F07A55; --base: #7B8794;
+  --a0: #6FA8E8; --a1: #4CC38A; --a2: #E8A93A; --a3: #B98AD6; --blocked: #E6EAEF;
+  --wall: #0B0D10; --floor: #2A323C; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.45 var(--f-head); padding: 14px max(14px, env(safe-area-inset-left, 0px)) 14px max(14px, env(safe-area-inset-right, 0px)); }
+.wg { max-width: 1040px; margin: 0 auto; }
+.wg-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.wg-title { font: 600 15px/1.3 var(--f-head); margin: 0; }
+.wg-sub { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+.eyebrow { font: 500 11px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg button { font: 500 12.5px var(--f-head); color: var(--muted); background: transparent; border: 0; padding: 6px 11px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.seg button:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--map); outline-offset: 2px; }
+label.slider { display: flex; align-items: center; gap: 8px; font: 12.5px var(--f-head); color: var(--muted); }
+input[type="range"] { accent-color: var(--fg); width: 180px; }
+.readout { font: 500 12.5px/1.4 var(--f-mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+.readout .k { color: var(--muted); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.legend i.sq { border-radius: 2px; }
+.stage { position: relative; }
+canvas.c3d { display: block; width: 100%; touch-action: none; cursor: grab; border-radius: 6px; background: var(--panel); }
+canvas.c3d:active { cursor: grabbing; }
+.tip { position: absolute; pointer-events: none; background: var(--bg); color: var(--fg); border: 1px solid var(--rule); border-radius: 6px; padding: 7px 9px; font: 12px/1.4 var(--f-head); box-shadow: 0 4px 14px rgba(0,0,0,.12); z-index: 5; max-width: 240px; }
+.tip[hidden] { display: none !important; }
+.hint { font: 11.5px var(--f-mono); color: var(--faint); position: absolute; right: 10px; bottom: 8px; pointer-events: none; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 680px) { .grid2, .grid3 { grid-template-columns: minmax(0, 1fr); } input[type="range"] { width: 130px; } }
+.panel-title { font: 600 13px var(--f-head); margin: 0 0 4px; }
+.panel-sub { font: 12px var(--f-head); color: var(--muted); margin: 0 0 6px; }
+svg.chart { display: block; width: 100%; height: auto; overflow: visible; }
+svg.chart text { fill: var(--muted); font: 11px var(--f-head); }
+svg.chart .axis line, svg.chart .axis path { stroke: var(--rule); }
+svg.chart .grid line { stroke: var(--rule); stroke-dasharray: 2 3; }
+svg.chart .lab { fill: var(--fg); font-weight: 600; }
+.note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style></head><body><script type="application/json" id="data">{
+ "n_transitions": 144502,
+ "n_tasks": 454,
+ "candidates": [
+  {
+   "name": "edit only",
+   "classes": 344,
+   "defect": 0.731,
+   "coverage": 1.0,
+   "heldout_task_r2": 0.244,
+   "heldout_coverage": 1.0
+  },
+  {
+   "name": "edit + spill change",
+   "classes": 634,
+   "defect": 0.415,
+   "coverage": 1.0,
+   "heldout_task_r2": 0.589,
+   "heldout_coverage": 1.0
+  },
+  {
+   "name": "edit + registers",
+   "classes": 913,
+   "defect": 0.506,
+   "coverage": 1.0,
+   "heldout_task_r2": 0.487,
+   "heldout_coverage": 0.998
+  },
+  {
+   "name": "edit + arithmetic intensity",
+   "classes": 734,
+   "defect": 0.697,
+   "coverage": 1.0,
+   "heldout_task_r2": 0.269,
+   "heldout_coverage": 0.992
+  },
+  {
+   "name": "edit + distance to speed of light",
+   "classes": 1568,
+   "defect": 0.492,
+   "coverage": 0.999,
+   "heldout_task_r2": 0.454,
+   "heldout_coverage": 1.0
+  },
+  {
+   "name": "edit + spill + intensity + registers",
+   "classes": 2430,
+   "defect": 0.317,
+   "coverage": 0.998,
+   "heldout_task_r2": 0.658,
+   "heldout_coverage": 0.985
+  },
+  {
+   "name": "edit + physics (spill, intensity, regs, SOL, smem)",
+   "classes": 7708,
+   "defect": 0.179,
+   "coverage": 0.961,
+   "heldout_task_r2": 0.765,
+   "heldout_coverage": 0.938
+  },
+  {
+   "name": "edit + other knob values",
+   "classes": 9470,
+   "defect": 0.242,
+   "coverage": 0.978,
+   "heldout_task_r2": 0.694,
+   "heldout_coverage": 0.989
+  },
+  {
+   "name": "edit + task (memorise the environment)",
+   "classes": 29620,
+   "defect": null,
+   "coverage": 0.0
+  }
+ ]
+}</script><script>/* Shared helpers for the blog's figures: theme tokens, a small 3D point viewer, SVG charts, grid drawing. */
+const W = {};
+W.css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+W.ACT = ["up", "down", "left", "right"];
+W.actColor = (a) => W.css(`--a${a}`);
+W.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+W.onTheme = (fn) => {
+  const mq = window.matchMedia("(prefers-color-scheme: dark)");
+  mq.addEventListener && mq.addEventListener("change", fn);
+  new MutationObserver(fn).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+};
+W.el = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(tag === "svg" || W.svgTags.has(tag) ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+  }
+  if (parent) parent.appendChild(e);
+  return e;
+};
+W.svgTags = new Set(["g", "line", "path", "rect", "circle", "text", "polyline", "title", "tspan"]);
+W.seg = (root, options, value, onChange) => {
+  root.innerHTML = "";
+  options.forEach(([v, label]) => {
+    const b = W.el("button", { type: "button", "aria-pressed": String(v === value), text: label }, root);
+    b.addEventListener("click", () => {
+      root.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", "false"));
+      b.setAttribute("aria-pressed", "true");
+      onChange(v);
+    });
+  });
+};
+W.fmt = (x, d = 2) => (x == null || Number.isNaN(x) ? "–" : Number(x).toFixed(d).replace("-", "−"));
+W.mix = (hex, t, bg) => {
+  const p = (h) => { h = h.replace("#", ""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+  const a = p(hex), b = p(bg);
+  return `rgb(${a.map((v, i) => Math.round(v * (1 - t) + b[i] * t)).join(",")})`;
+};
+
+/* ---------------------------------------------------------------- 3D viewer
+   pts: [{x,y,z,color,r,alpha,data}], edges: [[i,j]], drag to rotate, wheel/pinch not used. */
+W.Viewer3D = function (canvas, opts = {}) {
+  const v = { pts: [], edges: [], yaw: opts.yaw ?? -0.9, pitch: opts.pitch ?? 0.38, auto: !W.reduce && opts.auto !== false,
+              scale: opts.scale ?? 0.42, onHover: opts.onHover, hoverIdx: -1, highlight: null, edgeAlpha: opts.edgeAlpha ?? 0.35 };
+  const ctx = canvas.getContext("2d");
+  let dragging = false, lx = 0, ly = 0, last = performance.now(), idle = 0, proj = [];
+  function size() {
+    const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = opts.height || Math.round(w * (opts.aspect || 0.72));
+    canvas.style.height = h + "px";
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function project() {
+    const w = canvas.clientWidth, h = canvas.clientHeight, s = Math.min(w, h) * v.scale;
+    const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), cp = Math.cos(v.pitch), sp = Math.sin(v.pitch);
+    proj = v.pts.map((p, i) => {
+      const x1 = p.x * cy - p.y * sy, y1 = p.x * sy + p.y * cy;
+      const z2 = p.z * cp - y1 * sp, y2 = p.z * sp + y1 * cp;
+      const persp = 1 / (1 + y2 * 0.18);
+      return { i, sx: w / 2 + x1 * s * persp, sy: h / 2 - z2 * s * persp, d: y2, k: persp };
+    });
+  }
+  function draw() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    project();
+    if (opts.axes !== false) {
+      ctx.strokeStyle = W.css("--rule"); ctx.lineWidth = 1;
+      const s = Math.min(w, h) * v.scale, cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), cp = Math.cos(v.pitch), sp = Math.sin(v.pitch);
+      [[1, 0, 0], [0, 1, 0], [0, 0, 1]].forEach(([x, y, z]) => {
+        const x1 = x * cy - y * sy, y1 = x * sy + y * cy, z2 = z * cp - y1 * sp;
+        ctx.beginPath(); ctx.moveTo(w / 2, h / 2); ctx.lineTo(w / 2 + x1 * s * 0.55, h / 2 - z2 * s * 0.55); ctx.stroke();
+      });
+    }
+    if (v.edges.length) {
+      ctx.strokeStyle = W.css("--faint"); ctx.globalAlpha = v.edgeAlpha; ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      for (const [i, j] of v.edges) { ctx.moveTo(proj[i].sx, proj[i].sy); ctx.lineTo(proj[j].sx, proj[j].sy); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    const order = proj.slice().sort((a, b) => b.d - a.d);
+    const ring = W.css("--bg");
+    for (const q of order) {
+      const p = v.pts[q.i];
+      const dim = v.highlight && !v.highlight(p);
+      ctx.globalAlpha = dim ? 0.08 : (p.alpha ?? 1);
+      const r = (p.r ?? 3) * (0.75 + 0.35 * q.k);
+      ctx.beginPath(); ctx.arc(q.sx, q.sy, r, 0, 6.2832);
+      ctx.fillStyle = p.color; ctx.fill();
+      if (p.ring) { ctx.lineWidth = 0.8; ctx.strokeStyle = ring; ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
+    if (v.hoverIdx >= 0 && proj[v.hoverIdx]) {
+      const q = proj[v.hoverIdx];
+      ctx.beginPath(); ctx.arc(q.sx, q.sy, 8, 0, 6.2832); ctx.lineWidth = 2; ctx.strokeStyle = W.css("--fg"); ctx.stroke();
+    }
+    if (opts.overlay) opts.overlay(ctx, proj, w, h);
+  }
+  function tick(t) {
+    const dt = Math.min(60, t - last); last = t;
+    if (v.auto && !dragging && idle <= 0) v.yaw += dt * 0.00018;
+    idle -= dt;
+    draw();
+    requestAnimationFrame(tick);
+  }
+  canvas.addEventListener("pointerdown", (e) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointerup", () => { dragging = false; idle = 2500; });
+  canvas.addEventListener("pointermove", (e) => {
+    if (dragging) {
+      v.yaw += (e.clientX - lx) * 0.008; v.pitch = Math.max(-1.4, Math.min(1.4, v.pitch + (e.clientY - ly) * 0.006));
+      lx = e.clientX; ly = e.clientY; return;
+    }
+    if (!v.onHover) return;
+    const r = canvas.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    let best = -1, bd = 81;
+    for (const q of proj) {
+      const p = v.pts[q.i]; if (v.highlight && !v.highlight(p)) continue;
+      const d = (q.sx - mx) ** 2 + (q.sy - my) ** 2; if (d < bd) { bd = d; best = q.i; }
+    }
+    v.hoverIdx = best; v.onHover(best >= 0 ? v.pts[best] : null, mx, my);
+  });
+  canvas.addEventListener("pointerleave", () => { v.hoverIdx = -1; v.onHover && v.onHover(null); });
+  window.addEventListener("resize", size);
+  size();
+  requestAnimationFrame(tick);
+  v.redraw = draw;
+  return v;
+};
+
+/* ---------------------------------------------------------------- grid drawing (12x12 layout) */
+W.drawGrid = (ctx, x0, y0, cell, wallsBits, fill) => {
+  const N = 12;
+  for (let i = 0; i < N * N; i++) {
+    const r = Math.floor(i / N), c = i % N;
+    ctx.fillStyle = wallsBits[i] === "1" ? W.css("--wall") : (fill ? fill(i) : W.css("--floor"));
+    ctx.fillRect(x0 + c * cell, y0 + r * cell, cell - 0.6, cell - 0.6);
+  }
+};
+W.diverge = (t) => {   // t in [-1,1] -> blue / grey / orange
+  const neg = [29, 78, 137], pos = [210, 80, 42], mid = [236, 238, 241];
+  const a = Math.max(-1, Math.min(1, t)), k = Math.abs(a), e = a < 0 ? neg : pos;
+  return `rgb(${mid.map((m, i) => Math.round(m * (1 - k) + e[i] * k)).join(",")})`;
+};
+
+/* ---------------------------------------------------------------- SVG line chart (small multiples friendly)
+   cfg: {w,h,x:{domain,log,ticks,label,fmt}, y:{domain,ticks,label}, series:[{name,color,pts:[[x,y,lo,hi]],dash,labelAt}], tip} */
+W.lineChart = (host, cfg) => {
+  const m = { l: 40, r: cfg.mr ?? 70, t: 14, b: 36 }, Wd = cfg.w || 460, Hd = cfg.h || 260;
+  const svg = W.el("svg", { class: "chart", viewBox: `0 0 ${Wd} ${Hd}`, role: "img", "aria-label": cfg.aria || "" }, host);
+  const X = (x) => { const [a, b] = cfg.x.domain; const f = cfg.x.log ? (Math.log(x) - Math.log(a)) / (Math.log(b) - Math.log(a)) : (x - a) / (b - a); return m.l + f * (Wd - m.l - m.r); };
+  const Y = (y) => { const [a, b] = cfg.y.domain; return Hd - m.b - (y - a) / (b - a) * (Hd - m.t - m.b); };
+  const g = W.el("g", { class: "grid" }, svg);
+  cfg.y.ticks.forEach((t) => { W.el("line", { x1: m.l, x2: Wd - m.r, y1: Y(t), y2: Y(t) }, g); W.el("text", { x: m.l - 6, y: Y(t) + 3.5, "text-anchor": "end", text: (cfg.y.fmt || ((v) => v))(t) }, svg); });
+  cfg.x.ticks.forEach((t) => W.el("text", { x: X(t), y: Hd - m.b + 16, "text-anchor": "middle", text: (cfg.x.fmt || ((v) => v))(t) }, svg));
+  W.el("line", { x1: m.l, x2: Wd - m.r, y1: Hd - m.b, y2: Hd - m.b, stroke: W.css("--faint") }, svg);
+  if (cfg.x.label) W.el("text", { x: (m.l + Wd - m.r) / 2, y: Hd - 4, "text-anchor": "middle", text: cfg.x.label }, svg);
+  if (cfg.y.label) W.el("text", { x: m.l, y: m.t - 4, text: cfg.y.label, "text-anchor": "start" }, svg);
+  if (cfg.ref != null) W.el("line", { x1: m.l, x2: Wd - m.r, y1: Y(cfg.ref), y2: Y(cfg.ref), stroke: W.css("--faint"), "stroke-dasharray": "4 3" }, svg);
+  const tip = cfg.tipEl;
+  cfg.series.forEach((s) => {
+    const pts = s.pts.filter((p) => p[1] != null);
+    pts.forEach((p) => { if (p[2] != null) W.el("line", { x1: X(p[0]), x2: X(p[0]), y1: Y(p[2]), y2: Y(p[3]), stroke: s.color, "stroke-width": 2, opacity: 0.35, "stroke-linecap": "round" }, svg); });
+    W.el("polyline", { points: pts.map((p) => `${X(p[0])},${Y(p[1])}`).join(" "), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-dasharray": s.dash || "", "stroke-linejoin": "round" }, svg);
+    pts.forEach((p) => {
+      const c = W.el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 4.2, fill: s.color, stroke: W.css("--bg"), "stroke-width": 1.5 }, svg);
+      const hit = W.el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 12, fill: "transparent" }, svg);
+      if (tip) {
+        hit.addEventListener("pointerenter", (e) => {
+          tip.hidden = false;
+          tip.innerHTML = `<b>${s.name}</b><br>${cfg.x.name || "x"}: ${(cfg.x.fmt || ((v) => v))(p[0])}<br>${cfg.y.name || "y"}: ${W.fmt(p[1])}` + (p[2] != null ? ` <span style="color:var(--muted)">(${W.fmt(p[2])} to ${W.fmt(p[3])})</span>` : "");
+          const r = host.getBoundingClientRect(), sr = svg.getBoundingClientRect(), k = sr.width / Wd;
+          tip.style.left = Math.min(r.width - 200, X(p[0]) * k + 10) + "px"; tip.style.top = (Y(p[1]) * k - 10) + "px";
+          c.setAttribute("r", 6);
+        });
+        hit.addEventListener("pointerleave", () => { tip.hidden = true; c.setAttribute("r", 4.2); });
+      }
+    });
+    const lp = pts[pts.length - 1];
+    if (lp && s.label !== false) W.el("text", { x: X(lp[0]) + 8, y: Y(lp[1]) + 4 + (s.dy || 0), class: "lab", fill: s.color, style: `fill:${s.color}`, text: s.name }, svg);
+  });
+  return svg;
+};
+
+/* ---------------------------------------------------------------- heatmap with values */
+W.heatmap = (host, cfg) => {
+  const rows = cfg.rows, cols = cfg.cols, cw = cfg.cw || 64, ch = cfg.ch || 40, ml = cfg.ml || 78, mt = 44;
+  const Wd = ml + cols.length * cw + 8, Hd = mt + rows.length * ch + 30;
+  const svg = W.el("svg", { class: "chart", viewBox: `0 0 ${Wd} ${Hd}`, role: "img", "aria-label": cfg.aria || "" }, host);
+  const bg = W.css("--bg"), hue = cfg.color;
+  cols.forEach((c, j) => W.el("text", { x: ml + j * cw + cw / 2, y: mt - 7, "text-anchor": "middle", text: c }, svg));
+  rows.forEach((r, i) => W.el("text", { x: ml - 8, y: mt + i * ch + ch / 2 + 4, "text-anchor": "end", text: r }, svg));
+  if (cfg.colLabel) W.el("text", { x: ml + cols.length * cw / 2, y: 11, "text-anchor": "middle", text: cfg.colLabel, class: "lab" }, svg);
+  if (cfg.rowLabel) W.el("text", { x: 4, y: mt + rows.length * ch + 20, text: cfg.rowLabel }, svg);
+  const [lo, hi] = cfg.domain;
+  cfg.values.forEach((row, i) => row.forEach((v, j) => {
+    const x = ml + j * cw, y = mt + i * ch;
+    if (v == null) { W.el("rect", { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 3, fill: "none", stroke: W.css("--rule"), "stroke-dasharray": "3 3" }, svg); return; }
+    const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+    W.el("rect", { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 3, fill: W.mix(hue, 1 - (0.12 + 0.88 * t), bg) }, svg);
+    W.el("text", { x: x + cw / 2, y: y + ch / 2 + 4, "text-anchor": "middle", style: `fill:${t > 0.55 ? "#fff" : W.css("--fg")};font-weight:600;font-variant-numeric:tabular-nums`, text: W.fmt(v) }, svg);
+  }));
+  return svg;
+};
+</script><!--TITLE Kernel law coordinates-->
+<div class="wg">
+  <div class="wg-head"><div>
+    <div class="eyebrow">KernelWorld-A100 · measured runtimes · no model</div>
+    <p class="wg-title">Which local situation decides what a knob edit does?</p>
+    <p class="wg-sub" id="sub"></p>
+  </div>
+  <div class="controls"><span class="seg" id="m"></span></div></div>
+  <div id="bars"></div>
+  <div class="legend"><span><i class="sq" style="background:var(--base)"></i>the edit alone</span><span><i class="sq" style="background:var(--law)"></i>edit + physical coordinates</span><span><i class="sq" style="background:var(--map)"></i>edit + full configuration context</span></div>
+  <p class="note">Orbit defect: share of the variance of the measured log-runtime change left inside groups of edits with the same coordinates, counted on groups that span at least two tasks. Held-out R²: class means fitted on half the tasks, tested on the other half.</p>
+  <div class="tip" id="tip" hidden></div>
+</div>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent);
+let metric = "defect";
+document.getElementById("sub").textContent = `${D.n_transitions.toLocaleString()} one-knob edits across ${D.n_tasks} tasks. The edit alone leaves most of the effect unexplained; one bit for "the kernel starts or stops spilling registers" halves it.`;
+function render() {
+  const host = document.getElementById("bars"); host.innerHTML = "";
+  const C = D.candidates.filter((c) => c.defect != null);
+  const Wd = 720, rowH = 30, ml = 300, Hd = C.length * rowH + 30;
+  const svg = W.el("svg", { class: "chart", viewBox: `0 0 ${Wd} ${Hd}` }, host);
+  const X = (v) => ml + v * (Wd - ml - 120);
+  [0, 0.25, 0.5, 0.75, 1].forEach((t) => { W.el("line", { x1: X(t), x2: X(t), y1: 4, y2: Hd - 22, stroke: W.css("--rule"), "stroke-dasharray": "2 3" }, svg); W.el("text", { x: X(t), y: Hd - 6, "text-anchor": "middle", text: t }, svg); });
+  const tip = document.getElementById("tip");
+  C.forEach((c, i) => {
+    const y = 6 + i * rowH, v = metric === "defect" ? c.defect : c.heldout_task_r2;
+    const col = c.name.includes("other knob") ? W.css("--map") : c.name === "edit only" ? W.css("--base") : W.css("--law");
+    W.el("text", { x: ml - 10, y: y + 15, "text-anchor": "end", class: "lab", text: c.name.replace("edit + ", "+ ") }, svg);
+    const r = W.el("rect", { x: ml, y: y + 3, width: Math.max(2, X(v) - ml), height: rowH - 10, rx: 3, fill: col }, svg);
+    W.el("text", { x: X(v) + 8, y: y + 16, text: `${W.fmt(v)} · ${c.classes.toLocaleString()} classes` }, svg);
+    r.addEventListener("pointerenter", () => { tip.hidden = false; tip.innerHTML = `<b>${c.name}</b><br>orbit defect ${W.fmt(c.defect)}<br>held-out-task R² ${W.fmt(c.heldout_task_r2)}<br>${c.classes.toLocaleString()} classes, coverage ${Math.round(c.coverage * 100)}%`;
+      const k = svg.getBoundingClientRect().width / Wd; tip.style.left = Math.min(host.clientWidth - 220, X(v) * k) + "px"; tip.style.top = (y + rowH + 60) * k + "px"; });
+    r.addEventListener("pointerleave", () => (tip.hidden = true));
+  });
+}
+W.seg(document.getElementById("m"), [["defect", "Orbit defect (lower = law)"], ["r2", "Held-out-task R² (higher = law)"]], metric, (v) => { metric = v === "r2" ? "r2" : "defect"; render(); });
+render(); W.onTheme(render);
+</script>
+<script>(function(){const ro=new ResizeObserver(()=>parent.postMessage({wg:"lawcoords",h:document.documentElement.scrollHeight},"*"));ro.observe(document.body);})();</script></body></html>

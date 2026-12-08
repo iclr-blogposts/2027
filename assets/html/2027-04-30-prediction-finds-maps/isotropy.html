@@ -1,0 +1,297 @@
+<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Isotropy dial</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"><style>:root {
+  --bg: #FFFFFF; --fg: #1C232B; --muted: #5F6B78; --faint: #9AA5B1; --rule: #E3E7EC; --panel: #F6F8FA;
+  --map: #1D4E89; --law: #D2502A; --base: #8A94A3;
+  --a0: #1D4E89; --a1: #2E9E6A; --a2: #C98204; --a3: #8E44AD; --blocked: #2B2D42;
+  --wall: #2B2D42; --floor: #F1F1EC; --good: #2E9E6A; --bad: #C8102E;
+  --f-head: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161B; --fg: #E6EAEF; --muted: #9AA6B3; --faint: #5F6B78; --rule: #2A323C; --panel: #1A2027;
+    --map: #6FA8E8; --law: #F07A55; --base: #7B8794;
+    --a0: #6FA8E8; --a1: #4CC38A; --a2: #E8A93A; --a3: #B98AD6; --blocked: #E6EAEF;
+    --wall: #0B0D10; --floor: #2A323C; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161B; --fg: #E6EAEF; --muted: #9AA6B3; --faint: #5F6B78; --rule: #2A323C; --panel: #1A2027;
+  --map: #6FA8E8; --law: #F07A55; --base: #7B8794;
+  --a0: #6FA8E8; --a1: #4CC38A; --a2: #E8A93A; --a3: #B98AD6; --blocked: #E6EAEF;
+  --wall: #0B0D10; --floor: #2A323C; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.45 var(--f-head); padding: 14px max(14px, env(safe-area-inset-left, 0px)) 14px max(14px, env(safe-area-inset-right, 0px)); }
+.wg { max-width: 1040px; margin: 0 auto; }
+.wg-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.wg-title { font: 600 15px/1.3 var(--f-head); margin: 0; }
+.wg-sub { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+.eyebrow { font: 500 11px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg button { font: 500 12.5px var(--f-head); color: var(--muted); background: transparent; border: 0; padding: 6px 11px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.seg button:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--map); outline-offset: 2px; }
+label.slider { display: flex; align-items: center; gap: 8px; font: 12.5px var(--f-head); color: var(--muted); }
+input[type="range"] { accent-color: var(--fg); width: 180px; }
+.readout { font: 500 12.5px/1.4 var(--f-mono); color: var(--fg); font-variant-numeric: tabular-nums; }
+.readout .k { color: var(--muted); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.legend i.sq { border-radius: 2px; }
+.stage { position: relative; }
+canvas.c3d { display: block; width: 100%; touch-action: none; cursor: grab; border-radius: 6px; background: var(--panel); }
+canvas.c3d:active { cursor: grabbing; }
+.tip { position: absolute; pointer-events: none; background: var(--bg); color: var(--fg); border: 1px solid var(--rule); border-radius: 6px; padding: 7px 9px; font: 12px/1.4 var(--f-head); box-shadow: 0 4px 14px rgba(0,0,0,.12); z-index: 5; max-width: 240px; }
+.tip[hidden] { display: none !important; }
+.hint { font: 11.5px var(--f-mono); color: var(--faint); position: absolute; right: 10px; bottom: 8px; pointer-events: none; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 680px) { .grid2, .grid3 { grid-template-columns: minmax(0, 1fr); } input[type="range"] { width: 130px; } }
+.panel-title { font: 600 13px var(--f-head); margin: 0 0 4px; }
+.panel-sub { font: 12px var(--f-head); color: var(--muted); margin: 0 0 6px; }
+svg.chart { display: block; width: 100%; height: auto; overflow: visible; }
+svg.chart text { fill: var(--muted); font: 11px var(--f-head); }
+svg.chart .axis line, svg.chart .axis path { stroke: var(--rule); }
+svg.chart .grid line { stroke: var(--rule); stroke-dasharray: 2 3; }
+svg.chart .lab { fill: var(--fg); font-weight: 600; }
+.note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style></head><body><script type="application/json" id="data">{"selectivity":{"global_spec":{"1":[0.003,0.005,0.006],"16":[0.003,0.019],"256":[0.005,0.034,0.048]},"global_tcl":{"256":[-0.007,-0.006,0.007],"16":[-0.019,-0.005],"1":[-0.006,0.001,0.009]},"global_lewm":{"256":[0.001,0.006,0.031],"1":[-0.023,0.001,0.015],"16":[-0.002,-0.001,0.011]},"local_spec_r1":{"16":[0.987,0.999,1.0],"256":[1.0],"1":[0.936,1.0]},"local_spec_r3":{"16":[0.997,0.999,1.0],"256":[0.999,1.0],"1":[0.989,0.994,1.0]},"local_lewm_r1":{"16":[0.68,1.0],"256":[0.916,1.0]}},"auroc_unseen":{"spec":{"1":0.68,"4":0.78,"16":0.83,"64":0.87,"256":0.88},"tcl":{"1":0.67,"4":0.72,"16":0.73,"64":0.74,"256":0.75}},"exposure_pg":{"rows":[4,16,64,256],"cols":[4,16,64,256],"spec":[[0.17,0.47,0.76,0.87],[0.17,0.6,0.79,null],[0.18,0.37,null,null],[0.19,null,null,null]],"tcl":[[0.26,0.29,0.47,0.54],[0.24,0.2,0.36,null],[0.03,0.2,null,null],[0.12,null,null,null]]},"exposure_kw":{"rows":["25%","50%","100%"],"cols":[8,32,128],"models":{"MLP":{"sel_fine":[[0.333,0.545,0.631],[0.429,0.701,0.739],[0.618,0.802,0.85]],"mae":[[0.279,0.217,0.191],[0.193,0.114,0.099],[0.118,0.072,0.064]]},"JEPA":{"sel_fine":[[0.27,0.481,0.532],[0.328,0.568,0.57],[0.507,0.666,0.7]],"mae":[[0.366,0.289,0.281],[0.233,0.17,0.183],[0.147,0.11,0.102]]},"GBDT":{"sel_fine":[[0.486,0.592,0.631],[0.547,0.651,0.699],[0.628,0.759,0.798]],"mae":[[0.222,0.23,0.228],[0.171,0.156,0.158],[0.153,0.121,0.123]]}}},"isotropy":{"joint":[{"reg":"sigreg","w":0.09,"mae":0.099,"rho":0.849,"sel_fine":0.709,"pr":60.4},{"reg":"sigreg","w":0.0,"mae":0.059,"rho":0.894,"sel_fine":0.852,"pr":2.6},{"reg":"varfloor","w":1.0,"mae":0.062,"rho":0.887,"sel_fine":0.846,"pr":2.2},{"reg":"vicreg","w":1.0,"mae":0.113,"rho":0.877,"sel_fine":0.824,"pr":80.1},{"reg":"sigreg","w":0.01,"mae":0.085,"rho":0.88,"sel_fine":0.828,"pr":45.1},{"reg":"sigreg","w":0.03,"mae":0.099,"rho":0.868,"sel_fine":0.801,"pr":48.5},{"reg":"sigreg","w":0.3,"mae":0.109,"rho":0.835,"sel_fine":0.72,"pr":75.2},{"reg":"sigreg","w":1.0,"mae":0.133,"rho":0.805,"sel_fine":0.606,"pr":82.4}],"ssl":[{"reg":"sigreg","w":0.09,"mae":0.167,"rho":0.775,"sel_fine":0.481,"pr":66.9},{"reg":"sigreg","w":0.0,"mae":0.704,"rho":0.002,"sel_fine":0.021,"pr":2.8},{"reg":"varfloor","w":1.0,"mae":0.397,"rho":0.009,"sel_fine":0.0,"pr":1.3},{"reg":"vicreg","w":1.0,"mae":0.391,"rho":0.006,"sel_fine":0.0,"pr":108.0},{"reg":"sigreg","w":0.01,"mae":0.277,"rho":0.578,"sel_fine":0.264,"pr":42.4},{"reg":"sigreg","w":0.03,"mae":0.226,"rho":0.761,"sel_fine":0.433,"pr":52.1},{"reg":"sigreg","w":0.3,"mae":0.148,"rho":0.777,"sel_fine":0.535,"pr":77.7},{"reg":"sigreg","w":1.0,"mae":0.178,"rho":0.743,"sel_fine":0.449,"pr":84.2}]},"star":[{"arm":"star","mode":"mlp","sig_w":0.09,"mae":0.483,"sel_fine":0.238},{"arm":"star","mode":"joint","sig_w":0.09,"mae":0.655,"sel_fine":0.071},{"arm":"random","mode":"mlp","sig_w":0.09,"mae":0.399,"sel_fine":0.286},{"arm":"random","mode":"joint","sig_w":0.09,"mae":0.567,"sel_fine":0.163},{"arm":"star","mode":"mlp","sig_w":0.09,"mae":0.451,"sel_fine":0.275},{"arm":"star","mode":"joint","sig_w":0.09,"mae":0.588,"sel_fine":0.193},{"arm":"random","mode":"mlp","sig_w":0.09,"mae":0.419,"sel_fine":0.28},{"arm":"random","mode":"joint","sig_w":0.09,"mae":0.581,"sel_fine":0.197},{"arm":"star","mode":"mlp","sig_w":0.09,"mae":0.472,"sel_fine":0.169},{"arm":"star","mode":"joint","sig_w":0.09,"mae":0.57,"sel_fine":0.091},{"arm":"random","mode":"mlp","sig_w":0.09,"mae":0.419,"sel_fine":0.269},{"arm":"random","mode":"joint","sig_w":0.09,"mae":0.516,"sel_fine":0.158},{"arm":"star","mode":"joint","sig_w":0.0,"mae":0.482,"sel_fine":0.238},{"arm":"random","mode":"joint","sig_w":0.0,"mae":0.34,"sel_fine":0.325},{"arm":"star","mode":"joint","sig_w":0.0,"mae":0.383,"sel_fine":0.325},{"arm":"random","mode":"joint","sig_w":0.0,"mae":0.394,"sel_fine":0.28},{"arm":"star","mode":"joint","sig_w":0.0,"mae":0.464,"sel_fine":0.231},{"arm":"random","mode":"joint","sig_w":0.0,"mae":0.347,"sel_fine":0.286}],"map_law":[{"ckpt":"law_spec_n1_s0.pt","arm":"spec","local":false,"orbit_defect":0.672,"map_score":0.926},{"ckpt":"law_spec_n1_s1.pt","arm":"spec","local":false,"orbit_defect":0.675,"map_score":null},{"ckpt":"law_spec_n1_s2.pt","arm":"spec","local":false,"orbit_defect":0.645,"map_score":null},{"ckpt":"law_spec_n16_s0.pt","arm":"spec","local":false,"orbit_defect":0.435,"map_score":0.954},{"ckpt":"law_spec_n16_s1.pt","arm":"spec","local":false,"orbit_defect":0.421,"map_score":null},{"ckpt":"law_spec_n16_s2.pt","arm":"spec","local":false,"orbit_defect":0.429,"map_score":null},{"ckpt":"law_spec_n256_s0.pt","arm":"spec","local":false,"orbit_defect":0.365,"map_score":0.953},{"ckpt":"law_spec_n256_s1.pt","arm":"spec","local":false,"orbit_defect":0.396,"map_score":null},{"ckpt":"law_spec_n256_s2.pt","arm":"spec","local":false,"orbit_defect":0.35,"map_score":null},{"ckpt":"law_tcl_n1_s0.pt","arm":"tcl","local":false,"orbit_defect":0.692,"map_score":null},{"ckpt":"law_tcl_n1_s1.pt","arm":"tcl","local":false,"orbit_defect":0.694,"map_score":null},{"ckpt":"law_tcl_n1_s2.pt","arm":"tcl","local":false,"orbit_defect":0.69,"map_score":null},{"ckpt":"law_tcl_n16_s0.pt","arm":"tcl","local":false,"orbit_defect":0.634,"map_score":null},{"ckpt":"law_tcl_n16_s1.pt","arm":"tcl","local":false,"orbit_defect":0.67,"map_score":null},{"ckpt":"law_tcl_n16_s2.pt","arm":"tcl","local":false,"orbit_defect":0.616,"map_score":null},{"ckpt":"law_tcl_n256_s0.pt","arm":"tcl","local":false,"orbit_defect":0.668,"map_score":null},{"ckpt":"law_tcl_n256_s1.pt","arm":"tcl","local":false,"orbit_defect":0.649,"map_score":null},{"ckpt":"law_tcl_n256_s2.pt","arm":"tcl","local":false,"orbit_defect":0.632,"map_score":null},{"ckpt":"law_lewm_n1_s0.pt","arm":"lewm","local":false,"orbit_defect":0.613,"map_score":null},{"ckpt":"law_lewm_n1_s1.pt","arm":"lewm","local":false,"orbit_defect":0.52,"map_score":null},{"ckpt":"law_lewm_n1_s2.pt","arm":"lewm","local":false,"orbit_defect":0.525,"map_score":null},{"ckpt":"law_lewm_n16_s0.pt","arm":"lewm","local":false,"orbit_defect":0.91,"map_score":null},{"ckpt":"law_lewm_n16_s1.pt","arm":"lewm","local":false,"orbit_defect":0.808,"map_score":null},{"ckpt":"law_lewm_n16_s2.pt","arm":"lewm","local":false,"orbit_defect":0.737,"map_score":null},{"ckpt":"law_lewm_n256_s0.pt","arm":"lewm","local":false,"orbit_defect":0.124,"map_score":null},{"ckpt":"law_lewm_n256_s1.pt","arm":"lewm","local":false,"orbit_defect":0.092,"map_score":null},{"ckpt":"law_lewm_n256_s2.pt","arm":"lewm","local":false,"orbit_defect":0.17,"map_score":null},{"ckpt":"local_spec_r3_n1_s0.pt","arm":"spec","local":true,"orbit_defect":0.002,"map_score":0.206},{"ckpt":"local_spec_r3_n1_s1.pt","arm":"spec","local":true,"orbit_defect":0.002,"map_score":null},{"ckpt":"local_spec_r3_n1_s2.pt","arm":"spec","local":true,"orbit_defect":0.004,"map_score":null},{"ckpt":"local_spec_r3_n16_s0.pt","arm":"spec","local":true,"orbit_defect":0.002,"map_score":0.309},{"ckpt":"local_spec_r3_n16_s1.pt","arm":"spec","local":true,"orbit_defect":0.002,"map_score":null},{"ckpt":"local_spec_r3_n16_s2.pt","arm":"spec","local":true,"orbit_defect":0.002,"map_score":null},{"ckpt":"local_spec_r3_n256_s0.pt","arm":"spec","local":true,"orbit_defect":0.002,"map_score":0.401},{"ckpt":"local_spec_r3_n256_s1.pt","arm":"spec","local":true,"orbit_defect":0.001,"map_score":null},{"ckpt":"local_spec_r3_n256_s2.pt","arm":"spec","local":true,"orbit_defect":0.003,"map_score":null},{"ckpt":"local_spec_r1_n256_s0.pt","arm":"spec","local":true,"orbit_defect":0.0,"map_score":0.405},{"ckpt":"local_spec_r1_n256_s1.pt","arm":"spec","local":true,"orbit_defect":0.0,"map_score":null},{"ckpt":"local_spec_r1_n256_s2.pt","arm":"spec","local":true,"orbit_defect":0.0,"map_score":null},{"ckpt":"local_lewm_r1_n16_s0.pt","arm":"lewm","local":true,"orbit_defect":0.15,"map_score":null},{"ckpt":"local_lewm_r1_n16_s1.pt","arm":"lewm","local":true,"orbit_defect":0.004,"map_score":null},{"ckpt":"local_lewm_r1_n16_s2.pt","arm":"lewm","local":true,"orbit_defect":0.007,"map_score":null},{"ckpt":"local_lewm_r1_n256_s0.pt","arm":"lewm","local":true,"orbit_defect":0.107,"map_score":null},{"ckpt":"local_lewm_r1_n256_s1.pt","arm":"lewm","local":true,"orbit_defect":0.008,"map_score":null},{"ckpt":"local_lewm_r1_n256_s2.pt","arm":"lewm","local":true,"orbit_defect":0.002,"map_score":null}],"latent":[{"ckpt":"open_spec_s0.pt","arm":"spec","local":false,"map_score":0.982,"law_linearity":0.916},{"ckpt":"open_spec_s1.pt","arm":"spec","local":false,"map_score":0.983,"law_linearity":0.855},{"ckpt":"open_spec_s2.pt","arm":"spec","local":false,"map_score":0.978,"law_linearity":0.871},{"ckpt":"open_lewm_s0.pt","arm":"lewm","local":false,"map_score":0.835,"law_linearity":-0.203},{"ckpt":"open_lewm_s1.pt","arm":"lewm","local":false,"map_score":0.783,"law_linearity":0.018},{"ckpt":"open_lewm_s2.pt","arm":"lewm","local":false,"map_score":0.811,"law_linearity":-0.392},{"ckpt":"open_tcl_s0.pt","arm":"tcl","local":false,"map_score":0.992,"law_linearity":0.98},{"ckpt":"open_tcl_s1.pt","arm":"tcl","local":false,"map_score":0.993,"law_linearity":0.975},{"ckpt":"open_tcl_s2.pt","arm":"tcl","local":false,"map_score":0.991,"law_linearity":0.978},{"ckpt":"four_rooms_spec_s0.pt","arm":"spec","local":false,"map_score":0.954,"law_linearity":0.703},{"ckpt":"four_rooms_spec_s1.pt","arm":"spec","local":false,"map_score":0.971,"law_linearity":0.729},{"ckpt":"four_rooms_spec_s2.pt","arm":"spec","local":false,"map_score":0.972,"law_linearity":0.692},{"ckpt":"four_rooms_lewm_s0.pt","arm":"lewm","local":false,"map_score":0.89,"law_linearity":0.212},{"ckpt":"four_rooms_lewm_s1.pt","arm":"lewm","local":false,"map_score":0.668,"law_linearity":-1.081},{"ckpt":"four_rooms_lewm_s2.pt","arm":"lewm","local":false,"map_score":0.849,"law_linearity":0.263},{"ckpt":"four_rooms_tcl_s0.pt","arm":"tcl","local":false,"map_score":0.979,"law_linearity":0.92},{"ckpt":"four_rooms_tcl_s1.pt","arm":"tcl","local":false,"map_score":0.972,"law_linearity":0.907},{"ckpt":"four_rooms_tcl_s2.pt","arm":"tcl","local":false,"map_score":0.977,"law_linearity":0.889},{"ckpt":"maze_spec_s0.pt","arm":"spec","local":false,"map_score":0.962,"law_linearity":-13.658},{"ckpt":"maze_spec_s1.pt","arm":"spec","local":false,"map_score":0.939,"law_linearity":-1.941},{"ckpt":"maze_spec_s2.pt","arm":"spec","local":false,"map_score":0.973,"law_linearity":0.139},{"ckpt":"maze_lewm_s0.pt","arm":"lewm","local":false,"map_score":0.98,"law_linearity":0.199},{"ckpt":"maze_lewm_s1.pt","arm":"lewm","local":false,"map_score":0.951,"law_linearity":-1.295},{"ckpt":"maze_lewm_s2.pt","arm":"lewm","local":false,"map_score":0.989,"law_linearity":0.388},{"ckpt":"maze_tcl_s0.pt","arm":"tcl","local":false,"map_score":0.988,"law_linearity":-1.937},{"ckpt":"maze_tcl_s1.pt","arm":"tcl","local":false,"map_score":0.99,"law_linearity":0.074},{"ckpt":"maze_tcl_s2.pt","arm":"tcl","local":false,"map_score":0.986,"law_linearity":0.295},{"ckpt":"comb_spec_s0.pt","arm":"spec","local":false,"map_score":0.87,"law_linearity":0.599},{"ckpt":"comb_spec_s1.pt","arm":"spec","local":false,"map_score":0.848,"law_linearity":0.309},{"ckpt":"comb_spec_s2.pt","arm":"spec","local":false,"map_score":0.866,"law_linearity":0.647},{"ckpt":"comb_lewm_s0.pt","arm":"lewm","local":false,"map_score":0.968,"law_linearity":-0.303},{"ckpt":"comb_lewm_s1.pt","arm":"lewm","local":false,"map_score":0.717,"law_linearity":-0.593},{"ckpt":"comb_lewm_s2.pt","arm":"lewm","local":false,"map_score":0.995,"law_linearity":0.752},{"ckpt":"comb_tcl_s0.pt","arm":"tcl","local":false,"map_score":0.958,"law_linearity":0.836},{"ckpt":"comb_tcl_s1.pt","arm":"tcl","local":false,"map_score":0.948,"law_linearity":0.693},{"ckpt":"comb_tcl_s2.pt","arm":"tcl","local":false,"map_score":0.96,"law_linearity":0.578},{"ckpt":"spiral_spec_s0.pt","arm":"spec","local":false,"map_score":0.881,"law_linearity":0.284},{"ckpt":"spiral_spec_s1.pt","arm":"spec","local":false,"map_score":0.82,"law_linearity":-1.888},{"ckpt":"spiral_spec_s2.pt","arm":"spec","local":false,"map_score":0.832,"law_linearity":-0.888},{"ckpt":"spiral_lewm_s0.pt","arm":"lewm","local":false,"map_score":0.988,"law_linearity":-0.295},{"ckpt":"spiral_lewm_s1.pt","arm":"lewm","local":false,"map_score":0.77,"law_linearity":-1.019},{"ckpt":"spiral_lewm_s2.pt","arm":"lewm","local":false,"map_score":0.632,"law_linearity":-1.477},{"ckpt":"spiral_tcl_s0.pt","arm":"tcl","local":false,"map_score":0.968,"law_linearity":0.695},{"ckpt":"spiral_tcl_s1.pt","arm":"tcl","local":false,"map_score":0.963,"law_linearity":-0.155},{"ckpt":"spiral_tcl_s2.pt","arm":"tcl","local":false,"map_score":0.979,"law_linearity":-0.975},{"ckpt":"law_spec_n1_s0.pt","arm":"spec","local":false,"map_score":0.926,"law_linearity":-0.268},{"ckpt":"law_spec_n16_s0.pt","arm":"spec","local":false,"map_score":0.954,"law_linearity":0.305},{"ckpt":"law_spec_n256_s0.pt","arm":"spec","local":false,"map_score":0.953,"law_linearity":0.527},{"ckpt":"local_spec_r3_n1_s0.pt","arm":"spec","local":true,"map_score":0.206,"law_linearity":-47.996},{"ckpt":"local_spec_r3_n16_s0.pt","arm":"spec","local":true,"map_score":0.309,"law_linearity":-35.658},{"ckpt":"local_spec_r3_n256_s0.pt","arm":"spec","local":true,"map_score":0.401,"law_linearity":-31.339},{"ckpt":"local_spec_r1_n256_s0.pt","arm":"spec","local":true,"map_score":0.405,"law_linearity":-32.814}],"exact":{"named":{"open":{"interior_walls":0,"fourier_purity":1.0000000000000007,"commutator":0.0,"slow_eigenvalues":[0.9804226065180617,0.9804226065180606,0.960845213036123,0.92360679774998,0.9236067977499789,0.9040294042680409,0.90402940426804,0.8472135954999583]},"pillar_sym":{"interior_walls":24,"fourier_purity":0.8525876190962647,"commutator":0.33479118419449133,"slow_eigenvalues":[0.9924261564001804,0.9877381132958416,0.9676233975307823,0.9548549278826026,0.9229077999736932,0.9177225748729141,0.891746784344568,0.8391534431531849]},"two_rooms":{"interior_walls":9,"fourier_purity":0.8197506345372757,"commutator":0.2692053660318514,"slow_eigenvalues":[0.9971629182927871,0.980434055350391,0.980267777432597,0.9265129870451477,0.923606797749979,0.9164885286106647,0.9039616808107229,0.8819665924584672]},"four_rooms":{"interior_walls":15,"fourier_purity":0.7764421795038238,"commutator":0.4180398085749706,"slow_eigenvalues":[0.9937548022371947,0.9936356702889697,0.9857428160715107,0.9229471730199192,0.9214118797433245,0.9213886388565657,0.9186097488808529,0.8830030485091126]},"maze":{"interior_walls":29,"fourier_purity":0.7199691022280971,"commutator":0.35015181673224577,"slow_eigenvalues":[0.9972597401094598,0.9884369278754563,0.9857975221326347,0.9798802492978966,0.9702089643911143,0.9617349598522781,0.9487163033284584,0.939916582205305]},"comb":{"interior_walls":32,"fourier_purity":0.6119019918950261,"commutator":0.2705704684040441,"slow_eigenvalues":[0.9968087875858878,0.9946333292331073,0.994012314415239,0.9938046858906863,0.9840276445117736,0.9742373024090679,0.9558955468556084,0.9478575238084525]},"spiral":{"interior_walls":36,"fourier_purity":0.6728091673669143,"commutator":0.2639525810011092,"slow_eigenvalues":[0.9992959191734418,0.9979154592204122,0.9938680972572747,0.9901436412358158,0.9836383471065231,0.9757734488441218,0.9679995814586546,0.9587835302757954]},"proc_10000":{"interior_walls":21,"fourier_purity":0.7338073111223098,"commutator":0.3797008102211644,"slow_eigenvalues":[0.997359849742654,0.9935265656221066,0.9862181833248859,0.9815803511589684,0.9676691044653326,0.9335353332074379,0.9247821328451323,0.9205742760066702]},"proc_10001":{"interior_walls":31,"fourier_purity":0.7857545200483123,"commutator":0.36707940889551227,"slow_eigenvalues":[0.996232851600393,0.9955525954686265,0.990665099398428,0.9800159722601621,0.9742802235000092,0.9516261325050166,0.9484012221682145,0.9221775270377746]},"proc_10002":{"interior_walls":27,"fourier_purity":0.7103665341760216,"commutator":0.3520644470112436,"slow_eigenvalues":[0.9972500627581016,0.9928117206899985,0.9905246770337405,0.9853067915188055,0.9779834643164976,0.9604677754090718,0.9553229081326522,0.946398410107296]},"proc_10003":{"interior_walls":20,"fourier_purity":0.7970381916644291,"commutator":0.3577917680833723,"slow_eigenvalues":[0.9973975948255132,0.9932700831468163,0.9914598881548967,0.976990870567429,0.9651136992496879,0.9407046341183658,0.9308780077433112,0.9185078774622033]},"proc_10004":{"interior_walls":20,"fourier_purity":0.7688919346877182,"commutator":0.34965959411594916,"slow_eigenvalues":[0.998623271848283,0.9906746082589787,0.9821278512300541,0.97499597495489,0.9639805298152194,0.9438661500756924,0.9349923065504313,0.9111059647913156]},"proc_10005":{"interior_walls":22,"fourier_purity":0.8234301826132966,"commutator":0.34749305426212096,"slow_eigenvalues":[0.9961697873414791,0.9913351701416105,0.9835889161179914,0.9755866716298188,0.9531055548641523,0.9432032637148913,0.9244375083821454,0.9065839197026969]},"proc_10006":{"interior_walls":34,"fourier_purity":0.781572902433163,"commutator":0.3317306205367782,"slow_eigenvalues":[0.99796946481352,0.9945535211212282,0.9918523138561995,0.9801182054014502,0.9720832195796791,0.9615894556066032,0.9456794185500712,0.9361101437025104]},"proc_10007":{"interior_walls":20,"fourier_purity":0.7500424365011437,"commutator":0.3784181775603731,"slow_eigenvalues":[0.997942183427953,0.9957640740311655,0.9849359258382359,0.9794252264847295,0.9655857364398629,0.9424700761803493,0.9355238369200077,0.9198179397148689]}},"sweep":[{"walls":0,"rep":1,"fourier_purity":1.0000000000000007,"commutator":0.0},{"walls":0,"rep":2,"fourier_purity":1.0000000000000007,"commutator":0.0},{"walls":0,"rep":3,"fourier_purity":1.0000000000000007,"commutator":0.0},{"walls":0,"rep":4,"fourier_purity":1.0000000000000007,"commutator":0.0},{"walls":0,"rep":5,"fourier_purity":1.0000000000000007,"commutator":0.0},{"walls":0,"rep":6,"fourier_purity":1.0000000000000007,"commutator":0.0},{"walls":0,"rep":7,"fourier_purity":1.0000000000000007,"commutator":0.0},{"walls":0,"rep":8,"fourier_purity":1.0000000000000007,"commutator":0.0},{"walls":2,"rep":1,"fourier_purity":0.9538948475330432,"commutator":0.17499035521934853},{"walls":2,"rep":2,"fourier_purity":0.9689598773771978,"commutator":0.21498143262941877},{"walls":2,"rep":3,"fourier_purity":0.9035766970322002,"commutator":0.21915356944606226},{"walls":2,"rep":4,"fourier_purity":0.979477843576068,"commutator":0.25125365536167965},{"walls":2,"rep":5,"fourier_purity":0.970404672755622,"commutator":0.17499035521934853},{"walls":2,"rep":6,"fourier_purity":0.9232697173671184,"commutator":0.21424895543142292},{"walls":2,"rep":7,"fourier_purity":0.905644062638573,"commutator":0.17025017415275062},{"walls":2,"rep":8,"fourier_purity":0.9841070348469888,"commutator":0.2640407536955375},{"walls":4,"rep":1,"fourier_purity":0.916512635571682,"commutator":0.27118364661923394},{"walls":4,"rep":2,"fourier_purity":0.9289086198772573,"commutator":0.26628125042907674},{"walls":4,"rep":3,"fourier_purity":0.9479609132762452,"commutator":0.30376677231495003},{"walls":4,"rep":4,"fourier_purity":0.9601406063872361,"commutator":0.3009533931409655},{"walls":4,"rep":5,"fourier_purity":0.8948100192402977,"commutator":0.22460826185028682},{"walls":4,"rep":6,"fourier_purity":0.9219899013525594,"commutator":0.33071030117337075},{"walls":4,"rep":7,"fourier_purity":0.9742611373465064,"commutator":0.33151002544920916},{"walls":4,"rep":8,"fourier_purity":0.9551461323801992,"commutator":0.3488703574621803},{"walls":8,"rep":1,"fourier_purity":0.8816899364591488,"commutator":0.4100544391391439},{"walls":8,"rep":2,"fourier_purity":0.880253398555834,"commutator":0.4042495907098378},{"walls":8,"rep":3,"fourier_purity":0.8775447967888229,"commutator":0.45476389606868606},{"walls":8,"rep":4,"fourier_purity":0.8464380433967554,"commutator":0.397631300289988},{"walls":8,"rep":5,"fourier_purity":0.9608605544005989,"commutator":0.39084208648343155},{"walls":8,"rep":6,"fourier_purity":0.8564541089133948,"commutator":0.4300615979792038},{"walls":8,"rep":7,"fourier_purity":0.8605386854779725,"commutator":0.40295836215011693},{"walls":8,"rep":8,"fourier_purity":0.8867042601019405,"commutator":0.38045262688228565},{"walls":12,"rep":1,"fourier_purity":0.8481731360858685,"commutator":0.46081094529241884},{"walls":12,"rep":2,"fourier_purity":0.8898393624692139,"commutator":0.4483984037041988},{"walls":12,"rep":3,"fourier_purity":0.8428700352994578,"commutator":0.478178187288518},{"walls":12,"rep":4,"fourier_purity":0.8484737691983196,"commutator":0.4942482986360861},{"walls":12,"rep":5,"fourier_purity":0.9209497992457535,"commutator":0.40366954001334643},{"walls":12,"rep":6,"fourier_purity":0.8891675946341941,"commutator":0.42031998005243476},{"walls":12,"rep":7,"fourier_purity":0.8412156456002352,"commutator":0.42901169746634726},{"walls":12,"rep":8,"fourier_purity":0.8684724102620199,"commutator":0.3678425678445283},{"walls":16,"rep":1,"fourier_purity":0.7403251352415549,"commutator":0.44577276303647384},{"walls":16,"rep":2,"fourier_purity":0.778728628456053,"commutator":0.41872838326876527},{"walls":16,"rep":3,"fourier_purity":0.8417591887949736,"commutator":0.4661825715297569},{"walls":16,"rep":4,"fourier_purity":0.8214988587228819,"commutator":0.42747987122782993},{"walls":16,"rep":5,"fourier_purity":0.8151771299154452,"commutator":0.43806218888078285},{"walls":16,"rep":6,"fourier_purity":0.8391530768975456,"commutator":0.4496578952010443},{"walls":16,"rep":7,"fourier_purity":0.8391749404963582,"commutator":0.44887583582933355},{"walls":16,"rep":8,"fourier_purity":0.7998927730819565,"commutator":0.47338106833115096},{"walls":20,"rep":1,"fourier_purity":0.8379451763310949,"commutator":0.4576190988918274},{"walls":20,"rep":2,"fourier_purity":0.8349575937092494,"commutator":0.487560174946342},{"walls":20,"rep":3,"fourier_purity":0.756502109362266,"commutator":0.43546985628031093},{"walls":20,"rep":4,"fourier_purity":0.7674469139564437,"commutator":0.48469095905772575},{"walls":20,"rep":5,"fourier_purity":0.8049067445925883,"commutator":0.4260540804924695},{"walls":20,"rep":6,"fourier_purity":0.713300003583114,"commutator":0.5005874057219037},{"walls":20,"rep":7,"fourier_purity":0.8149994229325682,"commutator":0.4325186161047735},{"walls":20,"rep":8,"fourier_purity":0.8049580187665131,"commutator":0.48105712406630385},{"walls":24,"rep":1,"fourier_purity":0.7750512845604465,"commutator":0.48273345177745763},{"walls":24,"rep":2,"fourier_purity":0.7697316619952428,"commutator":0.48444980542836513},{"walls":24,"rep":3,"fourier_purity":0.8013974674190032,"commutator":0.46649987766072765},{"walls":24,"rep":4,"fourier_purity":0.7404431616708927,"commutator":0.4691515771729289},{"walls":24,"rep":5,"fourier_purity":0.880045061958565,"commutator":0.45940397579481856},{"walls":24,"rep":6,"fourier_purity":0.8131005882702299,"commutator":0.426360397992756},{"walls":24,"rep":7,"fourier_purity":0.7809761663028252,"commutator":0.4464612815816468},{"walls":24,"rep":8,"fourier_purity":0.8210076983553066,"commutator":0.4647681612333081},{"walls":32,"rep":1,"fourier_purity":0.7858736251501428,"commutator":0.44312143111279845},{"walls":32,"rep":2,"fourier_purity":0.8108833268882941,"commutator":0.4768070923274227},{"walls":32,"rep":3,"fourier_purity":0.7024655923379427,"commutator":0.4469230241731454},{"walls":32,"rep":4,"fourier_purity":0.709135170282883,"commutator":0.43647128657393985},{"walls":32,"rep":5,"fourier_purity":0.7793572139793914,"commutator":0.4556440011063611},{"walls":32,"rep":6,"fourier_purity":0.7336176604657222,"commutator":0.4444980995533411},{"walls":32,"rep":7,"fourier_purity":0.7566599557556827,"commutator":0.4732058001456446},{"walls":32,"rep":8,"fourier_purity":0.7809109923065072,"commutator":0.45002629362906377}]},"overlap":[{"ckpt":"law_spec_n1_s0.pt","local":false,"train":0.7175801396369934,"dim":64,"unseen":0.6890080571174622,"random_baseline":0.0625},{"ckpt":"law_spec_n16_s0.pt","local":false,"train":0.757453978061676,"dim":64,"unseen":0.7661139369010925,"random_baseline":0.0625},{"ckpt":"law_spec_n256_s0.pt","local":false,"train":0.7962955832481384,"dim":64,"unseen":0.7908692359924316,"random_baseline":0.0625},{"ckpt":"law_tcl_n16_s0.pt","local":false,"train":0.2525612711906433,"dim":64,"unseen":0.28691166639328003,"random_baseline":0.0625},{"ckpt":"law_tcl_n256_s0.pt","local":false,"train":0.2212938368320465,"dim":64,"unseen":0.17330332100391388,"random_baseline":0.0625},{"ckpt":"local_spec_r3_n1_s0.pt","local":true,"train":0.04368749260902405,"dim":1152,"unseen":0.07588432729244232,"random_baseline":0.003472222222222222},{"ckpt":"local_spec_r3_n16_s0.pt","local":true,"train":0.07053100317716599,"dim":1152,"unseen":0.07481635361909866,"random_baseline":0.003472222222222222},{"ckpt":"local_spec_r3_n256_s0.pt","local":true,"train":0.09568100422620773,"dim":1152,"unseen":0.16223503649234772,"random_baseline":0.003472222222222222},{"ckpt":"local_spec_r1_n256_s0.pt","local":true,"train":0.22381679713726044,"dim":1152,"unseen":0.07556910067796707,"random_baseline":0.003472222222222222}],"training":{"global":[[0,0.499,0.004],[500,0.693,0.75],[1000,0.804,0.763],[1500,0.83,0.781],[2000,0.837,0.778],[2500,0.838,0.782],[3000,0.847,0.783],[3500,0.846,0.78],[4000,0.858,0.779],[4500,0.864,0.786],[5000,0.867,0.781],[5500,0.868,0.778],[6000,0.87,0.78],[6500,0.875,0.786],[7000,0.871,0.784],[7500,0.876,0.786],[8000,0.871,0.788],[8500,0.871,0.788],[9000,0.882,0.785],[9500,0.875,0.786],[10000,0.874,0.785],[10500,0.873,0.787],[11000,0.877,0.787],[11500,0.876,0.788],[12000,0.88,0.788],[12500,0.876,0.788],[13000,0.877,0.789],[13500,0.877,0.789],[14000,0.877,0.789],[14500,0.877,0.789],[15000,0.877,0.789]],"local":[[0,0.507,0.195],[500,0.682,0.035],[1000,0.912,0.097],[1500,0.999,0.072],[2000,1.0,0.034],[2500,1.0,0.017],[3000,1.0,0.01],[3500,1.0,0.007],[4000,1.0,0.005],[4500,1.0,0.004],[5000,1.0,0.003],[5500,1.0,0.002],[6000,1.0,0.002],[6500,1.0,0.002],[7000,1.0,0.001],[7500,1.0,0.001],[8000,1.0,0.001],[8500,1.0,0.001],[9000,1.0,0.001],[9500,1.0,0.001],[10000,1.0,0.001],[10500,1.0,0.001],[11000,1.0,0.001],[11500,1.0,0.001],[12000,1.0,0.001],[12500,1.0,0.001],[13000,1.0,0.001],[13500,1.0,0.001],[14000,1.0,0.001],[14500,1.0,0.001],[15000,1.0,0.001]]}}</script><script>/* Shared helpers for the blog's figures: theme tokens, a small 3D point viewer, SVG charts, grid drawing. */
+const W = {};
+W.css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+W.ACT = ["up", "down", "left", "right"];
+W.actColor = (a) => W.css(`--a${a}`);
+W.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+W.onTheme = (fn) => {
+  const mq = window.matchMedia("(prefers-color-scheme: dark)");
+  mq.addEventListener && mq.addEventListener("change", fn);
+  new MutationObserver(fn).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+};
+W.el = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(tag === "svg" || W.svgTags.has(tag) ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+  }
+  if (parent) parent.appendChild(e);
+  return e;
+};
+W.svgTags = new Set(["g", "line", "path", "rect", "circle", "text", "polyline", "title", "tspan"]);
+W.seg = (root, options, value, onChange) => {
+  root.innerHTML = "";
+  options.forEach(([v, label]) => {
+    const b = W.el("button", { type: "button", "aria-pressed": String(v === value), text: label }, root);
+    b.addEventListener("click", () => {
+      root.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", "false"));
+      b.setAttribute("aria-pressed", "true");
+      onChange(v);
+    });
+  });
+};
+W.fmt = (x, d = 2) => (x == null || Number.isNaN(x) ? "–" : Number(x).toFixed(d).replace("-", "−"));
+W.mix = (hex, t, bg) => {
+  const p = (h) => { h = h.replace("#", ""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+  const a = p(hex), b = p(bg);
+  return `rgb(${a.map((v, i) => Math.round(v * (1 - t) + b[i] * t)).join(",")})`;
+};
+
+/* ---------------------------------------------------------------- 3D viewer
+   pts: [{x,y,z,color,r,alpha,data}], edges: [[i,j]], drag to rotate, wheel/pinch not used. */
+W.Viewer3D = function (canvas, opts = {}) {
+  const v = { pts: [], edges: [], yaw: opts.yaw ?? -0.9, pitch: opts.pitch ?? 0.38, auto: !W.reduce && opts.auto !== false,
+              scale: opts.scale ?? 0.42, onHover: opts.onHover, hoverIdx: -1, highlight: null, edgeAlpha: opts.edgeAlpha ?? 0.35 };
+  const ctx = canvas.getContext("2d");
+  let dragging = false, lx = 0, ly = 0, last = performance.now(), idle = 0, proj = [];
+  function size() {
+    const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = opts.height || Math.round(w * (opts.aspect || 0.72));
+    canvas.style.height = h + "px";
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function project() {
+    const w = canvas.clientWidth, h = canvas.clientHeight, s = Math.min(w, h) * v.scale;
+    const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), cp = Math.cos(v.pitch), sp = Math.sin(v.pitch);
+    proj = v.pts.map((p, i) => {
+      const x1 = p.x * cy - p.y * sy, y1 = p.x * sy + p.y * cy;
+      const z2 = p.z * cp - y1 * sp, y2 = p.z * sp + y1 * cp;
+      const persp = 1 / (1 + y2 * 0.18);
+      return { i, sx: w / 2 + x1 * s * persp, sy: h / 2 - z2 * s * persp, d: y2, k: persp };
+    });
+  }
+  function draw() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    project();
+    if (opts.axes !== false) {
+      ctx.strokeStyle = W.css("--rule"); ctx.lineWidth = 1;
+      const s = Math.min(w, h) * v.scale, cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), cp = Math.cos(v.pitch), sp = Math.sin(v.pitch);
+      [[1, 0, 0], [0, 1, 0], [0, 0, 1]].forEach(([x, y, z]) => {
+        const x1 = x * cy - y * sy, y1 = x * sy + y * cy, z2 = z * cp - y1 * sp;
+        ctx.beginPath(); ctx.moveTo(w / 2, h / 2); ctx.lineTo(w / 2 + x1 * s * 0.55, h / 2 - z2 * s * 0.55); ctx.stroke();
+      });
+    }
+    if (v.edges.length) {
+      ctx.strokeStyle = W.css("--faint"); ctx.globalAlpha = v.edgeAlpha; ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      for (const [i, j] of v.edges) { ctx.moveTo(proj[i].sx, proj[i].sy); ctx.lineTo(proj[j].sx, proj[j].sy); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    const order = proj.slice().sort((a, b) => b.d - a.d);
+    const ring = W.css("--bg");
+    for (const q of order) {
+      const p = v.pts[q.i];
+      const dim = v.highlight && !v.highlight(p);
+      ctx.globalAlpha = dim ? 0.08 : (p.alpha ?? 1);
+      const r = (p.r ?? 3) * (0.75 + 0.35 * q.k);
+      ctx.beginPath(); ctx.arc(q.sx, q.sy, r, 0, 6.2832);
+      ctx.fillStyle = p.color; ctx.fill();
+      if (p.ring) { ctx.lineWidth = 0.8; ctx.strokeStyle = ring; ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
+    if (v.hoverIdx >= 0 && proj[v.hoverIdx]) {
+      const q = proj[v.hoverIdx];
+      ctx.beginPath(); ctx.arc(q.sx, q.sy, 8, 0, 6.2832); ctx.lineWidth = 2; ctx.strokeStyle = W.css("--fg"); ctx.stroke();
+    }
+    if (opts.overlay) opts.overlay(ctx, proj, w, h);
+  }
+  function tick(t) {
+    const dt = Math.min(60, t - last); last = t;
+    if (v.auto && !dragging && idle <= 0) v.yaw += dt * 0.00018;
+    idle -= dt;
+    draw();
+    requestAnimationFrame(tick);
+  }
+  canvas.addEventListener("pointerdown", (e) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointerup", () => { dragging = false; idle = 2500; });
+  canvas.addEventListener("pointermove", (e) => {
+    if (dragging) {
+      v.yaw += (e.clientX - lx) * 0.008; v.pitch = Math.max(-1.4, Math.min(1.4, v.pitch + (e.clientY - ly) * 0.006));
+      lx = e.clientX; ly = e.clientY; return;
+    }
+    if (!v.onHover) return;
+    const r = canvas.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    let best = -1, bd = 81;
+    for (const q of proj) {
+      const p = v.pts[q.i]; if (v.highlight && !v.highlight(p)) continue;
+      const d = (q.sx - mx) ** 2 + (q.sy - my) ** 2; if (d < bd) { bd = d; best = q.i; }
+    }
+    v.hoverIdx = best; v.onHover(best >= 0 ? v.pts[best] : null, mx, my);
+  });
+  canvas.addEventListener("pointerleave", () => { v.hoverIdx = -1; v.onHover && v.onHover(null); });
+  window.addEventListener("resize", size);
+  size();
+  requestAnimationFrame(tick);
+  v.redraw = draw;
+  return v;
+};
+
+/* ---------------------------------------------------------------- grid drawing (12x12 layout) */
+W.drawGrid = (ctx, x0, y0, cell, wallsBits, fill) => {
+  const N = 12;
+  for (let i = 0; i < N * N; i++) {
+    const r = Math.floor(i / N), c = i % N;
+    ctx.fillStyle = wallsBits[i] === "1" ? W.css("--wall") : (fill ? fill(i) : W.css("--floor"));
+    ctx.fillRect(x0 + c * cell, y0 + r * cell, cell - 0.6, cell - 0.6);
+  }
+};
+W.diverge = (t) => {   // t in [-1,1] -> blue / grey / orange
+  const neg = [29, 78, 137], pos = [210, 80, 42], mid = [236, 238, 241];
+  const a = Math.max(-1, Math.min(1, t)), k = Math.abs(a), e = a < 0 ? neg : pos;
+  return `rgb(${mid.map((m, i) => Math.round(m * (1 - k) + e[i] * k)).join(",")})`;
+};
+
+/* ---------------------------------------------------------------- SVG line chart (small multiples friendly)
+   cfg: {w,h,x:{domain,log,ticks,label,fmt}, y:{domain,ticks,label}, series:[{name,color,pts:[[x,y,lo,hi]],dash,labelAt}], tip} */
+W.lineChart = (host, cfg) => {
+  const m = { l: 40, r: cfg.mr ?? 70, t: 14, b: 36 }, Wd = cfg.w || 460, Hd = cfg.h || 260;
+  const svg = W.el("svg", { class: "chart", viewBox: `0 0 ${Wd} ${Hd}`, role: "img", "aria-label": cfg.aria || "" }, host);
+  const X = (x) => { const [a, b] = cfg.x.domain; const f = cfg.x.log ? (Math.log(x) - Math.log(a)) / (Math.log(b) - Math.log(a)) : (x - a) / (b - a); return m.l + f * (Wd - m.l - m.r); };
+  const Y = (y) => { const [a, b] = cfg.y.domain; return Hd - m.b - (y - a) / (b - a) * (Hd - m.t - m.b); };
+  const g = W.el("g", { class: "grid" }, svg);
+  cfg.y.ticks.forEach((t) => { W.el("line", { x1: m.l, x2: Wd - m.r, y1: Y(t), y2: Y(t) }, g); W.el("text", { x: m.l - 6, y: Y(t) + 3.5, "text-anchor": "end", text: (cfg.y.fmt || ((v) => v))(t) }, svg); });
+  cfg.x.ticks.forEach((t) => W.el("text", { x: X(t), y: Hd - m.b + 16, "text-anchor": "middle", text: (cfg.x.fmt || ((v) => v))(t) }, svg));
+  W.el("line", { x1: m.l, x2: Wd - m.r, y1: Hd - m.b, y2: Hd - m.b, stroke: W.css("--faint") }, svg);
+  if (cfg.x.label) W.el("text", { x: (m.l + Wd - m.r) / 2, y: Hd - 4, "text-anchor": "middle", text: cfg.x.label }, svg);
+  if (cfg.y.label) W.el("text", { x: m.l, y: m.t - 4, text: cfg.y.label, "text-anchor": "start" }, svg);
+  if (cfg.ref != null) W.el("line", { x1: m.l, x2: Wd - m.r, y1: Y(cfg.ref), y2: Y(cfg.ref), stroke: W.css("--faint"), "stroke-dasharray": "4 3" }, svg);
+  const tip = cfg.tipEl;
+  cfg.series.forEach((s) => {
+    const pts = s.pts.filter((p) => p[1] != null);
+    pts.forEach((p) => { if (p[2] != null) W.el("line", { x1: X(p[0]), x2: X(p[0]), y1: Y(p[2]), y2: Y(p[3]), stroke: s.color, "stroke-width": 2, opacity: 0.35, "stroke-linecap": "round" }, svg); });
+    W.el("polyline", { points: pts.map((p) => `${X(p[0])},${Y(p[1])}`).join(" "), fill: "none", stroke: s.color, "stroke-width": 2, "stroke-dasharray": s.dash || "", "stroke-linejoin": "round" }, svg);
+    pts.forEach((p) => {
+      const c = W.el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 4.2, fill: s.color, stroke: W.css("--bg"), "stroke-width": 1.5 }, svg);
+      const hit = W.el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 12, fill: "transparent" }, svg);
+      if (tip) {
+        hit.addEventListener("pointerenter", (e) => {
+          tip.hidden = false;
+          tip.innerHTML = `<b>${s.name}</b><br>${cfg.x.name || "x"}: ${(cfg.x.fmt || ((v) => v))(p[0])}<br>${cfg.y.name || "y"}: ${W.fmt(p[1])}` + (p[2] != null ? ` <span style="color:var(--muted)">(${W.fmt(p[2])} to ${W.fmt(p[3])})</span>` : "");
+          const r = host.getBoundingClientRect(), sr = svg.getBoundingClientRect(), k = sr.width / Wd;
+          tip.style.left = Math.min(r.width - 200, X(p[0]) * k + 10) + "px"; tip.style.top = (Y(p[1]) * k - 10) + "px";
+          c.setAttribute("r", 6);
+        });
+        hit.addEventListener("pointerleave", () => { tip.hidden = true; c.setAttribute("r", 4.2); });
+      }
+    });
+    const lp = pts[pts.length - 1];
+    if (lp && s.label !== false) W.el("text", { x: X(lp[0]) + 8, y: Y(lp[1]) + 4 + (s.dy || 0), class: "lab", fill: s.color, style: `fill:${s.color}`, text: s.name }, svg);
+  });
+  return svg;
+};
+
+/* ---------------------------------------------------------------- heatmap with values */
+W.heatmap = (host, cfg) => {
+  const rows = cfg.rows, cols = cfg.cols, cw = cfg.cw || 64, ch = cfg.ch || 40, ml = cfg.ml || 78, mt = 44;
+  const Wd = ml + cols.length * cw + 8, Hd = mt + rows.length * ch + 30;
+  const svg = W.el("svg", { class: "chart", viewBox: `0 0 ${Wd} ${Hd}`, role: "img", "aria-label": cfg.aria || "" }, host);
+  const bg = W.css("--bg"), hue = cfg.color;
+  cols.forEach((c, j) => W.el("text", { x: ml + j * cw + cw / 2, y: mt - 7, "text-anchor": "middle", text: c }, svg));
+  rows.forEach((r, i) => W.el("text", { x: ml - 8, y: mt + i * ch + ch / 2 + 4, "text-anchor": "end", text: r }, svg));
+  if (cfg.colLabel) W.el("text", { x: ml + cols.length * cw / 2, y: 11, "text-anchor": "middle", text: cfg.colLabel, class: "lab" }, svg);
+  if (cfg.rowLabel) W.el("text", { x: 4, y: mt + rows.length * ch + 20, text: cfg.rowLabel }, svg);
+  const [lo, hi] = cfg.domain;
+  cfg.values.forEach((row, i) => row.forEach((v, j) => {
+    const x = ml + j * cw, y = mt + i * ch;
+    if (v == null) { W.el("rect", { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 3, fill: "none", stroke: W.css("--rule"), "stroke-dasharray": "3 3" }, svg); return; }
+    const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+    W.el("rect", { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 3, fill: W.mix(hue, 1 - (0.12 + 0.88 * t), bg) }, svg);
+    W.el("text", { x: x + cw / 2, y: y + ch / 2 + 4, "text-anchor": "middle", style: `fill:${t > 0.55 ? "#fff" : W.css("--fg")};font-weight:600;font-variant-numeric:tabular-nums`, text: W.fmt(v) }, svg);
+  }));
+  return svg;
+};
+</script><!--TITLE Isotropy dial-->
+<div class="wg">
+  <div class="wg-head"><div>
+    <div class="eyebrow">KernelWorld-A100 · unseen GEMM tasks · seed 0</div>
+    <p class="wg-title">Turning up SIGReg: a tax when a label fixes the geometry, a lifeline when nothing does</p>
+    <p class="wg-sub">Same JEPA, same data. “With a label”: trained jointly with a runtime head. “Without”: self-supervised only, then probed.</p>
+  </div></div>
+  <div class="grid3">
+    <div class="stage" id="c1"><p class="panel-title">Error (MAE of log runtime)</p><p class="panel-sub">lower is better</p></div>
+    <div class="stage" id="c2"><p class="panel-title">Fine selectivity</p><p class="panel-sub">higher is better</p></div>
+    <div class="stage" id="c3"><p class="panel-title">Dimensions used (participation ratio)</p><p class="panel-sub">how spread the latent is</p></div>
+  </div>
+  <p class="note" id="alt"></p>
+  <div class="tip" id="tip" hidden></div>
+</div>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent).isotropy;
+const ws = [0, 0.01, 0.03, 0.09, 0.3, 1];
+const xs = (w) => (w === 0 ? 0.003 : w);
+function render() {
+  document.querySelectorAll("svg.chart").forEach((s) => s.remove());
+  const tip = document.getElementById("tip");
+  const ser = (mode, f) => ws.map((w) => { const r = D[mode].find((x) => x.reg === "sigreg" && x.w === w); return [xs(w), r ? r[f] : null]; });
+  const X = { domain: [0.003, 1], log: true, ticks: [0.003, 0.01, 0.03, 0.09, 0.3, 1], fmt: (v) => (v === 0.003 ? "off" : v), label: "SIGReg weight", name: "weight" };
+  const mk = (id, f, dom, ticks) => W.lineChart(document.getElementById(id), { x: X, y: { domain: dom, ticks, name: f }, tipEl: tip, w: 320, h: 240, mr: 58,
+    series: [{ name: "with label", color: W.css("--law"), pts: ser("joint", f) }, { name: "without", color: W.css("--map"), pts: ser("ssl", f) }] });
+  mk("c1", "mae", [0, 0.75], [0, 0.25, 0.5, 0.75]);
+  mk("c2", "sel_fine", [0, 1], [0, 0.25, 0.5, 0.75, 1]);
+  mk("c3", "pr", [0, 90], [0, 30, 60, 90]);
+  const g = (m, r) => D[m].find((x) => x.reg === r);
+  document.getElementById("alt").innerHTML = `Other priors, with a label: variance floor only (no isotropy) error ${W.fmt(g("joint", "varfloor").mae, 3)}, ${W.fmt(g("joint", "varfloor").pr, 1)} dimensions; VICReg (decorrelation) error ${W.fmt(g("joint", "vicreg").mae, 3)}, ${W.fmt(g("joint", "vicreg").pr, 1)} dimensions. Without a label both collapse (rank correlation ${W.fmt(g("ssl", "varfloor").rho)} and ${W.fmt(g("ssl", "vicreg").rho)}).`;
+}
+render(); W.onTheme(render);
+</script>
+<script>(function(){const ro=new ResizeObserver(()=>parent.postMessage({wg:"isotropy",h:document.documentElement.scrollHeight},"*"));ro.observe(document.body);})();</script></body></html>

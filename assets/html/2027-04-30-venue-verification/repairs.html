@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Severity against repair type</title>
+<link rel="stylesheet" href="fig-base.css">
+<style>
+  .cap { font-size: 14px; margin: 0 0 6px; }
+  #view { width: 100%; }
+  #chart .muted { fill: var(--ink-2); }
+  #chart .cell { outline: none; }
+  #chart .cell:focus-visible .hit { stroke: var(--focus); stroke-width: 2; }
+  .controls .seg { flex-wrap: wrap; }
+  .fig.textmode #view, .fig.textmode .cap { display: none; }
+  #textview table.data td, #textview table.data th { white-space: normal; }
+  #textview ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+  #textview li { margin: 0 0 2px; }
+  #foot:empty { display: none; }
+  @media (max-width: 720px) {
+    .controls { gap: 4px; }
+    .controls .seg { display: contents; }
+    .seg button + button { border-left: 1px solid var(--ink); }
+  }
+  @media (max-width: 350px) {
+    #textview table.data { font-size: 11px !important; }
+    #textview table.data th, #textview table.data td { padding: 3px 2px !important; }
+  }
+  @media (max-width: 560px) {
+    .controls button { font-size: 12px; padding: 4px 6px; min-height: 28px; }
+    #textview table.data { font-size: 12px; }
+    #textview table.data th, #textview table.data td { padding: 3px 4px; }
+    .fig-sub, .cap { font-size: 13px; }
+    .fig-note { font-size: 12px; }
+    #textview ul { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="fig" id="fig">
+  <p class="fig-title">Repairs range from a one-argument code fix to a restated theorem</p>
+  <p class="fig-sub" id="sub">Substantial findings by severity and type of proposed repair.</p>
+  <div class="controls" id="ctl"></div>
+  <p class="cap" id="cap" aria-live="polite"></p>
+  <div id="view">
+    <svg id="chart" role="img" aria-labelledby="chart-t chart-d">
+      <title id="chart-t">Severity against repair type for substantial findings</title>
+      <desc id="chart-d">Substantial findings by severity and by type of proposed repair.</desc>
+    </svg>
+  </div>
+  <div id="textview" hidden></div>
+  <p class="fig-note" id="note"></p>
+  <p class="fig-source" id="foot"></p>
+</div>
+<script src="fig-base.js"></script>
+<script>
+(function () {
+  'use strict';
+  var fig = document.getElementById('fig');
+  var svg = document.getElementById('chart');
+  var view = document.getElementById('view');
+  var capEl = document.getElementById('cap');
+  var subEl = document.getElementById('sub');
+  var noteEl = document.getElementById('note');
+  var footEl = document.getElementById('foot');
+  var tvEl = document.getElementById('textview');
+  var ctl = document.getElementById('ctl');
+  var tip = FB.tooltip();
+
+  function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  function f(x) { return FB.fmt(x); }
+  function plural(n, one, many) { return f(n) + ' ' + (n === 1 ? one : many); }
+  function getJSON(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.json(); }); }
+
+  Promise.all([getJSON('data/repairs.json'), getJSON('data/panel.json')])
+    .then(function (a) { init(a[0], a[1]); })
+    .catch(function () { noteEl.textContent = 'The data file did not load.'; });
+
+  function init(R, P) {
+    var ORDER = R.order.slice();
+    var SEVS = ['Critical', 'Major'];
+    var SEV_LABEL = { Critical: 'Critical', Major: 'Major', Minor: 'Minor', Cosmetic: 'Cosmetic' };
+    function SL(s) { return SEV_LABEL[s] || s; }
+    var CAT = { PROOF: 'Proof', ASSUMPTION: 'Assumption', SPECIFICATION: 'Specification', PAPER_CODE: 'Paper vs code',
+      CODE: 'Code', EXPERIMENT: 'Experiment', REPRODUCTION: 'Reproduction', ROBUSTNESS: 'Robustness',
+      NOVELTY: 'Novelty', ATTRIBUTION: 'Attribution', TYPO: 'Typo' };
+    var GROUPS = [
+      { label: 'All', cats: null },
+      { label: 'Proofs and assumptions', cats: ['PROOF', 'ASSUMPTION'] },
+      { label: 'Other manuscript categories', cats: ['SPECIFICATION', 'EXPERIMENT', 'TYPO'] },
+      { label: 'Paper against code', cats: ['PAPER_CODE'] },
+      { label: 'Code', cats: ['CODE'] }
+    ];
+    var COL = {};
+    SEVS.forEach(function (s) { COL[s] = cssVar('--sev-' + s.toLowerCase()); });
+    var BG = cssVar('--bg'), INK = cssVar('--ink'), RULE = cssVar('--rule');
+    var roots = R.roots;
+    var DEP = ORDER.indexOf('Needs facts only the authors have');
+
+    /* ---------- checks ---------- */
+    var problems = [];
+    function chk(name, a, b) { if (a !== b) problems.push(name + ' ' + a + ' vs ' + b); }
+    var CS = P.summary.confirmed_by_severity;
+    SEVS.forEach(function (s) { chk(s + ' errors', roots.filter(function (r) { return r.severity === s; }).length, CS[s]); });
+    chk('roots', roots.length, roots.filter(function (r) { return SEVS.indexOf(r.severity) >= 0; }).length);
+    roots.forEach(function (r) {
+      if (ORDER.indexOf(r.repair) < 0) problems.push('unknown repair type ' + r.repair);
+      var g = GROUPS.slice(1).filter(function (G) { return G.cats.indexOf(r.category) >= 0; }).length;
+      if (g !== 1) problems.push('category ' + r.category + ' sits in ' + g + ' groups');
+    });
+
+    function inGroup(gi, cat) { return gi === 0 || GROUPS[gi].cats.indexOf(cat) >= 0; }
+    function matrix(gi) {
+      var M = { total: 0, rev: 0, papers: {} };
+      SEVS.forEach(function (s) { M[s] = ORDER.map(function () { return { n: 0, rev: 0, cats: {}, papers: {} }; }); });
+      roots.forEach(function (r) {
+        if (!inGroup(gi, r.category)) return;
+        var c = M[r.severity][ORDER.indexOf(r.repair)];
+        c.n++; if (r.repair_reviewed) c.rev++;
+        c.cats[r.category] = (c.cats[r.category] || 0) + 1;
+        c.papers[r.paper] = 1; M.papers[r.paper] = 1;
+        M.total++; if (r.repair_reviewed) M.rev++;
+      });
+      M.rowTot = {};
+      SEVS.forEach(function (s) {
+        M.rowTot[s] = M[s].reduce(function (a, c) { return { n: a.n + c.n, rev: a.rev + c.rev }; }, { n: 0, rev: 0 });
+      });
+      M.colTot = ORDER.map(function (o, k) {
+        return SEVS.reduce(function (a, s) { return { n: a.n + M[s][k].n, rev: a.rev + M[s][k].rev }; }, { n: 0, rev: 0 });
+      });
+      M.nPapers = Object.keys(M.papers).length;
+      return M;
+    }
+    var MS = GROUPS.map(function (g, i) { return matrix(i); });
+    var ALL = MS[0];
+    chk('group sum', MS.slice(1).reduce(function (a, m) { return a + m.total; }, 0), ALL.total);
+    chk('papers with a substantial error', ALL.nPapers, P.summary.papers_any_substantial);
+    var MAXN = 0, MAXC = 0;
+    SEVS.forEach(function (s) { ALL[s].forEach(function (c) { if (c.n > MAXN) MAXN = c.n; if (s === 'Critical' && c.n > MAXC) MAXC = c.n; }); });
+
+    var CASES = R.cases.map(function (c) {
+      var k = ORDER.indexOf(c.repair);
+      if (k < 0 || SEVS.indexOf(c.severity) < 0 || !ALL[c.severity][k].n) problems.push('case cell empty for ' + c.name);
+      return { name: c.name, title: c.name.split(' (')[0], sev: c.severity, k: k, cat: c.category, note: c.note };
+    });
+    if (CASES.length !== R.cases.length) problems.push('case markers ' + CASES.length + ' vs ' + R.cases.length);
+    function casesIn(sev, k, gi) { return CASES.filter(function (c) { return c.sev === sev && c.k === k && inGroup(gi, c.cat); }); }
+
+    /* ---------- static text ---------- */
+    var stageMain = String(R.stage).split(/;\s*/)[0].replace(/\.$/, '');
+    subEl.textContent = stageMain + ': ' + f(ALL.total) + ' in ' + f(ALL.nPapers) + ' of ' + f(P.summary.papers_with_final_table) +
+      ' papers. A model session coded each repair type from the proposed repair and its test.';
+    var noteText = 'Square area shows the number of findings.' +
+      '';
+    noteEl.textContent = problems.length ? 'Data check failed: ' + problems.join(', ') + '. ' + noteText : noteText;
+    var mc = R.minor_case;
+    if (mc) {
+      footEl.textContent = 'The ' + SL(mc.severity) + ' case ' + mc.name + ' is below the substantial level. Its category is ' +
+        (CAT[mc.category] || mc.category) + ' and its repair type is ' + mc.repair + '.';
+    }
+    document.getElementById('chart-d').textContent = 'Matrix of ' + f(ALL.total) + ' substantial findings. Rows are the severities Critical and Major. Columns are repair types in this order: ' +
+      ORDER.join(', ') + '. Each cell shows a count and a square sized by count. ' +
+      'Cases discussed in the post are marked in their cells. The Text version button gives the same numbers as a table.';
+
+    function capFor(gi) {
+      var M = MS[gi];
+      var crit = [];
+      ORDER.forEach(function (o, k) { if (M.Critical[k].n) crit.push({ o: o, n: M.Critical[k].n }); });
+      var s1;
+      if (!crit.length) s1 = 'This group has 0 Critical findings. Its ' + plural(M.rowTot.Major.n, 'Major finding spreads', 'Major findings spread') + ' over ' +
+        M.Major.filter(function (c) { return c.n; }).length + ' repair types.';
+      else if (crit.length === 1) s1 = (crit[0].n === 1 ? 'The one Critical finding in this group falls under ' : 'All ' + f(crit[0].n) + ' Critical findings in this group fall under ') + crit[0].o + '.';
+      else s1 = 'Critical findings range from ' + crit[0].o + ' (' + f(crit[0].n) + ') to ' + crit[crit.length - 1].o + ' (' + f(crit[crit.length - 1].n) + ').';
+      var d = M.colTot[DEP], s2;
+      if (DEP < 0) s2 = '';
+      else if (!d.n) s2 = ' 0 of ' + f(M.total) + ' findings depend on facts known only to the authors.';
+      else s2 = ' ' + f(d.n) + ' of ' + f(M.total) + ' findings ' + (d.n === 1 ? 'depends' : 'depend') + ' on facts known only to the authors.';
+      return s1 + s2;
+    }
+
+    /* ---------- text measure and wrap ---------- */
+    var meas = null;
+    function tw(s, fs, bold) {
+      if (!meas || !meas.parentNode) { meas = FB.el('text', { x: -999, y: -999, visibility: 'hidden' }); svg.appendChild(meas); }
+      meas.setAttribute('font-size', fs); meas.setAttribute('font-weight', bold ? 700 : 400);
+      meas.textContent = s;
+      var w = 0;
+      try { w = meas.getComputedTextLength(); } catch (e) { w = 0; }
+      return w > 0 ? w : s.length * fs * 0.56;
+    }
+    function wrap(s, maxW, fs, bold) {
+      var words = s.split(' '), lines = [], cur = '';
+      words.forEach(function (w) {
+        var t = cur ? cur + ' ' + w : w;
+        if (cur && tw(t, fs, bold) > maxW) { lines.push(cur); cur = w; } else cur = t;
+      });
+      if (cur) lines.push(cur);
+      return lines;
+    }
+    function T(x, y, s, o) {
+      o = o || {};
+      return FB.el('text', { x: x, y: y, 'font-size': o.fs || BASEFS, 'font-weight': o.bold ? 700 : null, 'text-anchor': o.anchor || null,
+        class: o.muted ? 'muted' : null, text: s });
+    }
+    var BASEFS = 13;
+    function sideOf(n, S) { return n > 0 ? Math.max(2, S * Math.sqrt(n / MAXN)) : 0; }
+
+    /* ---------- state ---------- */
+    var gi = 0, tok = 0;
+    function snap(M) { var c = {}; SEVS.forEach(function (s) { c[s] = M[s].map(function (x) { return { n: x.n, rev: x.rev }; }); }); return c; }
+    var cur = snap(ALL);
+
+    function tipHtml(sev, k) {
+      var c = MS[gi][sev][k];
+      var h = '<b>' + SL(sev) + ', ' + ORDER[k] + '</b><br>';
+      if (!c.n) h += '0 findings in this cell for ' + (gi ? GROUPS[gi].label : 'all groups') + '.';
+      else {
+        h += plural(c.n, 'finding', 'findings') + ' in ' + plural(Object.keys(c.papers).length, 'paper', 'papers') + '<br>' +
+          Object.keys(c.cats).sort(function (a, b) { return c.cats[b] - c.cats[a]; }).map(function (k2) { return (CAT[k2] || k2) + ' ' + f(c.cats[k2]); }).join(', ');
+      }
+      casesIn(sev, k, gi).forEach(function (cs) {
+        h += '<br>Marked case: ' + cs.name + '.';
+        if (cs.note) h += ' Placed by its ' + cs.note + '.';
+      });
+      return h;
+    }
+    function bindTip(g, sev, k) {
+      g.addEventListener('mousemove', function (e) { tip.show(tipHtml(sev, k), e); });
+      g.addEventListener('mouseleave', function () { tip.hide(); });
+      g.addEventListener('click', function (e) { tip.show(tipHtml(sev, k), e); });
+      g.addEventListener('focus', function () {
+        var b = g.getBoundingClientRect();
+        tip.show(tipHtml(sev, k), { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 });
+      });
+      g.addEventListener('blur', function () { tip.hide(); });
+    }
+    function cellLabel(sev, k) {
+      var c = MS[gi][sev][k];
+      return SL(sev) + ', ' + ORDER[k] + ': ' + plural(c.n, 'finding', 'findings') + '.';
+    }
+
+    function clearSvg() {
+      Array.prototype.slice.call(svg.childNodes).forEach(function (n) {
+        if (n.nodeName !== 'title' && n.nodeName !== 'desc') svg.removeChild(n);
+      });
+      meas = null;
+      FB.arrowDefs(svg, 'rp-arrow', INK);
+    }
+    function square(parent, x, bottom, side, n, rev, sev) {
+      if (side <= 0) return;
+      var fh = n > 0 ? side : 0;
+      parent.appendChild(FB.el('rect', { x: x, y: bottom - side, width: side, height: side, fill: BG, rx: 0, ry: 0 }));
+      if (fh > 0) parent.appendChild(FB.el('rect', { x: x, y: bottom - fh, width: side, height: fh, fill: COL[sev], rx: 0, ry: 0 }));
+      parent.appendChild(FB.el('rect', { x: x + 0.75, y: bottom - side + 0.75, width: Math.max(0, side - 1.5), height: Math.max(0, side - 1.5),
+        fill: 'none', stroke: COL[sev], 'stroke-width': 1.5, rx: 0, ry: 0 }));
+    }
+    /* A box that holds a wrapped case title sets a gap before each later case. */
+    function caseGap(lines) { return lines.wrapped ? 5 : 0; }
+    function caseBox(parent, x, y, lines) {
+      var bs = boxSize(lines), gap = caseGap(lines), off = 0;
+      var g = FB.el('g', { 'aria-hidden': 'true' });
+      g.appendChild(FB.el('rect', { x: x, y: y, width: bs.w, height: bs.h, fill: BG, stroke: INK, 'stroke-width': 1, rx: 0, ry: 0 }));
+      lines.forEach(function (l, i) {
+        if (i && lines.starts[i]) off += gap;
+        g.appendChild(T(x + 6, y + 15 + i * 15 + off, l, { fs: 12 }));
+      });
+      parent.appendChild(g);
+      return { x: x, y: y, w: bs.w, h: bs.h };
+    }
+    function leader(parent, x1, y1, x2, y2) {
+      parent.appendChild(FB.el('line', { x1: x1, y1: y1, x2: x2, y2: y2, stroke: INK, 'stroke-width': 1, 'marker-end': 'url(#rp-arrow)' }));
+    }
+    function boxSize(lines) {
+      var w = 0; lines.forEach(function (l) { w = Math.max(w, tw(l, 12, false)); });
+      var breaks = 0;
+      lines.forEach(function (l, i) { if (i && lines.starts[i]) breaks++; });
+      return { w: w + 12, h: lines.length * 15 + 7 + breaks * caseGap(lines) };
+    }
+
+    /* Marked cells: one outlined label per cell, one entry per visible case. */
+    function caseCells(gv) {
+      var out = [];
+      SEVS.forEach(function (sev) {
+        ORDER.forEach(function (o, k) { var cs = casesIn(sev, k, gv); if (cs.length) out.push({ sev: sev, k: k, cases: cs }); });
+      });
+      return out;
+    }
+    function caseLines(cell, maxW) {
+      var lines = [];
+      lines.starts = []; lines.wrapped = false;
+      cell.cases.forEach(function (c) {
+        var ls = wrap(c.title, maxW - 12, 12, false);
+        if (ls.length > 1) lines.wrapped = true;
+        ls.forEach(function (l, i) { lines.starts.push(i === 0); lines.push(l); });
+      });
+      return lines;
+    }
+    function emptyRun(k, dir) {
+      var n = 0, j = k + dir;
+      while (j >= 0 && j < ORDER.length && !ALL.Critical[j].n) { n++; j += dir; }
+      return n;
+    }
+
+    /* ---------- desktop: rows are severity ---------- */
+    function drawDesk(W) {
+      var M = MS[gi];
+      var padL = 124, totW = 150, gapT = 18;
+      var cw = (W - padL - totW - gapT) / ORDER.length;
+      var S = Math.min(cw - 16, 100);
+      var hdr = ORDER.map(function (o) { return wrap(o, cw - 12, 13, true); });
+      var nl = Math.max.apply(null, hdr.map(function (l) { return l.length; }));
+      var hdrH = nl * 16 + 26;
+      function colX(k) { return padL + k * cw; }
+      function maxW(cell) {
+        if (cell.sev !== 'Critical') return 2 * cw - 10;
+        var l = emptyRun(cell.k, -1), r = emptyRun(cell.k, 1);
+        if (l) return l * cw - 22;
+        if (r) return r * cw + cw - 8 - sideOf(ALL.Critical[cell.k].n, S) - 20;
+        return cw - 16;
+      }
+      var critBox = 0, bandBox = 0;
+      caseCells(0).forEach(function (cell) {
+        var h = boxSize(caseLines(cell, maxW(cell))).h;
+        if (cell.sev === 'Critical') critBox = Math.max(critBox, h); else bandBox = Math.max(bandBox, h);
+      });
+      var rowH = { Critical: Math.max(sideOf(MAXC, S) + 32, critBox + 32, 70), Major: Math.max(S + 30, 70) };
+      var band = bandBox ? bandBox + 12 : 0;
+      var H = hdrH + rowH.Critical + rowH.Major + band + 1;
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+      svg.setAttribute('width', '100%'); svg.setAttribute('height', H);
+      var tx = W - totW;
+
+      svg.appendChild(T(0, 14, 'Repair type', { fs: 12, muted: true }));
+      svg.appendChild(T(0, hdrH - 9, 'Severity', { fs: 12, muted: true }));
+      hdr.forEach(function (lines, k) {
+        lines.forEach(function (l, i) { svg.appendChild(T(colX(k) + 8, 14 + i * 16, l, { fs: 13, bold: true })); });
+        svg.appendChild(T(colX(k) + 8, hdrH - 9, plural(M.colTot[k].n, 'finding', 'findings'), { fs: 12, muted: true }));
+      });
+      svg.appendChild(T(tx, 14, 'Row total', { fs: 13, bold: true }));
+      svg.appendChild(FB.el('line', { x1: 0, y1: hdrH, x2: W, y2: hdrH, stroke: INK, 'stroke-width': 1 }));
+      svg.appendChild(FB.el('line', { x1: tx - gapT / 2, y1: hdrH, x2: tx - gapT / 2, y2: hdrH + rowH.Critical + rowH.Major, stroke: RULE, 'stroke-width': 1 }));
+
+      var geo = {}, yTop = hdrH;
+      var hosts = {};
+      caseCells(gi).forEach(function (cell) {
+        if (cell.sev === 'Critical' && emptyRun(cell.k, -1)) hosts[cell.k - 1] = 1;
+      });
+      SEVS.forEach(function (sev, si) {
+        var rh = rowH[sev], rb = yTop + rh, mid = yTop + rh / 2;
+        svg.appendChild(FB.el('rect', { x: 0, y: mid - 7, width: 12, height: 12, fill: COL[sev], rx: 0, ry: 0 }));
+        svg.appendChild(T(18, mid + 5, SL(sev), { fs: 14, bold: true }));
+        geo[sev] = { top: yTop, bottom: rb, cells: [] };
+        ORDER.forEach(function (o, k) {
+          var g = FB.el('g', { class: 'cell', tabindex: 0, role: 'img', 'aria-label': cellLabel(sev, k) });
+          g.appendChild(FB.el('rect', { class: 'hit', x: colX(k) + 1, y: yTop + 1, width: cw - 2, height: rh - 2, fill: BG, 'fill-opacity': 0, rx: 0, ry: 0 }));
+          var c = cur[sev][k], side = sideOf(c.n, S), sx = colX(k) + 8, bottom = rb - 8;
+          if (M[sev][k].n === 0 && side < 4) {
+            g.appendChild(T(sx, bottom - 2, '0', { fs: 14, muted: true }));
+          } else {
+            square(g, sx, bottom, side, c.n, c.rev, sev);
+            g.appendChild(T(sx, bottom - side - 5, f(M[sev][k].n), { fs: 15, bold: true }));
+          }
+          geo[sev].cells[k] = { x: colX(k), sx: sx, side: side, bottom: bottom };
+          bindTip(g, sev, k);
+          svg.appendChild(g);
+        });
+        var t = M.rowTot[sev], bw = totW - 4;
+        svg.appendChild(T(tx, mid - 16, plural(t.n, 'finding', 'findings'), { fs: 14, bold: true }));
+        svg.appendChild(FB.el('line', { x1: 0, y1: rb, x2: tx - gapT / 2 - 4, y2: rb, stroke: si === SEVS.length - 1 ? INK : RULE, 'stroke-width': 1 }));
+        yTop = rb;
+      });
+
+      // Critical cells: label in the empty Critical cells beside them. Major cells: label in the band below.
+      var layer = FB.el('g', { 'aria-hidden': 'true' });
+      var bandY = yTop + 11, prevRight = -1e9;
+      caseCells(gi).forEach(function (cell) {
+        if (!MS[gi][cell.sev][cell.k].n) return;
+        var tg = geo[cell.sev].cells[cell.k], lines = caseLines(cell, maxW(cell)), bs = boxSize(lines);
+        var sqMid = tg.bottom - tg.side / 2, b, ly;
+        if (cell.sev === 'Critical') {
+          var top = geo.Critical.top + 6;
+          if (emptyRun(cell.k, -1)) {
+            b = caseBox(layer, tg.x - 8 - bs.w, top, lines);
+            ly = Math.max(b.y + 4, Math.min(b.y + b.h - 4, sqMid));
+            leader(layer, b.x + b.w, ly, tg.sx - 2, sqMid);
+          } else if (emptyRun(cell.k, 1)) {
+            b = caseBox(layer, tg.sx + tg.side + 18, top, lines);
+            ly = Math.max(b.y + 4, Math.min(b.y + b.h - 4, sqMid));
+            leader(layer, b.x, ly, tg.sx + tg.side + 2, sqMid);
+          } else caseBox(layer, tg.sx + tg.side + 6, top, lines);
+        } else {
+          var bx = Math.min(W - bs.w - 1, Math.max(tg.sx, prevRight + 10));
+          b = caseBox(layer, bx, bandY, lines);
+          prevRight = b.x + b.w;
+          var cx = tg.sx + tg.side / 2;
+          leader(layer, Math.max(b.x + 6, Math.min(b.x + b.w - 6, cx)), b.y, cx, tg.bottom + 2);
+        }
+      });
+      svg.appendChild(layer);
+    }
+
+    /* ---------- phone: rows are repair types ---------- */
+    function drawPhone(W) {
+      var M = MS[gi];
+      var narrow = W < 350;
+      var labW = W >= 480 ? 190 : narrow ? 104 : 112, mw = narrow ? 57 : 72, crw = W - labW - mw;
+      var sqo = narrow ? 21 : 26, bgap = narrow ? 10 : 12;
+      var cols = { Major: { x: labW, w: mw }, Critical: { x: labW + mw, w: crw } };
+      var corder = ['Major', 'Critical'];
+      var S = narrow ? 34 : 40, hdrH = 24;
+      var labels = ORDER.map(function (o) { return wrap(o, labW - 6, 12, true); });
+      function maxW(cell) {
+        if (cell.sev === 'Critical') return crw - (sqo + sideOf(ALL.Critical[cell.k].n, S) + bgap) - (narrow ? 2 : 4);
+        return crw - 34;
+      }
+      var rows = ORDER.map(function (o, k) {
+        var sq = Math.max(sideOf(ALL.Major[k].n, S), sideOf(ALL.Critical[k].n, S)), cb = 0;
+        caseCells(0).forEach(function (cell) { if (cell.k === k) cb = Math.max(cb, boxSize(caseLines(cell, maxW(cell))).h); });
+        return Math.max(labels[k].length * 14 + 12, sq + 14, cb + 10, 30);
+      });
+      var rowsH = rows.reduce(function (a, b) { return a + b; }, 0);
+      var H = hdrH + rowsH + 74;
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+      svg.setAttribute('width', '100%'); svg.setAttribute('height', H);
+
+      svg.appendChild(T(0, 15, 'Repair type', { fs: 12, muted: true }));
+      corder.forEach(function (sev) {
+        svg.appendChild(FB.el('rect', { x: cols[sev].x + (narrow ? 0 : 4), y: 5, width: 11, height: 11, fill: COL[sev], rx: 0, ry: 0 }));
+        svg.appendChild(T(cols[sev].x + (narrow ? 15 : 20), 15, SL(sev), { fs: narrow ? 12 : 13, bold: true }));
+      });
+      svg.appendChild(FB.el('line', { x1: 0, y1: hdrH, x2: W, y2: hdrH, stroke: INK, 'stroke-width': 1 }));
+
+      var hosted = {};
+      caseCells(gi).forEach(function (cell) { if (cell.sev === 'Major') hosted[cell.k] = 1; });
+      var geo = [], yTop = hdrH;
+      ORDER.forEach(function (o, k) {
+        var rh = rows[k], rb = yTop + rh;
+        labels[k].forEach(function (l, i) { svg.appendChild(T(0, yTop + 16 + i * 14, l, { fs: 12, bold: true })); });
+        geo[k] = { top: yTop, bottom: rb };
+        corder.forEach(function (sev) {
+          var cx = cols[sev].x, c = cur[sev][k], side = sideOf(c.n, S), sx = cx + sqo, bottom = rb - 7;
+          var g = FB.el('g', { class: 'cell', tabindex: 0, role: 'img', 'aria-label': cellLabel(sev, k) });
+          g.appendChild(FB.el('rect', { class: 'hit', x: cx + 1, y: yTop + 1, width: cols[sev].w - 2, height: rh - 2, fill: BG, 'fill-opacity': 0, rx: 0, ry: 0 }));
+          if (M[sev][k].n === 0 && side < 4) {
+            var zy = (sev === 'Critical' && hosted[k]) ? yTop + 16 : bottom - 2;
+            g.appendChild(T(cx + sqo - 4, zy, '0', { fs: 13, muted: true, anchor: 'end' }));
+          } else {
+            square(g, sx, bottom, side, c.n, c.rev, sev);
+            g.appendChild(T(cx + sqo - 4, bottom - 2, f(M[sev][k].n), { fs: 13, bold: true, anchor: 'end' }));
+          }
+          geo[k][sev] = { x: cx, sx: sx, side: side, bottom: bottom };
+          bindTip(g, sev, k);
+          svg.appendChild(g);
+        });
+        svg.appendChild(FB.el('line', { x1: 0, y1: rb, x2: W, y2: rb, stroke: RULE, 'stroke-width': 1 }));
+        yTop = rb;
+      });
+
+      var t0 = yTop + 4;
+      svg.appendChild(T(0, t0 + 14, narrow ? 'Total findings' : 'Total', { fs: 12, bold: true }));
+      corder.forEach(function (sev) {
+        var x = cols[sev].x + 4, t = M.rowTot[sev], bw = Math.min(cols[sev].w - 10, 90);
+        svg.appendChild(T(x, t0 + 14, narrow ? f(t.n) : plural(t.n, 'finding', 'findings'), { fs: 12, bold: true }));
+      });
+      svg.appendChild(FB.el('line', { x1: 0, y1: H - 2, x2: W, y2: H - 2, stroke: INK, 'stroke-width': 1 }));
+
+      var layer = FB.el('g', { 'aria-hidden': 'true' });
+      caseCells(gi).forEach(function (cell) {
+        if (!MS[gi][cell.sev][cell.k].n) return;
+        var row = geo[cell.k], tg = row[cell.sev], lines = caseLines(cell, maxW(cell)), bs = boxSize(lines);
+        var sqMid = tg.bottom - tg.side / 2;
+        var by = Math.max(row.top + 4, Math.min(sqMid - bs.h / 2, row.bottom - 4 - bs.h));
+        var bx = cell.sev === 'Major' ? cols.Critical.x + sqo + 4 : tg.sx + tg.side + bgap;
+        var b = caseBox(layer, bx, by, lines);
+        leader(layer, b.x, Math.max(b.y + 4, Math.min(b.y + b.h - 4, sqMid)), tg.sx + tg.side + 2, sqMid);
+      });
+      svg.appendChild(layer);
+    }
+
+    function draw() {
+      if (fig.classList.contains('textmode')) return;
+      clearSvg();
+      var W = Math.max(280, Math.floor(view.clientWidth || 880));
+      BASEFS = W < 720 ? 12 : 13;
+      if (W < 720) drawPhone(W); else drawDesk(W);
+    }
+
+    /* ---------- text version ---------- */
+    function drawTable() {
+      var M = MS[gi];
+      var rowsHtml = ORDER.map(function (o, k) {
+        return '<tr><th scope="row">' + o + '</th><td class="num">' + f(M.Critical[k].n) + '</td><td class="num">' + f(M.Major[k].n) +
+          '</td><td class="num">' + f(M.colTot[k].n) + '</td></tr>';
+      }).join('');
+      var tot = '<tr><th scope="row">Total</th><td class="num">' + f(M.rowTot.Critical.n) + '</td><td class="num">' + f(M.rowTot.Major.n) +
+        '</td><td class="num">' + f(M.total) + '</td></tr>';
+      var cases = caseCells(gi).map(function (cell) {
+        return '<li>' + SL(cell.sev) + ', ' + ORDER[cell.k] + ': ' + cell.cases.map(function (c) {
+          return c.name + (c.note ? ', placed by its ' + c.note : '');
+        }).join(', ') + '.</li>';
+      }).join('');
+      tvEl.innerHTML = '<table class="data"><caption>Substantial findings by repair type, ' + (gi ? GROUPS[gi].label : 'all groups') + '</caption>' +
+        '<thead><tr><th scope="col">Repair type</th><th scope="col" class="num">Critical</th><th scope="col" class="num">Major</th>' +
+        '<th scope="col" class="num">Total</th></tr></thead><tbody>' + rowsHtml + tot + '</tbody></table>' +
+        (cases ? '<ul aria-label="Marked cases">' + cases + '</ul>' : '');
+    }
+
+    /* ---------- controls ---------- */
+    var seg = FB.segmented(GROUPS.map(function (g) { return g.label; }), function (k) { setGroup(k); }, 0, 'Filter by category group');
+    ctl.appendChild(seg);
+    var tvBtn = FB.el('button', { type: 'button', text: 'Text version', 'aria-pressed': 'false', 'aria-controls': 'textview' });
+    tvBtn.addEventListener('click', function () {
+      var on = !fig.classList.contains('textmode');
+      fig.classList.toggle('textmode', on);
+      tvEl.hidden = !on;
+      tvBtn.setAttribute('aria-pressed', String(on));
+      tip.hide();
+      if (on) drawTable(); else draw();
+    });
+    ctl.appendChild(tvBtn);
+
+    function setGroup(k) {
+      gi = k;
+      capEl.textContent = capFor(gi);
+      drawTable();
+      tip.hide();
+      var from = snap({ Critical: cur.Critical, Major: cur.Major }), to = snap(MS[gi]), my = ++tok;
+      FB.tween(0, 1, 320, function (p) {
+        if (my !== tok) return;
+        SEVS.forEach(function (s) {
+          cur[s] = from[s].map(function (a, j) { var b = to[s][j]; return { n: a.n + (b.n - a.n) * p, rev: a.rev + (b.rev - a.rev) * p }; });
+        });
+        draw();
+      });
+    }
+
+    // Reserve the tallest caption so the frame height stays fixed across filters.
+    function fixCap() {
+      capEl.style.minHeight = '';
+      var h = 0;
+      GROUPS.forEach(function (g, i) { capEl.textContent = capFor(i); h = Math.max(h, capEl.offsetHeight); });
+      capEl.textContent = capFor(gi);
+      capEl.style.minHeight = h + 'px';
+    }
+
+    fixCap();
+    drawTable();
+    draw();
+    var lastW = window.innerWidth;
+    window.addEventListener('resize', function () {
+      if (window.innerWidth === lastW) return;
+      lastW = window.innerWidth;
+      fixCap(); draw();
+    });
+  }
+})();
+</script>
+</body>
+</html>

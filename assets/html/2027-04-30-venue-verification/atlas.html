@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Findings by materials needed</title>
+<link rel="stylesheet" href="fig-base.css">
+<style>
+  .headline { font-size: 15px; font-weight: 700; margin: 0 0 6px; min-height: 1.45em; }
+  .headline .n { font-variant-numeric: tabular-nums; }
+  .bar-svg { margin: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13px; color: var(--ink-2); margin: 6px 0 8px; }
+  .legend .item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .key { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--ink-3); background: var(--bg); flex: none; }
+  .key.split { display: inline-flex; flex-direction: column; border: none; }
+  .key.split span { flex: 1 1 50%; display: block; border: 1px solid transparent; }
+  .yr-sel, .yr-seg { display: none; }
+  .fig.show-table .yr-seg { display: inline-flex; }
+  .fig.show-table.narrow .yr-seg { display: none; }
+  .fig.show-table.narrow .yr-sel { display: inline-block; }
+  .mx-line { font-size: 13px; color: var(--ink-2); margin: 6px 0 0; }
+  .mx-line b { color: var(--ink); }
+  #abbr { display: none; color: var(--ink-3); }
+  .fig.narrow #abbr { display: block; }
+  .tablewrap tbody tr:last-child th { border-bottom: 1px solid var(--ink); }
+  .tablewrap tfoot th, .tablewrap tfoot td { border-bottom: 1px solid var(--ink); }
+  .tablewrap { display: none; }
+  .tablewrap tbody th, .tablewrap tbody td { padding-top: 3px; padding-bottom: 3px; }
+  .fig.show-table .tablewrap { display: block; }
+  .fig.show-table .chartwrap, .fig.show-table .wide-only { display: none; }
+  .tablewrap th.lane-row { font-weight: 700; padding-top: 8px; border-bottom: 1px solid var(--rule); }
+  .tablewrap tfoot td, .tablewrap tfoot th { font-weight: 700; border-top: 1.5px solid var(--ink); }
+  #mx .num, #mx .hdr { font-variant-numeric: tabular-nums; }
+  @media (max-width: 700px) {
+    table.data { font-size: 13px; }
+    table.data th, table.data td { padding: 4px 4px; }
+  }
+  @media (max-width: 560px) {
+    .wide-only { display: none; }
+    .mx-line { font-size: 12px; }
+    .headline { font-size: 14px; min-height: 2.9em; }
+    .legend { font-size: 12px; gap: 2px 12px; }
+    .fig-note { font-size: 12px; }
+    table.data { font-size: 12px; }
+    table.data th, table.data td { padding: 3px 3px; }
+    .tablewrap thead th { vertical-align: bottom; padding: 4px 2px; }
+    .tablewrap tbody th, .tablewrap tbody td, .tablewrap tfoot th, .tablewrap tfoot td { padding-top: 1px; padding-bottom: 1px; }
+    .tablewrap th.lane-row { padding-top: 4px; }
+    .tablewrap .vh { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; white-space: nowrap; text-align: left; line-height: 1.2; }
+  }
+</style>
+</head>
+<body>
+<div class="fig" id="fig" role="figure" aria-labelledby="fig-title" aria-describedby="fig-desc">
+  <h2 class="fig-title" id="fig-title">About half of the substantial findings needed the released code</h2>
+  <p class="fig-sub" id="fig-desc">Each row is a category of finding, grouped by the materials needed to find it.</p>
+  <div class="controls" id="ctl"></div>
+  <p class="headline" id="headline" aria-live="polite"></p>
+  <div class="chartwrap">
+    <svg class="bar-svg" id="bar" role="img" aria-labelledby="bar-title bar-desc">
+      <title id="bar-title">Substantial findings by the materials needed to find them</title>
+      <desc id="bar-desc"></desc>
+    </svg>
+    <div class="legend" id="legend"></div>
+    <svg id="mx" role="img" aria-labelledby="mx-title mx-desc">
+      <title id="mx-title">Upheld findings by category and severity, grouped by the materials needed to find them</title>
+      <desc id="mx-desc"></desc>
+    </svg>
+    <p class="mx-line" id="compute-line" hidden></p>
+    <p class="mx-line" id="abbr">Crit. = Critical, Cosm. = Cosmetic, Subst. = papers with a substantial finding</p>
+  </div>
+  <div class="tablewrap" id="tablewrap"></div>
+  <p class="fig-note" id="note"></p>
+</div>
+<script src="fig-base.js"></script>
+<script>
+(function () {
+  'use strict';
+  var cs = getComputedStyle(document.documentElement);
+  function cv(n) { return cs.getPropertyValue(n).trim(); }
+  var COL = {
+    ink: cv('--ink'), ink2: cv('--ink-2'), ink3: cv('--ink-3'), rule: cv('--rule'), grid: '#e6e6e6', bg: cv('--bg'),
+    manuscript: cv('--lane-manuscript'), code: cv('--lane-code'), compute: cv('--lane-compute')
+  };
+  var SEVS = ['Critical', 'Major', 'Minor', 'Cosmetic'];
+  var SEV_COL = { Critical: cv('--sev-critical'), Major: cv('--sev-major'), Minor: cv('--sev-minor'), Cosmetic: cv('--sev-cosmetic') };
+  var SEV_LABEL = { Critical: 'Critical', Major: 'Major', Minor: 'Minor', Cosmetic: 'Cosmetic' };
+  function isSub(s) { return s === 'Critical' || s === 'Major'; }
+  var GROUPS = [
+    { lane: 'manuscript', label: 'Manuscript alone', color: COL.manuscript, dash: null, reach: true,
+      cats: ['PROOF', 'ASSUMPTION', 'SPECIFICATION', 'EXPERIMENT', 'TYPO'] },
+    { lane: 'literature', label: 'Literature search', color: COL.manuscript, dash: '3 3', reach: true,
+      cats: ['NOVELTY', 'ATTRIBUTION'] },
+    { lane: 'code', label: 'Released code', color: COL.code, dash: null, reach: false,
+      cats: ['PAPER_CODE', 'CODE'] },
+    { lane: 'compute', label: 'Extra compute', color: COL.compute, dash: null, reach: false,
+      cats: ['REPRODUCTION', 'ROBUSTNESS'] }
+  ];
+  var CAT_LABEL = { PROOF: 'Proof', ASSUMPTION: 'Assumption', SPECIFICATION: 'Specification', EXPERIMENT: 'Experiment',
+    TYPO: 'Typo', NOVELTY: 'Novelty', ATTRIBUTION: 'Attribution', PAPER_CODE: 'Paper vs code', CODE: 'Code',
+    REPRODUCTION: 'Reproduction', ROBUSTNESS: 'Robustness' };
+  var CAT_GROUP = {};
+  GROUPS.forEach(function (g) { g.cats.forEach(function (c) { CAT_GROUP[c] = g; }); });
+  var CATS = [];
+  GROUPS.forEach(function (g) { CATS = CATS.concat(g.cats); });
+  var COLS = SEVS.concat(['ANY', 'SUB']);
+
+  var state = { mode: 'roots', year: 'all', access: 'full', table: false };
+  var DATA = null, D = null, ALL = null, GEN = 0, PEND_KEY = null;
+  var figEl = document.getElementById('fig');
+  var mx = document.getElementById('mx');
+  var barSvg = document.getElementById('bar');
+  var tip = FB.tooltip();
+  var M = null;   // matrix layout and element refs
+  var B = null;   // bar layout and element refs
+  var shownMain = null;
+  var MG = GROUPS, MCATS = CATS;   // groups and categories drawn in the matrix
+  function figW() { return Math.max(240, Math.floor(figEl.clientWidth)); }
+
+  /* ---------- text measuring ---------- */
+  var meas = FB.el('svg', { width: 0, height: 0, 'aria-hidden': 'true' });
+  meas.style.position = 'absolute'; meas.style.left = '-9999px'; meas.style.top = '0'; meas.style.visibility = 'hidden';
+  var measT = FB.el('text', {});
+  meas.appendChild(measT);
+  document.body.appendChild(meas);
+  function tw(str, size, weight) {
+    measT.setAttribute('font-size', size);
+    measT.setAttribute('font-weight', weight || 400);
+    measT.textContent = str;
+    return measT.getComputedTextLength();
+  }
+  function wrap(str, size, maxW) {
+    var words = str.split(' '), lines = [], cur = '';
+    words.forEach(function (w) {
+      var t = cur ? cur + ' ' + w : w;
+      if (cur && tw(t, size) > maxW) { lines.push(cur); cur = w; } else cur = t;
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  function pct(a, b) { return b > 0 ? Math.round(100 * a / b) + '%' : 'missing'; }
+  function keys(o) { return Object.keys(o).length; }
+  function yearWord() { return state.year === 'all' ? 'all years' : state.year; }
+
+  /* ---------- data ---------- */
+  function compute(year) {
+    var inYear = function (p) { return year === 'all' || String(p.year) === year; };
+    var panel = DATA.papers.filter(inYear);
+    var P = panel.filter(function (p) { return p.final_table === true; });
+    var missing = panel.filter(function (p) { return p.final_table !== true; }).map(function (p) { return p.id; });
+    var ids = {};
+    P.forEach(function (p) { ids[p.id] = true; });
+    var R = DATA.roots.filter(function (r) { return ids[r.paper]; });
+    var cell = {}, row = {}, lane = {};
+    CATS.forEach(function (c) {
+      cell[c] = {};
+      SEVS.forEach(function (s) { cell[c][s] = { roots: 0, papers: {} }; });
+      row[c] = { roots: 0, sub: 0, any: {}, subP: {} };
+    });
+    GROUPS.forEach(function (g) {
+      lane[g.lane] = { roots: 0, sub: 0, any: {}, subP: {}, sev: {} };
+      SEVS.forEach(function (s) { lane[g.lane].sev[s] = { roots: 0, papers: {} }; });
+    });
+    var total = 0, subTotal = 0, flags = {}, anyP = {}, subP = {}, skipped = 0;
+    R.forEach(function (r) {
+      var g = CAT_GROUP[r.category];
+      if (!g || SEVS.indexOf(r.severity) < 0) { skipped++; return; }
+      total++;
+      anyP[r.paper] = 1;
+      var c = cell[r.category][r.severity];
+      c.roots++; c.papers[r.paper] = 1;
+      var rw = row[r.category];
+      rw.roots++; rw.any[r.paper] = 1;
+      var ln = lane[g.lane];
+      ln.roots++; ln.any[r.paper] = 1;
+      ln.sev[r.severity].roots++; ln.sev[r.severity].papers[r.paper] = 1;
+      if (isSub(r.severity)) {
+        subTotal++; subP[r.paper] = 1;
+        rw.sub++; rw.subP[r.paper] = 1;
+        ln.sub++; ln.subP[r.paper] = 1;
+        var f = flags[r.paper] || (flags[r.paper] = { ms: false, code: false });
+        if (g.reach) f.ms = true; else f.code = true;
+      }
+    });
+    var part = { msOnly: 0, both: 0, codeOnly: 0, none: 0 };
+    P.forEach(function (p) {
+      var f = flags[p.id];
+      if (!f) part.none++;
+      else if (f.ms && f.code) part.both++;
+      else if (f.ms) part.msOnly++;
+      else part.codeOnly++;
+    });
+    var pend = 0, pendP = 0;
+    if (PEND_KEY) P.forEach(function (p) {
+      var k = p[PEND_KEY];
+      if (typeof k === 'number' && k > 0) { pend += k; pendP++; }
+    });
+    var sevTot = {};
+    SEVS.forEach(function (s) {
+      var n = 0, ps = {};
+      CATS.forEach(function (c) { n += cell[c][s].roots; Object.keys(cell[c][s].papers).forEach(function (k) { ps[k] = 1; }); });
+      sevTot[s] = { roots: n, papers: keys(ps) };
+    });
+    return { P: P, panelN: panel.length, missing: missing, cell: cell, row: row, lane: lane, total: total,
+      subTotal: subTotal, part: part, pend: pend, pendP: pendP, anyP: keys(anyP), subP: keys(subP),
+      sevTot: sevTot, skipped: skipped };
+  }
+  function cellValue(d, c, col, mode) {
+    if (col === 'ANY') return keys(d.row[c].any);
+    if (col === 'SUB') return keys(d.row[c].subP);
+    var x = d.cell[c][col];
+    return mode === 'roots' ? x.roots : keys(x.papers);
+  }
+  function outOfReach(c) { return state.access === 'pdf' && !CAT_GROUP[c].reach; }
+
+  /* ---------- controls ---------- */
+  function buildControls() {
+    var ctl = document.getElementById('ctl');
+    ctl.appendChild(FB.segmented(['Count findings', 'Count papers'], function (k) {
+      state.mode = k === 0 ? 'roots' : 'papers'; update(true);
+    }, 0, 'Count findings or papers'));
+    var years = [];
+    DATA.papers.forEach(function (p) { var y = String(p.year); if (years.indexOf(y) < 0) years.push(y); });
+    years.sort();
+    var labels = ['All years'].concat(years);
+    var seg = FB.segmented(labels, function (k) {
+      state.year = k === 0 ? 'all' : years[k - 1]; sel.value = state.year; update(true);
+    }, 0, 'Year filter');
+    seg.classList.add('yr-seg');
+    ctl.appendChild(seg);
+    var sel = FB.el('select', { class: 'yr-sel', 'aria-label': 'Year filter' });
+    sel.appendChild(FB.el('option', { value: 'all', text: 'All years' }));
+    years.forEach(function (y) { sel.appendChild(FB.el('option', { value: y, text: y })); });
+    sel.addEventListener('change', function () {
+      state.year = sel.value;
+      var idx = state.year === 'all' ? 0 : years.indexOf(state.year) + 1;
+      Array.prototype.forEach.call(seg.children, function (b, j) { b.setAttribute('aria-pressed', String(j === idx)); });
+      update(true);
+    });
+    ctl.appendChild(sel);
+    ctl.appendChild(FB.segmented(['PDF and code', 'PDF alone'], function (k) {
+      state.access = k === 0 ? 'full' : 'pdf'; update(true);
+    }, 0, 'What the AI system can read'));
+    var tb = FB.el('button', { type: 'button', text: 'Read the table', 'aria-pressed': 'false' });
+    tb.addEventListener('click', function () {
+      state.table = !state.table;
+      tb.setAttribute('aria-pressed', String(state.table));
+      tb.textContent = state.table ? 'Show the chart' : 'Read the table';
+      figEl.classList.toggle('show-table', state.table);
+      if (state.table) buildTable();
+    });
+    ctl.appendChild(tb);
+    // Left and Right arrows move the choice inside each segmented group.
+    Array.prototype.forEach.call(ctl.querySelectorAll('.seg'), function (sg) {
+      sg.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+        var bs = Array.prototype.slice.call(sg.children), i = bs.indexOf(document.activeElement);
+        if (i < 0) return;
+        var j = e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : Math.max(0, Math.min(bs.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)));
+        e.preventDefault();
+        bs[j].focus();
+        if (j !== i) bs[j].click();
+      });
+    });
+  }
+
+  /* ---------- matrix ---------- */
+  function clear(svg) {
+    Array.prototype.slice.call(svg.childNodes).forEach(function (n) {
+      if (n.nodeName !== 'title' && n.nodeName !== 'desc') svg.removeChild(n);
+    });
+  }
+  // fig-base.css sets svg text fill, so text color goes through inline style.
+  function setFill(el, color) { el.style.fill = color; }
+  function T(x, y, str, attrs) {
+    var a = { x: x, y: y, 'font-size': 13, text: str }, fill = null;
+    Object.keys(attrs || {}).forEach(function (k) { if (k === 'fill') fill = attrs[k]; else a[k] = attrs[k]; });
+    var t = FB.el('text', a);
+    if (fill) setFill(t, fill);
+    return t;
+  }
+  function buildMatrix() {
+    clear(mx);
+    var W0 = figW(), W = W0;
+    var phone = W < 560;
+    var fs = phone ? 12 : 13, hfs = fs;
+    var rowH = phone ? 19 : 26, laneH = phone ? 20 : 26;
+    var S = rowH - (phone ? 7 : 6);
+    var labelX = phone ? 8 : 9;
+    function labMax(size) { var m = tw('Category', size, 700); MCATS.forEach(function (c) { m = Math.max(m, tw(CAT_LABEL[c], size)); }); return m; }
+    var labW = labMax(fs);
+    var labelW = labelX + labW + (phone ? 4 : 18);
+    var numW = tw('000', fs), numW2 = tw('00', fs);
+    var names = phone
+      ? { Critical: 'Crit.', Major: 'Major', Minor: 'Minor', Cosmetic: 'Cosm.', ANY: 'Any', SUB: 'Subst.' }
+      : { Critical: SEV_LABEL.Critical, Major: SEV_LABEL.Major, Minor: SEV_LABEL.Minor, Cosmetic: SEV_LABEL.Cosmetic, ANY: 'Any finding', SUB: 'Substantial' };
+    var paperBars = !phone, lfs = fs, pw = {}, gap = 4;
+    if (phone) {
+      // Narrow: one header line of short names. Each column takes the wider of its header and its content.
+      var need = function () {
+        var t = 0;
+        COLS.forEach(function (k) {
+          var content = SEVS.indexOf(k) >= 0 ? S + 3 + numW : numW2;
+          pw[k] = Math.max(tw(names[k], hfs, 700), content) + gap;
+          t += pw[k];
+        });
+        return t;
+      };
+      var tot = need();
+      if (labelW + tot > W) { hfs = 11; tot = need(); }
+      if (labelW + tot > W) { lfs = 11; labelX = 6; labW = labMax(lfs); labelW = labelX + labW + 3; }
+      if (labelW + tot > W) { S = 10; gap = 2; tot = need(); }
+      // Last step: draw on a wider canvas and let the viewBox scale the grid down to the figure width.
+      if (labelW + tot > W) W = Math.ceil(labelW + tot);
+      var extra = Math.max(0, W - labelW - tot) / 6;
+      COLS.forEach(function (k) { pw[k] += extra; });
+    }
+    var avail = W - labelW;
+    var headH = phone ? 40 : 42;
+    var colX = {}, colW = {}, x = labelW;
+    COLS.forEach(function (k) { colX[k] = x; colW[k] = phone ? pw[k] : avail / 6; x += colW[k]; });
+    M = { W: W, phone: phone, fs: fs, lfs: lfs, rowH: rowH, laneH: laneH, headH: headH, S: S, labelX: labelX, labelW: labelW,
+      colX: colX, colW: colW, numW: numW, cells: {}, rowLabels: {}, laneText: {}, laneRuleY: {}, paperBars: paperBars };
+
+    // Header: group spanners and column names.
+    var sevL = colX.Critical, sevR = colX.Cosmetic + colW.Cosmetic, papL = colX.ANY, papR = colX.SUB + colW.SUB;
+    M.hdrSev = T((sevL + sevR) / 2, 12, '', { 'text-anchor': 'middle', 'font-size': fs, fill: COL.ink2, class: 'hdr' });
+    M.hdrPap = T((papL + papR) / 2, 12, '', { 'text-anchor': 'middle', 'font-size': fs, fill: COL.ink2, class: 'hdr' });
+    mx.appendChild(M.hdrSev); mx.appendChild(M.hdrPap);
+    mx.appendChild(FB.el('line', { x1: sevL + 3, x2: sevR - 3, y1: 17.5, y2: 17.5, stroke: COL.ink3, 'stroke-width': 1 }));
+    mx.appendChild(FB.el('line', { x1: papL + 3, x2: papR - 1, y1: 17.5, y2: 17.5, stroke: COL.ink3, 'stroke-width': 1 }));
+    COLS.forEach(function (k) {
+      var hw = tw(names[k], hfs, 700);
+      mx.appendChild(T(Math.min(colX[k] + colW[k] / 2, W - hw / 2 - 1), headH - 8, names[k], { 'text-anchor': 'middle', 'font-size': hfs, 'font-weight': 700 }));
+    });
+    mx.appendChild(T(labelX, headH - 8, 'Category', { 'font-size': lfs, 'font-weight': 700 }));
+    mx.appendChild(FB.el('line', { x1: 0, x2: W, y1: headH - 0.75, y2: headH - 0.75, stroke: COL.ink, 'stroke-width': 1.5 }));
+
+    var y = headH;
+    var gridG = FB.el('g', {});
+    mx.appendChild(gridG);
+    MG.forEach(function (g, gi) {
+      var gTop = y;
+      M.laneRuleY[g.lane] = y;
+      // lane header row
+      var lab = T(labelX, y + laneH / 2 + fs * 0.36 + 1, g.label, { 'font-size': fs, 'font-weight': 700 });
+      mx.appendChild(lab);
+      var lt = T(labelX + tw(g.label, fs, 700) + 10, y + laneH / 2 + fs * 0.36 + 1, '', { 'font-size': fs, fill: COL.ink3 });
+      mx.appendChild(lt);
+      M.laneText[g.lane] = lt;
+      y += laneH;
+      g.cats.forEach(function (c) {
+        var cy = y + rowH / 2;
+        var rl = T(labelX, cy + fs * 0.36, CAT_LABEL[c], { 'font-size': lfs });
+        mx.appendChild(rl);
+        M.rowLabels[c] = rl;
+        M.cells[c] = {};
+        COLS.forEach(function (k) {
+          var x0 = colX[k], w = colW[k];
+          var ref = { cat: c, col: k, x0: x0, w: w, y0: y, cy: cy, cur: { s: 0, n: 0, fo: 1, b: 0 } };
+          if (SEVS.indexOf(k) >= 0) {
+            var gw = S + (phone ? 3 : 6) + numW;
+            var gx = x0 + (w - gw) / 2;
+            ref.cx = gx + S / 2;
+            ref.sq = FB.el('rect', { x: ref.cx, y: cy, width: 0, height: 0, fill: SEV_COL[k], stroke: SEV_COL[k], 'stroke-width': 1 });
+            ref.num = T(gx + gw, cy + fs * 0.36, '', { 'text-anchor': 'end', 'font-size': fs, class: 'num' });
+            mx.appendChild(ref.sq); mx.appendChild(ref.num);
+          } else if (paperBars) {
+            var nx = x0 + 6 + numW;
+            ref.num = T(nx, cy + fs * 0.36, '', { 'text-anchor': 'end', 'font-size': fs, class: 'num' });
+            ref.tx0 = nx + 6; ref.tlen = Math.max(8, x0 + w - 6 - ref.tx0);
+            ref.track = FB.el('line', { x1: ref.tx0, x2: ref.tx0 + ref.tlen, y1: cy + 0.5, y2: cy + 0.5, stroke: COL.rule, 'stroke-width': 1 });
+            ref.bar = FB.el('rect', { x: ref.tx0, y: cy - 3, width: 0, height: 6, fill: COL.ink3 });
+            mx.appendChild(ref.num); mx.appendChild(ref.track); mx.appendChild(ref.bar);
+          } else {
+            ref.num = T(x0 + w / 2 + numW2 / 2, cy + fs * 0.36, '', { 'text-anchor': 'end', 'font-size': fs, class: 'num' });
+            ref.tlen = 0;
+            mx.appendChild(ref.num);
+          }
+          var hit = FB.el('rect', { x: x0, y: y, width: w, height: rowH, fill: 'transparent', 'data-hit': '1' });
+          hit.addEventListener('pointermove', function (e) { hoverCell(ref, e); });
+          hit.addEventListener('click', function (e) { hoverCell(ref, e); });
+          hit.addEventListener('pointerleave', unhover);
+          ref.hit = hit;
+          M.cells[c][k] = ref;
+        });
+        gridG.appendChild(FB.el('line', { x1: labelX, x2: W, y1: y + rowH - 0.5, y2: y + rowH - 0.5, stroke: COL.grid, 'stroke-width': 1 }));
+        y += rowH;
+      });
+      // thin lane rule on the left
+      var rule = FB.el('line', { x1: 2, x2: 2, y1: gTop + 4, y2: y - 3, stroke: g.color, 'stroke-width': 3, 'stroke-dasharray': g.dash });
+      mx.appendChild(rule);
+      if (gi < MG.length - 1) y += 2;
+    });
+    mx.appendChild(FB.el('line', { x1: 0, x2: W, y1: y + 0.5, y2: y + 0.5, stroke: COL.ink, 'stroke-width': 1 }));
+    // PDF reach line, between literature and author code
+    var ry = M.laneRuleY.code - 1;
+    M.reachLine = FB.el('g', { opacity: 0 });
+    M.reachLine.appendChild(FB.el('line', { x1: 0, x2: W, y1: ry, y2: ry, stroke: COL.ink, 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+    mx.appendChild(M.reachLine);
+    // hit rects above everything, then the highlight frame
+    MCATS.forEach(function (c) { COLS.forEach(function (k) { mx.appendChild(M.cells[c][k].hit); }); });
+    M.hl = FB.el('rect', { x: 0, y: 0, width: 0, height: 0, fill: 'none', stroke: COL.ink, 'stroke-width': 1.5, 'pointer-events': 'none', visibility: 'hidden' });
+    mx.appendChild(M.hl);
+    var H = Math.ceil(y + 2);
+    mx.setAttribute('width', W0); mx.setAttribute('height', Math.ceil(H * W0 / W));
+    mx.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  }
+  var ZERO_NOTE = '';
+
+  function applyCell(ref, v) {
+    ref.cur = v;
+    if (ref.sq) {
+      var s = v.s;
+      ref.sq.setAttribute('x', ref.cx - s / 2); ref.sq.setAttribute('y', ref.cy - s / 2);
+      ref.sq.setAttribute('width', s); ref.sq.setAttribute('height', s);
+      ref.sq.setAttribute('fill-opacity', v.fo);
+      ref.sq.setAttribute('stroke-opacity', s > 0 ? 1 : 0);
+    } else if (ref.bar) {
+      ref.bar.setAttribute('width', Math.max(0, v.b));
+      ref.bar.setAttribute('fill-opacity', v.fo);
+    }
+    var n = Math.round(v.n);
+    ref.num.textContent = String(n);
+  }
+
+  /* ---------- headline bar ---------- */
+  function barSegments(d) {
+    var segs = [];
+    if (state.mode === 'roots') {
+      GROUPS.forEach(function (g) {
+        g.cats.forEach(function (c) {
+          ['Critical', 'Major'].forEach(function (s) {
+            segs.push({ key: c + '|' + s, lane: g.lane, cat: c, sev: s, n: d.cell[c][s].roots,
+              parts: [{ y: 0, h: 1, color: g.color, reach: g.reach }] });
+          });
+        });
+      });
+      return { total: d.subTotal, segs: segs };
+    }
+    segs.push({ key: 'msOnly', n: d.part.msOnly, parts: [{ y: 0, h: 1, color: COL.manuscript, reach: true }] });
+    segs.push({ key: 'both', n: d.part.both, parts: [{ y: 0, h: 0.5, color: COL.manuscript, reach: true }, { y: 0.5, h: 0.5, color: COL.code, reach: false }] });
+    segs.push({ key: 'codeOnly', n: d.part.codeOnly, parts: [{ y: 0, h: 1, color: COL.code, reach: false }] });
+    segs.push({ key: 'none', n: d.part.none, parts: [{ y: 0, h: 1, color: null, reach: true }] });
+    return { total: d.P.length, segs: segs };
+  }
+  var PART_LABEL = { msOnly: 'Manuscript only', both: 'Manuscript and code', codeOnly: 'Code only', none: 'No substantial finding' };
+
+  function buildBar(mode) {
+    clear(barSvg);
+    var W = figW();
+    var phone = W < 560;
+    var bh = phone ? 28 : 34, top = 3;
+    var H = bh + top * 2;
+    barSvg.setAttribute('width', W); barSvg.setAttribute('height', H);
+    barSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    var cp = FB.el('clipPath', { id: 'barclip' });
+    var cpr = FB.el('rect', { x: 0, y: 0, width: W, height: H });
+    cp.appendChild(cpr);
+    var defs = FB.el('defs', {}, [cp]);
+    barSvg.appendChild(defs);
+    var g = FB.el('g', { 'clip-path': 'url(#barclip)' });
+    barSvg.appendChild(g);
+    var spec = barSegments(D);
+    B = { W: W, bh: bh, top: top, mode: mode, clipRect: cpr, segs: {}, order: [], labels: {} };
+    spec.segs.forEach(function (sg) {
+      var ref = { key: sg.key, spec: sg, rects: [], cur: { x: 0, w: 0, fo: [] } };
+      sg.parts.forEach(function (pt, j) {
+        var r = FB.el('rect', { x: 0, y: top + pt.y * bh, width: 0, height: pt.h * bh,
+          fill: pt.color || COL.bg, stroke: pt.color || COL.ink3, 'stroke-width': 1 });
+        g.appendChild(r);
+        ref.rects.push(r);
+        ref.cur.fo.push(1);
+      });
+      var hit = FB.el('rect', { x: 0, y: top, width: 0, height: bh, fill: 'transparent' });
+      hit.addEventListener('pointermove', function (e) { hoverBar(ref, e); });
+      hit.addEventListener('click', function (e) { hoverBar(ref, e); });
+      hit.addEventListener('pointerleave', unhover);
+      ref.hit = hit;
+      B.segs[sg.key] = ref;
+      B.order.push(sg.key);
+    });
+    // in-bar count labels: per lane in roots mode, per segment in papers mode
+    var groups = mode === 'roots' ? GROUPS.map(function (gg) { return gg.lane; }) : B.order.slice();
+    B.outlines = {};
+    groups.forEach(function (k) {
+      var ol = FB.el('rect', { x: 0, y: top, width: 0, height: bh, fill: 'none', 'stroke-width': 1.5, 'stroke-opacity': 0, 'pointer-events': 'none' });
+      g.appendChild(ol);
+      B.outlines[k] = ol;
+    });
+    groups.forEach(function (k) {
+      var t = T(0, top + bh / 2 + 4.5, '', { 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: '#ffffff', 'pointer-events': 'none' });
+      g.appendChild(t);
+      B.labels[k] = t;
+    });
+    B.order.forEach(function (k) { g.appendChild(B.segs[k].hit); });
+    B.hl = FB.el('rect', { x: 0, y: 1, width: 0, height: bh + 4, fill: 'none', stroke: COL.ink, 'stroke-width': 2, 'pointer-events': 'none', visibility: 'hidden' });
+    barSvg.appendChild(B.hl);
+  }
+  function applyBar(vals) {
+    // vals: key -> {x, w, fo: []}
+    B.order.forEach(function (k) {
+      var ref = B.segs[k], v = vals[k];
+      ref.cur = v;
+      var w = Math.max(0, v.w - (v.w > 2 ? 1 : 0));
+      ref.rects.forEach(function (r, j) {
+        r.setAttribute('x', v.x); r.setAttribute('width', w);
+        if (ref.spec.parts[j].color) {
+          r.setAttribute('fill-opacity', v.fo[j]);
+          r.setAttribute('stroke-opacity', w > 0 ? v.fo[j] : 0);
+        } else r.setAttribute('stroke-opacity', w > 0 ? 1 : 0);
+      });
+      ref.hit.setAttribute('x', v.x); ref.hit.setAttribute('width', Math.max(0, v.w));
+    });
+    // labels and hollow outlines
+    Object.keys(B.labels).forEach(function (k) {
+      var t = B.labels[k], x0 = Infinity, x1 = -Infinity, n = 0, hollow = false, color = '#ffffff', lift = false, fo = 1, fc = null;
+      B.order.forEach(function (sk) {
+        var ref = B.segs[sk];
+        var match = B.mode === 'roots' ? ref.spec.lane === k : sk === k;
+        if (!match) return;
+        ref.spec.parts.forEach(function (pt, j) { if (pt.color && !pt.reach) { fo = Math.min(fo, ref.cur.fo[j]); fc = pt.color; } });
+      });
+      B.order.forEach(function (sk) {
+        var ref = B.segs[sk];
+        var match = B.mode === 'roots' ? ref.spec.lane === k : sk === k;
+        if (!match) return;
+        n += ref.spec.n;
+        if (ref.cur.w > 0) { x0 = Math.min(x0, ref.cur.x); x1 = Math.max(x1, ref.cur.x + ref.cur.w); }
+        if (ref.spec.parts.length === 1 && ref.cur.fo[0] < 0.5 && ref.spec.parts[0].color) { hollow = true; color = ref.spec.parts[0].color; }
+        if (ref.spec.parts.length === 2 && ref.cur.fo[1] < 0.5) lift = true;
+        if (!ref.spec.parts[0].color) color = COL.ink;
+      });
+      var ol = B.outlines[k];
+      if (ol && !(x1 > x0)) ol.setAttribute('stroke-opacity', 0);
+      if (ol && x1 > x0) {
+        var half = B.mode === 'papers' && k === 'both';
+        ol.setAttribute('x', x0 + 0.5); ol.setAttribute('width', Math.max(0, x1 - x0 - 2));
+        ol.setAttribute('y', half ? B.top + B.bh / 2 + 0.5 : B.top + 0.5); ol.setAttribute('height', half ? B.bh / 2 - 1 : B.bh - 1);
+        ol.setAttribute('stroke', fc || COL.ink3);
+        ol.setAttribute('stroke-opacity', (x1 > x0 && fc) ? 1 - fo : 0);
+      }
+      var name = B.mode === 'roots' ? GROUPS.filter(function (gg) { return gg.lane === k; })[0].label : PART_LABEL[k];
+      var span = x1 > x0 ? x1 - x0 : 0;
+      var str = (span > tw(name + ' ' + n, 13, 700) + 14) ? name + ' ' + n : String(n);
+      if (!(span > tw(str, 13, 700) + 10)) { t.setAttribute('visibility', 'hidden'); return; }
+      t.setAttribute('visibility', 'visible');
+      t.setAttribute('x', x0 + span / 2);
+      t.setAttribute('y', lift ? B.top + B.bh / 4 + 4.5 : B.top + B.bh / 2 + 4.5);
+      setFill(t, color);
+      t.textContent = str;
+    });
+  }
+  function barTargets() {
+    var spec = barSegments(D), x = 0, out = {};
+    var scale = spec.total > 0 ? B.W / spec.total : 0;
+    spec.segs.forEach(function (sg) {
+      var w = sg.n * scale;
+      out[sg.key] = { x: x, w: w, fo: sg.parts.map(function (pt) { return (state.access === 'full' || pt.reach) ? 1 : 0; }) };
+      B.segs[sg.key].spec = sg;
+      x += w;
+    });
+    return out;
+  }
+
+  /* ---------- legend and headline ---------- */
+  function key(color, hollow, dashed) {
+    var k = FB.el('span', { class: 'key', 'aria-hidden': 'true' });
+    k.style.borderColor = color || COL.ink3;
+    k.style.background = (hollow || !color) ? COL.bg : color;
+    if (dashed) k.style.borderStyle = 'dashed';
+    return k;
+  }
+  function splitKey(top, bottom, bottomHollow) {
+    var k = FB.el('span', { class: 'key split', 'aria-hidden': 'true' });
+    var a = FB.el('span'), b = FB.el('span');
+    a.style.background = top; a.style.borderColor = top;
+    b.style.background = bottomHollow ? COL.bg : bottom; b.style.borderColor = bottom;
+    k.appendChild(a); k.appendChild(b);
+    return k;
+  }
+  function updateLegend() {
+    var lg = document.getElementById('legend');
+    var pdf = state.access === 'pdf';
+    lg.textContent = '';
+    function item(k, text) { lg.appendChild(FB.el('span', { class: 'item' }, [k, text])); }
+    if (state.mode === 'roots') {
+      GROUPS.forEach(function (g) {
+        var n = D.lane[g.lane].sub;
+        if (n === 0) return;
+        item(key(g.color, (pdf && !g.reach) || !!g.dash, !!g.dash), g.label + ' ' + n + (n > 0 ? ' (' + pct(n, D.subTotal) + ')' : ''));
+      });
+    } else {
+      ['msOnly', 'both', 'codeOnly', 'none'].forEach(function (k) {
+        var kh;
+        if (D.part[k] === 0) return;
+        if (k === 'both') kh = splitKey(COL.manuscript, COL.code, pdf);
+        else if (k === 'msOnly') kh = key(COL.manuscript, false);
+        else if (k === 'codeOnly') kh = key(COL.code, pdf);
+        else kh = key(null, true);
+        item(kh, PART_LABEL[k] + ' ' + D.part[k]);
+      });
+    }
+  }
+  function mainNumber() {
+    var inReach = D.lane.manuscript.sub + D.lane.literature.sub;
+    if (state.mode === 'roots') return state.access === 'full' ? D.lane.code.sub : inReach;
+    return state.access === 'full' ? D.part.both + D.part.codeOnly : D.part.both + D.part.msOnly;
+  }
+  function headlineHTML(n) {
+    var sp = '<span class="n">' + n + '</span>';
+    var withSub = D.part.msOnly + D.part.both + D.part.codeOnly;
+    if (state.mode === 'roots') {
+      if (state.access === 'full') return '' + sp + ' of ' + D.subTotal + ' substantial findings (' + pct(n, D.subTotal) + ') needed the released code';
+      return 'A PDF-only check could find ' + sp + ' of ' + D.subTotal + ' substantial findings (' + pct(n, D.subTotal) + ')';
+    }
+    if (state.access === 'full') return '' + sp + ' of ' + withSub + ' papers with a substantial finding (' + pct(n, withSub) + ') had one that needed the released code';
+    return '' + sp + ' of ' + withSub + ' papers with a substantial finding had one a PDF-only check could find';
+  }
+
+  /* ---------- notes ---------- */
+  function updateNotes() {
+    var scope = state.year === 'all' ? '' : ' from ' + state.year;
+    var s = 'The bar above counts only ' + SEV_LABEL.Critical + ' and ' + SEV_LABEL.Major + ' findings.';
+    var note = document.getElementById('note');
+    note.textContent = s;
+    note.appendChild(FB.el('span', { class: 'wide-only', text: state.mode === 'roots'
+      ? ' Square area shows the number of findings, on one scale for all years.'
+      : ' Square area shows the share of papers in the selected years.' }));
+  }
+
+  /* ---------- tooltips ---------- */
+  function hoverCell(ref, e) {
+    var c = ref.cat, k = ref.col, d = D, P = d.P.length, label = CAT_LABEL[c], g = CAT_GROUP[c];
+    var lines = [];
+    var yw = yearWord();
+    if (SEVS.indexOf(k) >= 0) {
+      var x = d.cell[c][k], np = keys(x.papers);
+      lines.push('<b>' + label + ', ' + SEV_LABEL[k] + '</b> (' + yw + ')');
+      if (state.mode === 'roots') {
+        lines.push(x.roots + ' upheld ' + (x.roots === 1 ? 'finding' : 'findings') + ' in ' + np + ' of ' + P + ' papers.');
+        if (isSub(k)) lines.push(x.roots + ' of ' + d.subTotal + ' substantial findings (' + pct(x.roots, d.subTotal) + ').');
+        else lines.push(x.roots + ' of ' + d.total + ' upheld findings (' + pct(x.roots, d.total) + ').');
+      } else {
+        lines.push(np + ' of ' + P + ' papers (' + pct(np, P) + ') had at least one.');
+        lines.push('These papers had ' + x.roots + ' upheld ' + (x.roots === 1 ? 'finding.' : 'findings.'));
+      }
+    } else if (k === 'ANY') {
+      var na = keys(d.row[c].any);
+      lines.push('<b>' + label + ', papers with any finding</b> (' + yw + ')');
+      lines.push(na + ' of ' + P + ' papers (' + pct(na, P) + ').');
+      lines.push('These papers had ' + d.row[c].roots + ' upheld ' + (d.row[c].roots === 1 ? 'finding.' : 'findings.'));
+    } else {
+      var ns = keys(d.row[c].subP);
+      lines.push('<b>' + label + ', papers with a substantial finding</b> (' + yw + ')');
+      lines.push(ns + ' of ' + P + ' papers (' + pct(ns, P) + ').');
+      lines.push('These papers had ' + d.row[c].sub + ' substantial ' + (d.row[c].sub === 1 ? 'finding.' : 'findings.'));
+    }
+    lines.push('Group: ' + g.label.toLowerCase() + (outOfReach(c) ? ', missed by a PDF-only check.' : '.'));
+    if (g.lane === 'compute' && d.row[c].roots === 0) lines.push(ZERO_NOTE);
+    tip.show(lines.join('<br>'), e);
+    M.hl.setAttribute('x', ref.x0 + 1.5); M.hl.setAttribute('y', ref.y0 + 1.5);
+    M.hl.setAttribute('width', ref.w - 3); M.hl.setAttribute('height', M.rowH - 3);
+    M.hl.setAttribute('visibility', 'visible');
+    B.hl.setAttribute('visibility', 'hidden');
+    if (B.mode === 'roots' && isSub(k)) {
+      var sg = B.segs[c + '|' + k];
+      if (sg && sg.cur.w > 0) {
+        B.hl.setAttribute('x', sg.cur.x + 1); B.hl.setAttribute('width', Math.max(2, sg.cur.w - 2));
+        B.hl.setAttribute('visibility', 'visible');
+      }
+    }
+  }
+  function hoverBar(ref, e) {
+    var lines = [], yw = yearWord();
+    M.hl.setAttribute('visibility', 'hidden');
+    if (B.mode === 'roots') {
+      var sp = ref.spec;
+      lines.push('<b>' + CAT_LABEL[sp.cat] + ', ' + SEV_LABEL[sp.sev] + '</b> (' + yw + ')');
+      lines.push(sp.n + ' of ' + D.subTotal + ' substantial findings (' + pct(sp.n, D.subTotal) + ').');
+      lines.push('Group: ' + CAT_GROUP[sp.cat].label.toLowerCase() + '.');
+      var cref = M.cells[sp.cat] && M.cells[sp.cat][sp.sev];
+      if (cref) {
+        M.hl.setAttribute('x', cref.x0 + 1.5); M.hl.setAttribute('y', cref.y0 + 1.5);
+        M.hl.setAttribute('width', cref.w - 3); M.hl.setAttribute('height', M.rowH - 3);
+        M.hl.setAttribute('visibility', 'visible');
+      }
+    } else {
+      var k = ref.key, n = D.part[k], P = D.P.length;
+      lines.push('<b>' + PART_LABEL[k] + '</b> (' + yw + ')');
+      lines.push(n + ' of ' + P + ' papers (' + pct(n, P) + ').');
+      var expl = {
+        msOnly: 'Every substantial finding in these papers needed only the manuscript.',
+        both: 'These papers had substantial findings in both the manuscript and the code.',
+        codeOnly: 'Every substantial finding in these papers needed the released code.',
+        none: 'Every upheld finding in these papers was ' + SEV_LABEL.Minor + ' or ' + SEV_LABEL.Cosmetic + '.'
+      };
+      lines.push(expl[k]);
+    }
+    tip.show(lines.join('<br>'), e);
+    B.hl.setAttribute('x', ref.cur.x + 1); B.hl.setAttribute('width', Math.max(2, ref.cur.w - 2));
+    B.hl.setAttribute('visibility', 'visible');
+  }
+  function unhover() {
+    tip.hide();
+    if (M) M.hl.setAttribute('visibility', 'hidden');
+    if (B) B.hl.setAttribute('visibility', 'hidden');
+  }
+  document.addEventListener('click', function (e) {
+    if (!(e.target && e.target.getAttribute && e.target.getAttribute('fill') === 'transparent')) unhover();
+  });
+
+  /* ---------- table equivalent ---------- */
+  function buildTable() {
+    var d = D, mode = state.mode, P = d.P.length;
+    var cap = (mode === 'roots' ? 'Upheld findings by severity, ' : 'Papers by severity, ') + yearWord() + '. Paper counts are out of ' + P + '.';
+    var h = ['<table class="data"><caption>' + cap + '</caption><thead><tr><th scope="col">Category</th>'];
+    [SEV_LABEL.Critical, SEV_LABEL.Major, SEV_LABEL.Minor, SEV_LABEL.Cosmetic, 'Papers with<br>any finding', 'Papers with<br>substantial<br>findings'].forEach(function (n) { h.push('<th scope="col" class="num"><span class="vh">' + n + '</span></th>'); });
+    h.push('</tr></thead><tbody>');
+    MG.forEach(function (g) {
+      var extra = (state.access === 'pdf' && !g.reach) ? ', missed by a PDF-only check' : '';
+      h.push('<tr><th colspan="7" scope="rowgroup" class="lane-row" style="border-left:3px ' + (g.dash ? 'dashed ' : 'solid ') + g.color + '">' + g.label + extra + '</th></tr>');
+      g.cats.forEach(function (c) {
+        h.push('<tr><th scope="row" style="font-weight:400">' + CAT_LABEL[c] + '</th>');
+        COLS.forEach(function (k) { h.push('<td class="num">' + cellValue(d, c, k, mode) + '</td>'); });
+        h.push('</tr>');
+      });
+    });
+    h.push('</tbody><tfoot><tr><th scope="row">Total</th>');
+    SEVS.forEach(function (s) { h.push('<td class="num">' + (mode === 'roots' ? d.sevTot[s].roots : d.sevTot[s].papers) + '</td>'); });
+    h.push('<td class="num">' + d.anyP + '</td><td class="num">' + d.subP + '</td></tr></tfoot></table>');
+    document.getElementById('tablewrap').innerHTML = h.join('');
+  }
+
+  /* ---------- update ---------- */
+  function update(animate) {
+    D = compute(state.year);
+    var gen = ++GEN;
+    var ms = animate ? 520 : 0;
+    var roots = state.mode === 'roots';
+    var P = D.P.length;
+    // header text
+    var hs = roots ? 'Findings by severity, total ' + D.total : 'Papers by severity, out of ' + P, hp = 'Papers out of ' + P;
+    if (M.phone) { hs = roots ? 'Findings, total ' + D.total : 'Papers out of ' + P; hp = 'Papers'; }
+    M.hdrSev.textContent = hs;
+    M.hdrPap.textContent = hp;
+    MG.forEach(function (g) {
+      var ln = D.lane[g.lane], opts;
+      if (state.access === 'pdf' && !g.reach) opts = ['Missed by a PDF-only check', 'Not in the PDF'];
+      else if (roots) opts = [ln.roots + (ln.roots === 1 ? ' finding' : ' findings') + (ln.roots > 0 ? ', ' + ln.sub + ' substantial' : '')];
+      else {
+        var np = keys(ln.any), base = np + (np === 1 ? ' paper' : ' papers');
+        opts = np > 0 ? [base + ', ' + keys(ln.subP) + ' with a substantial finding', base + ', ' + keys(ln.subP) + ' with substantial', base] : [base];
+      }
+      var room = M.W - 2 - Number(M.laneText[g.lane].getAttribute('x'));
+      var t = opts[opts.length - 1];
+      for (var oi = 0; oi < opts.length; oi++) { if (tw(opts[oi], M.fs) <= room) { t = opts[oi]; break; } }
+      M.laneText[g.lane].textContent = t;
+      setFill(M.laneText[g.lane], (state.access === 'pdf' && !g.reach) ? COL.ink : COL.ink3);
+    });
+    var cl = document.getElementById('compute-line');
+    cl.hidden = true;
+    cl.textContent = '';
+    cl.appendChild(FB.el('b', { text: 'Extra compute: ' + D.lane.compute.roots + ' findings.' }));
+    cl.appendChild(document.createTextNode(' ' + ZERO_NOTE));
+    MCATS.forEach(function (c) { setFill(M.rowLabels[c], outOfReach(c) ? COL.ink3 : COL.ink); });
+    // matrix targets
+    var items = [];
+    var unit = roots ? (M.S * M.S) / ALL.maxRootCell : (M.S * M.S) / Math.max(1, P);
+    MCATS.forEach(function (c) {
+      COLS.forEach(function (k) {
+        var ref = M.cells[c][k];
+        var v = cellValue(D, c, k, state.mode);
+        var fo = outOfReach(c) ? 0 : 1;
+        var to = { n: v, fo: fo, s: 0, b: 0 };
+        if (ref.sq) to.s = v > 0 ? Math.max(2, Math.min(M.S, Math.sqrt(v * unit))) : 0;
+        else to.b = P > 0 ? ref.tlen * v / P : 0;
+        setFill(ref.num, v === 0 || outOfReach(c) ? COL.ink3 : COL.ink);
+        items.push({ ref: ref, from: ref.cur, to: to });
+      });
+    });
+    // bar
+    var rebuildBar = !B || B.mode !== state.mode || B.W !== figW();
+    if (rebuildBar) buildBar(state.mode);
+    var bt = barTargets();
+    var bfrom = {};
+    B.order.forEach(function (k) { bfrom[k] = rebuildBar ? bt[k] : B.segs[k].cur; });
+    if (rebuildBar) applyBar(bt);
+    var wipe = rebuildBar && animate;
+    if (wipe) B.clipRect.setAttribute('width', 0);
+    // headline number
+    var mainTo = mainNumber();
+    var mainFrom = mainTo;
+    if (animate && shownMain !== null) {
+      if (state.access === 'pdf' && shownMain.access === 'full' && shownMain.mode === state.mode) {
+        mainFrom = roots ? D.subTotal : D.part.msOnly + D.part.both + D.part.codeOnly;
+      } else if (shownMain.access === state.access && shownMain.mode === state.mode) mainFrom = shownMain.n;
+    }
+    var hl = document.getElementById('headline');
+    var reachFrom = Number(M.reachLine.getAttribute('opacity')) || 0, reachTo = state.access === 'pdf' ? 1 : 0;
+    shownMain = { n: mainTo, access: state.access, mode: state.mode };
+    title();
+    updateLegend();
+    updateNotes();
+    updateDesc();
+    if (state.table) buildTable();
+    FB.tween(0, 1, ms, function (p) {
+      if (gen !== GEN) return;
+      items.forEach(function (it) {
+        var f = it.from, t = it.to;
+        applyCell(it.ref, { n: f.n + (t.n - f.n) * p, fo: f.fo + (t.fo - f.fo) * p, s: f.s + (t.s - f.s) * p, b: f.b + (t.b - f.b) * p });
+        if (p === 1) it.ref.num.textContent = String(t.n);
+      });
+      var bv = {};
+      B.order.forEach(function (k) {
+        var f = bfrom[k], t = bt[k];
+        bv[k] = { x: f.x + (t.x - f.x) * p, w: f.w + (t.w - f.w) * p, fo: t.fo.map(function (z, j) { var a = f.fo[j] === undefined ? z : f.fo[j]; return a + (z - a) * p; }) };
+      });
+      applyBar(bv);
+      if (wipe) B.clipRect.setAttribute('width', B.W * p);
+      M.reachLine.setAttribute('opacity', reachFrom + (reachTo - reachFrom) * p);
+      hl.innerHTML = headlineHTML(Math.round(mainFrom + (mainTo - mainFrom) * p));
+    }, function () {
+      if (gen !== GEN) return;
+      M.reachLine.setAttribute('opacity', state.access === 'pdf' ? 1 : 0);
+      hl.innerHTML = headlineHTML(mainTo);
+    });
+  }
+  function updateDesc() {
+    var code = D.lane.code.sub;
+    document.getElementById('bar-desc').textContent = 'Of ' + D.subTotal + ' substantial findings in ' + yearWord() + ', ' +
+      (D.lane.manuscript.sub) + ' needed only the manuscript, ' + D.lane.literature.sub + ' needed a literature search, ' + code +
+      ' needed the released code and ' + D.lane.compute.sub + ' needed extra compute.';
+    document.getElementById('mx-desc').textContent = 'Each row is a category of finding. Each category belongs to one group, by the materials needed to find it. Columns give counts by severity, then papers with any finding and papers with a substantial finding. ' +
+      'Paper vs code and Code needed the released code and had ' + code + ' of ' + D.subTotal + ' substantial findings. Reproduction and Robustness had ' +
+      (D.lane.compute.roots) + ' upheld findings. The Read the table button gives the same numbers as a table.';
+  }
+
+  /* ---------- init ---------- */
+  function title() {
+    var share = D.subTotal > 0 ? D.lane.code.sub / D.subTotal : 0;
+    var p = Math.round(share * 100) + '%';
+    var t = state.year === 'all'
+      ? ((share >= 0.45 && share <= 0.55) ? 'About half' : p) + ' of the substantial findings needed the released code'
+      : 'In ' + state.year + ', ' + p + ' of the substantial findings needed the released code';
+    document.getElementById('fig-title').textContent = t;
+  }
+  function layoutAll() {
+    figEl.classList.toggle('narrow', figW() < 560);
+    buildMatrix();
+    B = null;
+    update(false);
+  }
+  fetch('data/panel.json').then(function (r) { return r.json(); }).then(function (data) {
+    DATA = data;
+    var k0 = data.papers.length ? Object.keys(data.papers[0]) : [];
+    PEND_KEY = k0.filter(function (k) { return /^pending_/.test(k); })[0] || null;
+    ALL = compute('all');
+    ALL.maxRootCell = 1;
+    CATS.forEach(function (c) { SEVS.forEach(function (s) { ALL.maxRootCell = Math.max(ALL.maxRootCell, ALL.cell[c][s].roots); }); });
+    // flag any root whose access field disagrees with its row group
+    var mism = data.roots.filter(function (r) { return CAT_GROUP[r.category] && r.access !== CAT_GROUP[r.category].lane; }).length;
+    if (mism) console.warn('access mismatch rows: ' + mism);
+    if (ALL.lane.compute.roots === 0) {
+      MG = GROUPS.filter(function (g) { return g.lane !== 'compute'; });
+      MCATS = [];
+      MG.forEach(function (g) { MCATS = MCATS.concat(g.cats); });
+    }
+    buildControls();
+    layoutAll();
+    var lastW = figEl.clientWidth, rt = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(rt);
+      rt = setTimeout(function () { if (figEl.clientWidth !== lastW) { lastW = figEl.clientWidth; unhover(); layoutAll(); } }, 120);
+    });
+  }).catch(function (err) {
+    document.getElementById('headline').textContent = 'The data file did not load.';
+    if (window.console) console.error(err);
+  });
+})();
+</script>
+</body>
+</html>
