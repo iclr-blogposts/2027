@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: The value of transition points for long horizon LLM training
-description: LLM training for long horizon tasks has emerged as one of the most prolific research areas in the past year resulting in multiple variations of policy optimization algorithms that address issues of sparse feedback and credit assignment. In this blog we connect three somehwat disjoint directions in long horizon agentic and reasoning tasks via the lens of transition points. Specifically, we build intuition starting from step level to chunk level transitions and characterize how these transition points relate to credit assignment and curriculum learning for the long horizon LLM training regime. We conclude with a framework for learning these transition points as an important axis for long horizon policy optimization.
+description: LLM training for long horizon tasks has emerged as one of the most prolific research areas in the past year resulting in multiple variations of policy optimization algorithms that address issues of sparse feedback and credit assignment. In this blog we connect three somewhat disjoint directions in long horizon agentic and reasoning tasks via the lens of transition points. Specifically, we build intuition starting from step level to chunk level transitions and characterize how these transition points relate to credit assignment and curriculum learning for the long horizon LLM training regime. We conclude with a framework for learning these transition points as an important axis for long horizon policy optimization.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -15,20 +15,6 @@ mermaid:
 # Anonymize when submitting
 authors:
   - name: Anonymous
-
-# authors:
-#   - name: Albert Einstein
-#     url: "https://en.wikipedia.org/wiki/Albert_Einstein"
-#     affiliations:
-#       name: IAS, Princeton
-#   - name: Boris Podolsky
-#     url: "https://en.wikipedia.org/wiki/Boris_Podolsky"
-#     affiliations:
-#       name: IAS, Princeton
-#   - name: Nathan Rosen
-#     url: "https://en.wikipedia.org/wiki/Nathan_Rosen"
-#     affiliations:
-#       name: IAS, Princeton
 
 # must be the exact same name as your blogpost
 bibliography: 2027-04-30-transition-points.bib
@@ -60,7 +46,7 @@ _styles: |
 
 #### Introduction
 
-LLM training for long horizon agentic and reasoning tasks is hard due to (a) sparse feedback - outcome is only observed at the end of the trajectory and (b) credit assignment issues. To overcome these, research in this area has proposed various ways to assign partial credit to intermediate steps and tokens. For instance, process reward models (cite) learn a reward model to assign partial credit along the trajectory. However, these reward models are imperfect and can steer the training away from outcome rewards. 
+LLM training for long horizon agentic and reasoning tasks is challenging due to (a) sparse feedback - outcome is only observed at the end of the trajectory and (b) credit assignment issues. To overcome these, research in this area has proposed various ways to assign partial credit using feedback on intermediate steps and tokens. For instance, process reward models <d-cite key="tiwari2026reward"></d-cite> learn a reward model to assign partial credit along the trajectory. However, these reward models are imperfect and can steer the training away from outcome rewards. 
 
 More recently, within the last year, evidence for another axis of research in long horizon LLM training: leveraging the transition points has been emerging. In the remaining blog, we discuss the importance, connection and open challenges with learning these transition points.
 
@@ -74,12 +60,12 @@ Group in group level policy optimization <d-cite key="feng2025groupingroup"></d-
 {% include figure.liquid
    path="assets/img/2027-04-30-transition-points/step_level.png"
    class="img-fluid"
-   caption='The above figure shows step level transition and grouping from the paper <d-cite key="feng2025groupingroup"></d-cite>'
+   caption='The above figure from <d-cite key="feng2025groupingroup"></d-cite> shows step level transition and grouping'
 %}
 
 Even without learning any reward model and only using discounted rewards for the step level rewards, learning the state level grouping and nested groups improves performance as it learns to assign credit to shorter vs longer trajectories and avoid the problem of getting stuck.
 
-The same state corresponds to natural steps like arriving at the same product page via different means.
+The state level groupsing shown in Figure 1 from  <d-cite key="feng2025groupingroup"></d-cite> corresponds to natural steps like arriving at the same product page via different routes.
 
 #### Chunk level transition
 Chunk Level MDP in agentic tasks goes a step further, where instead of using the agentic steps or tokens they find semantic chunk interaction boundaries 
@@ -88,7 +74,7 @@ Chunk Level MDP in agentic tasks goes a step further, where instead of using the
 {% include figure.liquid
    path="assets/img/2027-04-30-transition-points/chunk_level.png"
    class="img-fluid"
-   caption='The above figure shows crucial chunk forks from the paper <d-cite key="wang2026letflowagenticcrafting"></d-cite>'
+   caption='The above figure from <d-cite key="wang2026letflowagenticcrafting"></d-cite> shows chunk level interaction'
 %}
 
 
@@ -109,13 +95,27 @@ If we could learn these transition points, then it would reduce to curriculum le
 Connection
 Why this is not the same as learning a value function V(s) practically ?
 
-<!-- Key Takeway 1
-Credit Assignment
+<div style="
+  background: #fff4cc;
+  border-left: 4px solid #d9a400;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  margin: 1.5rem 0;
+  color: #1f2937;
+">
+  <strong style="color: inherit;">Key Takeaway 1: </strong><br>
+</div>
 
-Key Takeaway 2
-Variance Reduction
- -->
-
+<div style="
+  background: #e6f4ff;
+  border-left: 4px solid #3793d1;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  margin: 1.5rem 0;
+  color: #1f2937;
+">
+  <strong style="color: inherit;">Key Takeaway 2: </strong>
+</div>
 
 Taken together these works that do not reference each other show the value of transition points. Below we list a call to action
 1. Learning these transition points
