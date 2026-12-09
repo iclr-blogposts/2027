@@ -1,7 +1,7 @@
 ---
 layout: distill
 title: The value of transition points for long horizon LLM training
-description: LLM training for long horizon tasks has emerged as one of the most prolific research areas in the past year resulting in multiple variations of policy optimization algorithms that address issues of sparse feedback and credit assignment. In this blog we connect three somewhat disjoint directions in long horizon agentic and reasoning tasks via the lens of transition points. Specifically, we build intuition starting from step level to chunk level transitions and characterize how these transition points relate to credit assignment and curriculum learning for the long horizon LLM training regime. We conclude with a framework for learning these transition points as an important axis for long horizon policy optimization.
+description: LLM training for long horizon tasks has emerged as one of the most prolific research areas in the past year resulting in multiple variations of policy optimization algorithms that address issues of sparse feedback and credit assignment. In this blog, we connect three somewhat disjoint directions in long horizon agentic and reasoning tasks via the lens of transition points. Specifically, we build intuition starting from step level to chunk level transitions and characterize how these transition points relate to credit assignment and curriculum learning for the long horizon LLM training regime. We conclude with a framework for learning these transition points as an important axis for long horizon policy optimization.
 date: 2027-04-30
 future: true
 htmlwidgets: true
@@ -67,7 +67,7 @@ To address this issue a line of work including Group in group level policy optim
 
 As shown in the above figure from <d-cite key="feng2025groupingroup"></d-cite>, the steps with the same/similar state $\tilde{s}$ are grouped together to get the step advantage. Note that these works did not involve any partial progress reward models. They used outcome discounted returns for step level rewards. This has two consequences. First, for rollout trajectories with successful outcome, the shorter and more direct trajectory is preferred since the shorter trajectory would get higher step level advantage. Second, unsuccessful trajectories get no step level credit even if part of the trajectory was successful.  
 <!-- Even without learning any reward model and only using discounted rewards for the step level rewards, learning the state level grouping and nested groups improves performance as it learns to assign credit to shorter vs longer trajectories and avoid the problem of getting stuck. -->
-The step level transition corresponds to natural agentic boundaries. Fr e.g., in Webshop, arriving at the same product page or the same search page. But its unclear whether assigning credit to every step is necessary. 
+The step level transition corresponds to natural agentic boundaries. For e.g., in Webshop, arriving at the same product page or the same search page. But its unclear whether assigning credit to every step is necessary. 
 <!-- But still, credit is assigned per step instead of tokens, which would be too granular. -->
 
 #### Chunk level transition
@@ -91,7 +91,8 @@ Reasoning tasks such as POPE <d-cite key="qu2026popelearningreasonhard"></d-cite
 
 #### Curriculum learning
 
-Learning these transition/reasoning points leads to developing a curriculum where the LLM is trained on progressively harder problems. For instance,  <d-cite key="pmlr-v306-ivanova26a"></d-cite> progressively solved reasoning tasks that can be solved in h steps and create a sequential dependency to construct reasoning problem that requires h+1 steps thus forming a curriculum from easy to hard tasks. But for real world tasks such construction is usually not feasible <d-cite key="rastogi2025multiscale"></d-cite>. Moreover, even for reasoning tasks in <d-cite key="pmlr-v306-ivanova26a"></d-cite>, training on each of {$h, h+1, \ldots h+k$}  horizon can be computatitionally expensive. This motivates us to draw key insights regarding learning of transition points.
+Learning these transition/reasoning points leads to developing a curriculum where the LLM is trained on progressively harder problems. For instance,  <d-cite key="pmlr-v306-ivanova26a"></d-cite> progressively solved reasoning tasks that can be solved in h steps and create a sequential dependency to construct reasoning problem that requires h+1 steps thus forming a curriculum from easy to hard tasks. But for real world tasks such construction is usually not feasible <d-cite key="rastogi2025multiscale"></d-cite>. Moreover, even for reasoning tasks in <d-cite key="pmlr-v306-ivanova26a"></d-cite>, training on each of {$h, h+1, \ldots h+k$}  horizon can be computatitionally expensive. 
+<!-- This motivates us to draw key insights regarding learning of transition points. -->
 
 
 #### Learning transition points
