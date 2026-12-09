@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bird Walkthrough</title>
+<style>
+  :root {
+    --bg:#ffffff; --surface:#f6f7f9; --line:#e3e5ea; --text:#191919; --muted:#5f6368;
+    --accent:#257de0; --accent-soft:#e3effc; --cls:#f47230; --track:#e9ebef;
+    --ill-bg:#fff4d6; --ill:#8a5a00; --pub-bg:#e3f5ea; --pub:#0a6b2c; --leak:#d93a3a; --box:#e24d8b; --good:#0a8a3a;
+    --node:#ffffff; --nodeline:#c9ccd2;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg:#191919; --surface:#222326; --line:#34363b; --text:#efefef; --muted:#a0a4ab;
+    --accent:#338ced; --accent-soft:#1f3550; --cls:#e76624; --track:#2d2f34;
+    --ill-bg:#3a3016; --ill:#f2c066; --pub-bg:#163322; --pub:#6fd69a; --leak:#eb6263; --box:#ee7fac; --good:#3fcf75;
+    --node:#2a2c30; --nodeline:#4a4d53; } }
+  :root[data-theme="dark"] {
+    --bg:#191919; --surface:#222326; --line:#34363b; --text:#efefef; --muted:#a0a4ab;
+    --accent:#338ced; --accent-soft:#1f3550; --cls:#e76624; --track:#2d2f34;
+    --ill-bg:#3a3016; --ill:#f2c066; --pub-bg:#163322; --pub:#6fd69a; --leak:#eb6263; --box:#ee7fac; --good:#3fcf75;
+    --node:#2a2c30; --nodeline:#4a4d53; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--text);
+    font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  .wrap { padding:10px 16px 14px; }
+  .top { display:flex; align-items:center; gap:6px; }
+  .steps { display:flex; gap:4px; overflow-x:auto; flex:1; padding:2px 0 6px; }
+  .step, .nav { flex:0 0 auto; border:1px solid var(--line); background:var(--surface); color:var(--text);
+    border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer; }
+  .nav { border-radius:8px; padding:4px 9px; }
+  .step[aria-current="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .head { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; margin:4px 0 8px; }
+  .head h3 { margin:0; font-size:17px; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:999px; font-weight:600; }
+  .badge.ill { background:var(--ill-bg); color:var(--ill); } .badge.pub { background:var(--pub-bg); color:var(--pub); }
+  .grid { display:grid; grid-template-columns: 300px 1fr; gap:12px; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .panel h5 { margin:0 0 4px; font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); }
+  svg { display:block; width:100%; height:auto; }
+  .ctrl { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:8px 0 0; }
+  .toggle { border:1px solid var(--accent); color:var(--accent); background:transparent; border-radius:8px;
+    padding:6px 12px; cursor:pointer; font-weight:600; font-size:13px; }
+  .toggle[aria-pressed="true"] { background:var(--accent); color:#fff; }
+  .toggle:disabled { border-color:var(--line); color:var(--muted); cursor:not-allowed; }
+  .hint { font-size:12px; color:var(--muted); }
+  .bars { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:10px; }
+  .row { display:grid; grid-template-columns:1fr 72px; gap:6px; align-items:center; margin:3px 0; font-size:12.5px; }
+  .row .name { grid-column:1/-1; margin-bottom:-4px; }
+  .track { height:8px; background:var(--track); border-radius:4px; overflow:hidden; }
+  .fill { height:100%; background:var(--accent); border-radius:0 4px 4px 0; transition:width .5s ease; }
+  .fill.cls { background:var(--cls); }
+  .track { position:relative; }
+  .ghost { position:absolute; top:-3px; bottom:-3px; width:2px; margin-left:-1px; background:var(--text); opacity:.45; border-radius:1px; }
+  .meta { font-size:12px; color:var(--muted); }
+  .count { font-size:11.5px; color:var(--muted); padding:0 4px; white-space:nowrap; }
+  @keyframes cta { 0%,100% { box-shadow:0 0 0 0 rgba(37,125,224,.0); } 50% { box-shadow:0 0 0 5px rgba(37,125,224,.18); } }
+  .toggle.cta { animation: cta 1.8s ease-in-out infinite; }
+  .val { text-align:right; font-variant-numeric:tabular-nums; color:var(--muted); font-size:12px; }
+  .changed .val { color:var(--text); font-weight:700; }
+  .text { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:10px; font-size:13px; }
+  .text h5 { margin:0 0 2px; font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); }
+  .text p { margin:0; }
+  .foot { color:var(--muted); font-size:11.5px; margin-top:8px; }
+  .paper { margin-top:10px; }
+  .paper figure { margin:0; }
+  .paper img { display:block; max-width:100%; max-height:250px; margin:4px auto 0; border-radius:6px; background:#fff; }
+  .paper figcaption { font-size:11.5px; color:var(--muted); text-align:center; margin-top:4px; }
+  .part { transition: fill .6s ease; }
+  @keyframes pulse { 0%{opacity:.25} 50%{opacity:.9} 100%{opacity:.25} }
+  .glow { animation: pulse 1.6s ease-in-out infinite; }
+  .badge.ours { background:var(--accent-soft); color:var(--accent); }
+  .modes { display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; margin-bottom:8px; }
+  .mode { border:0; background:var(--surface); color:var(--text); padding:6px 12px; font-size:12.5px; cursor:pointer; }
+  .mode + .mode { border-left:1px solid var(--line); }
+  .mode[aria-selected="true"] { background:var(--accent); color:#fff; font-weight:600; }
+  .mode small { opacity:.75; font-weight:400; }
+  #review { display:none; padding:4px 2px 2px; }
+  .rv-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:2px 0 10px; }
+  .rv-pill { font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; border:1px solid; background:var(--surface); }
+  .rv-human { font-size:11.5px; color:var(--muted); }
+  .rv-text { font-size:17px; line-height:2.1; margin:0 0 6px; }
+  .asp { padding:2px 4px; border-radius:5px; position:relative; transition:background .5s ease; }
+  .asp sub { font-size:9.5px; color:var(--muted); margin-left:2px; font-weight:400; }
+  .asp.box { outline:2px dashed var(--box); outline-offset:2px; }
+  .asp.ring { outline:1.5px dashed var(--accent); outline-offset:4px; border-radius:12px; }
+  .asp.alarm { outline:2px solid var(--leak); outline-offset:2px; }
+  .stars { position:relative; display:inline-block; font-size:24px; letter-spacing:2px; color:var(--track); line-height:1; }
+  .stars .on { position:absolute; left:0; top:0; overflow:hidden; white-space:nowrap; color:#f2a600; transition:width .5s ease; }
+  .rv-note { font-size:11.5px; color:var(--muted); margin-top:8px; }
+  .rv-note.leak { color:var(--leak); }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 6px; }
+  .chip { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--accent); color:var(--accent); background:var(--surface); }
+  .cf { margin-top:8px; border:1px dashed var(--nodeline); border-radius:8px; padding:6px 8px; font-size:12.5px; }
+  .cf b { color:var(--good); }
+  @media (max-width:760px) { .grid,.bars,.text { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="modes" role="tablist" aria-label="Running example">
+    <button class="mode" role="tab" data-m="bird">Bird <small>· CUB images</small></button>
+    <button class="mode" role="tab" data-m="review">Review <small>· CEBaB text</small></button>
+  </div>
+  <div class="top">
+    <button class="nav" id="prev" aria-label="Previous era">‹</button>
+    <div class="steps" id="steps" role="tablist" aria-label="Eras"></div>
+    <button class="nav" id="next" aria-label="Next era">›</button>
+    <span class="count" id="count"></span>
+  </div>
+  <div class="head"><h3 id="title"></h3><span id="badge" class="badge"></span><span class="meta" id="meta"></span></div>
+  <div class="grid">
+    <div class="panel">
+      <h5 id="subjlabel">The bird, as the model sees it</h5>
+      <svg id="bird" viewBox="0 0 300 230" role="img" aria-label="The bird painted from the model's concept beliefs"></svg>
+      <div id="review" aria-live="polite"></div>
+    </div>
+    <div class="panel">
+      <h5 id="archlabel">Architecture</h5>
+      <svg id="arch" viewBox="0 0 560 252" role="img" aria-label="Architecture of the model in this era"></svg>
+      <div class="ctrl">
+        <button class="toggle" id="toggle" aria-pressed="false"></button>
+        <span class="hint" id="hint"></span>
+      </div>
+    </div>
+  </div>
+  <div class="bars">
+    <div class="panel"><h5 id="clabel">Concepts ĉ</h5><div id="concepts"></div></div>
+    <div class="panel"><h5>Prediction ŷ</h5><div id="classes"></div></div>
+  </div>
+  <div class="text">
+    <div><h5>What changes in this era</h5><p id="what"></p></div>
+    <div><h5>The leak it leaves</h5><p id="leak"></p></div>
+  </div>
+  <div class="panel paper" id="paper"></div>
+  <div class="foot" id="foot"></div>
+</div>
+<script>
+const CN_B = ["primary: yellow", "crown: yellow", "wing: brown"];
+const YN_B = ["Yellow Warbler", "Yellow-headed Blackbird", "California Gull"];
+let CN = CN_B, YN = YN_B;
+/* c0/c1: concept beliefs before/after intervening on 'primary: yellow'; y0/y1: class probabilities.
+   Illustrative everywhere EXCEPT kind "dist" (SCBM), which reproduces SCBM Fig. 1 (published). */
+const S_B = [
+  { tab:"Era 0", title:"Black box", meta:"before 2020 · standard CNNs, TCAV, Concept Whitening", kind:"none", pub:false, c0:[.5,.5,.5], y0:[.32,.36,.13],
+    what:"Pixels go straight to the 200 species. A saliency map or a post-hoc probe can say where the model looked, but not what it believes about the crown.",
+    leak:"There is nothing to correct: if the shadow fools the model, a birder cannot tell it 'the bird is yellow'." },
+  { tab:"Era 1", title:"Classic CBM", meta:"2020 · Koh et al.", kind:"scalar", pub:false, c0:[.40,.39,.82], c1:[1,.39,.82], y0:[.32,.36,.13], y1:[.48,.27,.10],
+    what:"The label is predicted only from named concepts. A birder sets one concept and the head re-predicts.",
+    leak:"Only the corrected concept moves: the crown stays dull and the wing stays brown, because concepts are treated as independent." },
+  { tab:"Era 2", title:"Leakage", meta:"2021–2025 · Mahinpei, Margeloiu, Havasi; shortcuts, leakage poisoning", kind:"leak", pub:false, c0:[.40,.39,.82], c1:[1,.39,.82], y0:[.32,.36,.13], y1:[.37,.33,.12],
+    what:"Soft concept scores carry more than the concept: tiny differences encode other cues (red bypass). A side-channel can at least make that path explicit.",
+    leak:"The head keeps reading the hidden cues, so correcting the concept barely moves the prediction." },
+  { tab:"Era 3", title:"Concept embeddings (CEM, IntCEM)", meta:"2022–2025 · CEM, IntCEM, adaptive interventions", kind:"embed", pub:false, c0:[.40,.39,.82], c1:[1,.39,.82], y0:[.32,.36,.13], y1:[.55,.22,.09],
+    what:"Each concept is a vector mixing an 'on' and an 'off' embedding. Intervening snaps it to 'on'; IntCEM is trained to respond to that.",
+    leak:"Wider vectors give leakage more room, and every training image still needs concept labels." },
+  { tab:"Era 4", title:"Label-free concepts (LF-CBM, LaBo)", meta:"2023–2025 · PCBM, LF-CBM, LaBo, HybridCBM, SpLiCE, XBM", kind:"text", pub:false, c0:[.62,.55,.58], c1:[1,.55,.58], y0:[.40,.33,.11], y1:[.52,.27,.09],
+    names:["“bright yellow plumage”","“yellow head”","“olive-brown wings”"],
+    what:"An LLM writes the concepts and CLIP scores them on the whole image: no annotations needed.",
+    leak:"Scores don't say where a concept is, and top-5 explanations can be unfaithful (VLG-CBM Table 4: 49.21% / 81.40% of decisions change)." },
+  { tab:"Era 5", title:"Grounded & sparse (VLG-CBM, DCBM)", meta:"2024–2026 · VLG-CBM, DCBM, UCBM, CB-SAE", kind:"grounded", pub:false, c0:[.66,.61,.35], c1:[1,.61,.35], y0:[.51,.27,.09], y1:[.61,.21,.07],
+    what:"Concepts come from detected parts (boxes on crown, wing, breast) and only a few may decide (NEC = 5).",
+    leak:"Still point estimates: correcting one concept does not update the related ones." },
+  { tab:"Era 6", title:"Correlated concepts (SCBM)", meta:"2023–2026 · ProbCBM, ECBM, SCBM, PSCBM", kind:"dist", pub:true, c0:[.40,.39,.82], c1:[1,.93,.11], y0:[.32,.36,.13], y1:[.73,.15,.07],
+    what:"Concept logits share a learned covariance: one correction updates the correlated concepts. Watch the crown light up and the wing turn yellow.",
+    leak:"Covariance is correlation, not cause: the model can't tell which concept drives which." },
+  { tab:"Era 7", title:"Causal, prototypes, deferral", meta:"2024–2026 · C²BM, PGCM, HiCEM, Deferring, CMR", kind:"graph", pub:false, c0:[.40,.39,.82], c1:[1,.86,.30], y0:[.32,.36,.13], y1:[.68,.17,.08],
+    what:"A causal graph routes the correction from cause to effect (C²BM); concepts point to inspectable prototypes (PGCM); the model can abstain on the shadowed wing (Deferring CBM).",
+    leak:"All of this assumes the bottleneck is real: that each concept encodes only what it names." },
+  { tab:"2025–26", title:"The reckoning", meta:"2025–2026 · locality, SUB, noisy labels, CBM-Suite, MCBM, C-IB", kind:"critique", pub:false, c0:[.40,.39,.82], c1:[1,.39,.82], y0:[.32,.36,.13], y1:[.48,.27,.10],
+    what:"Concept predictors can look outside the part they name (locality), fail on novel attribute combinations (SUB), and linear CBMs can predict well from random-string concepts (shown on ImageNet100).",
+    leak:"Information-bottleneck training (MCBM, C-IB) asks each concept to carry only its own information. Does the bottleneck hold?" },
+];
+let S = S_B;
+const IMG = "../../img/2027-04-30-cbm-evolution-walkthrough/";
+const FIG_B = { 1:["koh2020_fig1","The original CBM figure: concepts c between the image and the label (note the Yellow-headed Blackbird)","Koh et al. (2020), Fig. 1"],
+  3:["cem2022_fig2","Concept Embedding Model: an 'on' and an 'off' embedding per concept, mixed by its probability","Espinosa Zarlenga et al. (2022), Fig. 2"],
+  4:["vlgcbm2024_fig1","Top-5 explanations: label-free CBMs often cite wrong or vague concepts","Srivastava et al. (2024), Fig. 1"],
+  5:["vlgcbm2024_fig2","VLG-CBM pipeline: LLM concepts, grounded boxes, auto-labelled data, sparse predictor","Srivastava et al. (2024), Fig. 2"],
+  6:["scbm2024_fig1","The published Yellow Warbler intervention: one correction updates the correlated concepts","Vandenhirtz et al. (2024), Fig. 1"],
+  7:["pgcm2026_fig1","Prototype-grounded concepts: the model can show what 'grey hair' means visually","Colamonaco et al. (2026), Fig. 1"],
+  8:["sub2025_fig1","SUB: swap one attribute (blue → yellow crown) and the CBM still predicts the memorised concepts","Bader et al. (2025), Fig. 1"] };
+let FIG = FIG_B;
+/*REVIEW_DATA*/
+const CN_R = ["food: positive", "ambiance: positive", "service: positive"];
+const YN_R = ["1 star", "2 stars", "3 stars", "4 stars", "5 stars"];
+/* Generated by research/cebab/make_widget_data.py from research/cebab/results.json. Do not edit by hand. */
+const S_R = [
+{
+"tab": "Era 0",
+"title": "Black box",
+"meta": "before 2020 · fine-tuned text classifiers, post-hoc probes",
+"kind": "none",
+"badge": {
+"cls": "ours",
+"text": "our small black box on CEBaB (5 seeds)"
+},
+"c0": [
+0.5,
+0.5,
+0.5
+],
+"y0": [
+0.103,
+0.274,
+0.332,
+0.227,
+0.064
+],
+"what": "Words go straight to a star rating. Saliency can show which words it looked at, not what it believes about the food.",
+"leak": "There is nothing to correct: if it under-rates the review, nobody can tell it 'the food was praised'."
+},
+{
+"tab": "Era 1",
+"title": "Classic CBM on text",
+"meta": "2020 · Koh et al.; on text: C³M (PAKDD 2024)",
+"kind": "scalar",
+"badge": {
+"cls": "ours",
+"text": "our small CBM on CEBaB (5 seeds)"
+},
+"c0": [
+0.28,
+0.43,
+0.43
+],
+"c1": [
+1,
+0.43,
+0.43
+],
+"y0": [
+0.126,
+0.212,
+0.339,
+0.161,
+0.162
+],
+"y1": [
+0.038,
+0.111,
+0.356,
+0.272,
+0.224
+],
+"what": "Our CBM misreads the food as 'unknown' (P(food positive) = 0.28) and predicts 3.0 stars; Table 1 shows the example with 4 stars. Correcting that one concept raises it to 3.5.",
+"leak": "Even with all four aspects set to the human labels, the head predicts 3.4: four aspects cannot fully explain a star rating."
+},
+{
+"tab": "Era 2",
+"title": "Leakage",
+"meta": "2021–2025 · Mahinpei, Margeloiu, Havasi",
+"kind": "leak",
+"badge": {
+"cls": "ours",
+"text": "our small CBM on CEBaB (5 seeds)"
+},
+"c0": [
+0.3,
+0.37,
+0.34
+],
+"c1": [
+1,
+0.37,
+0.34
+],
+"y0": [
+0.123,
+0.229,
+0.432,
+0.144,
+0.071
+],
+"y1": [
+0.106,
+0.185,
+0.404,
+0.19,
+0.115
+],
+"what": "A jointly trained CBM with a weak concept loss (λ = 0.05) predicts ratings almost as well as the black box, but its 'concepts' carry other signals. Correcting food moves it only from 2.8 to 3.0.",
+"leak": "Polarity probe AUROC on aspects marked 'unknown': independent model 0.93 (soft) and 0.59 (hard). The weak joint model shown here scored 0.88 with soft scores."
+},
+{
+"tab": "Era 3",
+"title": "Concept embeddings (CEM, IntCEM)",
+"meta": "2022–2025 · CEM, IntCEM; our small CEM on CEBaB",
+"kind": "embed",
+"badge": {
+"cls": "ours",
+"text": "our small CEM on CEBaB (5 seeds)"
+},
+"c0": [
+0.13,
+0.35,
+0.34
+],
+"c1": [
+1,
+0.35,
+0.34
+],
+"y0": [
+0.0786,
+0.3056,
+0.4437,
+0.1541,
+0.0181
+],
+"y1": [
+0.0143,
+0.1446,
+0.539,
+0.266,
+0.0361
+],
+"what": "Our CEM gives each aspect three embeddings mixed by its probabilities. It matches the black box on the test set, but reads this review's food as 'unknown' (0.79) and rates it 2.7 stars; correcting food swaps in the 'positive' embedding: 3.2 stars.",
+"leak": "A probe predicted review polarity from these embeddings (AUROC 0.97), and every training review still needs aspect labels."
+},
+{
+"tab": "Era 4",
+"title": "LLM-generated concepts (TBM)",
+"meta": "2023 · Text Bottleneck Models; CB-LLM (ICLR 2025); our label-free check",
+"kind": "text",
+"badge": {
+"cls": "ill",
+"text": "illustrative values"
+},
+"names": [
+"“Food Quality”",
+"“Atmosphere”",
+"“Service Quality”"
+],
+"c0": [
+0.7,
+0.65,
+0.3
+],
+"c1": [
+1,
+0.65,
+0.3
+],
+"y0": [
+0.05,
+0.12,
+0.3,
+0.33,
+0.2
+],
+"y1": [
+0.03,
+0.09,
+0.28,
+0.36,
+0.24
+],
+"what": "An LLM writes the concepts and scores them on the review (TBM's concept names; the bars are illustrative). No human aspect labels are needed.",
+"leak": "In our own label-free run (prompts scored against the whole review), the food came out positive but so did the service: the rude waiter was read as good service."
+},
+{
+"tab": "Era 5",
+"title": "Grounded concepts",
+"meta": "2024–2026 · VLG-CBM, DCBM, UCBM (on images); our clause-grounded check",
+"kind": "grounded",
+"badge": {
+"cls": "ill",
+"text": "illustrative values"
+},
+"c0": [
+0.62,
+0.58,
+0.2
+],
+"c1": [
+1,
+0.58,
+0.2
+],
+"y0": [
+0.04,
+0.12,
+0.32,
+0.32,
+0.2
+],
+"y1": [
+0.02,
+0.08,
+0.28,
+0.38,
+0.24
+],
+"what": "The highlighted clauses and bars illustrate the mechanism. In our grounded run, service was read from 'rude waiter' and leaned negative.",
+"leak": "The matching can still pick the wrong words: in our run, ambiance was read off 'Excellent lobster' rather than 'decor'. And it is still one number per concept."
+},
+{
+"tab": "Era 6",
+"title": "Correlated concepts",
+"meta": "2023–2026 · ProbCBM, ECBM, SCBM, PSCBM; our post-hoc correlated update",
+"kind": "dist",
+"badge": {
+"cls": "ours",
+"text": "our small CBM on CEBaB (5 seeds)"
+},
+"c0": [
+0.28,
+0.43,
+0.43
+],
+"c1": [
+1.0,
+0.43,
+0.46
+],
+"y0": [
+0.126,
+0.212,
+0.339,
+0.161,
+0.162
+],
+"y1": [
+0.029,
+0.091,
+0.3,
+0.277,
+0.303
+],
+"what": "We fitted one global covariance to the CBM's 12 aspect log probabilities after training. Correcting food now also moves the others: service goes from 0.43 to 0.46 positive, and the rating to 3.7 stars.",
+"leak": "The correlation misleads here: this waiter was rude, yet service went up. On real one-aspect edits, the correlated update predicts the effect worse than a plain correction."
+},
+{
+"tab": "Era 7",
+"title": "Counterfactuals",
+"meta": "CEBaB (NeurIPS 2022): human-written counterfactual reviews",
+"kind": "graph",
+"badge": {
+"cls": "ours",
+"text": "our small CBM on CEBaB (5 seeds)"
+},
+"c0": [
+0.28,
+0.43,
+0.43
+],
+"c1": [
+0.28,
+0.43,
+1
+],
+"y0": [
+0.126,
+0.212,
+0.339,
+0.161,
+0.162
+],
+"y1": [
+0.045,
+0.107,
+0.279,
+0.203,
+0.366
+],
+"btn": "What if: service = positive",
+"hint0": "Ask the model what a friendly waiter would change.",
+"hint1": "Set service = positive: 3.7 stars. CEBaB Table 1 shows the illustrative edit with 5 stars.",
+"what": "A CBM answers 'what if?' by setting a concept, with no rewritten text needed. CEBaB Table 1 shows an illustrative edit with 5 stars. Our CBM gives the edited text 4.1.",
+"leak": "The answer is only as good as the bottleneck: the head's linear 'what if' ignores how people actually weigh a rude waiter."
+},
+{
+"tab": "2025–26",
+"title": "The reckoning",
+"meta": "2025–2026 · locality, CBM-Suite, MCBM, C-IB (on images); our CEBaB checks",
+"kind": "critique",
+"badge": {
+"cls": "ours",
+"text": "our small CBM on CEBaB (5 seeds)"
+},
+"c0": [
+0.28,
+0.43,
+0.43
+],
+"c1": [
+1,
+0.43,
+0.43
+],
+"y0": [
+0.126,
+0.212,
+0.339,
+0.161,
+0.162
+],
+"y1": [
+0.038,
+0.111,
+0.356,
+0.272,
+0.224
+],
+"what": "Does each concept read only its own words? On CEBaB, the scores of unmentioned aspects still carry the review's overall tone, and a linear head on the true aspects reaches 50.1%.",
+"leak": "Does the bottleneck hold? On CUB, Koh's denoised concepts identify the species 100% of the time; on CEBaB, a linear head on the true aspects reaches 50.1%."
+}
+];
+const FIG_R = {"1": ["fig_cebab_interventions", "Correcting aspects on the test set: the independent curve dips, then returns near a linear head on the true aspects (50.1%); the weak joint model falls at every step", "our CEBaB experiment", "From our small experiment"], "2": ["fig_cebab_leakage", "Soft scores of 'unknown' aspects still predict the review's polarity; hard concepts mostly don't", "our CEBaB experiment", "From our small experiment"], "4": ["tbm2023_fig2", "Text Bottleneck Models: an LLM invents and scores concepts for a CEBaB review", "Ludan et al. (2023), Fig. 2", "From the paper"], "6": ["fig_cebab_correlation", "How CEBaB's aspect sentiments co-vary with each other and with the rating", "our CEBaB experiment", "From our small experiment"], "7": ["cebab2022_table1", "Illustrative original and edited reviews with example ratings", "Abraham et al. (2022), Table 1", "From the paper"], "8": ["fig_true_concept_ceiling", "CUB species lookup on processed attributes and CEBaB linear head on true aspects (50.1%)", "our checks on CUB and CEBaB", "From our small experiment"]};
+const RV_EDIT = {"stars": 4.1};
+/*END_REVIEW_DATA*/
+const $ = id => document.getElementById(id);
+let cur = 1, on = false, mode = "bird";
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function mix(a, b, t) { const p = x => [1,3,5].map(i => parseInt(x.slice(i,i+2),16));
+  const A = p(a), B = p(b); return "#" + A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,"0")).join(""); }
+const YEL = "#f2c400", DULL = "#c9c2a6", BROWN = "#7a5a32";
+
+/* ── Bird painted from beliefs ─────────────────────────────────────────── */
+function drawBird(s, c, y) {
+  const body = mix(DULL, YEL, c[0]), crown = mix(DULL, "#ffd000", c[1]), wing = mix(YEL, BROWN, c[2]);
+  const top = y.indexOf(Math.max(...y)), right = top === 0;
+  let ov = "";
+  if (s.kind === "none") ov += `<ellipse cx="140" cy="140" rx="70" ry="44" fill="#ff6a3d" opacity=".22"/><ellipse cx="210" cy="104" rx="34" ry="26" fill="#ff6a3d" opacity=".32"/><text x="150" y="214" font-size="10" fill="${css('--muted')}" text-anchor="middle">saliency: where it looked, not what it believes</text>`;
+  if (s.kind === "text") ov += [["bright yellow plumage",14,62],["yellow head",226,50],["olive-brown wings",110,214]].map(([t,x,yy])=>`<g><rect x="${x-4}" y="${yy-13}" width="${t.length*6.1+8}" height="18" rx="9" fill="${css('--surface')}" stroke="${css('--accent')}"/><text x="${x}" y="${yy}" font-size="10.5" fill="${css('--accent')}">${t}</text></g>`).join("");
+  if (s.kind === "grounded") ov += `<g fill="none" stroke="${css('--box')}" stroke-width="2" stroke-dasharray="5 3"><rect x="178" y="66" width="70" height="30" rx="4"/><rect x="98" y="104" width="100" height="46" rx="4"/><rect x="120" y="140" width="80" height="32" rx="4"/></g><g font-size="10" fill="${css('--box')}"><text x="214" y="60" text-anchor="middle">crown</text><text x="92" y="131" text-anchor="end">wing</text><text x="204" y="160">breast</text></g>`;
+  if (s.kind === "dist") ov += `<ellipse cx="150" cy="127" rx="${30+40*(1-Math.abs(c[2]-.5)*2)}" ry="${14+18*(1-Math.abs(c[2]-.5)*2)}" fill="none" stroke="${css('--accent')}" stroke-width="1.5" stroke-dasharray="3 3"/><text x="70" y="214" font-size="10" fill="${css('--muted')}">dashed ring: illustrative wing uncertainty</text>`;
+  if (s.kind === "graph") ov += `<g><rect x="232" y="112" width="62" height="50" rx="6" fill="${css('--surface')}" stroke="${css('--nodeline')}"/><circle cx="263" cy="133" r="13" fill="${crown}"/><path d="M250 133 C 256 120, 270 120, 276 133 Z" fill="#e0b800"/><text x="263" y="156" font-size="8.5" text-anchor="middle" fill="${css('--muted')}">crown prototype</text></g>`;
+  if (s.kind === "critique") ov += `<g><rect x="8" y="160" width="70" height="40" rx="6" fill="none" stroke="${css('--leak')}" stroke-width="2" class="glow"/><text x="10" y="214" font-size="10" fill="${css('--leak')}">concept looks at the branch</text></g>`;
+  if (s.kind === "leak") ov += `<text x="150" y="214" font-size="10" fill="${css('--leak')}" text-anchor="middle">0.82 vs 0.87 can encode more than 'brown or not'</text>`;
+  const badgeCol = s.kind === "none" ? css('--muted') : (right ? css('--good') : css('--cls'));
+  const badgeTxt = `${YN[top]} ${Math.round(y[top]*100)}%${right && s.kind!=='none' ? ' ✓' : ''}`, badgeW = badgeTxt.length * 7.3 + 24;
+  $("bird").innerHTML = `
+    <rect x="0" y="0" width="300" height="230" fill="none"/>
+    <path d="M6 188 C 90 176, 190 184, 296 166" stroke="#7a5a3a" stroke-width="8" fill="none" stroke-linecap="round"/>
+    <ellipse cx="270" cy="160" rx="14" ry="6" fill="#6aa84f" transform="rotate(-25 270 160)"/>
+    <ellipse cx="34" cy="178" rx="13" ry="6" fill="#6aa84f" transform="rotate(18 34 178)"/>
+    <path class="part" d="M86 146 L 54 176 L 74 150 Z" fill="${mix(body,'#000000',.12)}"/>
+    <ellipse class="part" cx="146" cy="130" rx="62" ry="40" fill="${body}"/>
+    <path class="part" d="M114 118 C 144 100, 186 112, 196 134 C 168 150, 130 146, 114 118 Z" fill="${wing}"/>
+    <circle class="part" cx="210" cy="96" r="30" fill="${body}"/>
+    <path class="part" d="M184 80 C 194 58, 226 58, 238 80 C 220 72, 200 72, 184 80 Z" fill="${crown}"/>
+    <circle cx="220" cy="92" r="4" fill="#1d1d1d"/>
+    <path d="M238 98 L 260 102 L 238 108 Z" fill="#4a4a4a"/>
+    <path d="M136 168 L 130 184 M 156 169 L 158 184" stroke="#4a4a4a" stroke-width="3" stroke-linecap="round"/>
+    ${ov}
+    <g><rect x="8" y="6" width="${badgeW}" height="24" rx="12" fill="${css('--surface')}" stroke="${badgeCol}"/>
+      <text x="20" y="22" font-size="12" font-weight="700" fill="${badgeCol}">${badgeTxt}</text></g>`;
+}
+
+/* ── Review read from beliefs (Review mode) ────────────────────────────── */
+function drawReview(s, c, y) {
+  const E = y.reduce((a,p,k)=>a+(k+1)*p, 0);
+  const tint = v => v >= .5 ? `rgba(37,125,224,${((v-.5)*2*.55+.04).toFixed(3)})` : `rgba(236,70,71,${((.5-v)*2*.42+.04).toFixed(3)})`;
+  const names = ["food", "ambiance", "service"];
+  const span = (txt, i, extra) => `<span class="asp ${s.kind==='grounded'?'box':''} ${extra||''}" style="background:${tint(c[i])}">${txt}<sub>${names[i]}</sub></span>`;
+  let text;
+  if (s.kind === "none") text = `<span class="asp" style="background:rgba(244,114,48,.30)">Excellent</span> lobster and decor, but <span class="asp" style="background:rgba(244,114,48,.42)">rude</span> waiter.`;
+  else text = `${span("Excellent lobster", 0, s.kind==='dist'?'ring':'')} and ${span("decor", 1)}, but ${span("rude waiter", 2, s.kind==='critique'?'alarm':'')}.`;
+  const ok = Math.abs(E - 4) < .5, col = s.kind === "none" ? css('--muted') : (ok ? css('--good') : css('--cls'));
+  const notes = {
+    none: `<div class="rv-note">saliency over words: where it looked, not what it believes about the food</div>`,
+    leak: `<div class="rv-note leak">food ${s.c0[0].toFixed(2)} can also encode the review's overall tone, not just the food</div>`,
+    embed: `<div class="rv-note">each aspect is a vector, not one number (see the bottleneck)</div>`,
+    grounded: `<div class="rv-note">illustrative boxes and model outputs</div>`,
+    dist: `<div class="rv-note">dashed ring: the model is unsure whether 'lobster' is about the food</div>`,
+    graph: `<div class="cf">CEBaB Table 1 shows the illustrative edit “Excellent lobster and decor, and friendly waiter” with <b>5 stars</b>. Our CBM gives the edited text ${RV_EDIT.stars}.</div>`,
+    critique: `<div class="rv-note leak">the service score also reads the review's overall tone, not only 'rude waiter'</div>` };
+  $("review").innerHTML = `
+    <div class="rv-top"><span class="rv-pill" style="color:${col};border-color:${col}">Predicted ${E.toFixed(1)} ★${ok && s.kind !== 'none' ? ' ✓' : ''}</span><span class="rv-human">Table 1 example: 4 stars</span></div>
+    ${s.kind === "text" ? `<div class="chips">${(s.names||[]).map(n=>`<span class="chip">${n.replace(/[“”]/g,'')}</span>`).join("")}</div>` : ""}
+    <p class="rv-text">${text}</p>
+    <span class="stars" role="img" aria-label="${E.toFixed(1)} of 5 stars">★★★★★<span class="on" style="width:${(E/5*100).toFixed(1)}%">★★★★★</span></span>
+    ${notes[s.kind] || ""}
+    ${s.kind === "none" ? "" : `<div class="rv-note">tint: blue = the model reads the aspect as positive, red = not positive · noise: not mentioned</div>`}`;
+}
+
+/* ── Architecture diagram per era ──────────────────────────────────────── */
+function node(x, yy, w, h, label, sub) {
+  return `<rect x="${x}" y="${yy}" width="${w}" height="${h}" rx="10" fill="${css('--node')}" stroke="${css('--nodeline')}" stroke-width="1.5"/>
+    <text x="${x+w/2}" y="${yy+h/2-(sub?4:-4)}" font-size="13" font-weight="700" text-anchor="middle" fill="${css('--text')}">${label}</text>
+    ${sub?`<text x="${x+w/2}" y="${yy+h/2+12}" font-size="9.5" text-anchor="middle" fill="${css('--muted')}">${sub}</text>`:""}`;
+}
+const arrow = (x1,y1,x2,y2,col,dash) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col||css('--muted')}" stroke-width="2" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#ah${col?'L':''})"/>`;
+function bottleneck(s, c) {
+  // c box: x 210..350, y 40..190 ; concept slots at y 70, 115, 160
+  const ys = [72, 115, 158], cx = 286; let g = "";
+  const fillOf = v => mix(css('--track').length===7?css('--track'):'#e9ebef', css('--accent'), v);
+  if (s.kind === "none") return `<text x="${cx}" y="110" font-size="11" text-anchor="middle" fill="${css('--muted')}">no concept layer</text><text x="${cx}" y="126" font-size="11" text-anchor="middle" fill="${css('--muted')}">(2048 features)</text>`;
+  ys.forEach((yy, i) => {
+    const v = c[i];
+    if (s.kind === "embed") {
+      for (let k = 0; k < 6; k++) { const onk = (k % 2 === 0) ? v : 1 - v;
+        g += `<rect x="${cx-42+k*14}" y="${yy-7}" width="12" height="14" rx="2" fill="${mix('#e9ebef', css('--accent'), .15+.8*onk)}"/>`; }
+    } else if (s.kind === "text") {
+      g += `<rect x="${cx-62}" y="${yy-11}" width="124" height="22" rx="11" fill="${fillOf(v)}" opacity=".9"/>`;
+      g += `<text x="${cx}" y="${yy+4}" font-size="9.5" text-anchor="middle" fill="${v>.6?'#fff':css('--text')}">${s.names[i].replace(/[“”]/g,'')}</text>`;
+    } else {
+      const r = 11 + (s.kind === "dist" ? 6 * (1 - Math.abs(v - .5) * 2) : 0);
+      if (s.kind === "dist") g += `<circle cx="${cx-30}" cy="${yy}" r="${r+6}" fill="none" stroke="${css('--accent')}" stroke-dasharray="2 3" opacity=".7"/>`;
+      g += `<circle cx="${cx-30}" cy="${yy}" r="11" fill="${fillOf(v)}" stroke="${css('--nodeline')}"/>`;
+      g += `<text x="${cx-12}" y="${yy+4}" font-size="10.5" fill="${css('--text')}">${CN[i]}</text>`;
+      if (s.kind === "grounded") g += `<rect x="${cx-58}" y="${yy-6}" width="12" height="12" fill="none" stroke="${css('--box')}" stroke-dasharray="3 2"/>`;
+      if (s.kind === "critique") g += `<text x="${cx-56}" y="${yy+5}" font-size="13" font-weight="700" fill="${css('--leak')}">?</text>`;
+    }
+  });
+  if (s.kind === "dist") g += `<path d="M${cx-30} ${ys[0]+11} L${cx-30} ${ys[1]-11} M${cx-30} ${ys[1]+11} L${cx-30} ${ys[2]-11}" stroke="${css('--accent')}" stroke-width="${on?3:1.5}" stroke-dasharray="${on?'':'3 3'}"/>`;
+  if (s.kind === "graph" && mode === "bird") g += `<path d="M${cx-38} ${ys[0]+11} C ${cx-60} ${ys[0]+25}, ${cx-60} ${ys[1]-25}, ${cx-38} ${ys[1]-9}" stroke="${css('--accent')}" stroke-width="2" fill="none" marker-end="url(#ah)"/><path d="M${cx-38} ${ys[0]+11} C ${cx-72} ${ys[0]+40}, ${cx-72} ${ys[2]-30}, ${cx-38} ${ys[2]-9}" stroke="${css('--accent')}" stroke-width="2" fill="none" marker-end="url(#ah)"/><text x="${cx}" y="54" font-size="9" text-anchor="middle" fill="${css('--accent')}">causal links ↓</text>`;
+  return g;
+}
+function drawArch(s, c) {
+  const head = mode === "review" && s.kind === "graph" ? "linear head" : {none:"linear head", scalar:"linear head", leak:"linear head", embed:"linear head", text:"sparse linear", grounded:"sparse, NEC = 5", dist:"linear head", graph:"rules / causal", critique:"linear head"}[s.kind];
+  const gsub = mode === "review" ? ({text:"LLM + encoder", grounded:"span tagger"}[s.kind] || "text encoder")
+                                  : ({text:"CLIP + LLM", grounded:"detector labels", none:"CNN"}[s.kind] || "CNN");
+  let g = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${css('--muted')}"/></marker>
+    <marker id="ahL" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${css('--leak')}"/></marker></defs>`;
+  g += `<g transform="translate(0,20)">`;
+  g += node(6, 92, 64, 46, "x", mode === "review" ? "review" : "image") + arrow(72, 115, 100, 115);
+  g += node(102, 92, 80, 46, "g", gsub) + arrow(184, 115, 204, 115);
+  g += `<rect x="206" y="40" width="160" height="150" rx="12" fill="${css('--node')}" stroke="${s.kind==='none'?css('--nodeline'):css('--accent')}" stroke-width="2" ${s.kind==='none'?'stroke-dasharray="5 4"':''}/>
+        <text x="286" y="32" font-size="12" font-weight="700" text-anchor="middle" fill="${css('--text')}">c · bottleneck</text>` + bottleneck(s, c);
+  g += arrow(368, 115, 392, 115) + node(394, 92, 80, 46, "f", head) + arrow(476, 115, 494, 115);
+  const y = on && s.y1 ? s.y1 : s.y0, top = y.indexOf(Math.max(...y));
+  g += node(496, 92, 58, 46, "ŷ", mode === "review" ? `${y.reduce((a,p,k)=>a+(k+1)*p,0).toFixed(1)} ★` : YN[top].split(" ").slice(-1)[0]);
+  if (mode === "bird" && (s.kind === "leak" || s.kind === "critique"))
+    g += `<path d="M142 92 C 172 -24, 404 -24, 434 90" stroke="${css('--leak')}" stroke-width="2" fill="none" stroke-dasharray="6 4" marker-end="url(#ahL)"/><text x="286" y="-8" font-size="10" text-anchor="middle" fill="${css('--leak')}">${s.kind==='leak'?'leak: information that bypasses the concepts':'bypass: the bottleneck may not hold'}</text>`;
+  if (s.kind !== "none") {
+    const hp = "M224 204 C 220 160, 218 100, 243 79";
+    g += `<g><circle cx="224" cy="214" r="9" fill="none" stroke="${css('--text')}" stroke-width="1.5"/><text x="210" y="218" font-size="10" text-anchor="end" fill="${css('--muted')}">human</text>
+      <path d="${hp}" fill="none" stroke="${on?css('--good'):css('--nodeline')}" stroke-width="${on?2.5:1.5}" stroke-dasharray="${on?'':'4 3'}" marker-end="url(#ah)"/></g>`;
+    if (on) g += `<circle r="5" fill="${css('--good')}"><animateMotion dur="1.6s" repeatCount="1" fill="freeze" path="${hp} L366 115 L474 115 L494 115"/><animate attributeName="opacity" from="1" to="0" begin="1.5s" dur=".4s" fill="freeze"/></circle>`;
+  }
+  g += `</g>`;
+  $("arch").innerHTML = g;
+}
+
+/* ── Bars ──────────────────────────────────────────────────────────────── */
+const bars = (names, vals, prev, cls) => names.map((n,i)=>{ const ch = prev && Math.abs(vals[i]-prev[i])>1e-9;
+  return `<div class="row ${ch?'changed':''}"><span class="name">${n}</span><div class="track"><div class="fill ${cls||''}" style="width:${Math.round(vals[i]*100)}%"></div>${ch?`<span class="ghost" style="left:${Math.round(prev[i]*100)}%" title="before: ${prev[i].toFixed(2)}"></span>`:''}</div><span class="val">${ch?`<span style="font-weight:400;opacity:.7">${prev[i].toFixed(2)}→</span>`:''}${vals[i].toFixed(2)}</span></div>`; }).join("");
+
+function render() {
+  const s = S[cur], can = s.kind !== "none";
+  if (!can) on = false;
+  [...$("steps").children].forEach((b,i)=>b.setAttribute("aria-current", i===cur?"true":"false"));
+  $("title").textContent = s.title; $("meta").textContent = s.meta || ""; $("count").textContent = `${cur+1} / ${S.length}`;
+  const bd = s.badge || (s.pub ? {cls:"pub", text:"published values (SCBM Fig. 1)"} : {cls:"ill", text:"illustrative values"});
+  $("badge").className = "badge " + bd.cls; $("badge").textContent = bd.text;
+  const c = on && s.c1 ? s.c1 : s.c0, y = on && s.y1 ? s.y1 : s.y0;
+  $("bird").style.display = mode === "review" ? "none" : ""; $("review").style.display = mode === "review" ? "block" : "none";
+  $("subjlabel").textContent = mode === "review" ? "The review, as the model reads it" : "The bird, as the model sees it";
+  if (mode === "review") drawReview(s, c, y); else drawBird(s, c, y);
+  drawArch(s, c);
+  $("toggle").disabled = !can; $("toggle").setAttribute("aria-pressed", on ? "true" : "false");
+  $("toggle").classList.toggle("cta", can && !on && !window.__pressed);
+  const btn = s.btn || (mode === "review" ? "Correct: food = positive" : "Intervene: primary = yellow");
+  $("toggle").textContent = !can ? "No concept to intervene on" : on ? "Undo intervention" : btn;
+  $("hint").textContent = !can ? "" : on ? (s.hint1 || (mode === "review" ? "A human set 'food: positive' = 1. Watch the stars and ŷ." : "A human set 'primary: yellow' = 1. Watch the bird and ŷ.")) : (s.hint0 || (mode === "review" ? "Press to correct the misread concept." : "Press to correct one concept."));
+  $("archlabel").textContent = "Architecture in this era";
+  $("clabel").textContent = s.kind === "none" ? "Concepts ĉ (none)" : "Concepts ĉ (model beliefs)";
+  $("concepts").innerHTML = s.kind === "none" ? `<div class="hint" style="padding:12px 0">No concept layer: nothing to read or correct.</div>` : bars(s.names || CN, c, on ? s.c0 : null);
+  const rev = a => a && mode === "review" ? [...a].reverse() : a;   // show 5 stars at the top
+  $("classes").innerHTML = bars(rev(YN), rev(y), rev(on && s.y1 ? s.y0 : null), "cls");
+  $("what").textContent = s.what; $("leak").textContent = s.leak;
+  const f = FIG[cur];
+  $("paper").style.display = f ? "" : "none";
+  const ours = f && f[3] && f[3] !== "From the paper";
+  $("paper").innerHTML = f ? `<h5>${f[3] || "From the paper"}</h5><figure><img src="${IMG + f[0]}.png" onerror="this.onerror=null;this.src='img/${f[0]}.png'" alt="${f[1]}" loading="lazy"><figcaption>${f[1]}. ${ours ? "Source" : "Image credit"}: ${f[2]}.</figcaption></figure>` : "";
+  $("foot").textContent = mode === "review"
+    ? (s.kind === "none" ? "This step is a small black box on the same frozen encoder (5 seeds), not a concept bottleneck. " : "")
+      + "The review and its human labels (food +, ambiance +, service −, noise unknown; rated 4) are CEBaB's Table 1 example (Abraham et al., NeurIPS 2022). C³M's Fig. 1 of the same review is in the preliminaries of the post. Era 1's chart is our intervention experiment. \"Our small CBM\": frozen MiniLM sentence embeddings, an MLP concept model and a linear head trained on CEBaB, averaged over 5 seeds. Tints show the model's belief that each aspect is positive."
+    : s.pub ? "Values reproduce SCBM's Figure 1 (Vandenhirtz, Laguna et al., NeurIPS 2024), which uses this species. The bird's colours are painted from the concept values."
+    : "Values are illustrative, chosen to show the mechanism; they are not outputs of a trained model. The bird's colours are painted from the concept values.";
+  [...document.querySelectorAll(".mode")].forEach(b => b.setAttribute("aria-selected", b.dataset.m === mode ? "true" : "false"));
+  try { const th = document.documentElement.dataset.theme; history.replaceState(null, "", `#${mode === "review" ? "mode=review&" : ""}era=${cur}${on ? "&intervene=1" : ""}${th ? "&theme=" + th : ""}`); } catch (e) {}
+}
+function buildSteps() { $("steps").innerHTML = ""; S.forEach((s,i)=>{ const b=document.createElement("button"); b.className="step"; b.setAttribute("role","tab"); b.textContent=s.tab;
+  b.addEventListener("click",()=>{cur=i; on=false; render();}); $("steps").appendChild(b); }); }
+function setMode(m) { mode = m === "review" ? "review" : "bird";
+  [S, CN, YN, FIG] = mode === "review" ? [S_R, CN_R, YN_R, FIG_R] : [S_B, CN_B, YN_B, FIG_B]; buildSteps(); }
+document.querySelectorAll(".mode").forEach(b => b.addEventListener("click", () => { if (b.dataset.m !== mode) { setMode(b.dataset.m); on = false; render(); } }));
+$("toggle").addEventListener("click",()=>{ window.__pressed = true; on=!on; render(); });
+$("prev").addEventListener("click",()=>{ cur=(cur+S.length-1)%S.length; on=false; render(); });
+$("next").addEventListener("click",()=>{ cur=(cur+1)%S.length; on=false; render(); });
+document.addEventListener("keydown",e=>{ if(e.key==="ArrowRight") $("next").click(); if(e.key==="ArrowLeft") $("prev").click(); });
+(function(){ const h=new URLSearchParams(location.hash.slice(1)); if (h.get("theme")) document.documentElement.dataset.theme = h.get("theme"); setMode(h.get("mode")); const e=parseInt(h.get("era")); if(!isNaN(e)&&e>=0&&e<S.length) cur=e; on=h.get("intervene")==="1"; })();
+render();
+// Fit the embedding <iframe> to this page's content (same-origin on the blog site; no-op elsewhere).
+(function fitFrame() {
+  let f; try { f = window.frameElement; } catch (e) { return; }
+  if (!f) return;
+  const fit = () => { f.style.height = Math.ceil(document.body.getBoundingClientRect().height) + 2 + "px"; };
+  if ("ResizeObserver" in window) new ResizeObserver(fit).observe(document.body);
+  window.addEventListener("load", fit); fit();
+})();
+
+/* Follow the blog's light/dark toggle. An iframe does not inherit the parent's theme, and
+   prefers-color-scheme reflects the OS, not the toggle. Same-origin, so read the parent's
+   data-theme and watch it for changes; a #theme= hash (used for screenshots) wins. */
+(function () {
+  if (new URLSearchParams(location.hash.slice(1)).get("theme")) return;
+  let root;
+  try { root = window.parent !== window && window.parent.document.documentElement; } catch (e) { return; }
+  if (!root) return;
+  const apply = () => {
+    const t = root.getAttribute("data-theme");
+    if (t !== "dark" && t !== "light") return;
+    if (document.documentElement.dataset.theme === t) return;
+    document.documentElement.dataset.theme = t;
+    if (typeof render === "function") render();
+  };
+  apply();
+  new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+})();
+</script>
+</body>
+</html>
